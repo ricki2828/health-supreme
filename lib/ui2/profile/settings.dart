@@ -47,7 +47,6 @@ import 'gallery.dart';
 import 'gestures.dart';
 import 'health_store.dart';
 import 'profile.dart';
-import 'report_issue.dart';
 import 'wearable_numbers.dart' show WearableDisplay, wearableSettingsGroup;
 import '../activity/tiles.dart' show setWorkoutMapOn, workoutMapOn;
 
@@ -630,7 +629,7 @@ Future<void> _confirmReset(BuildContext c, AppState app) async {
     messenger.showSnackBar(SnackBar(
       content: Text(l?.settingsResetChatGptWarning ??
           'App data deleted, but the ChatGPT sign-in may not be fully removed. '
-              'Disconnect OpenStrap in ChatGPT settings to make sure its access is revoked. '
+              'Disconnect Health Supreme in ChatGPT settings to make sure its access is revoked. '
               'Deleting everything again only retries removing what is left on this device.'),
     ));
   }
@@ -1024,11 +1023,6 @@ class MoreSettingsView extends StatelessWidget {
                           'Crash reports and usage counts, tied to a random install ID. No health data',
                       value: telemetry ? on : off,
                       onTap: onToggleTelemetry),
-                  SetRow(LucideIcons.messageSquareWarning, C.orange,
-                      l?.settingsReportIssueRowTitle ?? 'Report an issue',
-                      sub: l?.settingsReportIssueRowSub ??
-                          'Sends what you choose to the maintainers, encrypted',
-                      onTap: () => goto(c, const ReportIssueScreen())),
                   // The food log's one outbound call. Named by what it sends,
                   // not by the feature it powers — a scan is the only thing
                   // that triggers it and the barcode is the whole payload.

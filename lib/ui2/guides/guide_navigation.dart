@@ -166,7 +166,6 @@ const guideNavigationTree = <GuideNode, GuideDestination>{
   ]),
   GuideNode.phoneImport: GuideDestination(GuideNode.settings, ['PhoneImport']),
   GuideNode.reportIssue: GuideDestination(GuideNode.settings, [
-    'ReportIssueScreen',
   ]),
   GuideNode.metric: GuideDestination(GuideNode.healthOverview),
   GuideNode.help: GuideDestination(GuideNode.settings, ['HelpScreen']),

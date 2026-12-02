@@ -91,7 +91,6 @@ import '../pairing/pair_text.dart' show pairL10n, slotPill;
 import '../../ble/slot_comparison.dart' show DeviceSlot;
 import '../pairing/device_slot_card.dart'
     show DeviceSlotCard, pairedDeviceSlot;
-import 'firmware_flash_screen.dart' show FirmwareFlashScreen;
 import '../onboarding/profile_setup.dart' show formatDay;
 import '../ui2.dart';
 import 'profile.dart';
@@ -1453,7 +1452,7 @@ Future<void> showRestartRequiredSheet(BuildContext c) async {
         child: Text(
           uiText(
             c,
-            'iOS shows the pairing sheet only before the app has used Bluetooth. Close OpenStrap completely, then reopen it to see the sheet.',
+            'iOS shows the pairing sheet only before the app has used Bluetooth. Close Health Supreme completely, then reopen it to see the sheet.',
           ),
           style: F.body.copyWith(color: p.ink),
         ),
@@ -2121,9 +2120,6 @@ class _DeviceDetailState extends State<DeviceDetail> {
       health: _health,
       forecast: _forecast,
       onFind: app?.buzzBand,
-      onInstallImage: (s.isBand && family == 'gen5')
-          ? () => goto(c, const FirmwareFlashScreen())
-          : null,
       // Only when the band itself owns the live trace: a streaming chest
       // strap outranks the wrist band, and its beats are not the band's.
       liveHr: s.isBand &&
@@ -2569,12 +2565,10 @@ class DeviceDetailView extends StatelessWidget {
 
   /// Opens the image-install screen. Non-null only on a WHOOP 5 band's page;
   /// null hides the row.
-  final VoidCallback? onInstallImage;
 
   const DeviceDetailView(this.s,
       {super.key,
       this.onFind,
-      this.onInstallImage,
       this.onForget,
       this.onSync,
       this.onRename,
@@ -2869,16 +2863,6 @@ class DeviceDetailView extends StatelessWidget {
                             sub: l?.devicesFindItByFeel ?? 'Find it by feel',
                             chevron: false,
                             onTap: onFind),
-                      ],
-                      if (onInstallImage != null) ...[
-                        Divider(color: p.line, height: 1),
-                        SetRow(
-                            LucideIcons.upload,
-                            C.red,
-                            l?.devicesInstallImage ?? 'Install an image',
-                            sub: l?.devicesInstallImageSub ??
-                                'Use at your own risk',
-                            onTap: onInstallImage),
                       ],
                     ]),
                   ),

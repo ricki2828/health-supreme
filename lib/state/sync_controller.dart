@@ -1114,12 +1114,6 @@ class SyncController {
     final steps = _refreshPhoneStepsForManualSync();
     var finalize = false;
     try {
-      // An image install owns the link: a Sync now tap must not probe it,
-      // drop it, or open a session over it.
-      if (engine.firmwareFlashActive) {
-        _log('Sync now: an image install is using the link — not touching it.');
-        return;
-      }
       if (background || !engine.isConnected) {
         await openSession();
         return;
@@ -1139,12 +1133,6 @@ class SyncController {
           ResetGate.changedSince(resetGen)) {
         _log('Sync now: the session changed while the link was probed — '
             'leaving it alone.');
-        return;
-      }
-      // An install can claim the link while the probe waits; the entry check
-      // above cannot see that, and the recovery below drops the session.
-      if (engine.firmwareFlashActive) {
-        _log('Sync now: an image install started — not touching the link.');
         return;
       }
       if (!usable) {

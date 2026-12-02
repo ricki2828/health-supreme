@@ -63,8 +63,6 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Keep the CPU alive while the boot receiver starts the foreground service. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- OTA self-update: download + launch the system installer for the new APK. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- QUERY_ALL_PACKAGES: declared for a notification-relay app picker that was
          never built. Nothing in lib/ or the Kotlin sources calls
          getInstalledApplications or queryIntentActivities, and the `installed_apps`
@@ -129,43 +127,12 @@
         android:required="false" />
 
     <application
-        android:label="Edge"
+        android:label="Health Supreme"
         android:name=".EdgeApplication"
         android:icon="@mipmap/launcher_icon"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true">
-        <!-- ── ZERO-COLLECTION BY DEFAULT (privacy tier 1) ──
-             Every Firebase SDK auto-starts collecting the moment the app
-             process does: Analytics logs first_open/session_start, Performance
-             opens app-start + network traces, Crashlytics uploads any startup
-             crash. All of that happens BEFORE Dart has read the user's stored
-             telemetry consent (an async SharedPreferences load off the startup
-             critical path), so relying on the runtime setters alone meant a
-             fresh install collected before consent existed.
-
-             These three flags turn the SDKs' auto-collection OFF at process
-             start. They are the "enabled" (not "deactivated") variants, so
-             TelemetryService can still switch collection ON at runtime once —
-             and only once — affirmative consent has been loaded. Do NOT flip
-             any of these to true: consent is the only thing allowed to. -->
-        <meta-data
-            android:name="firebase_analytics_collection_enabled"
-            android:value="false" />
-        <meta-data
-            android:name="firebase_crashlytics_collection_enabled"
-            android:value="false" />
-        <meta-data
-            android:name="firebase_performance_collection_enabled"
-            android:value="false" />
-        <!-- No ad/measurement signals, ever — nothing here is consent-gated
-             back on. -->
-        <meta-data
-            android:name="google_analytics_default_allow_ad_personalization_signals"
-            android:value="false" />
-        <meta-data
-            android:name="google_analytics_adid_collection_enabled"
-            android:value="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -257,34 +224,13 @@
              "Notification access" in system settings. Class lives in the plugin. -->
         <service
             android:name="notification.listener.service.NotificationListener"
-            android:label="OpenStrap notification relay"
+            android:label="Health Supreme notification relay"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
-
-        <!-- OTA self-update (ota_update 7.x). The plugin's LIBRARY manifest only
-             declares permissions — the host app MUST declare this FileProvider +
-             receiver itself, or the install handoff throws "Couldn't find meta-data
-             for provider with authority ...ota_update_provider" and crashes at 100%. -->
-        <provider
-            android:name="sk.fourq.otaupdate.OtaUpdateFileProvider"
-            android:authorities="${applicationId}.ota_update_provider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/filepaths" />
-        </provider>
-        <receiver
-            android:name="sk.fourq.otaupdate.InstallResultReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="${applicationId}.ACTION_INSTALL_COMPLETE" />
-            </intent-filter>
-        </receiver>
 
         <!-- Home-screen widgets (Android siblings of ios/OpenStrapWidget). The app
              pushes snapshots via home_widget (WidgetService); these just render. -->

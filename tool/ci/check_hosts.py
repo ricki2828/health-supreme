@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Fail on any network host that is not in tool/ci/allowed_hosts.txt.
+
+check_hosts.py source            scans lib/ and the Android sources
+check_hosts.py apk <file.apk>    scans every entry of the built APK
+
+Run on every build, including after an upstream rebase: a new SDK, uploader or
+updater shows up here as a new host. Forbidden entries fail even if allowlisted.
+"""
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+URL = re.compile(rb'(?:https?|wss?)://([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)')
+DART_URI = re.compile(rb"Uri\.https?\(\s*['\"]([A-Za-z0-9.-]+)")
+FORBIDDEN = re.compile(
+    r'openstrap\.site|firebase|crashlytics|app-measurement|google-analytics'
+    r'|googletagmanager|sentry\.io|bugsnag|mixpanel|amplitude')
+FORBIDDEN_DEPS = re.compile(r'^  (firebase_\w+|_flutterfire_internals|sentry\w*|ota_update):', re.M)
+
+
+def hosts_in(data):
+    return {h.decode().lower() for rx in (URL, DART_URI) for h in rx.findall(data)}
+
+
+def main(argv):
+    allowed = {
+        line.split('#')[0].strip()
+        for line in (ROOT / 'tool/ci/allowed_hosts.txt').read_text().splitlines()
+    } - {''}
+    found = {}
+    if argv[1] == 'apk':
+        with zipfile.ZipFile(argv[2]) as apk:
+            for name in apk.namelist():
+                for h in hosts_in(apk.read(name)):
+                    found.setdefault(h, name)
+    else:
+        for base in ('lib', 'android/app/src'):
+            for f in (ROOT / base).rglob('*'):
+                if f.suffix in {'.dart', '.kt', '.java', '.xml', '.kts'} and 'l10n' not in f.parts:
+                    for h in hosts_in(f.read_bytes()):
+                        found.setdefault(h, str(f.relative_to(ROOT)))
+    if not found:
+        print('no hosts found at all: the scan is broken')
+        return 1
+    bad = {h: w for h, w in found.items() if h not in allowed or FORBIDDEN.search(h)}
+    for h, where in sorted(bad.items()):
+        print(f'::error::host not allowed: {h} (in {where})')
+    deps = FORBIDDEN_DEPS.findall((ROOT / 'pubspec.lock').read_text()) if argv[1] == 'apk' else []
+    for d in deps:
+        print(f'::error::forbidden dependency in pubspec.lock: {d}')
+    print(f'{len(found)} hosts seen, {len(bad)} rejected')
+    return 1 if bad or deps else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

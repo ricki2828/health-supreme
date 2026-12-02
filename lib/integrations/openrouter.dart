@@ -17,7 +17,7 @@ Uri openRouterAuthorizeUri(String redirectUri, String state, String challenge) =
       'code_challenge': challenge,
       'code_challenge_method': 'S256',
       'state': state,
-      'key_label': 'OpenStrap Edge',
+      'key_label': 'Health Supreme Edge',
     });
 
 /// Runs the sign-in and returns the new key. [auth] is the caller's handle

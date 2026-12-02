@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:archive/archive.dart';
 import 'package:notification_listener_service/notification_event.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -12,7 +11,6 @@ import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/state/prefs.dart';
 import 'package:openstrap_edge/notify/notification_relay.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
-import 'package:openstrap_edge/support/issue_report.dart';
 import 'package:openstrap_edge/ui2/onboarding/welcome.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -52,27 +50,6 @@ void main() {
     final path = await LocalDb.exportCopy(includePrefs: false);
     final tables = await tablesOf(path);
     expect(tables.where((t) => t.startsWith('backup_')), isEmpty);
-    // The uploader is compile-time gated and requires battery/Wi-Fi plugins.
-    expect(File('lib/telemetry/health_uploader.dart').readAsStringSync(),
-        contains('includePrefs: false'));
-  });
-
-  test('a full support report contains no backup settings or key signals', () async {
-    await env.wipe();
-    await setPrefs({'theme_choice': 'dark', 'coach_api_key_present': true});
-    final personal = await LocalDb.exportCopy();
-    expect((await exportedPrefs(personal))!['theme_choice'], ('string', 'dark'));
-    final app = AppState.forTesting();
-    addTearDown(app.dispose);
-    final report = await collectReport(app, const ReportDraft(
-      category: ReportCategory.sync, title: 'Sync', description: 'Details',
-      fullDatabase: true,
-    ));
-    final zip = ZipDecoder().decodeBytes(await report.zip.readAsBytes());
-    final payload = zip.files.singleWhere((f) => f.name == 'database.db.gz');
-    final db = File('${env.root.path}/support.db');
-    await db.writeAsBytes(gzip.decode(payload.content as List<int>));
-    expect((await tablesOf(db.path)).where((t) => t.startsWith('backup_')), isEmpty);
   });
 
   test('older backups with no extras still import', () async {
