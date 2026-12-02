@@ -55,6 +55,12 @@ jobs:
       - name: Flag-off build keeps cut features shut
         run: flutter test test/hs/flag_off_check.dart
       - run: python3 tool/ci/check_overlay_parity.py
+      - name: Vendored overlay package, analyze and its own tests
+        working-directory: packages/supreme_overlay
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
       - run: python3 -m unittest discover -s .github/scripts -p 'test_verify_apk.py'
       - name: Zone-dependent tests (+05:30, -04:00)
         run: |

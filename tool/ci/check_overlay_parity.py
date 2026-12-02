@@ -9,7 +9,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# The only permitted difference, exactly one line of one file:
 PUBSPEC = 'packages/supreme_overlay/pubspec.yaml'
+UPSTREAM_LINE = b'  sdk: ^3.13.0\n'
+OUR_LINE = b'  sdk: ^3.11.4\n'
 
 
 def blob(data):
@@ -23,8 +26,8 @@ def main():
     for path, sha in want.items():
         f = ROOT / path
         data = f.read_bytes() if f.is_file() else b''
-        if path == PUBSPEC:
-            data = data.replace(b'sdk: ^3.11.4', b'sdk: ^3.13.0')
+        if path == PUBSPEC and data.count(OUR_LINE) == 1:
+            data = data.replace(OUR_LINE, UPSTREAM_LINE)
         if blob(data) != sha:
             bad.append(path)
     extra = [str(f.relative_to(ROOT)) for f in (ROOT / 'packages/supreme_overlay/lib').rglob('*')
