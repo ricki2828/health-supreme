@@ -18,6 +18,12 @@ DART_URI = re.compile(rb"Uri\.https?\(\s*['\"]([A-Za-z0-9.-]+)")
 FORBIDDEN = re.compile(
     r'openstrap\.site|firebase|crashlytics|app-measurement|google-analytics'
     r'|googletagmanager|sentry\.io|bugsnag|mixpanel|amplitude')
+# Endpoint and removed-code strings that must not be in the APK in any form.
+APK_FORBIDDEN_STRINGS = (
+    '/health/upload', '/app/status', 'reports.openstrap.site', 'FIRMWARE FLASH',
+)
+# Too short to search for as a bare substring; URL matching still covers them.
+NOT_BARE = {'t.me'}
 FORBIDDEN_DEPS = re.compile(r'^  (firebase_\w+|_flutterfire_internals|sentry\w*|ota_update):', re.M)
 
 
@@ -33,11 +39,22 @@ def main(argv):
         lines = [line for line in lines if 'source-only' not in line]
     allowed = {line.split('#')[0].strip() for line in lines} - {''}
     found = {}
+    strings = {}
     if argv[1] == 'apk':
+        # A cut host fails even without a scheme in front of it.
+        cut = {line.split('#')[0].strip() for line in
+               (ROOT / 'tool/ci/allowed_hosts.txt').read_text().splitlines()
+               if 'source-only' in line} - NOT_BARE
+        needles = sorted(cut | set(APK_FORBIDDEN_STRINGS))
         with zipfile.ZipFile(argv[2]) as apk:
             for name in apk.namelist():
-                for h in hosts_in(apk.read(name)):
+                data = apk.read(name)
+                for h in hosts_in(data):
                     found.setdefault(h, name)
+                low = data.lower()
+                for n in needles:
+                    if n.lower().encode() in low:
+                        strings.setdefault(n, name)
     else:
         for base in ('lib', 'android/app/src'):
             for f in (ROOT / base).rglob('*'):
@@ -50,11 +67,13 @@ def main(argv):
     bad = {h: w for h, w in found.items() if h not in allowed or FORBIDDEN.search(h)}
     for h, where in sorted(bad.items()):
         print(f'::error::host not allowed: {h} (in {where})')
+    for s, where in sorted(strings.items()):
+        print(f'::error::cut string present: {s} (in {where})')
     deps = FORBIDDEN_DEPS.findall((ROOT / 'pubspec.lock').read_text()) if argv[1] == 'apk' else []
     for d in deps:
         print(f'::error::forbidden dependency in pubspec.lock: {d}')
     print(f'{len(found)} hosts seen, {len(bad)} rejected')
-    return 1 if bad or deps else 0
+    return 1 if bad or deps or strings else 0
 
 
 if __name__ == '__main__':
