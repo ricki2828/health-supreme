@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:notification_listener_service/notification_event.dart';
 import 'package:flutter/material.dart';

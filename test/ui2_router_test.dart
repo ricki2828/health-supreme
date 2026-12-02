@@ -706,8 +706,6 @@ void main() {
       expect(find.text('Calibration'), findsOneWidget);
       expect(find.text('WHOOP 5'), findsOneWidget);
     });
-
-  });
   });
 
   // An encrypted backup comes back off iCloud Drive or a mail attachment with
