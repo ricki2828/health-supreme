@@ -7,6 +7,7 @@ import '../../l10n/date_text.dart';
 // the MG connected and READY. Everything shown as a result is the band's own
 // category — labelled so — never a phone-side classification.
 
+import '../../hs_flags.dart';
 import '../../l10n/display_text.dart';
 import 'dart:async';
 
@@ -1001,6 +1002,7 @@ class _EcgDetailScreenState extends State<EcgDetailScreen> {
             ),
           ),
           const SizedBox(height: S.x4),
+          if (kHsCloudFeatures)
           ActionCard(
             l?.ecgAnalyzeNow ?? 'Analyze now',
             l?.ecgBandReported ?? 'Band-reported result',

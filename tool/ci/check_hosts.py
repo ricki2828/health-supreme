@@ -26,10 +26,12 @@ def hosts_in(data):
 
 
 def main(argv):
-    allowed = {
-        line.split('#')[0].strip()
-        for line in (ROOT / 'tool/ci/allowed_hosts.txt').read_text().splitlines()
-    } - {''}
+    # "# source-only": a cut feature whose code stays in the tree. It must not
+    # reach the built APK.
+    lines = (ROOT / 'tool/ci/allowed_hosts.txt').read_text().splitlines()
+    if argv[1] == 'apk':
+        lines = [line for line in lines if 'source-only' not in line]
+    allowed = {line.split('#')[0].strip() for line in lines} - {''}
     found = {}
     if argv[1] == 'apk':
         with zipfile.ZipFile(argv[2]) as apk:

@@ -39,8 +39,8 @@ jobs:
       - run: python3 -m unittest discover -s .github/scripts -p 'test_verify_apk.py'
       - name: Zone-dependent tests (+05:30, -04:00)
         run: |
-          TZ=Asia/Kolkata flutter test --concurrency=1 test/whoop_freeze_golden_test.dart test/adapters/miscale_test.dart
-          TZ=America/New_York flutter test --concurrency=1 test/whoop_freeze_golden_test.dart test/adapters/miscale_test.dart
+          TZ=Asia/Kolkata flutter test --concurrency=1 --dart-define=HS_CLOUD_FEATURES=true test/whoop_freeze_golden_test.dart test/adapters/miscale_test.dart
+          TZ=America/New_York flutter test --concurrency=1 --dart-define=HS_CLOUD_FEATURES=true test/whoop_freeze_golden_test.dart test/adapters/miscale_test.dart
 
   suite:
     runs-on: ubuntu-latest

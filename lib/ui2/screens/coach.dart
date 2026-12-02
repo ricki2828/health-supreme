@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../hs_flags.dart';
 import 'coach_text.dart';
 // COACH — the door onto the agentic AI that was already built.
 //
@@ -56,6 +57,7 @@ const Color kCoachAccent = C.purple;
 /// process just could not read it through a locked keychain, and hiding the
 /// button there would tell a configured user their coach had vanished.
 bool coachReady(BuildContext c) {
+  if (!kHsCloudFeatures) return false;
   try {
     final cfg = c.watch<CoachConfig>();
     return cfg.configured || cfg.keyUnreadable;
@@ -70,6 +72,7 @@ bool coachReady(BuildContext c) {
 /// that into a plain "not configured" — so a tap handler asking [coachReady]
 /// sends a fully configured user to the setup form every time.
 bool coachReadyNow(BuildContext c) {
+  if (!kHsCloudFeatures) return false;
   try {
     final cfg = c.read<CoachConfig>();
     return cfg.configured || cfg.keyUnreadable;

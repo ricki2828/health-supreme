@@ -27,6 +27,7 @@ import '../../l10n/date_text.dart';
 // data layer. They live here rather than in a fourth file because there are
 // only three of them and they are read together.
 
+import '../../hs_flags.dart';
 import 'dart:async';
 import 'dart:ui' as ui show TextDirection;
 
@@ -2403,7 +2404,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         ],
         const SizedBox(height: S.x3),
         const DetectedActivitiesCard(),
-        const TelemetryNotice(),
+        if (kHsCloudFeatures) const TelemetryNotice(),
         if (_loading)
           const Center(child: CircularProgressIndicator())
         else if (_failed)
@@ -2580,7 +2581,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       if (widget.data == null)
         WearableCells(kHomeWearableRows, date: isToday ? null : _day),
 
-      const TelemetryNotice(),
+      if (kHsCloudFeatures) const TelemetryNotice(),
 
       if (bare) ...[
         // A live workout holds derivation, so a bare day with a session open
@@ -2665,7 +2666,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
 
         const SizedBox(height: S.x3),
         const DetectedActivitiesCard(),
-        const CommunityNudge(),
+        if (kHsCloudFeatures) const CommunityNudge(),
 
         // ── the rollup was withheld, not absent ──
         if (stale != null) ...[const SizedBox(height: S.x3), stale],
@@ -2715,7 +2716,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       // The coach, set up or not, on every ordinary or bare today.
       if (isToday) ...[
         const SizedBox(height: S.x4),
-        coachChip(c),
+        if (kHsCloudFeatures) coachChip(c),
       ],
       // The Today guide starts on the strain ring, which a bare past day does not draw.
       if (isToday) const HelpEntry(topic: GuideTopic.today),
@@ -3046,7 +3047,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     return Column(children: [
       planBody,
       const SizedBox(height: S.x3),
-      _briefingDoor(c, d),
+      if (kHsCloudFeatures) _briefingDoor(c, d),
     ]);
   }
 

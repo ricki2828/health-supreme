@@ -23,6 +23,7 @@
 // than at each site — one gate is how the rule stays true when the next emit
 // site is added.
 
+import '../hs_flags.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -274,7 +275,7 @@ class NotificationCenter {
     if (windDownMin == null) {
       await svc.cancel(NotificationService.idWindDown);
       // The bridge holds its own copy of the wind-down: cancel that too.
-      unawaited(hueWindDownAt(null));
+      if (kHsCloudFeatures) unawaited(hueWindDownAt(null));
     }
     // The check-in and the medication band follow the same rule as the
     // movement nudge below: cancel what the user just switched off, and
@@ -522,7 +523,7 @@ class NotificationCenter {
     if (!at.isAfter(now)) at = at.add(const Duration(days: 1));
     // Not awaited: a bridge that is off the network sits on its timeouts, and
     // the arms after this one must not wait for it.
-    unawaited(hueWindDownAt(at));
+    if (kHsCloudFeatures) unawaited(hueWindDownAt(at));
   }
 
   /// The wind-down copy. Names the LEARNED bedtime, not the slot plus the

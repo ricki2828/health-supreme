@@ -1,4 +1,5 @@
 import '../../l10n/display_text.dart';
+import '../../hs_flags.dart';
 import 'step_calibration.dart';
 // Settings, and editing the profile.
 //
@@ -1017,7 +1018,7 @@ class MoreSettingsView extends StatelessWidget {
                       onTap: () => goto(c, const StepCalibrationScreen())),
                 ]),
                 settingsGroup(c, l?.settingsGroupPrivacy ?? 'Privacy', [
-                  SetRow(LucideIcons.bug, C.orange,
+                  if (kHsCloudFeatures) SetRow(LucideIcons.bug, C.orange,
                       l?.settingsCrashReportsRowTitle ?? 'Crash reports',
                       sub: l?.settingsCrashReportsRowSub ??
                           'Crash reports and usage counts, tied to a random install ID. No health data',
@@ -1026,7 +1027,7 @@ class MoreSettingsView extends StatelessWidget {
                   // The food log's one outbound call. Named by what it sends,
                   // not by the feature it powers — a scan is the only thing
                   // that triggers it and the barcode is the whole payload.
-                  SetRow(LucideIcons.scanBarcode, C.domFood,
+                  if (kHsCloudFeatures) SetRow(LucideIcons.scanBarcode, C.domFood,
                       l?.settingsBarcodeLookupRowTitle ??
                           'Look barcodes up online',
                       sub: l?.settingsBarcodeLookupRowSub ??

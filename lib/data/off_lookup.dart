@@ -33,6 +33,7 @@
 // data must not be used for medical purposes; [FoodSource.barcode] exists so
 // it can never be ranked as a panel the user read off a pack.
 
+import '../hs_flags.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -82,7 +83,7 @@ const _userAgent =
 const kOffConsentKey = 'nutrition.barcode_lookup';
 
 bool get offLookupAllowed =>
-    Prefs.loaded && Prefs.getBool(kOffConsentKey, true);
+    kHsCloudFeatures && Prefs.loaded && Prefs.getBool(kOffConsentKey, true);
 
 /// Record the choice, and say whether it was actually RECORDED.
 ///

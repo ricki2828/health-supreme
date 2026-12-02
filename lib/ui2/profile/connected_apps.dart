@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../hs_flags.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -50,7 +51,7 @@ class _ConnectedAppsState extends State<ConnectedApps> {
   Future<void> _load() async {
     await _intervals.load();
     final w = await weatherEnabled(), cal = await calendarEnabled();
-    final hue = await HueBridge.load();
+    final hue = kHsCloudFeatures ? await HueBridge.load() : null;
     String? roomName;
     final room = await hueRoom();
     if (hue != null && room != null) {
@@ -310,12 +311,12 @@ class _ConnectedAppsState extends State<ConnectedApps> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x4, S.x10),
               children: [
-                settingsGroup(c, t('AI'), [
+                if (kHsCloudFeatures) settingsGroup(c, t('AI'), [
                   SetRow(LucideIcons.sparkles, C.purple, t('AI coach'),
                       sub: coachSubtitle(c) ?? t('Not set up'),
                       onTap: () => goto(c, const CoachSetup())),
                 ]),
-                settingsGroup(c, t('Training'), [
+                if (kHsCloudFeatures) settingsGroup(c, t('Training'), [
                   SetRow(LucideIcons.chartLine, C.blue, 'intervals.icu',
                       sub: _intervals.authFailed
                           ? t('Sign-in expired. Tap to reconnect.')
@@ -327,19 +328,21 @@ class _ConnectedAppsState extends State<ConnectedApps> {
                       value: _intervals.signedIn ? on : '',
                       onTap: _tapIntervals),
                 ]),
-                settingsGroup(c, t('Coach context'), [
+                settingsGroup(c, t(kHsCloudFeatures ? 'Coach context' : 'Outdoor'), [
                   SetRow(LucideIcons.cloudSun, C.teal, t('Weather and air'),
-                      sub: t('Lets the coach check weather, air quality and pollen, and adds a heat note to outdoor workouts. $kWeatherAttribution'),
+                      sub: t(kHsCloudFeatures
+                          ? 'Lets the coach check weather, air quality and pollen, and adds a heat note to outdoor workouts. $kWeatherAttribution'
+                          : 'Adds a heat note to outdoor workouts. $kWeatherAttribution'),
                       value: _weather ? on : off,
                       chevron: false,
                       onTap: _tapWeather),
-                  SetRow(LucideIcons.calendar, C.indigo, t('Calendar'),
+                  if (kHsCloudFeatures) SetRow(LucideIcons.calendar, C.indigo, t('Calendar'),
                       sub: t('Lets the coach read your calendar and add events you approve'),
                       value: _calendar ? on : off,
                       chevron: false,
                       onTap: _tapCalendar),
                 ]),
-                settingsGroup(c, t('Home'), [
+                if (kHsCloudFeatures) settingsGroup(c, t('Home'), [
                   SetRow(LucideIcons.lightbulb, C.yellow, 'Philips Hue',
                       sub: _hue == null
                           ? t('Sunrise before your alarm, dim lights at wind-down')

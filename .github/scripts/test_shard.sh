@@ -36,4 +36,4 @@ if [ "${TEST_SHARD_LIST_ONLY:-}" = 1 ]; then
   printf '%s\n' "${files[@]}"
   exit 0
 fi
-flutter test --concurrency=1 --reporter=expanded "${files[@]}"
+flutter test --concurrency=1 --reporter=expanded --dart-define=HS_CLOUD_FEATURES=true "${files[@]}"
