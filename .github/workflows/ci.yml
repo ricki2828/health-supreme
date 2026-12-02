@@ -54,6 +54,7 @@ jobs:
           grep -q 'host not allowed: openrouter.ai' canary.txt
       - name: Flag-off build keeps cut features shut
         run: flutter test test/hs/flag_off_check.dart
+      - run: python3 tool/ci/check_overlay_parity.py
       - run: python3 -m unittest discover -s .github/scripts -p 'test_verify_apk.py'
       - name: Zone-dependent tests (+05:30, -04:00)
         run: |
@@ -77,6 +78,34 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: bash .github/scripts/test_shard.sh ${{ matrix.shard }} 6
+
+  # Health Supreme screens. Until baselines are committed this writes them, for
+  # the lead to look at; after that it compares.
+  goldens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Render or compare
+        run: |
+          mode=""
+          [ -d test/hs/goldens ] || mode="--update-goldens"
+          flutter test $mode test/hs/*_golden.dart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hs-goldens
+          path: |
+            test/hs/goldens/
+            test/hs/failures/
+          if-no-files-found: ignore
 
   apk:
     runs-on: ubuntu-latest

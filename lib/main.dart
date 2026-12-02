@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'hs/start.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:provider/provider.dart';
 
@@ -193,6 +194,8 @@ Future<void> main() async {
               debugPrint('[main] CoachConfig.load failed/timed out: $e'),
         ),
   );
+
+  startHsOverlay();
 
   runApp(
     MultiProvider(

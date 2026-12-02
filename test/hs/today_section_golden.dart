@@ -1,0 +1,45 @@
+// Run by the CI "goldens" job, not by the test shards (no _test suffix).
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/today_section.dart';
+import 'package:openstrap_edge/ui2/theme.dart';
+
+import '../support/bundled_fonts.dart';
+import 'hs_fakes.dart';
+
+const _healthAge = {
+  'value': 47.2, 'chrono_age': 45, 'offset_y': 2.2, 'band_y': 3, 'change_28d': -0.4, 'trend': true,
+  'computed_on': '2026-11-24', 'label': 'lifestyle score, population-median referent',
+  'factors': [
+    {'key': 'vo2', 'years': -2.1, 'status': 'ok'},
+    {'key': 'alcohol', 'years': 1.2, 'status': 'ok'},
+    {'key': 'sleep', 'years': 0.9, 'status': 'estimated'},
+  ],
+};
+
+void main() {
+  setUpAll(loadFonts);
+
+  Future<void> shot(WidgetTester tester, String name, FakeServer server, MemoryTokens tokens) async {
+    tester.view.physicalSize = const Size(412 * 2, 915 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final host = hostFor(server, tokens);
+    await tester.runAsync(host.load);
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.dark),
+      home: Scaffold(
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: HsTodaySection(host: host),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
+  }
+
+  testWidgets('linked with a Health Age', (t) => shot(t, 'today_overlay', FakeServer(healthAge: _healthAge), MemoryTokens('tok')));
+  testWidgets('not linked', (t) => shot(t, 'today_link', FakeServer(), MemoryTokens()));
+}
