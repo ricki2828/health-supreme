@@ -48,7 +48,7 @@ void main() {
             data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)),
             child: child!,
           ),
-          home: HsSessionScreen(load: () async => detail),
+          home: HsSessionScreen(load: (_) async => detail),
         ));
         await t.pumpAndSettle();
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));

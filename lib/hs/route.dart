@@ -27,7 +27,11 @@ const double _moveM = 5;
 const int _gapMs = 5000;
 
 class HsMove {
-  const HsMove({required this.metres, required this.sprints, required this.topMps, required this.coveredMs});
+  const HsMove(
+      {required this.metres, required this.sprints, required this.topMps, required this.coveredMs, this.sparse = false});
+
+  /// Fixes more than 1.5 s apart on average.
+  final bool sparse;
   final double metres, topMps;
   final int sprints;
 
@@ -45,7 +49,10 @@ HsFix _mean(List<HsFix> f) => (
       ms: f.fold(0, (a, b) => a + b.ms) ~/ f.length,
       lat: f.fold(0.0, (a, b) => a + b.lat) / f.length,
       lng: f.fold(0.0, (a, b) => a + b.lng) / f.length,
-      accuracy: null,
+      // Of the fixes that say; a missing figure is not a perfect one.
+      accuracy: f.every((x) => x.accuracy == null)
+          ? null
+          : f.fold(0.0, (a, b) => a + (b.accuracy ?? 0)) / f.where((x) => x.accuracy != null).length,
     );
 
 /// Unbroken stretches of the window, at most one fix a second.
@@ -75,15 +82,17 @@ List<List<HsFix>> _stretches(Iterable<HsFix> fixes, int fromMs, int toMs) {
 
 /// The fixes within [fromMs, toMs), which must be in time order.
 HsMove hsMove(Iterable<HsFix> fixes, {int fromMs = 0, int toMs = 1 << 62}) {
-  var metres = 0.0, top = 0.0, covered = 0, sprints = 0;
+  var metres = 0.0, top = 0.0, covered = 0, sprints = 0, steps = 0;
   for (final s in _stretches(fixes, fromMs, toMs)) {
     covered += s.last.ms - s.first.ms;
+    steps += s.length - 1;
     // Distance: lightly smoothed positions, counted in moves of [_moveM].
     var anchor = s.first;
     for (var i = 1; i < s.length; i++) {
       final p = i + 1 < s.length ? _mean([s[i - 1], s[i], s[i + 1]]) : s[i];
       final m = _metres(anchor, p);
-      if (m >= _moveM) {
+      // A vaguer fix has to move further before it counts.
+      if (m >= math.max(_moveM, (s[i].accuracy ?? 0) / 2)) {
         metres += m;
         anchor = p;
       }
@@ -103,5 +112,10 @@ HsMove hsMove(Iterable<HsFix> fixes, {int fromMs = 0, int toMs = 1 << 62}) {
       if (fast == 2) sprints++;
     }
   }
-  return HsMove(metres: metres, sprints: sprints, topMps: top, coveredMs: covered);
+  return HsMove(
+      metres: metres,
+      sprints: sprints,
+      topMps: top,
+      coveredMs: covered,
+      sparse: steps > 0 && covered / steps > 1500);
 }

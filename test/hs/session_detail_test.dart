@@ -24,7 +24,7 @@ class FakeData implements HsSessionData {
   final bool fail, rawKept, gps;
 
   @override
-  Future<List<HsFix>> route(int from, int to) async =>
+  Future<List<HsFix>?> route(int from, int to) async =>
       gps ? track([for (var i = 0; i < 100; i++) ...[(50, 2.0), (4, 6.5)]], fromMs: from * 1000) : const [];
 
   @override

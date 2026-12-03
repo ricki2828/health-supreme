@@ -20,15 +20,43 @@ String _hhmm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toS
 String _title(String kind) => '${kind[0].toUpperCase()}${kind.substring(1)}';
 
 class HsSessionScreen extends StatefulWidget {
-  const HsSessionScreen({super.key, required this.load});
-  final Future<HsSessionDetail?> Function() load;
+  const HsSessionScreen({super.key, required this.load, this.share});
+
+  /// [onScreen] says whether this screen is still the one being looked at.
+  final Future<HsSessionDetail?> Function(bool Function() onScreen) load;
+
+  /// Forget a refused watch route, so loading asks again.
+  final Future<void> Function(HsSessionDetail)? share;
 
   @override
   State<HsSessionScreen> createState() => _HsSessionScreenState();
 }
 
 class _HsSessionScreenState extends State<HsSessionScreen> {
-  late final Future<HsSessionDetail?> _detail = widget.load();
+  late Future<HsSessionDetail?> _detail = _load();
+
+  Future<HsSessionDetail?> _load() =>
+      widget.load(() => mounted && (ModalRoute.of(context)?.isCurrent ?? true));
+
+  bool _sharing = false;
+
+  Future<void> _share(HsSessionDetail d) async {
+    if (_sharing) return; // a second tap would load over the first's question
+    _sharing = true;
+    try {
+      await widget.share!(d);
+      if (!mounted) return;
+      final next = _load();
+      setState(() {
+        _detail = next;
+      });
+      await next;
+    } catch (_) {
+      // The refusal stands; the button is still there.
+    } finally {
+      _sharing = false;
+    }
+  }
 
   @override
   Widget build(BuildContext c) {
@@ -126,6 +154,15 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
               Text('Heart rate covers ${d.figures.coveragePct}% of the session.', style: t.label),
           ]),
         ],
+        if (d.routeDeclined) ...[
+          const SizedBox(height: S.x3),
+          Text('The watch route was not shared.', style: t.label),
+          if (widget.share != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(onPressed: () => _share(d), child: const Text('Share the watch route')),
+            ),
+        ],
         _head(
             t,
             switch (d.earlier.length) {
@@ -167,6 +204,7 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
               'GPS figures are approximate${d.quarterMoves.isEmpty ? '' : ', and quarters may not add up to the total'}.',
               style: t.label),
           if (share < 90) Text('The route covers $share% of the session.', style: t.label),
+          if (m.sparse) Text('This route has few GPS points, so short sprints are missed.', style: t.label),
         ],
       ]),
     ];

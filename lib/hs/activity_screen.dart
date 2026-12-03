@@ -14,6 +14,7 @@ import 'activities.dart';
 import 'launch.dart';
 import 'overlay_host.dart';
 import 'timeline.dart';
+import 'watch_route.dart';
 import 'today_section.dart' show hsOverlayTheme;
 
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -209,9 +210,13 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
         final repo = context.read<AppState>().repo;
         Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (_) => HsSessionScreen(
-                load: () => hsLoadSession(
-                    HsLocalSessionData((id) async => await repo?.getWorkout(id) ?? <String, dynamic>{}),
-                    row))));
+                  load: (onScreen) => hsLoadSession(
+                      HsLocalSessionData((id) async => await repo?.getWorkout(id) ?? <String, dynamic>{},
+                          onScreen: onScreen),
+                      row),
+                  share: (d) async => HsWatchRoutes(await hsRouteDir(), imports: hsImportedWorkouts)
+                      .forgetRefusal(d.start.millisecondsSinceEpoch ~/ 1000, d.end.millisecondsSinceEpoch ~/ 1000),
+                )));
       },
       child: _row(t, s),
     );

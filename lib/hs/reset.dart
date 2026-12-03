@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'daybook.dart';
+import 'watch_route.dart';
 import 'overlay_host.dart';
 import 'overnight_service.dart';
 import 'sleep_model.dart';
@@ -69,6 +70,7 @@ Future<bool> hsDeleteServerCopy(BuildContext context) async {
 /// Best effort: a failure here must not stop the database wipe.
 Future<void> hsForgetOverlay() async {
   hsDeleteDaybook();
+  hsDeleteRoutes();
   HsSleepModel.instance.value?.clear();
   // Synchronous, so it is done before the wipe goes on. The root is known
   // whenever capture has been started.

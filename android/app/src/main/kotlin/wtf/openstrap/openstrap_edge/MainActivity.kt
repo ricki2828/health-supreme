@@ -82,6 +82,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onDestroy() {
         if (isFinishing) BackupFolderBridge.cancelPicker()
         if (CompanionBridge.currentActivity === this) {
+            HsExerciseRoute.cancel()
             CompanionBridge.currentActivity = null
         }
         super.onDestroy()
