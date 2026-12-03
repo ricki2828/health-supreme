@@ -34,6 +34,12 @@ String factorName(String key) => switch (key) {
       _ => 'Other',
     };
 
+/// The shared wording says a "recent" VO2 is needed, but an old one still
+/// counts (marked estimated): this is only missing when none was ever sent.
+String hsNeedText(String why) => why == 'need_vo2'
+    ? 'A fitness (VO2) estimate from a run or a Cooper test'
+    : HealthAgeTile.needText(why);
+
 /// Where a factor's value came from. [source] is the server's
 /// `measured | self | estimate`. Unknown means no chip: never a guess.
 ({String label, Color dot})? factorChip(FactorStatus status, String? source) {
@@ -86,7 +92,7 @@ class HsHealthAgeTile extends StatelessWidget {
         for (final w in why.isEmpty ? const ['other'] : why)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text('•  ${HealthAgeTile.needText(w)}', style: _text(14)),
+            child: Text('•  ${hsNeedText(w)}', style: _text(14)),
           ),
       ];
 
