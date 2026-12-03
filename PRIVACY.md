@@ -9,10 +9,11 @@ not affiliated with, sponsored by, or endorsed by WHOOP, Inc.
 
 - No cloud features: no account, no analytics, no crash reporting, no issue
   reports, no database upload, no AI coach.
-- Your health data is stored on your phone. The only server it is sent to is
-  your own, and only after you link it.
+- Your health data is stored on your phone. The only server the app uploads it
+  to is `companion.taiaroa.xyz`, the maintainer's own, and only after you link
+  it. The address is fixed when the app is built.
 
-## Your own server (off until you link it)
+## The server (off until you link it)
 
 Linking goes through Telegram. Once linked, the app sends to your server:
 
@@ -22,8 +23,8 @@ Linking goes through Telegram. Once linked, the app sends to your server:
 - your daily check-in answers.
 
 Nights from before you linked are sent only if you say yes when asked (at most
-35). The app reads back your Health Age and the check-in data your other apps
-shared with the same server.
+35). The app reads back your Health Age, and the check-in data and week plan
+your other apps shared with the same server.
 
 **Switch off** deletes what only this app sent and makes the phone forget the
 link. Check-in answers and Health Age history are shared with your other apps
@@ -47,11 +48,14 @@ Any request shows the receiving service your IP address.
 
 - Android cloud backup and device-to-device transfer are switched off.
 - **Health Connect** (optional): daily values can be written to it, and an import
-  you start can read from it.
+  you start can read from it. Once you have allowed workout access, workouts are
+  also read from it in the background, up to hourly (switch on the Workouts
+  screen). What is read stays on the phone.
 - **Location** is read while you record a workout, and routes stay on the phone.
 - **Notification access** (optional) is used to buzz your strap.
-- **Tasker** (optional): a "sync complete" or "double tap" broadcast can be read
-  by other apps on this phone.
+- **Broadcasts to other apps:** after every complete strap sync the app sends a
+  "sync complete" broadcast (record count and time) that any app on this phone
+  can receive. A "double tap" broadcast is sent only if you set that gesture.
 - Exports and backup copies go only where you save or share them. A folder that
   syncs to a cloud service will upload what is put in it.
 
