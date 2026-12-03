@@ -118,6 +118,15 @@ HsMeasured? hsMeasuredFromDay(
   );
 }
 
+/// Whether Edge found a night in this row, sent yet or not (still settling,
+/// partial, imported): an approximate night must not stand in for it.
+bool hsEdgeHasNight(Map<String, dynamic> row) {
+  final sleep = SeriesCodec.decodePayloadJson(row['payload_json'])?['sleep'];
+  final window = sleep is Map ? sleep['window'] : null;
+  final value = window is Map ? window['value'] : null;
+  return value is Map && value['onset_ms'] is num;
+}
+
 /// What has been sent, and from which day on. Without a backfill, only days
 /// from the link day are ever sent.
 class HsCollector {
@@ -242,8 +251,8 @@ class HsCollector {
   /// The server said the overlay is off: nothing earlier is ever sent for this
   /// link unless the runner links again.
   Future<void> gateOff() async {
-    await load();
     _epoch++;
+    await load();
     _since = hsDay(now());
     _offer = 0;
     _off = true;
@@ -293,7 +302,7 @@ class HsCollector {
       if (_sent[id] == stamp) continue;
       final row = meta == null ? null : await days.day(id);
       var m = row == null ? null : hsMeasuredFromDay(row, today: today, now: now());
-      if (extra != null && m?.coveragePct == null) m = _merged(extra, m);
+      if (extra != null && (row == null || !hsEdgeHasNight(row))) m = _merged(extra, m);
       if (epoch != _epoch) break;
       if (m == null) {
         // Nothing to send until the row changes; do not decode it every tick.

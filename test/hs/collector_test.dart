@@ -169,6 +169,23 @@ void main() {
     expect(filled.firstWhere((m) => m['day'] == ago(1))['steps'], 9000);
   });
 
+  test('an approximate night never stands in for a night still settling', () async {
+    final server = _Server();
+    final queue = HsUploadQueue(transport: server, token: () => 'tok', onUnauthorized: () async {});
+    final row = fakeDayRow(today);
+    final payload = jsonDecode(row['payload_json'] as String) as Map<String, dynamic>;
+    row['payload_json'] = jsonEncode({...payload, 'data_edge_sec': null});
+    final collector = HsCollector(
+        days: FakeDays([row]),
+        now: () => kNow,
+        approx: (day) async => day == today
+            ? HsMeasured(day: day, source: 'strap', computedAt: kNow, coveragePct: 70)
+            : null);
+    await collector.begin();
+    await collector.collect(queue);
+    expect(queue.length, 0);
+  });
+
   test('a permanent error drops that item instead of blocking the queue', () async {
     final server = _Server()..status = 413;
     final queue = HsUploadQueue(transport: server, token: () => 'tok', onUnauthorized: () async {});

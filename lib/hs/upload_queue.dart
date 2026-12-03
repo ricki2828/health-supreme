@@ -154,8 +154,9 @@ class HsUploadQueue {
           if (identical(_items[key]?.body, item.body)) _items.remove(key);
           await _persist();
         case 404:
-          await clear(); // the gate is off: drop everything, never backfill
+          // The gate is off: stop the collector first, then drop everything.
           await onGateOff?.call();
+          await clear();
           return;
         case 401:
           await onUnauthorized();
