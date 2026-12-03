@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -546,9 +547,9 @@ ShellDomain domainForRoute(String route) => switch (routePath(route)) {
 /// `/ai/*` used to be in that list too. It now lands on the briefing itself,
 /// which also carries the exact snapshot that was sent to produce it.
 Widget? screenForRoute(String route) => switch (routePath(route)) {
-      kRouteAiMorning =>
+      kRouteAiMorning when kHsCloudFeatures =>
         const AiBriefingScreen(period: BriefingPeriod.morning),
-      kRouteAiEvening =>
+      kRouteAiEvening when kHsCloudFeatures =>
         const AiBriefingScreen(period: BriefingPeriod.evening),
       kRouteJournalCompose => const JournalCompose(),
       kRouteBreathing => const CalmBreathing(),

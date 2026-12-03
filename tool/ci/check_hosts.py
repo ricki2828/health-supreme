@@ -54,7 +54,7 @@ def main(argv):
                     found.setdefault(h, name)
                 low = data.lower()
                 for n in needles:
-                    if n.lower().encode() in low:
+                    if n.lower().encode() in low or n.lower().encode('utf-16-le') in low:
                         strings.setdefault(n, name)
     else:
         for base in ('lib', 'android/app/src'):

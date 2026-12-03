@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -36,6 +36,21 @@ jobs:
           name: pubspec-lock
           path: pubspec.lock
       - run: flutter analyze
+      - name: The APK scan can fail (planted cut strings)
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('canary.zip', 'w') as z:
+              z.writestr('lib/a.so', b'..intervals.icu..')
+              z.writestr('lib/b.so', 'FIRMWARE FLASH'.encode('utf-16-le'))
+          PY
+          if python3 tool/ci/check_hosts.py apk canary.zip > canary.txt; then
+            echo "::error::scan passed a planted string"; exit 1
+          fi
+          grep -q 'intervals.icu' canary.txt
+          grep -q 'FIRMWARE FLASH' canary.txt
+      - name: Flag-off build keeps cut features shut
+        run: flutter test test/hs/flag_off_check.dart
       - run: python3 -m unittest discover -s .github/scripts -p 'test_verify_apk.py'
       - name: Zone-dependent tests (+05:30, -04:00)
         run: |
@@ -52,7 +67,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -70,7 +85,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -100,7 +115,9 @@ jobs:
           "$tools/aapt2" dump badging "$apk" > badging.txt
           grep -E "^package: name='xyz\.taiaroa\.healthsupreme'" badging.txt
           grep -E "^application-label:'Health Supreme'" badging.txt
-          ! grep -E 'REQUEST_INSTALL_PACKAGES' badging.txt
+          if grep -q REQUEST_INSTALL_PACKAGES badging.txt; then
+            echo "::error::install permission present"; exit 1
+          fi
           "$tools/apksigner" verify --print-certs "$apk" > certs.txt
           grep -i "$(echo "$CERT_SHA256" | tr -d ' ')" certs.txt
           python3 tool/ci/check_hosts.py apk "$apk"

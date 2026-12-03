@@ -5,6 +5,7 @@
 // sent to auth.openai.com and api.openai.com.
 // https://developers.openai.com/siwc/token-sharing-open-source
 
+import '../hs_flags.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -22,10 +23,10 @@ import 'package:uuid/uuid.dart';
 import '../sync/reset_gate.dart';
 import 'coach_chatgpt_jwks.dart';
 
-const kChatGptIssuer = 'https://auth.openai.com';
+const kChatGptIssuer = kHsCloudFeatures ? 'https://auth.openai.com' : '';
 
 /// Both the OAuth `resource` and the Responses API base requests go to.
-const kChatGptApiBase = 'https://api.openai.com/v1';
+const kChatGptApiBase = kHsCloudFeatures ? 'https://api.openai.com/v1' : '';
 const kChatGptUsageUrl = 'https://chatgpt.com/settings/usage';
 const kOpenAiTermsUrl = 'https://openai.com/policies/terms-of-use/';
 const kOpenAiUsagePoliciesUrl = 'https://openai.com/policies/usage-policies/';

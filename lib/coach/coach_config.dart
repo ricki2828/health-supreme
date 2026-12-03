@@ -3,6 +3,7 @@
 // SharedPreferences. NOTHING here ever touches our backend — the key stays on the
 // device and the app calls the OpenAI-compatible provider directly.
 
+import '../hs_flags.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -37,7 +38,8 @@ enum CoachApi {
   /// Also migrates settings saved before an API choice existed.
   static CoachApi defaultFor(String baseUrl) {
     final base = baseUrl.trim().isEmpty ? CoachConfig.defaultBaseUrl : baseUrl;
-    return coachEndpointOrigin(base) == 'https://api.openai.com'
+    return kHsCloudFeatures &&
+        coachEndpointOrigin(base) == 'https://api.openai.com'
         ? responses
         : chatCompletions;
   }
@@ -164,7 +166,8 @@ class CoachConfig extends ChangeNotifier {
   /// app in the foreground, where the device is unlocked by definition.
   static const _kKeyPresent = 'coach_api_key_present';
 
-  static const String defaultBaseUrl = 'https://api.openai.com/v1';
+  static const String defaultBaseUrl =
+      kHsCloudFeatures ? 'https://api.openai.com/v1' : '';
 
   /// FIRST-UNLOCK, not the plugin's default WHEN-UNLOCKED.
   ///

@@ -6,8 +6,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const kGithubUrl = 'https://github.com/Health Supreme/edge';
-const kRedditUrl = 'https://www.reddit.com/r/Health Supreme/';
+const kGithubUrl = 'https://github.com/ricki2828/health-supreme';
+const kRedditUrl = 'https://www.reddit.com/r/OpenStrap/';
 const kDiscordUrl = 'https://discord.gg/dUXds5MWkd';
 const kSponsorUrl = 'https://github.com/sponsors/abdulsaheel';
 
