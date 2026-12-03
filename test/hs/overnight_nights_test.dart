@@ -31,8 +31,7 @@ void main() {
     expect((n.offsetSec - n.onsetSec) / 60, closeTo(480, 10));
     expect(n.rhr, 48);
     expect(n.hrvMs, closeTo(40, 0.5));
-    // Ten of the window's thirteen hours.
-    expect(n.coveragePct, closeTo(76.9, 0.2));
+    expect(n.coveragePct, greaterThan(99));
   });
 
   test('missing seconds lower the coverage', () {
@@ -40,7 +39,7 @@ void main() {
       for (final s in night(from))
         if (s.sec % 2 == 0) s,
     ];
-    expect(read(thin)!.coveragePct, closeTo(38.5, 1));
+    expect(read(thin)!.coveragePct, closeTo(50, 1));
   });
 
   test('a two-hour dropout stays one night and counts as missing', () {
@@ -51,7 +50,7 @@ void main() {
     final n = read(holed)!;
     expect(n.onsetSec, closeTo(from + 3600, 300));
     expect(n.offsetSec, closeTo(from + 9 * 3600, 300));
-    expect(n.coveragePct, closeTo(61.5, 1));
+    expect(n.coveragePct, closeTo(75, 1));
     expect(n.sendable, isTrue);
   });
 
@@ -63,14 +62,31 @@ void main() {
     expect(read(thin)!.sendable, isFalse);
   });
 
-  test('a short night is not sendable however well covered', () {
-    const n = HrOnlyNight(
-      onsetSec: 0,
-      offsetSec: 3 * 3600 - 1,
-      rhr: 50,
-      hrvMs: null,
-      coveragePct: 90,
-    );
+  /// An hour awake, then [hours] near 52, then [tail] seconds awake.
+  List<HrSample> shaped(double hours, {int tail = 3600}) {
+    final low = (hours * 3600).round();
+    return [
+      for (var i = 0; i < 3600 + low + tail; i++)
+        HrSample(from + i, i < 3600 || i >= 3600 + low ? 74 : 52),
+    ];
+  }
+
+  test('a clean seven-hour night is fully covered and sendable', () {
+    final n = read(shaped(7))!;
+    expect(n.coveragePct, greaterThan(99));
+    expect(n.sendable, isTrue);
+  });
+
+  test('a night cut off by a dropout is measured to the window end', () {
+    // Asleep 23:00 to 05:00, then nothing: six of the eleven hours to 10:00.
+    final n = read(shaped(6, tail: 0))!;
+    expect(n.coveragePct, closeTo(54.5, 1));
+    expect(n.sendable, isFalse);
+  });
+
+  test('a short fragment is not sendable however complete', () {
+    final n = read(shaped(2.5))!;
+    expect(n.coveragePct, greaterThan(99));
     expect(n.sendable, isFalse);
   });
 

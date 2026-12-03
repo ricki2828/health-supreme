@@ -17,6 +17,7 @@ void main() {
     rhr: 48,
     hrvMs: 40,
     coveragePct: coverage,
+    hrSec: 7 * 3600,
   );
   final noon = DateTime(2026, 12, 4, 12);
 

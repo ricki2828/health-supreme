@@ -35,8 +35,12 @@ class HrOnlyNight {
   /// Median five-minute RMSSD, for display only: not yet checked against a
   /// motion-scored night, so it is not to be uploaded.
   final double? hrvMs;
-  /// Share of the capture window with a heart rate, not of the dip.
+  /// Share with a heart rate of the span from onset to offset; an end that is a
+  /// dropout is stretched to the capture window, so it cannot flatter.
   final double coveragePct;
+
+  /// Seconds with a heart rate between onset and offset.
+  final int hrSec;
 
   const HrOnlyNight({
     required this.onsetSec,
@@ -44,6 +48,7 @@ class HrOnlyNight {
     required this.rhr,
     required this.hrvMs,
     required this.coveragePct,
+    required this.hrSec,
   });
 
   Map<String, Object?> _toJson() => {
@@ -52,6 +57,7 @@ class HrOnlyNight {
     'rhr': rhr,
     'hrv': hrvMs,
     'cov': coveragePct,
+    'hr_sec': hrSec,
   };
 
   static HrOnlyNight? _fromJson(Map<Object?, Object?>? j) => j == null
@@ -62,10 +68,11 @@ class HrOnlyNight {
           rhr: j['rhr'] as int,
           hrvMs: (j['hrv'] as num?)?.toDouble(),
           coveragePct: (j['cov'] as num).toDouble(),
+          hrSec: j['hr_sec'] as int,
         );
 
   /// A thinner or shorter night is shown, but not sent as measured.
-  bool get sendable => coveragePct >= 60 && offsetSec - onsetSec >= 3 * 3600;
+  bool get sendable => coveragePct >= 60 && hrSec >= 4.5 * 3600;
 }
 
 const int _blockSec = 300;
@@ -126,9 +133,21 @@ HrOnlyNight? hrOnlyNightFrom(
     offsetSec: to,
     rhr: lowest.round(),
     hrvMs: rmssds.isEmpty ? null : rmssds[rmssds.length ~/ 2],
-    coveragePct: hrCoveragePct(secs, fromSec, toSec),
+    // An end with no data beside it was cut by a dropout, not by waking.
+    coveragePct: hrCoveragePct(
+      secs,
+      _anyData(secs, from - _edgeSec, from) ? from : fromSec,
+      _anyData(secs, to, to + _edgeSec) ? to : toSec,
+    ),
+    hrSec: secs.where((t) => t >= from && t < to).length,
   );
 }
+
+const int _edgeSec = 600;
+
+/// Whether at least a minute of [fromSec, toSec) has data.
+bool _anyData(List<int> secs, int fromSec, int toSec) =>
+    secs.where((t) => t >= fromSec && t < toSec).length >= 60;
 
 /// RMSSD over successive beats, skipping impossible intervals and jumps of
 /// more than a fifth (missed or doubled beats). Null under 60 usable pairs.
