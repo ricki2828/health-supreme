@@ -17,6 +17,28 @@ void main() {
     expect(factorChip(FactorStatus.estimated, null), isNull);
   });
 
+  test('the VO2 date reads as day and month, with the year when it differs', () {
+    final on = DateTime(2026, 12, 3);
+    expect(hsVo2From('2026-09-27', on), 'from 27 Sep');
+    expect(hsVo2From('2025-09-27', on), 'from 27 Sep 2025');
+    expect(hsVo2From(null, on), isNull);
+    expect(hsVo2From('soon', on), isNull);
+  });
+
+  test('the VO2 date is read off the factor', () async {
+    final host = hostFor(
+      FakeServer(healthAge: {
+        'value': 47.2,
+        'factors': [
+          {'key': 'vo2', 'years': -1, 'status': 'estimated', 'source': 'estimate', 'vo2_as_of': '2026-09-27'},
+        ],
+      }),
+      MemoryTokens('tok'),
+    );
+    await host.load();
+    expect(host.factorSources, {'vo2': 'estimate', kHsVo2AsOf: '2026-09-27'});
+  });
+
   test('factor sources are read off the overlay reply', () async {
     final host = hostFor(
       FakeServer(healthAge: {

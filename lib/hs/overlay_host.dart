@@ -18,6 +18,7 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'activities.dart';
 import 'collector.dart';
+import 'health_age_tile.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
 import 'workouts.dart';
@@ -507,8 +508,12 @@ class _SourceTap implements OverlayTransport {
     await onSources(on is String ? on : null, {
       if (factors is List)
         for (final f in factors)
-          if (f is Map && f['key'] is String && f['source'] is String)
-            f['key'] as String: f['source'] as String,
+          if (f is Map && f['key'] is String) ...{
+            if (f['source'] is String) f['key'] as String: f['source'] as String,
+            // The date of the VO2 figure used; kept beside the sources.
+            if (f['key'] == 'vo2' && f['vo2_as_of'] is String)
+              kHsVo2AsOf: f['vo2_as_of'] as String,
+          },
     });
     return reply;
   }

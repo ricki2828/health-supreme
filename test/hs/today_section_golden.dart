@@ -13,7 +13,7 @@ const _healthAge = {
   'computed_on': '2026-11-24', 'label': 'lifestyle score, population-median referent',
   'factors': [
     {'key': 'rhr', 'years': -0.8, 'status': 'ok', 'source': 'measured'},
-    {'key': 'vo2', 'years': -2.1, 'status': 'estimated', 'source': 'estimate'},
+    {'key': 'vo2', 'years': -2.1, 'status': 'estimated', 'source': 'estimate', 'vo2_as_of': '2026-09-27'},
     {'key': 'alcohol', 'years': 1.2, 'status': 'ok', 'source': 'self'},
     {'key': 'strength', 'years': 0, 'status': 'missing'},
   ],

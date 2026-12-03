@@ -40,6 +40,20 @@ String hsNeedText(String why) => why == 'need_vo2'
     ? 'A fitness (VO2) estimate from a run or a Cooper test'
     : HealthAgeTile.needText(why);
 
+/// Entry in the sources map holding the VO2 figure's date (not a factor key).
+const String kHsVo2AsOf = 'vo2_as_of';
+
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// 'from 27 Sep', with the year when it is not the year the number was
+/// computed. Null when the server sent no date.
+String? hsVo2From(String? asOf, DateTime? computedOn) {
+  final d = DateTime.tryParse(asOf ?? '');
+  if (d == null) return null;
+  final year = computedOn != null && computedOn.year != d.year ? ' ${d.year}' : '';
+  return 'from ${d.day} ${_months[d.month - 1]}$year';
+}
+
 /// Where a factor's value came from. [source] is the server's
 /// `measured | self | estimate`. Unknown means no chip: never a guess.
 ({String label, Color dot})? factorChip(FactorStatus status, String? source) {
@@ -158,7 +172,17 @@ Future<void> showHsWhy(BuildContext context, HealthAge h, Map<String, String> so
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Row(
                   children: [
-                    Expanded(child: Text(factorName(f.key), style: _text(15, FontWeight.w500, ink))),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(factorName(f.key), style: _text(15, FontWeight.w500, ink)),
+                          if (f.key == 'vo2' && f.status != FactorStatus.missing)
+                            if (hsVo2From(sources[kHsVo2AsOf], h.computedOn) case final from?)
+                              Text(from, style: _text(12, FontWeight.w500, const Color(0xFF9AA1AD))),
+                        ],
+                      ),
+                    ),
                     Text(
                       f.status == FactorStatus.missing ? '—' : _signed(f.years),
                       style: _text(15, FontWeight.w800, ink),
