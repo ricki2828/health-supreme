@@ -43,6 +43,7 @@ jobs:
           with zipfile.ZipFile('canary.zip', 'w') as z:
               z.writestr('lib/a.so', b'..api.openai.com..https://intervals.icu/x..')
               z.writestr('lib/b.so', 'FIRMWARE FLASH'.encode('utf-16-le'))
+              z.writestr('lib/c.so', b'x' + '— https://openrouter.ai/x'.encode('utf-16-le'))
           PY
           if python3 tool/ci/check_hosts.py apk canary.zip > canary.txt; then
             echo "::error::scan passed a planted string"; exit 1
@@ -50,8 +51,29 @@ jobs:
           grep -q 'host not allowed: intervals.icu' canary.txt
           grep -q 'cut string present: api.openai.com' canary.txt
           grep -q 'FIRMWARE FLASH' canary.txt
+          grep -q 'host not allowed: openrouter.ai' canary.txt
+          # An unknown host in UTF-16 in a non-font asset must trip, and so
+          # must the exempted font string anywhere but that font.
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('canary2.zip', 'w') as z:
+              z.writestr('assets/blob.bin', 'https://canary.invalid/x'.encode('utf-16-le'))
+              z.writestr('assets/other.ttf', 'https://www.jetbrains.comhttps/x'.encode('utf-16-be'))
+          PY
+          if python3 tool/ci/check_hosts.py apk canary2.zip > canary2.txt; then
+            echo "::error::scan passed a planted UTF-16 host"; exit 1
+          fi
+          grep -q 'host not allowed: canary.invalid' canary2.txt
+          grep -q 'host not allowed: www.jetbrains.comhttps' canary2.txt
       - name: Flag-off build keeps cut features shut
         run: flutter test test/hs/flag_off_check.dart
+      - run: python3 tool/ci/check_overlay_parity.py
+      - name: Vendored overlay package, analyze and its own tests
+        working-directory: packages/supreme_overlay
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
       - run: python3 -m unittest discover -s .github/scripts -p 'test_verify_apk.py'
       - name: Zone-dependent tests (+05:30, -04:00)
         run: |
@@ -75,6 +97,34 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: bash .github/scripts/test_shard.sh ${{ matrix.shard }} 6
+
+  # Health Supreme screens. Until baselines are committed this writes them, for
+  # the lead to look at; after that it compares.
+  goldens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Render or compare
+        run: |
+          mode=""
+          [ -d test/hs/goldens ] || mode="--update-goldens"
+          flutter test $mode test/hs/*_golden.dart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hs-goldens
+          path: |
+            test/hs/goldens/
+            test/hs/failures/
+          if-no-files-found: ignore
 
   apk:
     runs-on: ubuntu-latest

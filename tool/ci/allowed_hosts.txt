@@ -60,3 +60,5 @@ www.apache.org
 www.unicode.org
 www.w3.org
 youtrack.jetbrains.com
+companion.taiaroa.xyz
+t.me  # source-only

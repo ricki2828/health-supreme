@@ -25,6 +25,10 @@ APK_FORBIDDEN_STRINGS = (
     '/health/upload', '/app/status', 'reports.openstrap.site', 'FIRMWARE FLASH',
     'firebaselogging', 'com/google/mlkit',
 )
+# One exact false hit in the UTF-16 pass: two neighbouring records in this
+# font's name table run together. Only this string, only in this file.
+FONT_JUNK = ('www.jetbrains.comhttps',
+             'packages/gpt_markdown/lib/fonts/JetBrainsMono-Regular.ttf')
 FORBIDDEN_DEPS = re.compile(r'^  (firebase_\w+|_flutterfire_internals|sentry\w*|ota_update|mobile_scanner):', re.M)
 
 
@@ -51,6 +55,13 @@ def main(argv):
                 data = apk.read(name)
                 for h in hosts_in(data):
                     found.setdefault(h, name)
+                # Dart stores a string with any non-Latin-1 character as
+                # UTF-16, at either byte alignment.
+                for skew in (0, 1):
+                    wide = data[skew:].decode('utf-16-le', 'ignore').encode()
+                    for h in hosts_in(wide):
+                        if not (h == FONT_JUNK[0] and name.endswith(FONT_JUNK[1])):
+                            found.setdefault(h, name)
                 low = data.lower()
                 for n in needles:
                     if n.lower().encode() in low or n.lower().encode('utf-16-le') in low:

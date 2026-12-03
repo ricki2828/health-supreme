@@ -1,4 +1,5 @@
 import '../../l10n/display_text.dart';
+import '../../hs/reset.dart';
 import '../../hs_flags.dart';
 import 'step_calibration.dart';
 // Settings, and editing the profile.
@@ -590,7 +591,8 @@ Future<void> _confirmReset(BuildContext c, AppState app) async {
                 'Exported copies and backups in previous or unavailable folders '
                 'may remain. Delete those separately.\n\n'
                 'The band is unpaired, and it cannot re-send history it has already '
-                'handed over. Export from Your data first if you want a copy.'),
+                'handed over. Export from Your data first if you want a copy.') +
+            hsResetNote(),
       ),
       actions: [
         TextButton(
@@ -603,6 +605,7 @@ Future<void> _confirmReset(BuildContext c, AppState app) async {
     ),
   );
   if (ok != true || !c.mounted) return;
+  if (!await hsDeleteServerCopy(c) || !c.mounted) return;
   final messenger = ScaffoldMessenger.of(c);
   String? backupCleanupError;
   try {
@@ -1091,7 +1094,7 @@ class MoreSettingsView extends StatelessWidget {
                           'Who this app is not, and whose data it uses',
                       onTap: () => launchUrl(
                           Uri.parse(
-                              'https://github.com/ricki2828/health-supreme/blob/main/NOTICE.md'),
+                              'https://github.com/ricki2828/health-supreme/blob/main/NOTICE'),
                           mode: LaunchMode.externalApplication)),
                 ]),
                 if (devMode)

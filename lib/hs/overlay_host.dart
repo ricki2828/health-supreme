@@ -1,0 +1,253 @@
+// Health Supreme's side of the shared fitness overlay (daily check-in and
+// Health Age) on the runner's own companion server. Enrolment is the same
+// Telegram nonce flow as Run Supreme, with `app: "health"`.
+//
+// The device token lives in the Android Keystore and the overlay cache in the
+// app support directory. Neither is in the database, so neither is in a
+// database export; Android backup is off for the whole app.
+//
+// The hub never calls PUT week-plan: Run Supreme owns the week.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:supreme_overlay/supreme_overlay.dart';
+
+const String kHsCompanionUrl = 'https://companion.taiaroa.xyz';
+
+/// The one secret the hub holds.
+abstract class HsTokenStore {
+  Future<String?> read();
+  Future<void> write(String token);
+  Future<void> delete();
+}
+
+/// [OverlayTransport] over plain HTTPS. Logs nothing: bodies hold health data.
+class HsTransport implements OverlayTransport {
+  HsTransport({http.Client? client}) : _http = client ?? http.Client();
+  final http.Client _http;
+
+  @override
+  Future<OverlayReply> send(OverlayRequest request) async {
+    try {
+      var path = request.path.replaceFirst(RegExp('^/'), '');
+      // DELETE v1/overlay wipes EVERY app's rows. The hub only ever removes
+      // its own, whatever asked (the shared client's turnOff included).
+      if (request.method == 'DELETE' && path == 'v1/overlay') path += '/app';
+      // The week holds only the caller's own rows unless asked: the hub shows
+      // Run's slots too.
+      if (request.method == 'GET' && path == 'v1/overlay') path += '?with=others';
+      final r = http.Request(request.method, Uri.parse('$kHsCompanionUrl/$path'))
+        ..followRedirects = false
+        ..headers.addAll(request.headers);
+      if (request.body != null) r.bodyBytes = utf8.encode(request.body!);
+      final res = await http.Response.fromStream(
+        await _http.send(r).timeout(const Duration(seconds: 30)),
+      ).timeout(const Duration(seconds: 30));
+      return OverlayReply(res.statusCode, utf8.decode(res.bodyBytes, allowMalformed: true));
+    } catch (_) {
+      throw const OverlayNetworkError();
+    }
+  }
+}
+
+/// What `DELETE /v1/overlay/app` came to. Only [done] means the server copy
+/// is gone. The route is never gated, so a 404 is a proxy or a missing route:
+/// [unreachable], like any other failure.
+enum HsServerDelete { done, unreachable, unauthorized }
+
+/// One enrolment in progress. [pollSecret] stays in memory only.
+@immutable
+class HsEnrolment {
+  const HsEnrolment(this.nonce, this.pollSecret, this.link);
+  final String nonce, pollSecret;
+  final Uri link;
+}
+
+class HsOverlayHost extends ChangeNotifier {
+  HsOverlayHost({
+    required this.transport,
+    required this.tokens,
+    required Directory? dataDir,
+    OverlayStateStore? stateStore,
+    DateTime Function()? now,
+  }) {
+    controller = OverlayController(
+      client: OverlayClient(
+        transport: transport,
+        token: () async => _token,
+        onUnauthorized: _unlink,
+      ),
+      dataDir: dataDir,
+      store: stateStore,
+      now: now,
+    );
+  }
+
+  /// Set by main() once storage is ready, so screens listen for it. Null in
+  /// tests of upstream screens, where nothing shows.
+  static final ValueNotifier<HsOverlayHost?> instance = ValueNotifier(null);
+
+  final OverlayTransport transport;
+  final HsTokenStore tokens;
+  late final OverlayController controller;
+
+  String? _token;
+  bool loaded = false;
+  bool busy = false;
+  String? problem;
+  HsEnrolment? enrolment;
+
+  bool get linked => _token != null;
+
+  Future<void> load() async {
+    try {
+      _token = await tokens.read();
+    } catch (_) {
+      problem = 'Could not read the saved link.';
+    }
+    loaded = true;
+    controller.enabled = linked;
+    notifyListeners();
+    if (linked) await controller.open();
+  }
+
+  Future<void> resume() async {
+    if (linked) await controller.resume();
+  }
+
+  Future<OverlayReply?> _post(String path, Map<String, Object?> body) async {
+    try {
+      return await transport.send(OverlayRequest(
+        method: 'POST',
+        path: path,
+        headers: const {'Content-Type': 'application/json', 'Accept': 'application/json'},
+        body: jsonEncode(body),
+      ));
+    } on OverlayNetworkError {
+      return null;
+    }
+  }
+
+  Future<void> _guard(Future<void> Function() work) async {
+    if (busy) return;
+    busy = true;
+    problem = null;
+    notifyListeners();
+    try {
+      await work();
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// `POST /v1/enrol/start`. The caller opens [HsEnrolment.link].
+  Future<void> startLink() => _guard(() async {
+        final r = await _post('v1/enrol/start', const {'app': 'health'});
+        final j = r != null && r.ok ? r.json : null;
+        final links = j is Map ? j['links'] : null;
+        final link = links is Map ? Uri.tryParse('${links['telegram']}') : null;
+        if (j is Map && j['nonce'] is String && j['poll_secret'] is String && link != null && link.hasScheme) {
+          enrolment = HsEnrolment(j['nonce'] as String, j['poll_secret'] as String, link);
+        } else {
+          problem = 'Could not start. Check the connection and try again.';
+        }
+      });
+
+  /// `POST /v1/enrol/confirm` with the code the bot sent, then switches the
+  /// overlay on.
+  Future<void> confirm(String code) => _guard(() async {
+        final e = enrolment;
+        if (e == null) return;
+        final r = await _post('v1/enrol/confirm',
+            {'nonce': e.nonce, 'poll_secret': e.pollSecret, 'code': code.trim()});
+        final j = r != null && r.ok ? r.json : null;
+        final token = j is Map ? j['token'] : null;
+        if (token is! String || token.isEmpty) {
+          problem = switch (r?.status) {
+            403 => 'Wrong code.',
+            410 => 'That link expired. Start again.',
+            _ => 'Not linked yet. Tap Start in Telegram, then enter the code.',
+          };
+          if (r?.status == 410) enrolment = null;
+          return;
+        }
+        await tokens.write(token);
+        _token = token;
+        enrolment = null;
+        await _turnOn();
+      });
+
+  Future<void> retryOn() => _guard(_turnOn);
+
+  /// Removes the hub's own rows from the server (`DELETE /v1/overlay/app`),
+  /// then forgets the link and local data. Linking again never backfills.
+  ///
+  /// Only the server's own "ok" counts. A 404 can be a proxy or a missing
+  /// route, and forgetting the token on one would strand the rows.
+  Future<void> switchOff() => _guard(() async {
+        if (_token == null) return;
+        switch (await deleteServerRows()) {
+          case HsServerDelete.done:
+            await _unlink();
+          case HsServerDelete.unauthorized:
+            await _unlink();
+            problem = 'Unlinked, but what this app sent may still be on the server. '
+                'Link again, then switch off.';
+          case HsServerDelete.unreachable:
+            problem = 'Could not switch off. Nothing was removed. Try again.';
+        }
+      });
+
+  /// The one server delete the hub makes. Only the server's own "ok" is
+  /// [HsServerDelete.done].
+  Future<HsServerDelete> deleteServerRows() async {
+    final bearer = _token;
+    if (bearer == null) return HsServerDelete.unreachable;
+    final OverlayReply reply;
+    try {
+      reply = await transport.send(OverlayRequest(
+        method: 'DELETE',
+        path: '/v1/overlay/app',
+        headers: {'Authorization': 'Bearer $bearer', 'Accept': 'application/json'},
+      ));
+    } on OverlayNetworkError {
+      return HsServerDelete.unreachable;
+    }
+    if (reply.status == 401) return HsServerDelete.unauthorized;
+    final j = reply.status == 200 ? reply.json : null;
+    return j is Map && j['status'] == 'ok'
+        ? HsServerDelete.done
+        : HsServerDelete.unreachable;
+  }
+
+  /// "Delete everything": forgets the token and every local copy on the phone.
+  /// The server copy is deleted first, by `hsDeleteServerCopy`.
+  Future<void> forget() async {
+    enrolment = null;
+    problem = null;
+    await _unlink();
+  }
+
+  Future<void> _turnOn() async {
+    controller.enabled = true;
+    final o = await controller.turnOn();
+    if (o != OverlayOutcome.ok) {
+      problem = o == OverlayOutcome.off
+          ? 'The server does not have this switched on for you.'
+          : 'Linked, but could not turn it on. Try again.';
+    }
+  }
+
+  Future<void> _unlink() async {
+    _token = null;
+    controller.enabled = false;
+    await controller.clearLocal();
+    await tokens.delete();
+    notifyListeners();
+  }
+}

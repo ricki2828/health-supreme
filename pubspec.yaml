@@ -19,6 +19,9 @@ dependencies:
   # Pinned to what flutter_localizations (this SDK) requires — see its own
   # pubspec.lock entry, don't drift it independently.
   intl: ^0.20.2
+  # Vendored from run-solo (see tool/ci/check_overlay_parity.py).
+  supreme_overlay:
+    path: packages/supreme_overlay
   cupertino_icons: ^1.0.8
 
   # The single icon family behind lib/ui2. One pack, one stroke weight, one

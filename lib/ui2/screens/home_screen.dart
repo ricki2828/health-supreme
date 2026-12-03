@@ -27,6 +27,7 @@ import '../../l10n/date_text.dart';
 // data layer. They live here rather than in a fourth file because there are
 // only three of them and they are read together.
 
+import '../../hs/today_section.dart';
 import '../../hs_flags.dart';
 import 'dart:async';
 import 'dart:ui' as ui show TextDirection;
@@ -2667,6 +2668,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         const SizedBox(height: S.x3),
         const DetectedActivitiesCard(),
         if (kHsCloudFeatures) const CommunityNudge(),
+        const HsTodaySection(),
 
         // ── the rollup was withheld, not absent ──
         if (stale != null) ...[const SizedBox(height: S.x3), stale],
