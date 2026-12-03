@@ -36,6 +36,8 @@ void main() {
       'id': 's1', 'start_ts': 1, 'type': 'run', 'status': 'done', 'created_at': 1,
     });
     final copy = p.join(tmp.path, 'source_${version ?? 'ok'}.db');
+    final old = File(copy);
+    if (old.existsSync()) old.deleteSync(); // VACUUM INTO won't overwrite
     await db.execute('VACUUM INTO ?', [copy]);
     if (version != null) {
       final c = await databaseFactory.openDatabase(copy,
