@@ -13,6 +13,7 @@ import 'activity_screen.dart';
 import 'collector.dart';
 import 'overlay_host.dart';
 import 'reset.dart';
+import 'sleep_card.dart';
 
 OverlayTheme hsOverlayTheme(BuildContext c) {
   final p = P.of(c);
@@ -100,9 +101,16 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
   }
 
   @override
-  Widget build(BuildContext c) => ValueListenableBuilder(
-        valueListenable: HsOverlayHost.instance,
-        builder: (c, _, _) => _section(c),
+  Widget build(BuildContext c) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ValueListenableBuilder(
+            valueListenable: HsOverlayHost.instance,
+            builder: (c, _, _) => _section(c),
+          ),
+          // Local only: shown whether or not anything is linked.
+          const HsSleepSection(),
+        ],
       );
 
   Widget _section(BuildContext c) {

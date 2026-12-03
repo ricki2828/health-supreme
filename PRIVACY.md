@@ -57,6 +57,8 @@ Any request shows the receiving service your IP address.
   you start can read from it. Once you have allowed workout access, workouts are
   also read from it in the background, up to hourly (switch on the Workouts
   screen). What is read stays on the phone.
+- **Daybook** notes are kept in their own file on the phone. They are not backed
+  up, exported or sent anywhere. Reset all data deletes them.
 - **Location** is read while you record a workout, and routes stay on the phone.
 - **Notification access** (optional) is used to buzz your strap.
 - **Broadcasts to other apps:** after every complete strap sync the app sends a

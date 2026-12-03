@@ -6,12 +6,20 @@ import 'package:path_provider/path_provider.dart';
 
 import 'activities.dart';
 import 'collector.dart';
+import 'daybook.dart';
 import 'overlay_host.dart';
 import 'overnight_hook.dart';
+import 'overnight_nights.dart';
+import 'overnight_policy.dart';
+import 'overnight_service.dart';
+import 'sleep_model.dart';
 import 'token_store.dart';
 
 /// Edge finished deriving something. Cheap when nothing changed.
-void hsOnDayComputed() => unawaited(HsOverlayHost.instance.value?.collect().catchError((_) {}) ?? Future.value());
+void hsOnDayComputed() {
+  unawaited(HsOverlayHost.instance.value?.collect().catchError((_) {}) ?? Future.value());
+  unawaited(HsSleepModel.instance.value?.load() ?? Future.value());
+}
 
 /// Called once by main(). Never delays or fails startup.
 void startHsOverlay() => unawaited(_start());
@@ -19,6 +27,13 @@ void startHsOverlay() => unawaited(_start());
 Future<void> _start() async {
   try {
     final support = await getApplicationSupportDirectory();
+    hsDaybookRoot = Directory('${support.path}/hs_daybook');
+    HsSleepModel.instance.value = HsSleepModel(
+      days: const HsLocalDays(),
+      hrNight: (day) async =>
+          OvernightStore(await overnightDir()).night(day, await overnightWindow(day)),
+      now: DateTime.now,
+    );
     final dir = Directory('${support.path}/hs_overlay')..createSync(recursive: true);
     final host = HsOverlayHost(
       transport: HsTransport(),
@@ -32,7 +47,10 @@ Future<void> _start() async {
     await host.load();
     // Back in front, or leaving: send what has been scored since.
     AppLifecycleListener(
-      onResume: () => unawaited(host.collect()),
+      onResume: () {
+        unawaited(host.collect());
+        unawaited(HsSleepModel.instance.value?.load() ?? Future.value());
+      },
       onHide: () => unawaited(host.collect()),
     );
   } catch (_) {
