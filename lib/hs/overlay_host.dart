@@ -16,6 +16,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import 'upload_queue.dart';
+
 const String kHsCompanionUrl = 'https://companion.taiaroa.xyz';
 
 /// The one secret the hub holds.
@@ -85,6 +87,12 @@ class HsOverlayHost extends ChangeNotifier {
       store: stateStore,
       now: now,
     );
+    uploads = HsUploadQueue(
+      transport: transport,
+      token: () => _token,
+      onUnauthorized: _unlink,
+      file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
+    );
   }
 
   /// Set by main() once storage is ready, so screens listen for it. Null in
@@ -94,6 +102,7 @@ class HsOverlayHost extends ChangeNotifier {
   final OverlayTransport transport;
   final HsTokenStore tokens;
   late final OverlayController controller;
+  late final HsUploadQueue uploads;
 
   String? _token;
   bool loaded = false;
@@ -111,13 +120,22 @@ class HsOverlayHost extends ChangeNotifier {
     }
     loaded = true;
     controller.enabled = linked;
+    await uploads.load();
     notifyListeners();
-    if (linked) await controller.open();
+    if (linked) {
+      await controller.open();
+      await _sendUploads();
+    }
   }
 
   Future<void> resume() async {
-    if (linked) await controller.resume();
+    if (!linked) return;
+    await controller.resume();
+    await _sendUploads();
   }
+
+  Future<void> _sendUploads() =>
+      controller.serverOff ? uploads.clear() : uploads.flush();
 
   Future<OverlayReply?> _post(String path, Map<String, Object?> body) async {
     try {
@@ -194,6 +212,7 @@ class HsOverlayHost extends ChangeNotifier {
         switch (await deleteServerRows()) {
           case HsServerDelete.done:
             await _unlink();
+            uploads.start();
           case HsServerDelete.unauthorized:
             await _unlink();
             problem = 'Unlinked, but what this app sent may still be on the server. '
@@ -206,6 +225,15 @@ class HsOverlayHost extends ChangeNotifier {
   /// The one server delete the hub makes. Only the server's own "ok" is
   /// [HsServerDelete.done].
   Future<HsServerDelete> deleteServerRows() async {
+    // An upload still in the air could land after the delete. They stay
+    // stopped after a "done", until the caller has unlinked.
+    await uploads.stop();
+    final result = await _delete();
+    if (result != HsServerDelete.done) uploads.start();
+    return result;
+  }
+
+  Future<HsServerDelete> _delete() async {
     final bearer = _token;
     if (bearer == null) return HsServerDelete.unreachable;
     final OverlayReply reply;
@@ -230,7 +258,9 @@ class HsOverlayHost extends ChangeNotifier {
   Future<void> forget() async {
     enrolment = null;
     problem = null;
+    await uploads.stop();
     await _unlink();
+    uploads.start();
   }
 
   Future<void> _turnOn() async {
@@ -247,6 +277,7 @@ class HsOverlayHost extends ChangeNotifier {
     _token = null;
     controller.enabled = false;
     await controller.clearLocal();
+    await uploads.clear();
     await tokens.delete();
     notifyListeners();
   }
