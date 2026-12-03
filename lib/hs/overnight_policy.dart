@@ -1,0 +1,71 @@
+// Pure rules for overnight live heart rate. Nothing here talks to a radio or a
+// database; nothing is wired up yet.
+
+enum OvernightMode { auto, always, off }
+
+const int _day = 24 * 60;
+
+/// A stretch of local clock time, in minutes after midnight. It may wrap.
+class OvernightWindow {
+  final int startMin;
+  final int endMin;
+  const OvernightWindow(this.startMin, this.endMin);
+
+  /// Used when there is no sleep schedule: 21:00 to 10:00.
+  static const fallback = OvernightWindow(21 * 60, 10 * 60);
+
+  /// An hour either side of the schedule; [fallback] if either end is unknown.
+  factory OvernightWindow.around({int? bedtimeMin, int? wakeMin}) =>
+      bedtimeMin == null || wakeMin == null
+      ? fallback
+      : OvernightWindow((bedtimeMin - 60) % _day, (wakeMin + 60) % _day);
+
+  int get lengthMin => (endMin - startMin) % _day;
+
+  /// The start is inside, the end is not.
+  bool contains(int minuteOfDay) =>
+      (minuteOfDay - startMin) % _day < lengthMin;
+}
+
+/// Whether the phone should hold live heart rate right now.
+///
+/// In [OvernightMode.auto] that is when history offload is failing, or when the
+/// band runs locked firmware and its no-data flags have tripped.
+bool wantsOvernightHr({
+  required OvernightMode mode,
+  required OvernightWindow window,
+  required int minuteOfDay,
+  bool offloadFailing = false,
+  bool lockedFirmware = false,
+  bool lockFlagsTripped = false,
+  bool debugForce = false,
+}) {
+  if (debugForce) return true;
+  if (mode == OvernightMode.off || !window.contains(minuteOfDay)) return false;
+  return mode == OvernightMode.always ||
+      offloadFailing ||
+      (lockedFirmware && lockFlagsTripped);
+}
+
+/// Share (0-100) of the minutes in [fromSec, toSec) that have a heart rate.
+/// [hrSecs] are the epoch seconds of samples with HR above zero.
+double hrCoveragePct(Iterable<int> hrSecs, int fromSec, int toSec) {
+  final minutes = (toSec - fromSec) ~/ 60;
+  if (minutes <= 0) return 0;
+  final seen = <int>{
+    for (final s in hrSecs)
+      if (s >= fromSec && s < fromSec + minutes * 60) (s - fromSec) ~/ 60,
+  };
+  return 100 * seen.length / minutes;
+}
+
+/// Whether a night must be read from heart rate alone. Only the night's own
+/// seconds count: motion from earlier in a longer look-back must not decide.
+bool nightNeedsHrOnly(Iterable<int> motionSecs, int fromSec, int toSec) {
+  if (toSec <= fromSec) return false;
+  final seen = <int>{
+    for (final s in motionSecs)
+      if (s >= fromSec && s < toSec) s,
+  };
+  return seen.length < (toSec - fromSec) / 2;
+}
