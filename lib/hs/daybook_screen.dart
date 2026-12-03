@@ -19,6 +19,10 @@ class HsDaybookScreen extends StatefulWidget {
 class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingObserver {
   /// Set after a failed save on the way out: the next back leaves anyway.
   bool _leaveAnyway = false;
+
+  /// While leaving or switching days: a second tap must not pop twice, and
+  /// nothing typed may be replaced.
+  bool _moving = false;
   final _text = TextEditingController();
   HsDaybook? _book;
   late String _day = hsDay(widget.now());
@@ -74,6 +78,7 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
     } catch (_) {
       ok = false;
     }
+    if (ok) _leaveAnyway = false;
     if (mounted) setState(() => _status = ok ? 'Saved on this phone.' : 'Could not save. Try again.');
     return ok;
   }
@@ -82,7 +87,12 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
   Future<bool> _flush() async => !_changed || await _save();
 
   Future<void> _show(String day) async {
-    if (!await _flush() || !mounted) return;
+    if (_moving) return;
+    setState(() => _moving = true);
+    final ok = await _flush();
+    if (!mounted) return;
+    setState(() => _moving = false);
+    if (!ok) return;
     setState(() {
       _day = day;
       _text.text = _book?.notes[day] ?? '';
@@ -91,11 +101,15 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
   }
 
   Future<void> _back() async {
+    if (_moving) return;
     final nav = Navigator.of(context);
+    setState(() => _moving = true);
     if (_leaveAnyway || await _flush()) {
+      // Stays set: this route is on its way out.
       if (mounted) nav.pop();
       return;
     }
+    _moving = false;
     _leaveAnyway = true;
     if (mounted) setState(() => _status = 'Could not save. Go back again to leave without it.');
   }
@@ -122,7 +136,8 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
           const SizedBox(height: S.x3),
           TextField(
             controller: _text,
-            enabled: _book != null,
+            enabled: _book != null && !_moving,
+            onChanged: (_) => _leaveAnyway = false,
             minLines: 4,
             maxLines: 10,
             maxLength: 4000,
