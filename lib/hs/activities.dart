@@ -119,8 +119,8 @@ class HsActivities extends ChangeNotifier {
     try {
       _watchRows = await watch?.call() ?? const [];
       imported = [
-        for (final r in _watchRows)
-          if (hsWatchSession(r) case final s? when !s.start.isBefore(from)) s,
+        for (final s in [for (final r in _watchRows) ?hsWatchSession(r)])
+          if (!s.start.isBefore(from)) s,
       ];
     } catch (_) {
       _watchRows = const [];
