@@ -42,6 +42,28 @@ class HsActivities extends ChangeNotifier {
 
   bool get linked => host?.linked ?? false;
 
+  List<Map<String, dynamic>> _rows = const [];
+
+  /// The phone's own record of [s]: the strap session sharing most of its time
+  /// (a server row for it hides the local one in the list). Null if none covers
+  /// half of it.
+  Map<String, dynamic>? localRow(HsSession s) {
+    Map<String, dynamic>? best;
+    var most = s.length.inSeconds ~/ 2;
+    for (final r in _rows) {
+      final mine = hsStrapSession(r);
+      if (mine == null || !mine.overlaps(s)) continue;
+      final shared = (mine.end.isBefore(s.end) ? mine.end : s.end)
+          .difference(mine.start.isAfter(s.start) ? mine.start : s.start)
+          .inSeconds;
+      if (shared >= most) {
+        most = shared;
+        best = r;
+      }
+    }
+    return best;
+  }
+
   DateTime daysAgo(int n) {
     final t = now();
     return DateTime(t.year, t.month, t.day - n);
@@ -73,7 +95,9 @@ class HsActivities extends ChangeNotifier {
     final from = daysAgo(kHsActivityBackDays - 1);
     var local = <HsSession>[];
     try {
-      local = [for (final r in await strap.since(from)) ?hsStrapSession(r)];
+      final rows = await strap.since(from);
+      _rows = rows;
+      local = [for (final r in rows) ?hsStrapSession(r)];
     } catch (_) {
       problem = 'Could not read the strap sessions.';
     }
