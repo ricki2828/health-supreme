@@ -32,8 +32,9 @@ void main() {
         'computed_at': 1, 'rhr': 52.0,
       });
     }
-    await db.insert('sessions',
-        {'id': 's1', 'start_ts': 1, 'type': 'run', 'status': 'done'});
+    await db.insert('sessions', {
+      'id': 's1', 'start_ts': 1, 'type': 'run', 'status': 'done', 'created_at': 1,
+    });
     final copy = p.join(tmp.path, 'source_${version ?? 'ok'}.db');
     await db.execute('VACUUM INTO ?', [copy]);
     if (version != null) {
