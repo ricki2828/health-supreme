@@ -79,7 +79,7 @@ class HsOverlayHost extends ChangeNotifier {
   }) {
     controller = OverlayController(
       client: OverlayClient(
-        transport: _SourceTap(transport, (s) => factorSources = s),
+        transport: _SourceTap(transport, _saveSources),
         token: () async => _token,
         onUnauthorized: _unlink,
       ),
@@ -87,6 +87,7 @@ class HsOverlayHost extends ChangeNotifier {
       store: stateStore,
       now: now,
     );
+    _sourcesFile = dataDir == null ? null : File('${dataDir.path}/factor_sources.json');
     uploads = HsUploadQueue(
       transport: transport,
       token: () => _token,
@@ -103,9 +104,38 @@ class HsOverlayHost extends ChangeNotifier {
   final HsTokenStore tokens;
 
   /// Health Age factor key to `measured | self | estimate`, from the last
-  /// reply. The shared model (4b78c35d) does not carry it. Empty after a
-  /// restart until the first fetch.
+  /// reply. The shared model (4b78c35d) does not carry it. Kept in a file
+  /// beside the overlay cache: outside the database (so outside exports) and
+  /// outside Android backup, which is off for the whole app.
   Map<String, String> factorSources = const {};
+  late final File? _sourcesFile;
+
+  Future<void> _saveSources(Map<String, String> sources) async {
+    factorSources = sources;
+    try {
+      await _sourcesFile?.writeAsString(jsonEncode(sources));
+    } on FileSystemException {
+      // Chips are then absent after a restart, never wrong.
+    }
+  }
+
+  Future<void> _loadSources() async {
+    try {
+      final f = _sourcesFile;
+      if (f == null || !await f.exists()) return;
+      factorSources =
+          Map<String, String>.from(jsonDecode(await f.readAsString()) as Map);
+    } catch (_) {}
+  }
+
+  Future<void> _clearSources() async {
+    factorSources = const {};
+    try {
+      await _sourcesFile?.delete();
+    } on FileSystemException {
+      // Never written.
+    }
+  }
   late final OverlayController controller;
   late final HsUploadQueue uploads;
 
@@ -126,6 +156,7 @@ class HsOverlayHost extends ChangeNotifier {
     loaded = true;
     controller.enabled = linked;
     await uploads.load();
+    if (linked) await _loadSources();
     notifyListeners();
     if (linked) {
       await controller.open();
@@ -283,6 +314,7 @@ class HsOverlayHost extends ChangeNotifier {
     controller.enabled = false;
     await controller.clearLocal();
     await uploads.clear();
+    await _clearSources();
     await tokens.delete();
     notifyListeners();
   }
@@ -291,7 +323,7 @@ class HsOverlayHost extends ChangeNotifier {
 class _SourceTap implements OverlayTransport {
   _SourceTap(this.inner, this.onSources);
   final OverlayTransport inner;
-  final void Function(Map<String, String>) onSources;
+  final Future<void> Function(Map<String, String>) onSources;
 
   @override
   Future<OverlayReply> send(OverlayRequest request) async {
@@ -300,7 +332,7 @@ class _SourceTap implements OverlayTransport {
     final age = j is Map ? j['health_age'] : null;
     final factors = age is Map ? age['factors'] : null;
     if (factors is List) {
-      onSources({
+      await onSources({
         for (final f in factors)
           if (f is Map && f['key'] is String && f['source'] is String)
             f['key'] as String: f['source'] as String,

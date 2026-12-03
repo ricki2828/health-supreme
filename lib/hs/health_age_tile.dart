@@ -35,16 +35,14 @@ String factorName(String key) => switch (key) {
     };
 
 /// Where a factor's value came from. [source] is the server's
-/// `measured | self | estimate`, when it sent one.
-({String label, Color dot}) factorChip(FactorStatus status, String? source) {
+/// `measured | self | estimate`. Unknown means no chip: never a guess.
+({String label, Color dot})? factorChip(FactorStatus status, String? source) {
   if (status == FactorStatus.missing) return (label: 'missing', dot: _slate);
   return switch (source) {
     'measured' => (label: 'measured', dot: _cyan),
     'self' => (label: 'self', dot: _self),
     'estimate' => (label: 'estimated', dot: _amber),
-    _ => status == FactorStatus.estimated
-        ? (label: 'estimated', dot: _amber)
-        : (label: 'counted', dot: _cyan),
+    _ => null,
   };
 }
 
@@ -117,7 +115,7 @@ class HsHealthAgeTile extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              change == null ? 'trend appears after 2 weeks' : '${_signed(change)} in 28 days',
+              change == null ? 'trend appears after 4 weeks' : '${_signed(change)} in 28 days',
               style: _text(15, FontWeight.w700),
             ),
           ),
@@ -160,7 +158,10 @@ Future<void> showHsWhy(BuildContext context, HealthAge h, Map<String, String> so
                       style: _text(15, FontWeight.w800, ink),
                     ),
                     const SizedBox(width: 10),
-                    _Chip(factorChip(f.status, sources[f.key])),
+                    if (factorChip(f.status, sources[f.key]) case final chip?)
+                      _Chip(chip)
+                    else
+                      const SizedBox(width: 104),
                   ],
                 ),
               ),
