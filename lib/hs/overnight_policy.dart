@@ -47,16 +47,15 @@ bool wantsOvernightHr({
       (lockedFirmware && lockFlagsTripped);
 }
 
-/// Share (0-100) of the minutes in [fromSec, toSec) that have a heart rate.
+/// Share (0-100) of the seconds in [fromSec, toSec) that have a heart rate.
 /// [hrSecs] are the epoch seconds of samples with HR above zero.
 double hrCoveragePct(Iterable<int> hrSecs, int fromSec, int toSec) {
-  final minutes = (toSec - fromSec) ~/ 60;
-  if (minutes <= 0) return 0;
+  if (toSec <= fromSec) return 0;
   final seen = <int>{
     for (final s in hrSecs)
-      if (s >= fromSec && s < fromSec + minutes * 60) (s - fromSec) ~/ 60,
+      if (s >= fromSec && s < toSec) s,
   };
-  return 100 * seen.length / minutes;
+  return 100 * seen.length / (toSec - fromSec);
 }
 
 /// Whether a night must be read from heart rate alone. Only the night's own

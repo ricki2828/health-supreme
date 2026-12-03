@@ -1,0 +1,167 @@
+// Approximate nights from heart rate alone (standard Heart Rate service).
+//
+// Edge's own scorer needs wrist motion, so a night with none never scores
+// there. This is a weaker, separate reading: no sleep stages, kept in files
+// Edge's derivation never reads, and only for days Edge scored no night.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:openstrap_analytics/onehz.dart' as ana;
+
+import '../data/day_label.dart';
+import 'overnight_policy.dart';
+
+const String kHrOnlyLabel = 'approximate (heart rate only)';
+
+/// One Heart Rate Measurement notification, stamped on arrival.
+class HrSample {
+  final int sec;
+  final int hr;
+  final List<int> rrMs;
+  const HrSample(this.sec, this.hr, [this.rrMs = const []]);
+}
+
+class HrOnlyNight {
+  final int onsetSec;
+  final int offsetSec;
+
+  /// Lowest five-minute average heart rate.
+  final int rhr;
+
+  /// Median five-minute RMSSD, for display only: not yet checked against a
+  /// motion-scored night, so it is not to be uploaded.
+  final double? hrvMs;
+  final double coveragePct;
+
+  const HrOnlyNight({
+    required this.onsetSec,
+    required this.offsetSec,
+    required this.rhr,
+    required this.hrvMs,
+    required this.coveragePct,
+  });
+
+  /// Time between falling and rising heart rate. Includes any wake in bed.
+  int get sleepMin => (offsetSec - onsetSec) ~/ 60;
+}
+
+const int _blockSec = 300;
+
+/// The night in [samples], or null when there is no convincing heart-rate dip.
+/// [wakingHr] anchors the dip; without it the highest tenth of [samples] does.
+HrOnlyNight? hrOnlyNightFrom(List<HrSample> samples, {List<double>? wakingHr}) {
+  final bySec = <int, HrSample>{
+    for (final s in samples)
+      if (s.hr > 0) s.sec: s,
+  };
+  if (bySec.isEmpty) return null;
+  final secs = bySec.keys.toList()..sort();
+  final hr = [for (final t in secs) bySec[t]!.hr.toDouble()];
+  var baseline = wakingHr;
+  if (baseline == null) {
+    final sorted = [...hr]..sort();
+    baseline = sorted.sublist((sorted.length * 9) ~/ 10);
+  }
+  final window = ana.hrLedSleepWindow(hr, secs, hrBaseline: baseline);
+  if (window == null) return null;
+  final from = window.onsetSec, to = window.offsetSec;
+
+  final blocks = <int, List<HrSample>>{};
+  for (final t in secs) {
+    if (t < from || t >= to) continue;
+    (blocks[(t - from) ~/ _blockSec] ??= []).add(bySec[t]!);
+  }
+  double? lowest;
+  final rmssds = <double>[];
+  for (final block in blocks.values) {
+    if (block.length >= _blockSec ~/ 2) {
+      final mean = block.fold<int>(0, (a, s) => a + s.hr) / block.length;
+      lowest = lowest == null ? mean : math.min(lowest, mean);
+    }
+    final r = _rmssd([for (final s in block) ...s.rrMs]);
+    if (r != null) rmssds.add(r);
+  }
+  if (lowest == null) return null;
+  rmssds.sort();
+  return HrOnlyNight(
+    onsetSec: from,
+    offsetSec: to,
+    rhr: lowest.round(),
+    hrvMs: rmssds.isEmpty ? null : rmssds[rmssds.length ~/ 2],
+    coveragePct: hrCoveragePct(secs, from, to),
+  );
+}
+
+/// RMSSD over successive beats, skipping impossible intervals and jumps of
+/// more than a fifth (missed or doubled beats). Null under 60 usable pairs.
+double? _rmssd(List<int> rr) {
+  var sum = 0.0;
+  var n = 0;
+  for (var i = 1; i < rr.length; i++) {
+    final a = rr[i - 1], b = rr[i];
+    if (a < 300 || a > 2000 || b < 300 || b > 2000) continue;
+    if ((b - a).abs() > a / 5) continue;
+    sum += (b - a) * (b - a);
+    n++;
+  }
+  return n < 60 ? null : math.sqrt(sum / n);
+}
+
+/// Overnight samples on disk, one file per wake date.
+class OvernightStore {
+  OvernightStore(this.dir);
+  final Directory dir;
+
+  /// The wake date of a sample: evenings belong to the next morning.
+  static String dayOf(int sec) {
+    final t = DateTime.fromMillisecondsSinceEpoch(sec * 1000);
+    return dayLabelOf(
+      t.hour >= 18 ? DateTime(t.year, t.month, t.day + 1, 12) : t,
+    );
+  }
+
+  File _file(String day) => File('${dir.path}/hr-$day.jsonl');
+
+  Future<void> add(List<HrSample> samples) async {
+    final byDay = <String, StringBuffer>{};
+    for (final s in samples) {
+      (byDay[dayOf(s.sec)] ??= StringBuffer()).writeln(
+        jsonEncode([s.sec, s.hr, ...s.rrMs]),
+      );
+    }
+    if (byDay.isEmpty) return;
+    await dir.create(recursive: true);
+    for (final e in byDay.entries) {
+      // The leading newline closes any line a killed process left half written.
+      await _file(e.key).writeAsString(
+        '\n${e.value}',
+        mode: FileMode.append,
+        flush: true,
+      );
+    }
+  }
+
+  Future<List<HrSample>> read(String day) async {
+    final f = _file(day);
+    if (!await f.exists()) return const [];
+    final out = <HrSample>[];
+    for (final line in await f.readAsLines()) {
+      if (line.isEmpty) continue;
+      try {
+        final v = (jsonDecode(line) as List).cast<int>();
+        out.add(HrSample(v[0], v[1], v.sublist(2)));
+      } catch (_) {
+        // A half-written line costs one second, not the night.
+      }
+    }
+    return out;
+  }
+
+  Future<HrOnlyNight?> night(String day) async {
+    final samples = await read(day);
+    return samples.isEmpty ? null : hrOnlyNightFrom(samples);
+  }
+}

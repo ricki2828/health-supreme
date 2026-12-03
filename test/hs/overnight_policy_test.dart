@@ -61,8 +61,8 @@ void main() {
     );
   });
 
-  test('coverage counts minutes, not samples, inside the span only', () {
-    expect(hrCoveragePct([0, 1, 2, 60, 599, 600, -1], 0, 600), 30);
+  test('coverage counts each second once, inside the span only', () {
+    expect(hrCoveragePct([0, 1, 1, 2, 10, -1], 0, 10), 30);
     expect(hrCoveragePct(const [], 0, 600), 0);
     expect(hrCoveragePct([1], 10, 10), 0);
   });
