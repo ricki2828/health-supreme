@@ -42,6 +42,10 @@ def main(argv):
     found = {}
     strings = {}
     if argv[1] == 'apk':
+        # Hosts that are in the source behind a flag and must not ship.
+        cut = {line.split('#')[0].strip() for line in
+               (ROOT / 'tool/ci/allowed_hosts.txt').read_text().splitlines()
+               if 'source-only' in line}
         # Any https:// form of a cut host fails the host check above. These
         # also fail with no scheme (Uri.https and friends). Brand names such as
         # intervals.icu stay in translated screen text, so they are not listed.
@@ -55,7 +59,9 @@ def main(argv):
                 # UTF-16, at either byte alignment.
                 for skew in (0, 1):
                     wide = data[skew:].decode('utf-16-le', 'ignore').encode()
-                    for h in hosts_in(wide):
+                    # Cut hosts only: binary tables (font name records)
+                    # decode into run-together nonsense that is not a URL.
+                    for h in hosts_in(wide) & cut:
                         found.setdefault(h, name)
                 low = data.lower()
                 for n in needles:
