@@ -112,7 +112,7 @@ class HsHealthAgeTile extends StatelessWidget {
 
   List<Widget> _number(BuildContext context, HealthAge h) {
     final value = h.value, offset = h.offsetY, change = h.changeVs28d;
-    final hero = _text(64, FontWeight.w800).copyWith(fontFamily: 'Barlow Condensed', height: 1);
+    final hero = _text(64, FontWeight.w800).copyWith(fontFamily: 'Saira Extra Condensed', height: 1);
     final String against;
     final String? range;
     if (value != null) {

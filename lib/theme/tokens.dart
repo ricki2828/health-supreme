@@ -137,16 +137,16 @@ const Palette kLightPalette = Palette(
 /// become deep warm ember/earth fills so light ink sits on them comfortably.
 const Palette kDarkPalette = Palette(
   brightness: Brightness.dark,
-  bg: Color(0xFF14110D), // warm near-black char
-  surface: Color(0xFF1E1A15), // cards, lifted off bg
-  surfaceAlt: Color(0xFF2A251F), // inset / skeleton base
-  surfaceSunk: Color(0xFF100E0A), // wells, darker than bg
-  cool: Color(0xFF20242E), // cool secondary, darkened
+  bg: Color(0xFF0D0F13),
+  surface: Color(0xFF161921),
+  surfaceAlt: Color(0xFF1E222D),
+  surfaceSunk: Color(0xFF0A0C0F),
+  cool: Color(0xFF1E222D),
   coolInk: Color(0xFFC3CADB), // ink on the cool surface
-  divider: Color(0xFF302A22),
-  ink: Color(0xFFF1ECE3), // warm off-white — the paper becomes the ink
-  inkSoft: Color(0xFFB6AB9C),
-  inkMuted: Color(0xFF7E7466),
+  divider: Color(0xFF2A2F3B),
+  ink: Color(0xFFF3F5F8),
+  inkSoft: Color(0xFFB4BAC7),
+  inkMuted: Color(0xFF8C93A4),
   coral: Color(0xFFFF6B47), // a hair brighter on dark
   coralDeep: Color(0xFFFF8159), // "deep" = stronger/lighter coral on dark text
   coralSoft: Color(0xFF3A2018), // deep warm ember tint fill

@@ -946,7 +946,7 @@ class MoreSettingsView extends StatelessWidget {
                   SetRow(LucideIcons.ruler, C.blue,
                       l?.settingsUnitsRowTitle ?? 'Units',
                       value: units, onTap: onCycleUnits),
-                  SetRow(LucideIcons.sun, C.yellow,
+                  if (!kHsDarkOnly) SetRow(LucideIcons.sun, C.yellow,
                       l?.settingsAppearanceRowTitle ?? 'Appearance',
                       value: appearance, onTap: onCycleAppearance),
                   SetRow(LucideIcons.clock, C.teal,

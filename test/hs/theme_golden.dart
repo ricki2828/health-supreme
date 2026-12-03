@@ -1,0 +1,87 @@
+// Contact sheet for the dark theme. Run by the CI "goldens" job (no _test
+// suffix). All figures are made up.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/models/metric.dart';
+import 'package:openstrap_edge/state/app_state.dart';
+import 'package:openstrap_edge/state/clock_format.dart';
+import 'package:openstrap_edge/theme/theme_controller.dart';
+import 'package:openstrap_edge/ui2/profile/gallery.dart';
+import 'package:openstrap_edge/ui2/profile/settings.dart';
+import 'package:openstrap_edge/ui2/screens/screens.dart';
+import 'package:openstrap_edge/ui2/ui2.dart';
+import 'package:provider/provider.dart';
+
+import '../support/bundled_fonts.dart';
+
+Metric _m(num v) => Metric(value: v, confidence: .8, tier: MetricTier.high);
+
+final _day = HomeData(
+  dayId: '2026-10-04',
+  readiness: _m(74),
+  sleepMin: _m(438),
+  sleepNeedMin: _m(480),
+  strain: _m(11.4),
+  rhr: _m(52),
+  calories: _m(640),
+);
+
+void main() {
+  setUpAll(loadFonts);
+
+  const variants = {
+    '': (1.0, false),
+    '_x13': (1.3, false),
+    '_still': (1.0, true),
+  };
+
+  Widget shell(Widget today) =>
+      AppShell(builder: (c, d) => d == ShellDomain.today ? today : const SizedBox());
+
+  final screens = <String, Widget Function()>{
+    'theme_today': () => shell(HomeScreen(data: _day, hour: 9)),
+    'theme_settings': () => const MoreSettingsView(),
+    'theme_gallery': () => const GalleryScreen(),
+  };
+
+  for (final screen in screens.entries) {
+    for (final v in variants.entries) {
+      testWidgets('${screen.key}${v.key}', (t) async {
+        t.view.physicalSize = const Size(360 * 2, 800 * 2);
+        t.view.devicePixelRatio = 2;
+        addTearDown(t.view.reset);
+        final app = AppState.forTesting();
+        addTearDown(app.dispose);
+        final (scale, still) = v.value;
+        await t.pumpWidget(MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AppState>.value(value: app),
+            ChangeNotifierProvider<ThemeController>.value(
+                value: ThemeController.seed(AppThemeChoice.dark, Brightness.dark)),
+            ChangeNotifierProvider<ClockFormatController>.value(
+                value: ClockFormatController.seed(ClockFormat.h24)),
+          ],
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: buildTheme(Brightness.dark),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (c, child) => MediaQuery(
+              data: MediaQuery.of(c).copyWith(
+                  textScaler: TextScaler.linear(scale), disableAnimations: still),
+              child: child!,
+            ),
+            home: screen.value(),
+          ),
+        ));
+        // Not pumpAndSettle: some gallery components tick.
+        for (var i = 0; i < 10; i++) {
+          await t.pump(const Duration(milliseconds: 200));
+        }
+        await expectLater(find.byType(MaterialApp),
+            matchesGoldenFile('goldens/${screen.key}${v.key}.png'));
+      });
+    }
+  }
+}
