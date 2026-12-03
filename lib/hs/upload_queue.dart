@@ -127,6 +127,23 @@ class HsUploadQueue {
     return true;
   }
 
+  /// An add or slot confirm. `op_id` makes a retry safe.
+  Future<bool> addActivity(Map<String, Object?> body) async {
+    if (token() == null || _stopped) return false;
+    _items['activity:${body['op_id']}'] = (path: '/v1/overlay/activities', body: body);
+    await _persist();
+    return true;
+  }
+
+  Iterable<Map<String, Object?>> get pendingActivities => [
+        for (final e in _items.entries)
+          if (e.key.startsWith('activity:')) e.value.body,
+      ];
+
+  Future<void> dropActivity(String opId) async {
+    if (_items.remove('activity:$opId') != null) await _persist();
+  }
+
   Future<void> flush() => _flushing ??= _flush().whenComplete(() => _flushing = null);
 
   Future<void> _flush() async {

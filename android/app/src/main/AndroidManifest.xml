@@ -293,6 +293,11 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- Health Supreme: "Start run" and "Start workout" open these. -->
+        <package android:name="app.runsolo.dogfood" />
+        <package android:name="app.runsupreme" />
+        <package android:name="app.gymsupreme.dogfood" />
+        <package android:name="app.gymsupreme" />
         <!-- Health Connect app discovery (for install/status checks). -->
         <package android:name="com.google.android.apps.healthdata" />
         <!-- Lets url_launcher find a Custom Tabs browser for the "Sign in with

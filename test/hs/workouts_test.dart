@@ -1,0 +1,103 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/activities.dart';
+import 'package:openstrap_edge/hs/upload_queue.dart';
+import 'package:openstrap_edge/hs/workouts.dart';
+
+import 'hs_fakes.dart';
+
+class _Rows implements HsSessionSource {
+  final List<Map<String, dynamic>> rows = [];
+  @override
+  Future<List<Map<String, dynamic>>> since(DateTime from) async =>
+      [for (final r in rows) if ((r['start_ts'] as int) >= from.millisecondsSinceEpoch ~/ 1000) r];
+}
+
+void main() {
+  var now = kNow;
+  late _Rows rows;
+  late HsWorkouts w;
+  late HsUploadQueue q;
+  late List<String> deleted;
+
+  Future<bool> delete(String op) async {
+    deleted.add(op);
+    await q.dropActivity(op);
+    return true;
+  }
+
+  Map<String, dynamic> row(String id, DateTime start, {num? strain = 8.5}) => {
+        'id': id,
+        'status': 'done',
+        'start_ts': start.millisecondsSinceEpoch ~/ 1000,
+        'end_ts': start.add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000,
+        'type': 'hockey',
+        'strain': strain,
+        'avg_hr': 131,
+      };
+
+  Future<void> run() => w.collect(q, delete);
+
+  setUp(() async {
+    now = kNow;
+    rows = _Rows();
+    deleted = [];
+    w = HsWorkouts(source: rows, now: () => now);
+    q = HsUploadQueue(transport: FakeServer(), token: () => 'tok', onUnauthorized: () async {});
+    await w.begin();
+    now = kNow.add(const Duration(hours: 5));
+  });
+
+  test('only detections that start after the link are sent, once', () async {
+    rows.rows.addAll([
+      row('suggestion:old', kNow.subtract(const Duration(hours: 2))),
+      row('suggestion:new', kNow.add(const Duration(hours: 1))),
+      row('live:typed', kNow.add(const Duration(hours: 3))),
+    ]);
+    await run();
+    await run();
+    final sent = q.pendingActivities.toList();
+    expect(sent, hasLength(1));
+    expect(sent.single['source'], 'strap_auto');
+    expect(sent.single['kind'], 'hockey');
+    expect(sent.single['strain'], 8.5);
+    expect(sent.single['avg_hr'], 131);
+    expect(sent.single['estimated'], false);
+  });
+
+  test('without a strain it is marked estimated', () async {
+    rows.rows.add(row('suggestion:a', kNow.add(const Duration(hours: 1)), strain: null));
+    await run();
+    expect(q.pendingActivities.single['estimated'], true);
+    expect(q.pendingActivities.single.containsKey('strain'), false);
+  });
+
+  test('deleting it on the phone sends a tombstone for the same op_id', () async {
+    rows.rows.add(row('suggestion:a', kNow.add(const Duration(hours: 1))));
+    await run();
+    final op = q.pendingActivities.single['op_id'];
+    rows.rows.clear();
+    await run();
+    expect(deleted, [op]);
+    expect(q.pendingActivities, isEmpty);
+  });
+
+  test('off sends nothing, and switching on again does not backfill', () async {
+    rows.rows.add(row('suggestion:a', kNow.add(const Duration(hours: 1))));
+    await w.setEnabled(false, q);
+    await run();
+    expect(q.pendingActivities, isEmpty);
+    await w.setEnabled(true, q);
+    await run();
+    expect(q.pendingActivities, isEmpty);
+  });
+
+  test('a gate that went off and on again does not backfill', () async {
+    await w.gateOff();
+    rows.rows.add(row('suggestion:a', kNow.add(const Duration(hours: 1))));
+    await run();
+    expect(q.pendingActivities, isEmpty);
+    await w.gateOn();
+    await run();
+    expect(q.pendingActivities, isEmpty);
+  });
+}

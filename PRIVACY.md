@@ -19,10 +19,14 @@ Linking goes through Telegram. Once linked, the app sends to your server:
 - for each night: the date, resting heart rate, HRV, sleep duration, the middle
   of the sleep window, and how much of the window the strap covered;
 - steps for finished days;
+- workouts the strap detects and you accept (start, end, type, average heart
+  rate, strain). Turn this off with **Send detected workouts**. Deleting one on
+  the phone deletes it on the server;
+- activities you add, and hockey sessions you confirm;
 - your daily check-in answers.
 
 Nights from before you linked are sent only if you say yes when asked (at most
-35). The app reads back your Health Age and the check-in data your other apps
+35); workouts from before you linked are never sent. The app reads back your Health Age and the check-in data your other apps
 shared with the same server.
 
 **Switch off** deletes what only this app sent and makes the phone forget the
