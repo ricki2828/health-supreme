@@ -78,7 +78,7 @@ class HsOverlayHost extends ChangeNotifier {
     OverlayStateStore? stateStore,
     DateTime Function()? now,
     HsDaySource? days,
-    HsApproxNights? approx,
+    HsApproxNight? approx,
   }) {
     collector = days == null
         ? null

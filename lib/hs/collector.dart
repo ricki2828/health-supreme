@@ -39,10 +39,10 @@ String hsDay(DateTime now, [int back = 0]) {
       '${d.day.toString().padLeft(2, '0')}';
 }
 
-/// Approximate nights from outside Edge's scoring, for days `from`..`to`.
-/// Night values and `coveragePct` only; `computedAt` must be stable per night.
-/// A day Edge scored a night for is ignored: Edge always wins.
-typedef HsApproxNights = Future<List<HsMeasured>> Function(String from, String to);
+/// An approximate night from outside Edge's scoring (night values and
+/// `coveragePct`; `computedAt` stable per night), or null. Used only for a day
+/// Edge scored no night: Edge always wins.
+typedef HsApproxNight = Future<HsMeasured?> Function(String day);
 
 DateTime _deviceLocal(int ms) => DateTime.fromMillisecondsSinceEpoch(ms);
 
@@ -106,7 +106,7 @@ HsMeasured? hsMeasuredFromDay(
 class HsCollector {
   HsCollector({required this.days, required this.now, this.file, this.approx});
 
-  final HsApproxNights? approx;
+  final HsApproxNight? approx;
 
   final HsDaySource days;
   final DateTime Function() now;
@@ -239,32 +239,41 @@ class HsCollector {
     final today = hsDay(now()), since = _since!;
     final from = since.compareTo(_oldest) > 0 ? since : _oldest;
     var changed = false;
-    for (final r in await _window(from)) {
-      final id = r['day_id'] as String;
+    final rows = {for (final r in await _window(from)) r['day_id'] as String: r};
+    for (var back = 0; back < kHsMaxBackfillDays; back++) {
+      final id = hsDay(now(), back);
+      if (id.compareTo(from) < 0) break;
+      final meta = rows[id];
+      final extra = await approx?.call(id);
+      if (meta == null && extra == null) continue;
       // A finished day is sent again once, now with its steps.
-      final stamp = '${r['computed_at']}|${id.compareTo(today) < 0}';
+      final stamp = '${meta?['computed_at']}|${id.compareTo(today) < 0}'
+          '${extra == null ? '' : '|${extra.computedAt.toUtc().toIso8601String()}'}';
       if (_sent[id] == stamp) continue;
-      final row = await days.day(id);
-      final m = row == null ? null : hsMeasuredFromDay(row, today: today);
+      final row = meta == null ? null : await days.day(id);
+      var m = row == null ? null : hsMeasuredFromDay(row, today: today);
+      if (extra != null && m?.coveragePct == null) m = _merged(extra, m);
       if (m == null) continue;
       if (!await queue.addMeasured(m)) break;
       _sent[id] = stamp;
       changed = true;
     }
-    for (final m in await approx?.call(from, today) ?? const <HsMeasured>[]) {
-      if (m.day.compareTo(from) < 0 || m.day.compareTo(today) > 0) continue;
-      final key = '${m.day}:${m.source}';
-      final stamp = m.computedAt.toUtc().toIso8601String();
-      if (_sent[key] == stamp) continue;
-      final row = await days.day(m.day);
-      if (row != null && hsMeasuredFromDay(row, today: today)?.coveragePct != null) {
-        continue;
-      }
-      if (!await queue.addMeasured(m)) break;
-      _sent[key] = stamp;
-      changed = true;
-    }
     // Unlinked or reset while reading: write nothing back.
     if (changed && _since == since) await _persist();
   }
+
+  /// One body per day and source: the approximate night keeps Edge's steps.
+  HsMeasured _merged(HsMeasured night, HsMeasured? edge) => HsMeasured(
+        day: night.day,
+        source: night.source,
+        computedAt: edge != null && edge.computedAt.isAfter(night.computedAt)
+            ? edge.computedAt
+            : night.computedAt,
+        coveragePct: night.coveragePct,
+        rhr: night.rhr,
+        hrvMs: night.hrvMs,
+        sleepMin: night.sleepMin,
+        sleepMidMin: night.sleepMidMin,
+        steps: edge?.steps ?? night.steps,
+      );
 }

@@ -134,14 +134,19 @@ void main() {
     HsMeasured approx(String day) => HsMeasured(
         day: day, source: 'strap', computedAt: DateTime.utc(2026, 11, 24), coveragePct: 70, rhr: 55);
     final collector = HsCollector(
-        days: days, now: () => kNow, approx: (_, _) async => [approx(today), approx(ago(1)), approx(ago(40))]);
+        days: days,
+        now: () => kNow,
+        approx: (day) async => day == today || day == ago(1) || day == ago(3) ? approx(day) : null);
     await collector.begin();
     await collector.answer(send: true);
     await collector.collect(queue);
     await queue.flush();
     await collector.collect(queue);
     await queue.flush();
-    expect([for (final m in server.measured) if (m['coverage_pct'] == 70) m['day']], [ago(1)]);
+    final filled = [for (final m in server.measured) if (m['coverage_pct'] == 70) m];
+    // ago(3) has no Edge row at all; today Edge scored, so Edge wins.
+    expect(filled.map((m) => m['day']), unorderedEquals([ago(1), ago(3)]));
+    expect(filled.firstWhere((m) => m['day'] == ago(1))['steps'], 9000);
   });
 
   test('a permanent error drops that item instead of blocking the queue', () async {
