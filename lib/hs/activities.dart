@@ -44,19 +44,19 @@ class HsActivities extends ChangeNotifier {
 
   List<Map<String, dynamic>> _rows = const [];
 
-  /// The phone's own record of [s]: the strap session sharing most of its time
-  /// (a server row for it hides the local one in the list). Null if none covers
-  /// half of it.
+  /// The phone's own record of [s] (a server row for it hides the local one in
+  /// the list): the same kind, sharing at least half of each of the two.
   Map<String, dynamic>? localRow(HsSession s) {
     Map<String, dynamic>? best;
     var most = s.length.inSeconds ~/ 2;
     for (final r in _rows) {
       final mine = hsStrapSession(r);
-      if (mine == null || !mine.overlaps(s)) continue;
+      // The server has no kind for runs and lifts.
+      if (mine == null || !mine.overlaps(s) || !(mine.kind == s.kind || s.kind == 'other')) continue;
       final shared = (mine.end.isBefore(s.end) ? mine.end : s.end)
           .difference(mine.start.isAfter(s.start) ? mine.start : s.start)
           .inSeconds;
-      if (shared >= most) {
+      if (shared >= most && shared >= mine.length.inSeconds ~/ 2) {
         most = shared;
         best = r;
       }
@@ -99,6 +99,7 @@ class HsActivities extends ChangeNotifier {
       _rows = rows;
       local = [for (final r in rows) ?hsStrapSession(r)];
     } catch (_) {
+      _rows = const [];
       problem = 'Could not read the strap sessions.';
     }
     var server = <HsSession>[];

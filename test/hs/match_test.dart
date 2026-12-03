@@ -31,6 +31,20 @@ void main() {
     expect(hsFindQuarters(const []), isNull);
   });
 
+  test('training with rests is not a match', () {
+    // Interval drills, and rolling substitutions.
+    expect(hsFindQuarters(beats([for (var i = 0; i < 14; i++) ...[(5, 165), (2, 118)]])), isNull);
+    expect(hsFindQuarters(beats([for (var i = 0; i < 9; i++) ...[(8, 162), (4, 118)]])), isNull);
+    // One water break in a long steady session.
+    expect(hsFindQuarters(beats([(45, 155), (10, 105), (45, 155)])), isNull);
+  });
+
+  test('a short break with no heart rate does not count', () {
+    final b = beats(match);
+    final from = b.first.sec + 32 * 60, to = from + 2 * 60;
+    expect(hsFindQuarters([for (final x in b) if (x.sec < from || x.sec >= to) x]), isNull);
+  });
+
   test('stats and zones; unknown zones stay unknown', () {
     final b = beats([(1, 100), (1, 180)]);
     final s = hsStats(b, [90, 120, 140, 160, 175]);

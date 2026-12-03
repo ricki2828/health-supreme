@@ -1,12 +1,11 @@
 // Run by the CI "goldens" job: one session in detail.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openstrap_edge/hs/session_detail.dart';
 import 'package:openstrap_edge/hs/session_screen.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 
 import '../support/bundled_fonts.dart';
-import 'session_detail_test.dart' show FakeData, row;
+import 'session_detail_test.dart' show FakeData, load, row;
 
 void main() {
   setUpAll(loadFonts);
@@ -29,7 +28,7 @@ void main() {
         t.view.devicePixelRatio = 2;
         addTearDown(t.view.reset);
         final (today, earlier, noZones) = e.value;
-        final detail = await hsLoadSession(FakeData([today, ...earlier], zonesFail: noZones), today);
+        final detail = await load(FakeData([today, ...earlier], fail: noZones), today);
         await t.pumpWidget(MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: buildTheme(Brightness.dark),

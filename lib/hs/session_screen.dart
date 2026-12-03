@@ -63,12 +63,12 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
             crossAxisAlignment: WrapCrossAlignment.end,
             spacing: S.x4,
             children: [
-              _hero(t, d.strain?.toStringAsFixed(1) ?? '—', 'strain (0-21)', 48),
+              _hero(t, d.figures.strain?.toStringAsFixed(1) ?? '—', 'strain (0-21)', 48),
               _hero(t, '${d.end.difference(d.start).inMinutes} min', 'recorded', 24),
             ],
           ),
         ),
-        if (d.beats.isEmpty) ...[
+        if (d.figures.curve.isEmpty) ...[
           const SizedBox(height: S.x4),
           Text('No heart rate is stored for this session.', style: t.label),
         ] else ...[
@@ -84,7 +84,11 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
                   style: t.label),
             ] else if (d.kind == 'hockey') ...[
               const SizedBox(height: S.x2),
-              Text('No four quarters stand out in the heart rate.', style: t.label),
+              Text(
+                  d.fullHr
+                      ? 'No four quarters stand out in the heart rate.'
+                      : 'Quarters need the full heart rate, which the phone keeps for only a few days.',
+                  style: t.label),
             ],
           ]),
           if (d.match != null) ...[
@@ -104,9 +108,11 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
           ],
           _head(t, 'HEART RATE ZONES'),
           _card(t, [
-            _zoneBar(t, d.stats),
+            _zoneBar(t, d.figures.zoneMin),
             const SizedBox(height: S.x2),
-            Text('Peak ${d.stats.peak ?? '—'} · average ${d.stats.avg ?? '—'}', style: t.label),
+            Text('Peak ${d.figures.peak ?? '—'} · average ${d.figures.avg ?? '—'}', style: t.label),
+            if (!d.figures.comparable && d.figures.coveragePct != null)
+              Text('Heart rate covers ${d.figures.coveragePct}% of the session.', style: t.label),
           ]),
         ],
         _head(t,
@@ -157,9 +163,8 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
         ]),
       );
 
-  Widget _zoneBar(OverlayTheme t, HsStats s) {
-    final z = s.zoneSecs;
-    if (z == null) return Text('Zones need your age in Profile.', style: t.label);
+  Widget _zoneBar(OverlayTheme t, List<double>? z) {
+    if (z == null) return Text('Zones are not available for this session.', style: t.label);
     if (z.every((v) => v == 0)) return Text('All below zone 1.', style: t.label);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,12 +176,13 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
             // Stretched: a bare ColoredBox has no height of its own.
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               for (var i = 0; i < 5; i++)
-                if (z[i] > 0) Expanded(flex: z[i], child: ColoredBox(color: _zones[i])),
+                if (z[i] > 0)
+                  Expanded(flex: (z[i] * 10).round().clamp(1, 1000000), child: ColoredBox(color: _zones[i])),
             ]),
           ),
         ),
         const SizedBox(height: S.x2),
-        Text([for (var i = 0; i < 5; i++) 'Z${i + 1} ${(z[i] / 60).round()}m'].join('  '), style: t.label),
+        Text([for (var i = 0; i < 5; i++) 'Z${i + 1} ${z[i].round()}m'].join('  '), style: t.label),
       ],
     );
   }
@@ -192,7 +198,8 @@ class _Trace extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final from = d.start.millisecondsSinceEpoch ~/ 1000, to = d.end.millisecondsSinceEpoch ~/ 1000;
     var lo = 255, hi = 0;
-    for (final b in d.beats) {
+    final curve = d.figures.curve;
+    for (final b in curve) {
       if (b.hr < lo) lo = b.hr;
       if (b.hr > hi) hi = b.hr;
     }
@@ -201,28 +208,14 @@ class _Trace extends CustomPainter {
     for (final q in d.match?.quarters ?? const <HsPeriod>[]) {
       canvas.drawRect(Rect.fromLTRB(x(q.start), 0, x(q.end), size.height), Paint()..color = shade);
     }
-    // One point per 30 s of readings.
+    // One point a minute; a missing minute breaks the line.
     final path = Path();
-    var bucket = -1, sum = 0, n = 0, last = -2;
-    void emit() {
-      if (n == 0) return;
-      final p = Offset(x(from + bucket * 30 + 15).clamp(0, size.width), y(sum / n));
-      last == bucket - 1 ? path.lineTo(p.dx, p.dy) : path.moveTo(p.dx, p.dy);
-      last = bucket;
+    var last = -1 << 30;
+    for (final b in curve) {
+      final p = Offset(x(b.sec + 30).clamp(0, size.width), y(b.hr));
+      b.sec - last <= 60 ? path.lineTo(p.dx, p.dy) : path.moveTo(p.dx, p.dy);
+      last = b.sec;
     }
-
-    for (final b in d.beats) {
-      final i = (b.sec - from) ~/ 30;
-      if (i != bucket) {
-        emit();
-        bucket = i;
-        sum = 0;
-        n = 0;
-      }
-      sum += b.hr;
-      n++;
-    }
-    emit();
     canvas.drawPath(
       path,
       Paint()

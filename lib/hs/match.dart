@@ -57,16 +57,27 @@ class HsMatch {
 }
 
 const int _step = 15;
+const int _perMin = 60 ~/ _step;
+
+/// How far below the quarters either side of it a break has to sit.
+const int _dip = 12;
+
+/// Longest session searched: past this it is a forgotten stop, not a match.
+const int _maxSec = 4 * 3600;
 
 /// Fits the shape of a match (four equal quarters, two short breaks and a half
-/// time) to the heart rate, keeping the placing where play stands furthest
-/// above the breaks. Null when nothing stands out by [minContrast] bpm: a
-/// training session, or too little heart rate to say.
-HsMatch? hsFindQuarters(List<HsBeat> beats, {int minContrast = 12}) {
+/// time of at least five minutes) to the heart rate. A placing counts only if
+/// every part has most of its heart rate, every break is clearly below the
+/// quarters beside it, half time stays low throughout and every quarter is
+/// mostly work. Of those, the one where play stands furthest above the breaks
+/// wins. Null when none does by [minContrast] bpm: a training session, rolling
+/// rests, or too little heart rate to say.
+HsMatch? hsFindQuarters(List<HsBeat> beats, {int minContrast = 15}) {
   if (beats.isEmpty) return null;
   final t0 = beats.first.sec;
+  if (beats.last.sec - t0 > _maxSec) return null;
   final bins = (beats.last.sec - t0) ~/ _step + 1;
-  if (bins < 60 * 60 ~/ _step) return null;
+  if (bins < 60 * _perMin) return null;
   final sum = List<double>.filled(bins, 0), count = List<int>.filled(bins, 0);
   for (final b in beats) {
     final i = (b.sec - t0) ~/ _step;
@@ -74,44 +85,71 @@ HsMatch? hsFindQuarters(List<HsBeat> beats, {int minContrast = 12}) {
     sum[i] += b.hr;
     count[i]++;
   }
+  final mean = [for (var i = 0; i < bins; i++) count[i] == 0 ? null : sum[i] / count[i]];
   // Prefix sums over the bins that have any heart rate.
   final value = List<double>.filled(bins + 1, 0);
   final have = List<int>.filled(bins + 1, 0);
   for (var i = 0; i < bins; i++) {
-    value[i + 1] = value[i] + (count[i] == 0 ? 0 : sum[i] / count[i]);
-    have[i + 1] = have[i] + (count[i] == 0 ? 0 : 1);
+    value[i + 1] = value[i] + (mean[i] ?? 0);
+    have[i + 1] = have[i] + (mean[i] == null ? 0 : 1);
   }
-  const perMin = 60 ~/ _step;
-  double best = double.negativeInfinity;
+  // Average of [from, to), or null with under 80% of it.
+  double? part(int from, int to) {
+    final n = have[to] - have[from];
+    return n < (to - from) * 0.8 ? null : (value[to] - value[from]) / n;
+  }
+
+  bool holds(int s, int q, int q2, int q3, int q4, double rest) {
+    final quarters = [part(s, s + q), part(q2, q2 + q), part(q3, q3 + q), part(q4, q4 + q)];
+    final breaks = [part(s + q, q2), part(q2 + q, q3), part(q3 + q, q4)];
+    if (quarters.contains(null) || breaks.contains(null)) return false;
+    for (var i = 0; i < 3; i++) {
+      if (breaks[i]! > math.min(quarters[i]!, quarters[i + 1]!) - _dip) return false;
+    }
+    // Half time, less the minute either side, never climbs back to play.
+    final ceiling = math.min(quarters[1]!, quarters[2]!) - _dip;
+    for (var i = q2 + q + _perMin; i < q3 - _perMin; i++) {
+      if (mean[i] != null && mean[i]! > ceiling) return false;
+    }
+    for (final a in [s, q2, q3, q4]) {
+      var work = 0, seen = 0;
+      for (var i = a; i < a + q; i++) {
+        if (mean[i] == null) continue;
+        seen++;
+        if (mean[i]! > rest + _dip) work++;
+      }
+      if (work < seen * 0.75) return false;
+    }
+    return true;
+  }
+
+  var best = minContrast.toDouble();
   List<int>? at;
-  for (var q = 15 * perMin; q <= 18 * perMin; q += perMin) {
-    for (var b1 = perMin; b1 <= 4 * perMin; b1 += 2) {
-      for (var half = 4 * perMin; half <= 12 * perMin; half += 2) {
-        for (var b3 = perMin; b3 <= 4 * perMin; b3 += 2) {
+  for (var q = 15 * _perMin; q <= 18 * _perMin; q += _perMin) {
+    for (var b1 = _perMin; b1 <= 4 * _perMin; b1 += 2) {
+      for (var half = 5 * _perMin; half <= 12 * _perMin; half += 2) {
+        for (var b3 = _perMin; b3 <= 4 * _perMin; b3 += 2) {
           final length = 4 * q + b1 + half + b3;
           for (var s = 0; s + length <= bins; s++) {
             final q2 = s + q + b1, q3 = q2 + q + half, q4 = q3 + q + b3;
-            var play = 0.0, playN = 0;
-            for (final a in [s, q2, q3, q4]) {
-              play += value[a + q] - value[a];
-              playN += have[a + q] - have[a];
-            }
-            // Every quarter and break needs most of its heart rate.
-            if (playN < 4 * q * 0.8) continue;
-            final restV = value[q2] - value[s + q] + value[q3] - value[q2 + q] + value[q4] - value[q3 + q];
+            final playN = have[s + q] - have[s] + have[q2 + q] - have[q2] +
+                have[q3 + q] - have[q3] + have[q4 + q] - have[q4];
             final restN = have[q2] - have[s + q] + have[q3] - have[q2 + q] + have[q4] - have[q3 + q];
-            if (restN < (b1 + half + b3) * 0.8) continue;
-            final score = play / playN - restV / restN;
-            if (score > best) {
-              best = score;
-              at = [s, q, q2, q3, q4];
-            }
+            if (playN == 0 || restN == 0) continue;
+            final play = value[s + q] - value[s] + value[q2 + q] - value[q2] +
+                value[q3 + q] - value[q3] + value[q4 + q] - value[q4];
+            final restV = value[q2] - value[s + q] + value[q3] - value[q2 + q] + value[q4] - value[q3 + q];
+            final rest = restV / restN, score = play / playN - rest;
+            // The costly checks only for a placing that would win.
+            if (score < best || !holds(s, q, q2, q3, q4, rest)) continue;
+            best = score;
+            at = [s, q, q2, q3, q4];
           }
         }
       }
     }
   }
-  if (at == null || best < minContrast) return null;
+  if (at == null) return null;
   final q = at[1] * _step;
   final quarters = [
     for (final a in [at[0], at[2], at[3], at[4]]) HsPeriod(t0 + a * _step, t0 + a * _step + q),
