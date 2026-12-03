@@ -67,5 +67,7 @@ Future<void> hsForgetOverlay() async {
 /// Added to the reset dialog only while linked.
 String hsResetNote() => HsOverlayHost.instance.value?.linked ?? false
     ? '\n\nWhat this app sent to your server is deleted first. If that fails, '
-        'you will be asked before anything on this phone is wiped.'
+        'you will be asked before anything on this phone is wiped.\n\n'
+        'Your Health Age history stays on your server; switch off Health Age '
+        'in Run to remove it.'
     : '';

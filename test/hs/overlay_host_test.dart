@@ -93,6 +93,14 @@ void main() {
     expect(host.controller.snapshot, isNull);
     expect(hsResetNote(), isEmpty);
   });
+
+  test('a server without this app says it needs an update', () async {
+    final host = hostFor(_OldServer(), MemoryTokens());
+    await host.load();
+    await host.startLink();
+    expect(host.problem, 'Your server needs an update. Try again later');
+    expect(host.enrolment, isNull);
+  });
 }
 
 class DeleteReplies extends FakeServer {
@@ -102,5 +110,13 @@ class DeleteReplies extends FakeServer {
   @override
   Future<OverlayReply> send(OverlayRequest r) => r.method == 'DELETE'
       ? Future.value(OverlayReply(status, '{}'))
+      : super.send(r);
+}
+
+/// The live v1 server: `app` must be run or gym.
+class _OldServer extends FakeServer {
+  @override
+  Future<OverlayReply> send(OverlayRequest r) async => r.path.contains('enrol/start')
+      ? const OverlayReply(422, '{"detail":[]}')
       : super.send(r);
 }

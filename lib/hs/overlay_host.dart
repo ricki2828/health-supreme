@@ -16,6 +16,9 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import 'collector.dart';
+import 'upload_queue.dart';
+
 const String kHsCompanionUrl = 'https://companion.taiaroa.xyz';
 
 /// The one secret the hub holds.
@@ -74,10 +77,23 @@ class HsOverlayHost extends ChangeNotifier {
     required Directory? dataDir,
     OverlayStateStore? stateStore,
     DateTime Function()? now,
+    HsDaySource? days,
+    HsApproxNight? approx,
   }) {
+    collector = days == null
+        ? null
+        : HsCollector(
+            days: days,
+            approx: approx,
+            now: now ?? DateTime.now,
+            file: dataDir == null ? null : File('${dataDir.path}/upload_ledger.json'),
+          );
     controller = OverlayController(
       client: OverlayClient(
-        transport: transport,
+        transport: _SourceTap(transport, () => _token, (on, sources) async {
+          await collector?.gateOn();
+          await _saveSources(on, sources);
+        }),
         token: () async => _token,
         onUnauthorized: _unlink,
       ),
@@ -85,6 +101,32 @@ class HsOverlayHost extends ChangeNotifier {
       store: stateStore,
       now: now,
     );
+    _sourcesFile = dataDir == null ? null : File('${dataDir.path}/factor_sources.json');
+    uploads = HsUploadQueue(
+      transport: transport,
+      token: () => _token,
+      onUnauthorized: _unlink,
+      onGateOff: () async => collector?.gateOff(),
+      file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
+    );
+  }
+
+  /// Null where there is no database to read (most tests).
+  late final HsCollector? collector;
+
+  /// Nights on offer for the one-time backfill; 0 for none.
+  int get backfillNights => linked ? collector?.offer ?? 0 : 0;
+
+  Future<void> answerBackfill({required bool send}) => _guard(() async {
+        await collector?.answer(send: send);
+        if (send) await _sendUploads();
+      });
+
+  /// Edge has scored something new.
+  Future<void> collect() async {
+    if (!loaded || !linked) return;
+    await _sendUploads();
+    notifyListeners();
   }
 
   /// Set by main() once storage is ready, so screens listen for it. Null in
@@ -93,7 +135,53 @@ class HsOverlayHost extends ChangeNotifier {
 
   final OverlayTransport transport;
   final HsTokenStore tokens;
+
+  /// Health Age factor key to `measured | self | estimate`, from the last
+  /// reply. The shared model (4b78c35d) does not carry it. Kept in a file
+  /// beside the overlay cache: outside the database (so outside exports) and
+  /// outside Android backup, which is off for the whole app.
+  /// Empty unless they belong to the Health Age on screen: a stale source
+  /// would put the wrong chip on a factor.
+  Map<String, String> get factorSources =>
+      _sourcesOn == controller.snapshot?.healthAge?.computedOn
+          ? _sources
+          : const {};
+  Map<String, String> _sources = const {};
+  DateTime? _sourcesOn;
+  late final File? _sourcesFile;
+
+  Future<void> _saveSources(String? computedOn, Map<String, String> sources) async {
+    _sources = sources;
+    _sourcesOn = DateTime.tryParse(computedOn ?? '');
+    try {
+      await _sourcesFile
+          ?.writeAsString(jsonEncode({'on': computedOn, 'sources': sources}));
+    } on FileSystemException {
+      // Chips are then absent after a restart, never wrong.
+    }
+  }
+
+  Future<void> _loadSources() async {
+    try {
+      final f = _sourcesFile;
+      if (f == null || !await f.exists()) return;
+      final j = jsonDecode(await f.readAsString()) as Map;
+      _sources = Map<String, String>.from(j['sources'] as Map);
+      _sourcesOn = DateTime.tryParse(j['on'] as String? ?? '');
+    } catch (_) {}
+  }
+
+  Future<void> _clearSources() async {
+    _sources = const {};
+    _sourcesOn = null;
+    try {
+      await _sourcesFile?.delete();
+    } on FileSystemException {
+      // Never written.
+    }
+  }
   late final OverlayController controller;
+  late final HsUploadQueue uploads;
 
   String? _token;
   bool loaded = false;
@@ -111,12 +199,35 @@ class HsOverlayHost extends ChangeNotifier {
     }
     loaded = true;
     controller.enabled = linked;
+    await uploads.load();
+    await collector?.load();
+    if (uploads.damaged) await collector?.forgetSent();
+    if (linked) await _loadSources();
     notifyListeners();
-    if (linked) await controller.open();
+    if (linked) {
+      await controller.open();
+      await _sendUploads();
+    }
   }
 
   Future<void> resume() async {
-    if (linked) await controller.resume();
+    if (!linked) return;
+    await controller.resume();
+    await _sendUploads();
+  }
+
+  Future<void> _sendUploads() async {
+    if (controller.serverOff) {
+      await uploads.clear();
+      await collector?.gateOff();
+      return;
+    }
+    try {
+      await collector?.collect(uploads);
+    } catch (_) {
+      // An unreadable day must not stop what is already queued.
+    }
+    await uploads.flush();
   }
 
   Future<OverlayReply?> _post(String path, Map<String, Object?> body) async {
@@ -153,6 +264,9 @@ class HsOverlayHost extends ChangeNotifier {
         final link = links is Map ? Uri.tryParse('${links['telegram']}') : null;
         if (j is Map && j['nonce'] is String && j['poll_secret'] is String && link != null && link.hasScheme) {
           enrolment = HsEnrolment(j['nonce'] as String, j['poll_secret'] as String, link);
+        } else if (r?.status == 422) {
+          // A server from before this app refuses `{"app":"health"}`.
+          problem = 'Your server needs an update. Try again later';
         } else {
           problem = 'Could not start. Check the connection and try again.';
         }
@@ -180,6 +294,11 @@ class HsOverlayHost extends ChangeNotifier {
         _token = token;
         enrolment = null;
         await _turnOn();
+        try {
+          await collector?.begin();
+          // Today goes at once; earlier nights wait for the answer.
+          await _sendUploads();
+        } catch (_) {}
       });
 
   Future<void> retryOn() => _guard(_turnOn);
@@ -194,6 +313,7 @@ class HsOverlayHost extends ChangeNotifier {
         switch (await deleteServerRows()) {
           case HsServerDelete.done:
             await _unlink();
+            uploads.start();
           case HsServerDelete.unauthorized:
             await _unlink();
             problem = 'Unlinked, but what this app sent may still be on the server. '
@@ -206,6 +326,15 @@ class HsOverlayHost extends ChangeNotifier {
   /// The one server delete the hub makes. Only the server's own "ok" is
   /// [HsServerDelete.done].
   Future<HsServerDelete> deleteServerRows() async {
+    // An upload still in the air could land after the delete. They stay
+    // stopped after a "done", until the caller has unlinked.
+    await uploads.stop();
+    final result = await _delete();
+    if (result != HsServerDelete.done) uploads.start();
+    return result;
+  }
+
+  Future<HsServerDelete> _delete() async {
     final bearer = _token;
     if (bearer == null) return HsServerDelete.unreachable;
     final OverlayReply reply;
@@ -230,7 +359,9 @@ class HsOverlayHost extends ChangeNotifier {
   Future<void> forget() async {
     enrolment = null;
     problem = null;
+    await uploads.stop();
     await _unlink();
+    uploads.start();
   }
 
   Future<void> _turnOn() async {
@@ -246,8 +377,50 @@ class HsOverlayHost extends ChangeNotifier {
   Future<void> _unlink() async {
     _token = null;
     controller.enabled = false;
-    await controller.clearLocal();
+    // The token first: if a file delete fails, the link must not come back.
     await tokens.delete();
+    for (final clear in [
+      controller.clearLocal,
+      uploads.clear,
+      () async => collector?.reset(),
+      _clearSources,
+    ]) {
+      try {
+        await clear();
+      } on FileSystemException {
+        // The rest still goes.
+      }
+    }
     notifyListeners();
+  }
+}
+
+class _SourceTap implements OverlayTransport {
+  _SourceTap(this.inner, this.token, this.onSources);
+  final OverlayTransport inner;
+  final String? Function() token;
+  final Future<void> Function(String? computedOn, Map<String, String>) onSources;
+
+  @override
+  Future<OverlayReply> send(OverlayRequest request) async {
+    final reply = await inner.send(request);
+    final j = request.method == 'GET' && reply.ok ? reply.json : null;
+    // Only a reply the controller will accept, for the link that is still on:
+    // one landing after an unlink must not write the file back.
+    final bearer = token();
+    if (j is! Map || j['v'] != 1 || bearer == null ||
+        request.headers['Authorization'] != 'Bearer $bearer') {
+      return reply;
+    }
+    final age = j['health_age'];
+    final factors = age is Map ? age['factors'] : null;
+    final on = age is Map ? age['computed_on'] : null;
+    await onSources(on is String ? on : null, {
+      if (factors is List)
+        for (final f in factors)
+          if (f is Map && f['key'] is String && f['source'] is String)
+            f['key'] as String: f['source'] as String,
+    });
+    return reply;
   }
 }

@@ -7,6 +7,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:openstrap_analytics/onehz.dart' as ana;
@@ -46,6 +47,24 @@ class HrOnlyNight {
 
   /// Time between falling and rising heart rate. Includes any wake in bed.
   int get sleepMin => (offsetSec - onsetSec) ~/ 60;
+
+  Map<String, Object?> _toJson() => {
+    'on': onsetSec,
+    'off': offsetSec,
+    'rhr': rhr,
+    'hrv': hrvMs,
+    'cov': coveragePct,
+  };
+
+  static HrOnlyNight? _fromJson(Map<Object?, Object?>? j) => j == null
+      ? null
+      : HrOnlyNight(
+          onsetSec: j['on'] as int,
+          offsetSec: j['off'] as int,
+          rhr: j['rhr'] as int,
+          hrvMs: (j['hrv'] as num?)?.toDouble(),
+          coveragePct: (j['cov'] as num).toDouble(),
+        );
 
   /// A thinner night is shown, but not sent as measured.
   bool get sendable => coveragePct >= 60;
@@ -172,8 +191,27 @@ class OvernightStore {
     return out;
   }
 
+  /// The day's night. Scoring a full night is slow and the uploader asks for
+  /// every day it may send, so the answer is kept beside the samples until the
+  /// file grows.
   Future<HrOnlyNight?> night(String day) async {
+    final f = _file(day);
+    if (!await f.exists()) return null;
+    final length = await f.length();
+    final cache = File('${dir.path}/night-$day.json');
+    try {
+      final j = jsonDecode(await cache.readAsString()) as Map;
+      if (j['length'] == length) {
+        return HrOnlyNight._fromJson(j['night'] as Map?);
+      }
+    } catch (_) {
+      // No cache yet, or a damaged one.
+    }
     final samples = await read(day);
-    return samples.isEmpty ? null : hrOnlyNightFrom(samples);
+    final night = await Isolate.run(() => hrOnlyNightFrom(samples));
+    await cache.writeAsString(
+      jsonEncode({'length': length, 'night': night?._toJson()}),
+    );
+    return night;
   }
 }

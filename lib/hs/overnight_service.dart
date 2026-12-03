@@ -13,7 +13,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ble/ble_state.dart' show isDataLockedFirmware;
+import '../data/day_label.dart';
 import '../data/db.dart';
+import '../notify/notification_center.dart';
+import '../notify/notification_event.dart';
 import '../sync/edge_tracking.dart';
 import '../sync/paired_device.dart';
 import '../sync/reset_gate.dart';
@@ -52,6 +55,30 @@ Future<bool> _wants(DateTime now) async {
   );
 }
 
+const String kOvernightCueBody =
+    'Keep your phone within a few metres overnight so Health Supreme can '
+    'record your heart rate.';
+
+/// Once a night, when Auto is the reason capture is on.
+Future<void> _cue() async {
+  if (await overnightMode() != OvernightMode.auto) return;
+  final today = todayLabel();
+  // After midnight the cue has had its chance.
+  if (DateTime.now().hour < 18) return;
+  await NotificationCenter.instance.emitOncePerDay(
+    prefsKey: 'hs_overnight_cue',
+    dayId: today,
+    allowPermissionPrompt: false,
+    e: NotificationEvent(
+      dedupeKey: '$today:hs_overnight',
+      category: NotifCategory.device,
+      title: 'Recording heart rate tonight',
+      body: kOvernightCueBody,
+      date: today,
+    ),
+  );
+}
+
 Timer? _timer;
 
 void startHsOvernight() {
@@ -74,7 +101,12 @@ void startHsOvernight() {
   _timer = Timer.periodic(const Duration(minutes: 1), (_) async {
     try {
       await capture.tick();
-      if (capture.capturing) await EdgeTracking.start();
+      // The cue is due while wanted, connected or not: a phone out of range is
+      // exactly what it warns about.
+      if (await _wants(DateTime.now())) {
+        await EdgeTracking.start();
+        await _cue();
+      }
     } catch (_) {
       // Optional: the strap app must carry on without it.
     }

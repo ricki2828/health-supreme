@@ -11,6 +11,7 @@
 //   else       → main Shell (auto-connect saved band, drain, go live)
 
 import '../hs/reset.dart';
+import '../hs/start.dart';
 import '../hs_flags.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -2156,6 +2157,7 @@ class AppState extends ChangeNotifier {
                        lifecycle == AppLifecycleState.paused || 
                        lifecycle == AppLifecycleState.hidden;
     _background = isHeadless;
+    insightsRevision.addListener(hsOnDayComputed);
 
     _gestureController = GestureController(
       settings: gestureSettings,

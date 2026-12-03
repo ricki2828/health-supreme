@@ -1,4 +1,5 @@
 import '../../l10n/display_text.dart';
+import '../../hs/overnight_row.dart';
 import '../../hs/reset.dart';
 import '../../hs_flags.dart';
 import 'step_calibration.dart';
@@ -897,6 +898,7 @@ class MoreSettingsView extends StatelessWidget {
                       onTap: hrBroadcastBusy ? null : onToggleHrBroadcast,
                     ),
                   ],
+                  if (hasBand) const HsOvernightRow(),
                   if (backgroundExempt != null)
                     SetRow(LucideIcons.batteryCharging, C.green,
                         l?.settingsKeepAliveRowTitle ??

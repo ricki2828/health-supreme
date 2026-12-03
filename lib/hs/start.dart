@@ -1,10 +1,16 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'collector.dart';
 import 'overlay_host.dart';
+import 'overnight_hook.dart';
 import 'token_store.dart';
+
+/// Edge finished deriving something. Cheap when nothing changed.
+void hsOnDayComputed() => unawaited(HsOverlayHost.instance.value?.collect().catchError((_) {}) ?? Future.value());
 
 /// Called once by main(). Never delays or fails startup.
 void startHsOverlay() => unawaited(_start());
@@ -17,9 +23,16 @@ Future<void> _start() async {
       transport: HsTransport(),
       tokens: const HsSecureTokenStore(),
       dataDir: dir,
+      days: const HsLocalDays(),
+      approx: hsHrOnlyNight,
     );
     HsOverlayHost.instance.value = host;
     await host.load();
+    // Back in front, or leaving: send what has been scored since.
+    AppLifecycleListener(
+      onResume: () => unawaited(host.collect()),
+      onHide: () => unawaited(host.collect()),
+    );
   } catch (_) {
     // The overlay is optional; the strap app must start without it.
   }
