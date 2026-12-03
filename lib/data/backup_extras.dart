@@ -11,6 +11,7 @@ import 'package:sqflite/sqflite.dart';
 import '../coach/coach_config.dart' show CoachConfig;
 
 const Map<String, String> kPrefsNotBackedUp = {
+  'hs_overnight_force': 'a testing switch; never carried to another install',
   'install_device_id': 'identifies this install; a restore must not clone it',
   'paired_remote_id': 'BLE address bonded to this phone; pair again',
   'paired_serial': 'identity mirror of the band paired to this phone',
@@ -114,6 +115,8 @@ class ImportSummary extends MapView<String, int> {
 /// backed-up key missing here is written as-is; the guard test keeps this
 /// table complete. Keys in [kPrefsNotBackedUp] need no entry.
 const Map<String, String> kPrefTypes = {
+  'hs_overnight_cue': 'string',
+  'hs_overnight_mode': 'string',
   'activity.nap_auto_log_since_sec': 'int',
   'ai.journal_done_day': 'string',
   'ai_evening_enabled': 'bool',

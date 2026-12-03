@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'hs/import_guard.dart';
+import 'hs/overnight_service.dart';
 import 'hs/reset.dart';
 import 'hs/start.dart';
 import 'hs/token_store.dart';
@@ -201,6 +202,7 @@ Future<void> main() async {
   hsTokenStore = const HsSecureTokenStore();
   hsImportGuard = const HsImportGuard();
   startHsOverlay();
+  startHsOvernight();
 
   runApp(
     MultiProvider(
