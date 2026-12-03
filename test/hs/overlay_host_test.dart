@@ -1,6 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/overlay_host.dart';
+import 'package:openstrap_edge/hs/reset.dart';
+import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'hs_fakes.dart';
 
@@ -56,4 +59,48 @@ void main() {
     expect(host.enrolment, isNull);
     expect(host.problem, isNotNull);
   });
+
+  test('switch-off keeps the link unless the server says ok', () async {
+    for (final status in [404, 500]) {
+      final tokens = MemoryTokens('tok');
+      final host = hostFor(DeleteReplies(status), tokens);
+      await host.load();
+      await host.switchOff();
+      expect(tokens.value, 'tok', reason: '$status');
+      expect(host.problem, contains('Nothing was removed'));
+    }
+  });
+
+  test('a 401 on switch-off says the server rows may remain', () async {
+    final tokens = MemoryTokens('tok');
+    final host = hostFor(DeleteReplies(401), tokens);
+    await host.load();
+    await host.switchOff();
+    expect(tokens.value, isNull);
+    expect(host.problem, contains('may still be on the server'));
+  });
+
+  test('delete everything forgets the token and the cached data', () async {
+    final tokens = MemoryTokens('tok');
+    final host = hostFor(FakeServer(), tokens);
+    await host.load();
+    HsOverlayHost.instance.value = host;
+    addTearDown(() => HsOverlayHost.instance.value = null);
+    expect(hsResetNote(), isNotEmpty);
+    await hsForgetOverlay();
+    expect(tokens.value, isNull);
+    expect(host.linked, isFalse);
+    expect(host.controller.snapshot, isNull);
+    expect(hsResetNote(), isEmpty);
+  });
+}
+
+class DeleteReplies extends FakeServer {
+  DeleteReplies(this.status);
+  final int status;
+
+  @override
+  Future<OverlayReply> send(OverlayRequest r) => r.method == 'DELETE'
+      ? Future.value(OverlayReply(status, '{}'))
+      : super.send(r);
 }

@@ -22,7 +22,7 @@ void main() {
       transport: HsTransport(client: MockClient((r) async {
         seen.add('${r.method} ${r.url.path}');
         return http.Response(
-            r.method == 'DELETE' ? '{"status":"off"}' : '{}', 200);
+            r.method == 'DELETE' ? '{"status":"ok","app":"health"}' : '{}', 200);
       })),
       tokens: tokens,
       dataDir: null,

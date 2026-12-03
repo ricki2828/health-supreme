@@ -10,6 +10,7 @@
 //   not paired → Pairing (LOCAL device pref)
 //   else       → main Shell (auto-connect saved band, drain, go live)
 
+import '../hs/reset.dart';
 import '../hs_flags.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -1729,6 +1730,7 @@ class AppState extends ChangeNotifier {
       sleepHmmStagesEnabled = false;
       TelemetryService.instance.applyConsent(false);
       HealthUploader.instance.deviceId = null; // maybeUpload bails without one
+      await hsForgetOverlay();
       deviceId = '';
 
       String? backupCleanupError;

@@ -43,7 +43,7 @@ class HsTodaySection extends StatefulWidget {
 
 class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObserver {
   final _code = TextEditingController();
-  HsOverlayHost? get _host => widget.host ?? HsOverlayHost.instance;
+  HsOverlayHost? get _host => widget.host ?? HsOverlayHost.instance.value;
 
   @override
   void initState() {
@@ -77,8 +77,8 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
       builder: (d) => AlertDialog(
         title: const Text('Switch off?'),
         content: const Text(
-            'Removes what this app sent to your server and unlinks it. '
-            'Run Supreme keeps its own data.'),
+            'Removes what only this app sent to your server and unlinks it. '
+            'Check-in answers and Health Age stay: Run Supreme shares them.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Keep on')),
           TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Switch off')),
@@ -89,7 +89,12 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
   }
 
   @override
-  Widget build(BuildContext c) {
+  Widget build(BuildContext c) => ValueListenableBuilder(
+        valueListenable: HsOverlayHost.instance,
+        builder: (c, _, _) => _section(c),
+      );
+
+  Widget _section(BuildContext c) {
     final h = _host;
     if (h == null) return const SizedBox.shrink();
     return ListenableBuilder(

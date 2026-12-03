@@ -82,8 +82,9 @@ class HsOverlayHost extends ChangeNotifier {
     );
   }
 
-  /// Set by main(). Null in tests of upstream screens, where nothing shows.
-  static HsOverlayHost? instance;
+  /// Set by main() once storage is ready, so screens listen for it. Null in
+  /// tests of upstream screens, where nothing shows.
+  static final ValueNotifier<HsOverlayHost?> instance = ValueNotifier(null);
 
   final OverlayTransport transport;
   final HsTokenStore tokens;
@@ -180,14 +181,43 @@ class HsOverlayHost extends ChangeNotifier {
 
   /// Removes the hub's own rows from the server (`DELETE /v1/overlay/app`),
   /// then forgets the link and local data. Linking again never backfills.
+  ///
+  /// Only the server's own "ok" counts. A 404 can be a proxy or a missing
+  /// route, and forgetting the token on one would strand the rows.
   Future<void> switchOff() => _guard(() async {
-        final o = await controller.turnOff();
-        if (o != OverlayOutcome.ok && o != OverlayOutcome.off) {
+        final bearer = _token;
+        if (bearer == null) return;
+        OverlayReply? reply;
+        try {
+          reply = await transport.send(OverlayRequest(
+            method: 'DELETE',
+            path: '/v1/overlay/app',
+            headers: {'Authorization': 'Bearer $bearer', 'Accept': 'application/json'},
+          ));
+        } on OverlayNetworkError {
+          reply = null;
+        }
+        if (reply?.status == 401) {
+          await _unlink();
+          problem = 'Unlinked, but what this app sent may still be on the server. '
+              'Link again, then switch off.';
+          return;
+        }
+        final j = reply != null && reply.status == 200 ? reply.json : null;
+        if (j is! Map || j['status'] != 'ok') {
           problem = 'Could not switch off. Nothing was removed. Try again.';
           return;
         }
         await _unlink();
       });
+
+  /// "Delete everything": forgets the token and every local copy. The phone
+  /// only; server rows go through [switchOff].
+  Future<void> forget() async {
+    enrolment = null;
+    problem = null;
+    await _unlink();
+  }
 
   Future<void> _turnOn() async {
     controller.enabled = true;

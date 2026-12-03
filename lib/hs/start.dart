@@ -18,8 +18,8 @@ Future<void> _start() async {
       tokens: const HsSecureTokenStore(),
       dataDir: dir,
     );
-    HsOverlayHost.instance = host;
     await host.load();
+    HsOverlayHost.instance.value = host;
   } catch (_) {
     // The overlay is optional; the strap app must start without it.
   }
