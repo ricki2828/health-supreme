@@ -31,6 +31,7 @@ const _tags = {
   HsFrom.manual: 'Logged by you',
   HsFrom.strapAuto: 'Auto · Strap',
   HsFrom.strap: 'This phone',
+  HsFrom.watch: 'Imported',
 };
 const _mint = Color(0xFFD5E8DC), _inkOnMint = Color(0xFF0B0D11);
 
@@ -50,7 +51,7 @@ class HsActivityScreen extends StatefulWidget {
 
 class _HsActivityScreenState extends State<HsActivityScreen> {
   late final HsActivities _m = widget.model ??
-      HsActivities(host: HsOverlayHost.instance.value, strap: const HsLocalSessions());
+      HsActivities(host: HsOverlayHost.instance.value, strap: const HsLocalSessions(), watch: hsImportedWorkouts);
 
   @override
   void initState() {
@@ -135,6 +136,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
               ]),
               const SizedBox(height: S.x3),
               Text('Gym sessions arrive with Gym 0.5.', style: t.label),
+              Text('Watch workouts appear once workout import is allowed (Workouts screen, refresh).', style: t.label),
               if (!_m.linked) Text('Link your server on Today to add or confirm sessions.', style: t.label),
             ],
           );
@@ -159,7 +161,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
       );
 
   Widget _summary(OverlayTheme t, List<HsSession> week) {
-    final total = week.fold(Duration.zero, (a, s) => a + s.length);
+    final total = hsTimeCovered(week);
     final strain = week.fold(0.0, (a, s) => a + (s.strain ?? 0));
     final rough = week.any((s) => s.estimated);
     return Container(
@@ -202,7 +204,8 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
 
   /// Opens the detail when the phone has its own record of the session.
   Widget _tappable(OverlayTheme t, HsSession s) {
-    final row = _m.localRow(s);
+    final watch = s.from == HsFrom.watch ? _m.watchRow(s) : null;
+    final row = watch ?? _m.localRow(s);
     if (row == null) return _row(t, s);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -210,10 +213,14 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
         final repo = context.read<AppState>().repo;
         Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (_) => HsSessionScreen(
-                  load: (onScreen) => hsLoadSession(
-                      HsLocalSessionData((id) async => await repo?.getWorkout(id) ?? <String, dynamic>{},
-                          onScreen: onScreen),
-                      row),
+                  load: (onScreen) async {
+                    final data = HsLocalSessionData(
+                        (id) async => await repo?.getWorkout(id) ?? <String, dynamic>{},
+                        onScreen: onScreen);
+                    return watch == null
+                        ? hsLoadSession(data, row)
+                        : hsLoadWatchSession(data, row, await hsImportedWorkouts());
+                  },
                   share: (d) async => HsWatchRoutes(await hsRouteDir(), imports: hsImportedWorkouts)
                       .forgetRefusal(d.start.millisecondsSinceEpoch ~/ 1000, d.end.millisecondsSinceEpoch ~/ 1000),
                 )));

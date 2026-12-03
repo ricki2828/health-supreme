@@ -7,6 +7,7 @@
 library;
 
 import 'package:flutter/foundation.dart';
+import 'package:health/health.dart';
 
 import '../data/db.dart';
 import 'match.dart';
@@ -32,6 +33,13 @@ abstract interface class HsSessionData {
   /// Edge's `getWorkout` reply.
   Future<Map<String, dynamic>> workout(String id);
 
+  /// Whether imported heart rate may be read. May show the system's question,
+  /// so call it once, for the session on screen.
+  Future<bool> watchAllowed();
+
+  /// Heart rate the app named [source] put in the health store. Never asks.
+  Future<List<HsBeat>> watchBeats(int from, int to, String source);
+
   /// GPS fixes for the session, in time order; empty without a route, null
   /// when the user did not share it.
   Future<List<HsFix>?> route(int from, int to);
@@ -53,6 +61,41 @@ class HsLocalSessionData implements HsSessionData {
 
   @override
   Future<Map<String, dynamic>> workout(String id) => reply(id);
+
+  /// Asked at most once while the app runs: Android stops showing the question
+  /// for good after a couple of refusals.
+  static bool _asked = false;
+
+  @override
+  Future<bool> watchAllowed() async {
+    final health = Health();
+    await health.configure();
+    const types = [HealthDataType.HEART_RATE];
+    const read = [HealthDataAccess.READ];
+    if (await health.hasPermissions(types, permissions: read) == true) return true;
+    if (_asked || !(onScreen?.call() ?? true)) return false;
+    _asked = true;
+    return health.requestAuthorization(types, permissions: read);
+  }
+
+  @override
+  Future<List<HsBeat>> watchBeats(int from, int to, String source) async {
+    final health = Health();
+    await health.configure();
+    final points = await health.getHealthDataFromTypes(
+      types: const [HealthDataType.HEART_RATE],
+      startTime: DateTime.fromMillisecondsSinceEpoch(from * 1000),
+      endTime: DateTime.fromMillisecondsSinceEpoch(to * 1000),
+    );
+    return [
+      for (final p in points)
+        if (p.sourceName == source && p.value is NumericHealthValue)
+          (
+            sec: p.dateFrom.millisecondsSinceEpoch ~/ 1000,
+            hr: (p.value as NumericHealthValue).numericValue.round(),
+          ),
+    ];
+  }
 
   @override
   Future<List<HsFix>?> route(int from, int to) async =>
@@ -114,6 +157,8 @@ class HsSessionDetail {
     required this.figures,
     this.fullHr = false,
     this.tooLong = false,
+    this.fromWatch = false,
+    this.watchHrDenied = false,
     this.match,
     this.quarters = const [],
     this.move,
@@ -128,6 +173,10 @@ class HsSessionDetail {
 
   /// The raw heart rate still covers the session, so quarters could be sought.
   final bool fullHr;
+
+  /// Recorded by a watch only: no strain, and heart rate from the watch.
+  final bool fromWatch;
+  final bool watchHrDenied;
 
   /// Too long for the quarter search to run.
   final bool tooLong;
@@ -236,5 +285,160 @@ Future<HsSessionDetail?> hsLoadSession(
     routeDeclined: shared == null,
     quarterMoves: moves,
     earlier: [for (final r in before.take(kHsCompareWith)) await figuresOf(r)],
+  );
+}
+
+/// One reading a second: each held until the next, for at most [maxHold]
+/// seconds, so a watch that records every few seconds counts like the strap.
+List<HsBeat> hsPerSecond(List<HsBeat> beats, int from, int to, {int maxHold = 15}) {
+  final sorted = [for (final b in beats) if (b.sec >= from && b.sec < to && b.hr > 0) b]
+    ..sort((a, b) => a.sec.compareTo(b.sec));
+  final out = <HsBeat>[];
+  for (var i = 0; i < sorted.length; i++) {
+    final b = sorted[i];
+    var until = i + 1 < sorted.length ? sorted[i + 1].sec : b.sec + 1;
+    if (until - b.sec > maxHold) until = b.sec + maxHold;
+    for (var t = b.sec; t < until && t < to; t++) {
+      out.add((sec: t, hr: b.hr));
+    }
+  }
+  return out;
+}
+
+/// A watch workout with no strap session. Zones use [zoneLower], the edges Edge
+/// gave for an earlier strap session; unknown without one.
+Future<HsSessionDetail?> hsLoadWatchSession(
+  HsSessionData data,
+  Map<String, dynamic> row,
+  List<Map<String, dynamic>> imported, {
+  Future<HsMatch?> Function(List<HsBeat>) find = _search,
+}) async {
+  final session = hsWatchSession(row);
+  if (session == null) return null;
+  final start = row['start_ts'] as int, end = row['end_ts'] as int;
+
+  List<int>? zoneLower;
+  try {
+    // Newest first; three tries, since each asks Edge to rescore a session.
+    final strap = await data.sessions(start - 120 * 86400, end);
+    for (final r in strap.take(3)) {
+      zoneLower = HsFigures.from(r, await data.workout('${r['id']}')).zoneLower;
+      if (zoneLower != null) break;
+    }
+  } catch (_) {}
+
+  var allowed = false;
+  try {
+    allowed = await data.watchAllowed();
+  } catch (_) {}
+
+  /// The first copy of a game that has heart rate speaks for it.
+  Future<(HsFigures, List<HsBeat>)> read(List<Map<String, dynamic>> copies) async {
+    var a = copies.first['start_ts'] as int, b = copies.first['end_ts'] as int;
+    var beats = const <HsBeat>[];
+    for (final r in allowed ? copies : const <Map<String, dynamic>>[]) {
+      a = r['start_ts'] as int;
+      b = r['end_ts'] as int;
+      try {
+        beats = hsPerSecond(await data.watchBeats(a, b, '${r['source']}'), a, b);
+      } catch (_) {}
+      if (beats.isNotEmpty) break;
+    }
+    if (beats.isEmpty) return (const HsFigures(), beats);
+    final stats = hsStats(beats, zoneLower);
+    final edges = zoneLower;
+    List<double>? zones;
+    if (edges != null) {
+      final seconds = List<int>.filled(5, 0);
+      for (final x in beats) {
+        for (var z = 4; z >= 0; z--) {
+          if (x.hr >= edges[z]) {
+            seconds[z]++;
+            break;
+          }
+        }
+      }
+      zones = [for (final v in seconds) v / 60];
+    }
+    final minutes = <int, List<int>>{};
+    for (final x in beats) {
+      (minutes[a + (x.sec - a) ~/ 60 * 60] ??= []).add(x.hr);
+    }
+    return (
+      HsFigures(
+        avg: stats.avg,
+        peak: stats.peak,
+        zoneMin: zones,
+        zoneLower: edges,
+        coveragePct: (100 * beats.length / (b - a)).round(),
+        curve: [for (final m in minutes.entries) (sec: m.key, hr: m.value.reduce((p, q) => p + q) ~/ m.value.length)],
+      ),
+      beats,
+    );
+  }
+
+  // The same game can arrive from two apps: rows of one kind that mostly
+  // overlap are one game.
+  final games = <List<Map<String, dynamic>>>[
+    [row],
+  ];
+  final others = [
+    for (final r in imported)
+      if (r['uuid'] != row['uuid'] && hsWatchSession(r)?.kind == session.kind) r,
+  ]..sort((a, b) => (b['start_ts'] as int).compareTo(a['start_ts'] as int));
+  for (final r in others) {
+    bool same(Map<String, dynamic> g) {
+      final a = r['start_ts'] as int, b = r['end_ts'] as int, c = g['start_ts'] as int, d = g['end_ts'] as int;
+      final shared = (b < d ? b : d) - (a > c ? a : c);
+      return shared * 2 >= (b - a < d - c ? b - a : d - c);
+    }
+
+    final game = games.where((g) => same(g.first)).firstOrNull;
+    if (game == null) {
+      games.add([r]);
+    } else {
+      game.add(r);
+    }
+  }
+  final (figures, beats) = await read(games.first);
+  var fullHr = false, tooLong = false;
+  HsMatch? match;
+  if (session.kind == 'hockey') {
+    fullHr = beats.length >= (end - start) * kHsMinCoveragePct / 100;
+    tooLong = beats.isNotEmpty && beats.last.sec - beats.first.sec > kHsMaxSearchSec;
+    if (fullHr) match = await find(beats);
+  }
+  final quarters = [
+    for (final p in match?.quarters ?? const <HsPeriod>[])
+      hsStats(beats.where((b) => b.sec >= p.start && b.sec < p.end), zoneLower),
+  ];
+
+  final shared = await data.route(start, end);
+  final fixes = [for (final f in shared ?? const <HsFix>[]) if (f.ms >= start * 1000 && f.ms < end * 1000) f];
+
+  final before = [
+    for (final g in games.skip(1))
+      if ((g.first['start_ts'] as int) < start) g,
+  ];
+
+  return HsSessionDetail(
+    kind: session.kind,
+    start: session.start,
+    end: session.end,
+    figures: figures,
+    fromWatch: true,
+    watchHrDenied: !allowed,
+    fullHr: fullHr,
+    tooLong: tooLong,
+    match: match,
+    quarters: quarters,
+    move: fixes.isEmpty ? null : hsMove(fixes),
+    quarterMoves: [
+      if (fixes.isNotEmpty)
+        for (final p in match?.quarters ?? const <HsPeriod>[])
+          hsMove(fixes, fromMs: p.start * 1000, toMs: p.end * 1000),
+    ],
+    routeDeclined: shared == null,
+    earlier: [for (final g in before.take(kHsCompareWith)) (await read(g)).$1],
   );
 }

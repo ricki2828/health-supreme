@@ -17,7 +17,7 @@ String hsUuid4() {
       '${s.substring(16, 20)}-${s.substring(20)}';
 }
 
-enum HsFrom { run, gym, slot, manual, strapAuto, strap }
+enum HsFrom { run, gym, slot, manual, strapAuto, strap, watch }
 
 class HsSession {
   const HsSession({
@@ -113,12 +113,41 @@ HsSession? hsStrapSession(Map<String, dynamic> row) {
   );
 }
 
+/// One row of Edge's `imported_workout` table: a workout another app or a watch
+/// put in the phone's health store. Never sent anywhere by this app.
+HsSession? hsWatchSession(Map<String, dynamic> row) {
+  final start = row['start_ts'], end = row['end_ts'];
+  if (start is! int || end is! int || end <= start) return null;
+  return HsSession(
+    start: DateTime.fromMillisecondsSinceEpoch(start * 1000),
+    end: DateTime.fromMillisecondsSinceEpoch(end * 1000),
+    kind: hsKindOf('${row['kind']}'),
+    from: HsFrom.watch,
+  );
+}
+
+/// Time covered by [sessions], overlapping stretches counted once.
+Duration hsTimeCovered(List<HsSession> sessions) {
+  final sorted = [...sessions]..sort((a, b) => a.start.compareTo(b.start));
+  var total = Duration.zero;
+  DateTime? until;
+  for (final s in sorted) {
+    final from = until == null || s.start.isAfter(until) ? s.start : until;
+    if (s.end.isAfter(from)) {
+      total += s.end.difference(from);
+      until = s.end;
+    }
+  }
+  return total;
+}
+
 /// Newest first. The server has already removed overlaps among its own rows;
 /// a strap session shows only where nothing else covers its time.
 List<HsSession> hsMergeTimeline({
   required List<HsSession> server,
   required List<HsSession> pending,
   required List<HsSession> strap,
+  List<HsSession> watch = const [],
 }) {
   final sent = {for (final s in server) ?s.opId};
   final out = [
@@ -128,6 +157,16 @@ List<HsSession> hsMergeTimeline({
   ];
   for (final s in strap) {
     if (!out.any(s.overlaps)) out.add(s);
+  }
+  // A watch workout goes only when most of it is already listed: a few minutes
+  // the strap picked up by itself must not hide a whole game.
+  for (final w in watch) {
+    var covered = Duration.zero;
+    for (final s in out) {
+      if (!s.overlaps(w)) continue;
+      covered += (s.end.isBefore(w.end) ? s.end : w.end).difference(s.start.isAfter(w.start) ? s.start : w.start);
+    }
+    if (covered * 2 < w.length) out.add(w);
   }
   out.sort((a, b) => b.start.compareTo(a.start));
   return out;
