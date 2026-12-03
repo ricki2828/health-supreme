@@ -2,6 +2,8 @@
 // hub's server rows go first, then the phone. The token is never kept.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'overlay_host.dart';
@@ -50,10 +52,8 @@ Future<bool> hsDeleteServerCopy(BuildContext context) async {
 
 /// Best effort: a failure here must not stop the database wipe.
 Future<void> hsForgetOverlay() async {
-  try {
-    final overnight = await overnightDir();
-    if (await overnight.exists()) await overnight.delete(recursive: true);
-  } catch (_) {}
+  // Not awaited: the wipe must not wait on the platform for this.
+  unawaited(_deleteOvernight());
   try {
     final host = HsOverlayHost.instance.value;
     if (host != null) {
@@ -61,6 +61,13 @@ Future<void> hsForgetOverlay() async {
     } else {
       await hsTokenStore?.delete();
     }
+  } catch (_) {}
+}
+
+Future<void> _deleteOvernight() async {
+  try {
+    final overnight = await overnightDir();
+    if (await overnight.exists()) await overnight.delete(recursive: true);
   } catch (_) {}
 }
 
