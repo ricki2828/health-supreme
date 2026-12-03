@@ -11,6 +11,7 @@ import '../ui2/theme.dart';
 import 'health_age_tile.dart';
 import 'collector.dart';
 import 'overlay_host.dart';
+import 'reset.dart';
 
 OverlayTheme hsOverlayTheme(BuildContext c) {
   final p = P.of(c);
@@ -78,9 +79,16 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
       context: c,
       builder: (d) => AlertDialog(
         title: const Text('Switch off?'),
-        content: const Text(
-            'Removes what only this app sent to your server and unlinks it. '
-            'Check-in answers and Health Age stay: Run Supreme shares them.'),
+        scrollable: true,
+        content: const Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Removes what only this app sent to your server. '
+                  'Check-in answers and Health Age stay: Run Supreme shares them.'),
+              SizedBox(height: 12),
+              Text(kHsLinkKept),
+            ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Keep on')),
           TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Switch off')),

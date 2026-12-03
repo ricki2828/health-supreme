@@ -2472,7 +2472,7 @@
   "settingsNeverSendSectionTitle": "Ce qui ne sera jamais envoyé",
   "settingsNeverSendBody": "Pas de récupération, pas d’effort, pas de score de sommeil — sur aucune des deux plateformes. Un nombre que cette app aurait affiché comme absent, avec une raison attachée, devient un simple zéro dès qu’il sort. Les faits sur la synchronisation sortent ; les mesures non.",
   "settingsBuzzFromShortcutSectionTitle": "Faire vibrer le bracelet depuis un raccourci",
-  "settingsBuzzFromShortcutAndroidBody": "Envoyez wtf.openstrap.openstrap_edge.BUZZ_STRAP avec ce jeton comme extra de chaîne « token ». Sans lui, n’importe quelle app du téléphone pourrait faire vibrer votre bracelet.",
+  "settingsBuzzFromShortcutAndroidBody": "Envoyez xyz.taiaroa.healthsupreme.BUZZ_STRAP avec ce jeton comme extra de chaîne « token ». Sans lui, n’importe quelle app du téléphone pourrait faire vibrer votre bracelet.",
   "settingsBuzzFromShortcutIosBody": "Ce sens fonctionne sur iOS : un raccourci que vous exécutez vous-même peut atteindre l’app. Ce qu’il ne peut pas faire, c’est s’exécuter tout seul quand le bracelet se synchronise.",
   "settingsNoTokenYet": "Pas encore de jeton — rouvrez cet écran.",
   "settingsCopied": "Copié",

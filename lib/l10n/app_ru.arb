@@ -5796,7 +5796,7 @@
   "settingsNeverSendSectionTitle": "Что никогда не передаётся",
   "settingsNeverSendBody": "Восстановление, нагрузка и оценка сна не передаются ни на одной платформе: отсутствующее значение пришло бы как ноль. Передаются факты о синхронизации, но не измерения.",
   "settingsBuzzFromShortcutSectionTitle": "Вибрация браслета из команды",
-  "settingsBuzzFromShortcutAndroidBody": "Отправьте wtf.openstrap.openstrap_edge.BUZZ_STRAP с этим токеном в строковом поле «token». Без него любое приложение телефона могло бы вызывать вибрацию.",
+  "settingsBuzzFromShortcutAndroidBody": "Отправьте xyz.taiaroa.healthsupreme.BUZZ_STRAP с этим токеном в строковом поле «token». Без него любое приложение телефона могло бы вызывать вибрацию.",
   "settingsBuzzFromShortcutIosBody": "Это направление работает в iOS: команда, которую вы запускаете сами, может обратиться к приложению. Но сама запускаться после синхронизации браслета она не может.",
   "settingsNoTokenYet": "Токена пока нет — откройте экран заново.",
   "settingsCopied": "Скопировано",

@@ -12168,7 +12168,7 @@
   "@settingsBuzzFromShortcutSectionTitle": {
     "description": "Section heading explaining the inbound band-buzz endpoint"
   },
-  "settingsBuzzFromShortcutAndroidBody": "ส่ง wtf.openstrap.openstrap_edge.BUZZ_STRAP พร้อมโทเค็นนี้เป็น string extra ชื่อ “token” หากไม่มีการตรวจโทเค็น แอปใดในโทรศัพท์ก็สั่งให้สายรัดคุณสั่นได้",
+  "settingsBuzzFromShortcutAndroidBody": "ส่ง xyz.taiaroa.healthsupreme.BUZZ_STRAP พร้อมโทเค็นนี้เป็น string extra ชื่อ “token” หากไม่มีการตรวจโทเค็น แอปใดในโทรศัพท์ก็สั่งให้สายรัดคุณสั่นได้",
   "@settingsBuzzFromShortcutAndroidBody": {
     "description": "Section body on Android explaining how to trigger the band buzz"
   },

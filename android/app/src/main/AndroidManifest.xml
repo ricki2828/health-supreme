@@ -14,11 +14,9 @@
     <!-- FGS location type (API 34+): lets EdgeTrackingService keep sampling GPS while
          a run/ride/walk session is active and the app is backgrounded. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
-    <!-- Camera: reading the barcode on a food packet in the food log, and
-         nothing else. No frame is captured, stored or sent — mobile_scanner is
-         asked for the digits only. Declared not-required so a phone without a
-         camera still installs; the scan row falls back to typing. -->
-    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Health Supreme: nothing uses the camera (barcode scanning is cut and the
+         torch needs no permission). Removed so a library cannot merge it back. -->
+    <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- The F-Droid build's camera plugin declares camera.any as required and
          RECORD_AUDIO; neither is wanted here. -->
@@ -215,7 +213,7 @@
             android:exported="true"
             android:enabled="true">
             <intent-filter>
-                <action android:name="wtf.openstrap.openstrap_edge.BUZZ_STRAP" />
+                <action android:name="xyz.taiaroa.healthsupreme.BUZZ_STRAP" />
             </intent-filter>
         </receiver>
 

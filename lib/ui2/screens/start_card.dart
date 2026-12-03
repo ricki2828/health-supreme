@@ -157,16 +157,7 @@ class StartCard extends StatelessWidget {
                       ]),
                 ),
               ),
-              // Bottom right, standing on the base of the card. Decoration
-              // only: no semantics, no hit test, and the one thing here allowed
-              // to be cut off by the edge — which is what the ClipRect is for.
-              ExcludeSemantics(
-                child: IgnorePointer(
-                  child: Image.asset('assets/images/$asset',
-                      height: mascotHeight,
-                      filterQuality: FilterQuality.medium),
-                ),
-              ),
+              // Health Supreme: the upstream mascot ([asset]) is not shown.
             ],
            ),
           ),

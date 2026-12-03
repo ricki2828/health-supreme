@@ -12,7 +12,7 @@ delivered once it reconnects).
 
 Open **Settings → Automation** in OpenStrap Edge. You'll find:
 
-- The broadcast action: `wtf.openstrap.openstrap_edge.BUZZ_STRAP`
+- The broadcast action: `xyz.taiaroa.healthsupreme.BUZZ_STRAP`
   (long-press the row to copy it)
 - Your **automation token** — a per-install secret (long-press to copy).
   Broadcasts without a matching token are silently ignored, so nothing else
@@ -25,7 +25,7 @@ this:
 
 | Field | Value |
 |---|---|
-| Action | `wtf.openstrap.openstrap_edge.BUZZ_STRAP` |
+| Action | `xyz.taiaroa.healthsupreme.BUZZ_STRAP` |
 | Package | `wtf.openstrap.openstrap_edge` |
 | Extra | `token:YOUR_AUTOMATION_TOKEN` |
 | Target | **Broadcast Receiver** |
@@ -73,7 +73,7 @@ a broadcast:
 
 | Field | Value |
 |---|---|
-| Action | `wtf.openstrap.openstrap_edge.SYNC_COMPLETE` |
+| Action | `xyz.taiaroa.healthsupreme.SYNC_COMPLETE` |
 | Extra `records` | int — how many records that sync stored |
 | Extra `at` | int — unix seconds when it finished |
 

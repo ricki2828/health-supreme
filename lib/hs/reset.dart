@@ -15,6 +15,11 @@ const String kHsUnreachableOnReset =
     'server copy stays until you delete it from Run (Settings, Companion) or '
     'Telegram.';
 
+/// There is no server call that revokes a token, so say what unlinking does.
+const String kHsLinkKept =
+    'This phone forgets the link. Your server accepts the old link until you '
+    'link this app again.';
+
 /// Run after the user confirms the reset and before anything is wiped. False
 /// means they cancelled, and nothing has changed.
 Future<bool> hsDeleteServerCopy(BuildContext context) async {
@@ -31,7 +36,15 @@ Future<bool> hsDeleteServerCopy(BuildContext context) async {
         context: context,
         barrierDismissible: false,
         builder: (d) => AlertDialog(
-          content: const Text(kHsUnreachableOnReset),
+          scrollable: true,
+          content: const Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(kHsUnreachableOnReset),
+                SizedBox(height: 12),
+                Text(kHsLinkKept),
+              ]),
           actions: [
             TextButton(
                 onPressed: () => Navigator.of(d).pop(false),
