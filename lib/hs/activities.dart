@@ -109,7 +109,7 @@ class HsActivities extends ChangeNotifier {
   Future<void> add({required String kind, required DateTime start, required DateTime end, String? slotId}) async {
     final h = host;
     if (h == null || !h.linked || check(start, end) != null) return;
-    final id = uuid4();
+    final id = hsUuid4();
     await h.addActivity({
       'op_id': id,
       'start': start.toUtc().toIso8601String(),

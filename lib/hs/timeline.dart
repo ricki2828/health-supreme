@@ -3,6 +3,20 @@
 // phone. Pure: no I/O.
 library;
 
+import 'dart:math';
+
+final Random _secure = Random.secure();
+
+/// A random (version 4) uuid. The shared package has one but does not export it.
+String hsUuid4() {
+  final b = List<int>.generate(16, (_) => _secure.nextInt(256));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  final s = [for (final v in b) v.toRadixString(16).padLeft(2, '0')].join();
+  return '${s.substring(0, 8)}-${s.substring(8, 12)}-${s.substring(12, 16)}-'
+      '${s.substring(16, 20)}-${s.substring(20)}';
+}
+
 enum HsFrom { run, gym, slot, manual, strapAuto, strap }
 
 class HsSession {

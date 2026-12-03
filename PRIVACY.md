@@ -15,7 +15,7 @@ not affiliated with, sponsored by, or endorsed by WHOOP, Inc.
 
 ## The server (off until you link it)
 
-Linking goes through Telegram. Once linked, the app sends to your server:
+Linking goes through Telegram. Once linked, the app sends to the server:
 
 - for each night: the date, resting heart rate, HRV, sleep duration, the middle
   of the sleep window, and how much of the window the strap covered;
@@ -33,7 +33,7 @@ same server.
 
 **Switch off** deletes what only this app sent and makes the phone forget the
 link. Check-in answers and Health Age history are shared with your other apps
-and stay. Your server accepts the old link until you link this app again.
+and stay. The server accepts the old link until you link this app again.
 
 ## Other requests the app can make
 
@@ -66,7 +66,7 @@ Any request shows the receiving service your IP address.
 
 ## Deleting your data
 
-**Settings › Reset all data** first deletes what this app sent to your server
+**Settings › Reset all data** first deletes what this app sent to the server
 (and asks before continuing if the server cannot be reached), then wipes the
 phone. Uninstalling removes the data on the phone only. Delete Health Age
-history from the app that shares it (Run Supreme) or from your server.
+history from the app that shares it (Run Supreme) or from the server.

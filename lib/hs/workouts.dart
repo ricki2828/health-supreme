@@ -7,8 +7,6 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:supreme_overlay/supreme_overlay.dart';
-
 import 'activities.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
@@ -179,7 +177,7 @@ class HsWorkouts {
       if (!enabled || _sent.containsKey(e.key) || session == null) continue;
       if (start is! int || end is! int || start < _from! || start < oldest || end > _nowSec) continue;
       if (epoch != _epoch) return;
-      final op = uuid4();
+      final op = hsUuid4();
       final strain = row['strain'], hr = row['avg_hr'];
       final queued = await queue.addActivity({
         'op_id': op,
