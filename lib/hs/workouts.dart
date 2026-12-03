@@ -46,13 +46,15 @@ class HsWorkouts {
   bool _off = false;
   int _epoch = 0;
 
-  /// Session id to `{op, start, sig, queued}`.
+  /// Session id to `{op, start, sig, hr, strain, queued}`. `queued` is false
+  /// (not yet queued), true, or `'gate'`: cleared by the gate, never again.
   final Map<String, Map<String, Object?>> _sent = {};
 
   /// `op_id`s the server still has to tombstone. Kept across a re-link.
   final Set<String> _deletes = {};
   Future<void>? _loading;
   Future<void>? _running;
+  Future<void> _writing = Future.value();
 
   int get _nowSec => now().millisecondsSinceEpoch ~/ 1000;
 
@@ -79,8 +81,15 @@ class HsWorkouts {
     }
   }
 
+  /// One write at a time: a screen delete can arrive during a collect.
+  Future<void> _persist() {
+    final next = _writing.then((_) => _write());
+    _writing = next.catchError((_) {});
+    return next;
+  }
+
   /// Written aside and renamed, so a kill cannot leave half a ledger.
-  Future<void> _persist() async {
+  Future<void> _write() async {
     final f = file;
     if (f == null) return;
     final tmp = File('${f.path}.tmp');
@@ -123,7 +132,7 @@ class HsWorkouts {
     _from = null;
     // The queue was cleared: nothing waiting is to be queued again.
     for (final e in _sent.values) {
-      e['queued'] = true;
+      e['queued'] = 'gate';
     }
     await _persist();
   }
@@ -151,7 +160,7 @@ class HsWorkouts {
       final waiting = {for (final b in queue.pendingActivities) b['op_id']};
       for (final e in _sent.entries.toList()) {
         final op = '${e.value['op']}';
-        if (e.value['queued'] == true && !waiting.contains(op)) continue;
+        if (e.value['queued'] != false && !waiting.contains(op)) continue;
         await queue.dropActivity(op);
         _deletes.add(op);
         _sent.remove(e.key);
@@ -164,7 +173,7 @@ class HsWorkouts {
   Future<void> requeue() async {
     await load();
     for (final e in _sent.values) {
-      e['queued'] = false;
+      if (e['queued'] != 'gate') e['queued'] = false;
     }
     await _persist();
   }
@@ -213,7 +222,9 @@ class HsWorkouts {
 
     for (final id in _sent.keys.toList()) {
       if (found.containsKey(id)) continue;
-      final op = '${_sent.remove(id)!['op']}';
+      final gone = _sent.remove(id);
+      if (gone == null) continue;
+      final op = '${gone['op']}';
       await queue.dropActivity(op);
       _deletes.add(op);
     }
@@ -227,19 +238,32 @@ class HsWorkouts {
       final start = row['start_ts'], end = row['end_ts'];
       if (session == null || start is! int || end is! int) continue;
       final before = _sent[e.key], sig = _signature(row);
-      if (before != null && before['sig'] == sig && before['queued'] == true) continue;
+      // Only a figure appearing counts. One vanishing (Edge hides them when a
+      // device flag is off) must not strip the server copy.
+      final hasHr = row['avg_hr'] != null, hasStrain = row['strain'] != null;
+      final changed = before != null &&
+          (before['sig'] != sig ||
+              (hasHr && before['hr'] != true) ||
+              (hasStrain && before['strain'] != true));
+      if (before != null && !changed && before['queued'] != false) continue;
       // A first send needs a start after the link; a change to one already
       // sent does not.
       if (before == null && start < _from!) continue;
       // Too old for the server: leave whatever it has.
       if (start < oldest || end > settled) continue;
-      final changed = before != null && before['sig'] != sig;
       final op = before == null || changed ? hsUuid4() : '${before['op']}';
       if (changed) {
         await queue.dropActivity('${before['op']}');
         _deletes.add('${before['op']}');
       }
-      final entry = <String, Object?>{'op': op, 'start': start, 'sig': sig, 'queued': false};
+      final entry = <String, Object?>{
+        'op': op,
+        'start': start,
+        'sig': sig,
+        'hr': hasHr,
+        'strain': hasStrain,
+        'queued': false,
+      };
       _sent[e.key] = entry;
       await _persist();
       if (epoch != _epoch || !enabled) return;
@@ -261,11 +285,9 @@ class HsWorkouts {
     }
   }
 
-  /// What the server copy depends on. A heart rate or strain that Edge fills in
-  /// later counts as a change.
+  /// The times and kind of the server copy.
   static String _signature(Map<String, dynamic> r) =>
-      '${r['start_ts']}-${r['end_ts']}-${_wireKind(hsKindOf('${r['type']}'))}'
-      '-${r['avg_hr'] == null ? 0 : 1}-${r['strain'] == null ? 0 : 1}';
+      '${r['start_ts']}-${r['end_ts']}-${_wireKind(hsKindOf('${r['type']}'))}';
 
   /// The server's kinds; a detected run or lift has no kind of its own there.
   static String _wireKind(String kind) =>

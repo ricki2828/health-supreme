@@ -149,6 +149,35 @@ void main() {
     expect(deleted, ['op-x']);
   });
 
+  test('a figure vanishing changes nothing; one appearing is resent', () async {
+    rows.rows.add(row('suggestion:a', kNow.add(const Duration(hours: 1)))..['avg_hr'] = null);
+    await run();
+    final first = q.pendingActivities.single['op_id'];
+    await q.clear();
+    rows.rows.single['avg_hr'] = 130;
+    await run();
+    expect(deleted, [first]);
+    final second = q.pendingActivities.single['op_id'];
+    await q.clear();
+    rows.rows.single['avg_hr'] = null;
+    rows.rows.single['strain'] = null;
+    await run();
+    expect(deleted, [first]);
+    expect(q.pendingActivities, isEmpty);
+    expect(second, isNot(first));
+  });
+
+  test('a lost queue after a gate cycle backfills nothing', () async {
+    rows.rows.add(row('suggestion:a', kNow.add(const Duration(hours: 1))));
+    await run();
+    await w.gateOff();
+    await q.clear();
+    await w.gateOn();
+    await w.requeue();
+    await run();
+    expect(q.pendingActivities, isEmpty);
+  });
+
   test('off sends nothing, and switching on again does not backfill', () async {
     rows.rows.add(row('suggestion:a', kNow.add(const Duration(hours: 1))));
     await w.setEnabled(false, q);
