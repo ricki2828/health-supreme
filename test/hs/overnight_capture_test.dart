@@ -7,6 +7,9 @@ import 'package:openstrap_edge/hs/overnight_nights.dart';
 void main() {
   late bool wanted;
   late bool reachable;
+  late bool refused;
+  late DateTime clock;
+  late List<String> outcomes;
   late int opens;
   late int closes;
   late Completer<void> link;
@@ -18,6 +21,9 @@ void main() {
   setUp(() {
     wanted = true;
     reachable = true;
+    refused = false;
+    clock = DateTime(2026, 12, 3, 22);
+    outcomes = [];
     opens = 0;
     closes = 0;
     saved = [];
@@ -26,6 +32,7 @@ void main() {
       wants: () async => wanted,
       open: (onSample) async {
         opens++;
+        if (refused) throw StateError('cccd');
         if (!reachable) return null;
         emit = onSample;
         link = Completer<void>();
@@ -35,6 +42,8 @@ void main() {
         if (diskFails) throw StateError('disk');
         saved.addAll(b);
       },
+      now: () => clock,
+      onOutcome: (o) async => outcomes.add(o),
     );
   });
 
@@ -62,6 +71,48 @@ void main() {
     reachable = true;
     await capture.tick();
     expect(capture.capturing, isTrue);
+  });
+
+  test('backs off refused subscribes, gives up, logs each change once', () async {
+    refused = true;
+    Future<void> at(int minutes) {
+      clock = clock.add(Duration(minutes: minutes));
+      return capture.tick();
+    }
+
+    await at(0);
+    await at(0);
+    expect(opens, 1);
+    for (final wait in kSubscribeBackoffMinutes) {
+      await at(wait);
+    }
+    expect(opens, 6);
+    await at(60);
+    expect(opens, 6);
+    expect(outcomes, [
+      'subscribe failed: StateError',
+      'gave up after 6 failed subscribes',
+    ]);
+    // The next time it is wanted, it tries afresh.
+    wanted = false;
+    await at(1);
+    wanted = true;
+    refused = false;
+    await at(1);
+    expect(capture.capturing, isTrue);
+    expect(outcomes.last, 'attached');
+  });
+
+  test('a new night tries again even when wanted all along', () async {
+    refused = true;
+    for (var i = 0; i < 8; i++) {
+      await capture.tick();
+      clock = clock.add(const Duration(minutes: 15));
+    }
+    expect(opens, 6);
+    clock = DateTime(2026, 12, 4, 22);
+    await capture.tick();
+    expect(opens, 7);
   });
 
   test('reopens after the link drops', () async {

@@ -103,7 +103,8 @@ Future<_Decision> _decide(DateTime now) async {
   return (wanted: wanted, recheck: recheck, until: now.add(hold));
 }
 
-/// Band battery at each start and stop, so a night's cost can be read off.
+/// Band battery at each start and stop, so a night's cost can be read off, and
+/// what each change in attaching came to, so a device night can be explained.
 Future<void> _logBattery(String event) async {
   final dir = await overnightDir();
   await dir.create(recursive: true);
@@ -112,6 +113,7 @@ Future<void> _logBattery(String event) async {
       't': DateTime.now().millisecondsSinceEpoch ~/ 1000,
       'event': event,
       'band_pct': hsEngine?.state.batteryPct,
+      'engine': hsEngine == null ? 'hsEngine null' : 'set',
     })}\n',
     mode: FileMode.append,
   );
@@ -204,6 +206,8 @@ void startHsOvernight() {
       }
       await OvernightStore(await overnightDir()).add(samples);
     },
+    now: DateTime.now,
+    onOutcome: _logBattery,
   );
   unawaited(overnightDir().then((_) {}, onError: (_) {}));
   // Not at once: the engine and the database are still coming up.

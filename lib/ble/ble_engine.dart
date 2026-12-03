@@ -995,6 +995,12 @@ class _FbpGattOps implements GattBootstrapOps {
   }
 }
 
+typedef _StandardHrGatt = ({
+  String remoteId,
+  Stream<List<int>> values,
+  Future<void> Function(bool on) setNotify,
+});
+
 /// A live [BleEngine.subscribeStandardHr].
 class StandardHrSubscription {
   StandardHrSubscription._(this.done, this.close);
@@ -4046,7 +4052,15 @@ class BleEngine {
     _standardHr = null;
     for (final s in services) {
       for (final c in s.characteristics) {
-        if (c.uuid.str128 == kHeartRateMeasurementUuid) _standardHr = c;
+        if (c.uuid.str128 == kHeartRateMeasurementUuid) {
+          _standardHr = (
+            remoteId: c.remoteId.str,
+            values: c.onValueReceived,
+            setNotify: (on) async {
+              await c.setNotifyValue(on).timeout(_notifySetupTimeout);
+            },
+          );
+        }
       }
     }
     // Pin the band from whichever registered service the peripheral exposes.
@@ -9361,19 +9375,35 @@ class BleEngine {
     }
   }
 
-  /// Idempotent, intentional teardown. Safe to call repeatedly.
   // ── standard Heart Rate service, for a consumer outside the engine ──────────
   /// 0x2A37 as the last discovery found it.
-  BluetoothCharacteristic? _standardHr;
+  _StandardHrGatt? _standardHr;
+
+  /// Tests only: give the current fake link a Heart Rate characteristic.
+  @visibleForTesting
+  void debugInstallStandardHr({
+    required Stream<List<int>> values,
+    required Future<void> Function(bool on) setNotify,
+  }) {
+    _standardHr = (
+      remoteId: _session!.device.remoteId.str,
+      values: values,
+      setNotify: setNotify,
+    );
+  }
+
+  /// Tests only: listeners the current link holds.
+  @visibleForTesting
+  int get debugSessionSubscriptions => _session?.subs.length ?? 0;
 
   /// Ends of the live [subscribeStandardHr] subscriptions, run on teardown.
   final List<void Function()> _standardHrEnds = [];
 
   /// Notifications from the standard Heart Rate service on the CURRENT ready
   /// link, reusing its discovery. Never connects, never discovers: null when
-  /// there is no ready link or the band has no such characteristic. The only
-  /// write is the notification enable, serialised with every other link
-  /// operation.
+  /// there is no ready link or the band has no such characteristic; throws when
+  /// the enable fails. The only writes are the notification enable and disable,
+  /// serialised with connect and disconnect, not with the history offload.
   Future<StandardHrSubscription?> subscribeStandardHr(
     void Function(List<int> value) onValue,
   ) => _locked(() async {
@@ -9383,10 +9413,10 @@ class BleEngine {
         c == null ||
         !isConnected ||
         session.closing ||
-        c.remoteId != session.device.remoteId) {
+        c.remoteId != session.device.remoteId.str) {
       return null;
     }
-    final values = c.onValueReceived.listen(onValue);
+    final values = c.values.listen(onValue);
     session.subs.add(values);
     final done = Completer<void>();
     void end() {
@@ -9402,11 +9432,10 @@ class BleEngine {
     }
 
     try {
-      await c.setNotifyValue(true).timeout(_notifySetupTimeout);
-    } catch (e) {
-      _log('[hr-std] subscribe failed: $e');
+      await c.setNotify(true);
+    } catch (_) {
       await drop();
-      return null;
+      rethrow;
     }
     if (_session != session || session.closing) {
       await drop();
@@ -9416,13 +9445,14 @@ class BleEngine {
       await drop();
       if (_session != session || !session.connected || session.closing) return;
       try {
-        await c.setNotifyValue(false).timeout(_notifySetupTimeout);
+        await c.setNotify(false);
       } catch (e) {
         _log('[hr-std] unsubscribe failed: $e');
       }
     }));
   });
 
+  /// Idempotent, intentional teardown. Safe to call repeatedly.
   Future<void> disconnect() => _locked(() async {
     // Desired is forced to OFF for the shutdown reconcile AND the teardown, so
     // an owner change cannot re-arm the closing link in either await window.
