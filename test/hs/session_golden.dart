@@ -5,7 +5,8 @@ import 'package:openstrap_edge/hs/session_screen.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 
 import '../support/bundled_fonts.dart';
-import 'session_detail_test.dart' show FakeData, load, row;
+import 'match_test.dart' as m;
+import 'session_detail_test.dart' show FakeData, load, reply, row;
 
 void main() {
   setUpAll(loadFonts);
@@ -20,15 +21,26 @@ void main() {
     'session_walk_no_zones': (row('now', start, type: 'walking', strain: 4.2), <Map<String, dynamic>>[], true),
   };
 
+  final raw = m.beats(m.match, from: start);
+  final minutes = [
+    for (var i = 0; i + 60 <= raw.length; i += 60) {'t': raw[i].sec, 'v': raw[i].hr},
+  ];
+
   for (final scale in [1.0, 1.3]) {
     for (final e in cases.entries) {
       final name = '${e.key}${scale == 1 ? '' : '_x13'}';
       testWidgets(name, (t) async {
-        t.view.physicalSize = const Size(412 * 2, 1250 * 2);
+        t.view.physicalSize = const Size(412 * 2, 1500 * 2);
         t.view.devicePixelRatio = 2;
         addTearDown(t.view.reset);
         final (today, earlier, noZones) = e.value;
-        final detail = await load(FakeData([today, ...earlier], fail: noZones), today);
+        final detail = await load(
+            FakeData([today, ...earlier],
+                fail: noZones,
+                gps: !noZones,
+                // The drawn trace is the same heart rate the quarters come from.
+                replies: noZones ? const {} : {'now': {...reply(), 'hr': minutes}}),
+            today);
         await t.pumpWidget(MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: buildTheme(Brightness.dark),

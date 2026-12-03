@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/db.dart';
 import 'match.dart';
+import 'route.dart';
 import 'timeline.dart';
 
 /// How many earlier sessions of the same kind are compared with.
@@ -27,6 +28,9 @@ abstract interface class HsSessionData {
 
   /// Edge's `getWorkout` reply.
   Future<Map<String, dynamic>> workout(String id);
+
+  /// GPS fixes within the session, in time order; empty without a route.
+  Future<List<HsFix>> route(int from, int to);
 }
 
 class HsLocalSessionData implements HsSessionData {
@@ -44,6 +48,10 @@ class HsLocalSessionData implements HsSessionData {
 
   @override
   Future<Map<String, dynamic>> workout(String id) => reply(id);
+
+  // The watch route arrives with the Health Connect reader.
+  @override
+  Future<List<HsFix>> route(int from, int to) async => const [];
 }
 
 /// What Edge says about one session; any part may be unknown.
@@ -100,8 +108,11 @@ class HsSessionDetail {
     required this.end,
     required this.figures,
     this.fullHr = false,
+    this.tooLong = false,
     this.match,
     this.quarters = const [],
+    this.move,
+    this.quarterMoves = const [],
     this.earlier = const [],
   });
 
@@ -112,9 +123,16 @@ class HsSessionDetail {
   /// The raw heart rate still covers the session, so quarters could be sought.
   final bool fullHr;
 
+  /// Too long for the quarter search to run.
+  final bool tooLong;
+
   /// Hockey only, and only when four quarters stand out.
   final HsMatch? match;
   final List<HsStats> quarters;
+
+  /// From the GPS route: the whole session, and each quarter. Null without one.
+  final HsMove? move;
+  final List<HsMove> quarterMoves;
 
   /// Up to [kHsCompareWith] earlier sessions of this kind.
   final List<HsFigures> earlier;
@@ -169,18 +187,25 @@ Future<HsSessionDetail?> hsLoadSession(
   }
 
   final figures = await figuresOf(row);
-  var fullHr = false;
+  var fullHr = false, tooLong = false;
   HsMatch? match;
   var quarters = const <HsStats>[];
   if (session.kind == 'hockey') {
     final beats = await data.beats(start, end);
     fullHr = beats.length >= (end - start) * kHsMinCoveragePct / 100;
+    tooLong = beats.isNotEmpty && beats.last.sec - beats.first.sec > kHsMaxSearchSec;
     if (fullHr) match = await find(beats);
     quarters = [
       for (final p in match?.quarters ?? const <HsPeriod>[])
         hsStats(beats.where((b) => b.sec >= p.start && b.sec < p.end), figures.zoneLower),
     ];
   }
+  final fixes = await data.route(start, end);
+  final moves = [
+    if (fixes.isNotEmpty)
+      for (final p in match?.quarters ?? const <HsPeriod>[])
+        hsMove(fixes, fromMs: p.start * 1000, toMs: p.end * 1000),
+  ];
   // Unrelated activities share 'other': there, the same Edge type only.
   bool alike(Map<String, dynamic> r) {
     final s = hsStrapSession(r);
@@ -195,8 +220,11 @@ Future<HsSessionDetail?> hsLoadSession(
     end: session.end,
     figures: figures,
     fullHr: fullHr,
+    tooLong: tooLong,
     match: match,
     quarters: quarters,
+    move: fixes.isEmpty ? null : hsMove(fixes),
+    quarterMoves: moves,
     earlier: [for (final r in before.take(kHsCompareWith)) await figuresOf(r)],
   );
 }
