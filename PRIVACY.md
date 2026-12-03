@@ -27,13 +27,9 @@ Linking goes through Telegram. Once linked, the app sends to your server:
 - your daily check-in answers.
 
 Nights from before you linked are sent only if you say yes when asked (at most
-<<<<<<< HEAD
-35); workouts from before you linked are never sent. The app reads back your Health Age and the check-in data your other apps
-shared with the same server.
-=======
-35). The app reads back your Health Age, and the check-in data and week plan
-your other apps shared with the same server.
->>>>>>> hs/hygiene
+35); workouts from before you linked are never sent. The app reads back your
+Health Age, and the check-in data and week plan your other apps shared with the
+same server.
 
 **Switch off** deletes what only this app sent and makes the phone forget the
 link. Check-in answers and Health Age history are shared with your other apps
