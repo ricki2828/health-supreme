@@ -1091,7 +1091,7 @@ class MoreSettingsView extends StatelessWidget {
                           'Who this app is not, and whose data it uses',
                       onTap: () => launchUrl(
                           Uri.parse(
-                              'https://github.com/ricki2828/health-supreme/blob/main/NOTICE.md'),
+                              'https://github.com/ricki2828/health-supreme/blob/main/NOTICE'),
                           mode: LaunchMode.externalApplication)),
                 ]),
                 if (devMode)
