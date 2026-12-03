@@ -12,6 +12,7 @@ import 'overnight_hook.dart';
 import 'overnight_nights.dart';
 import 'overnight_service.dart';
 import 'sleep_model.dart';
+import 'session_detail.dart';
 import 'token_store.dart';
 import 'watch_route.dart';
 

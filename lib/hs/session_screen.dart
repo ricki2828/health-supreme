@@ -38,12 +38,23 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
   Future<HsSessionDetail?> _load() =>
       widget.load(() => mounted && (ModalRoute.of(context)?.isCurrent ?? true));
 
+  bool _sharing = false;
+
   Future<void> _share(HsSessionDetail d) async {
-    await widget.share!(d);
-    if (mounted) {
+    if (_sharing) return; // a second tap would load over the first's question
+    _sharing = true;
+    try {
+      await widget.share!(d);
+      if (!mounted) return;
+      final next = _load();
       setState(() {
-        _detail = _load();
+        _detail = next;
       });
+      await next;
+    } catch (_) {
+      // The refusal stands; the button is still there.
+    } finally {
+      _sharing = false;
     }
   }
 
