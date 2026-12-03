@@ -37,16 +37,18 @@ void main() {
     expect(wants(OvernightMode.auto, at(12), failing: true), isFalse);
   });
 
-  test('auto on locked firmware needs the flags to have tripped', () {
-    bool locked({required bool tripped}) => wantsOvernightHr(
-      mode: OvernightMode.auto,
-      window: night,
-      minuteOfDay: at(2),
-      lockedFirmware: true,
-      lockFlagsTripped: tripped,
+  test('offload is dead after 12 h on locked firmware, 36 h otherwise', () {
+    const now = 1000000;
+    bool dead(int? hoursAgo, {required bool locked}) => offloadLooksDead(
+      lastBankedSec: hoursAgo == null ? null : now - hoursAgo * 3600,
+      nowSec: now,
+      lockedFirmware: locked,
     );
-    expect(locked(tripped: false), isFalse);
-    expect(locked(tripped: true), isTrue);
+    expect(dead(11, locked: true), isFalse);
+    expect(dead(13, locked: true), isTrue);
+    expect(dead(13, locked: false), isFalse);
+    expect(dead(37, locked: false), isTrue);
+    expect(dead(null, locked: true), isFalse);
   });
 
   test('the debug switch forces it on at any hour', () {

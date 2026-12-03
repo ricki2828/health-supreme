@@ -36,6 +36,26 @@ void main() {
     expect(hrOnlyNightFrom(thin)!.coveragePct, closeTo(50, 1));
   });
 
+  test('a two-hour dropout stays one night and counts as missing', () {
+    final holed = [
+      for (final s in night(from))
+        if (s.sec < from + 4 * 3600 || s.sec >= from + 6 * 3600) s,
+    ];
+    final n = hrOnlyNightFrom(holed)!;
+    expect(n.onsetSec, closeTo(from + 3600, 300));
+    expect(n.offsetSec, closeTo(from + 9 * 3600, 300));
+    expect(n.coveragePct, closeTo(75, 2));
+    expect(n.sendable, isTrue);
+  });
+
+  test('a night mostly missing is not sendable', () {
+    final thin = [
+      for (final s in night(from))
+        if (s.sec % 2 == 0) s,
+    ];
+    expect(hrOnlyNightFrom(thin)!.sendable, isFalse);
+  });
+
   test('a flat record and an empty one are not nights', () {
     final flat = [for (var i = 0; i < 6 * 3600; i++) HrSample(from + i, 70)];
     expect(hrOnlyNightFrom(flat), isNull);

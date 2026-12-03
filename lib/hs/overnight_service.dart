@@ -2,8 +2,8 @@
 // engine behind the foreground service, so it works with the app closed.
 //
 // ponytail: the default 21:00-10:00 window only; the sleep schedule is not read
-// yet. Auto uses one signal, no band data banked for 36 hours, which a locked
-// band trips as well and which needs no live app state.
+// yet. Auto uses one signal, how long since band data was banked, which needs
+// no live app state.
 library;
 
 import 'dart:async';
@@ -12,6 +12,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../ble/ble_state.dart' show isDataLockedFirmware;
 import '../data/db.dart';
 import '../sync/edge_tracking.dart';
 import '../sync/paired_device.dart';
@@ -22,7 +23,6 @@ import 'overnight_policy.dart';
 import 'overnight_radio.dart';
 
 const String kOvernightModePref = 'hs_overnight_mode';
-const int _staleSec = 36 * 3600;
 
 Future<Directory> overnightDir() async {
   final support = await getApplicationSupportDirectory();
@@ -39,13 +39,16 @@ Future<OvernightMode> overnightMode() async {
 
 Future<bool> _wants(DateTime now) async {
   if (await PairedDevice.load() == null) return false;
-  final last = await LocalDb.lastDecodedRecTs();
+  final dead = offloadLooksDead(
+    lastBankedSec: await LocalDb.lastDecodedRecTs(),
+    nowSec: now.millisecondsSinceEpoch ~/ 1000,
+    lockedFirmware: isDataLockedFirmware(await LocalDb.bandFirmware()),
+  );
   return wantsOvernightHr(
     mode: await overnightMode(),
     window: OvernightWindow.fallback,
     minuteOfDay: now.hour * 60 + now.minute,
-    offloadFailing:
-        last != null && now.millisecondsSinceEpoch ~/ 1000 - last > _staleSec,
+    offloadFailing: dead,
   );
 }
 

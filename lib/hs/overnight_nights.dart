@@ -46,9 +46,16 @@ class HrOnlyNight {
 
   /// Time between falling and rising heart rate. Includes any wake in bed.
   int get sleepMin => (offsetSec - onsetSec) ~/ 60;
+
+  /// A thinner night is shown, but not sent as measured.
+  bool get sendable => coveragePct >= 60;
 }
 
 const int _blockSec = 300;
+
+/// A dropout this long does not end the night when heart rate on both sides
+/// still reads as sleep. Its seconds count as missing.
+const int _bridgeDropoutSec = 3 * 3600;
 
 /// The night in [samples], or null when there is no convincing heart-rate dip.
 /// [wakingHr] anchors the dip; without it the highest tenth of [samples] does.
@@ -65,7 +72,12 @@ HrOnlyNight? hrOnlyNightFrom(List<HrSample> samples, {List<double>? wakingHr}) {
     final sorted = [...hr]..sort();
     baseline = sorted.sublist((sorted.length * 9) ~/ 10);
   }
-  final window = ana.hrLedSleepWindow(hr, secs, hrBaseline: baseline);
+  final window = ana.hrLedSleepWindow(
+    hr,
+    secs,
+    hrBaseline: baseline,
+    maxSampleGapSec: _bridgeDropoutSec,
+  );
   if (window == null) return null;
   final from = window.onsetSec, to = window.offsetSec;
 

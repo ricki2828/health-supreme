@@ -27,24 +27,28 @@ class OvernightWindow {
       (minuteOfDay - startMin) % _day < lengthMin;
 }
 
+/// Whether history offload looks dead: nothing banked for 12 hours on locked
+/// 50.43 firmware (which otherwise banks on every connect), 36 on anything
+/// else. False before anything was ever banked.
+bool offloadLooksDead({
+  required int? lastBankedSec,
+  required int nowSec,
+  required bool lockedFirmware,
+}) =>
+    lastBankedSec != null &&
+    nowSec - lastBankedSec > (lockedFirmware ? 12 : 36) * 3600;
+
 /// Whether the phone should hold live heart rate right now.
-///
-/// In [OvernightMode.auto] that is when history offload is failing, or when the
-/// band runs locked firmware and its no-data flags have tripped.
 bool wantsOvernightHr({
   required OvernightMode mode,
   required OvernightWindow window,
   required int minuteOfDay,
   bool offloadFailing = false,
-  bool lockedFirmware = false,
-  bool lockFlagsTripped = false,
   bool debugForce = false,
 }) {
   if (debugForce) return true;
   if (mode == OvernightMode.off || !window.contains(minuteOfDay)) return false;
-  return mode == OvernightMode.always ||
-      offloadFailing ||
-      (lockedFirmware && lockFlagsTripped);
+  return mode == OvernightMode.always || offloadFailing;
 }
 
 /// Share (0-100) of the seconds in [fromSec, toSec) that have a heart rate.
