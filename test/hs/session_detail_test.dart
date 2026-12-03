@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/match.dart';
+import 'package:openstrap_edge/hs/route.dart';
 import 'package:openstrap_edge/hs/session_detail.dart';
 
 import 'match_test.dart' as m;
+import 'route_test.dart' show track;
 
 /// Edge's session reply, as `getWorkout` shapes it.
 Map<String, dynamic> reply({int coverage = 100, int avg = 143, List<double> z = const [28, 7, 19, 41, 0], int start = 0}) => {
@@ -16,10 +18,14 @@ Map<String, dynamic> reply({int coverage = 100, int avg = 143, List<double> z = 
     };
 
 class FakeData implements HsSessionData {
-  FakeData(this.rows, {this.replies = const {}, this.fail = false, this.rawKept = true});
+  FakeData(this.rows, {this.replies = const {}, this.fail = false, this.rawKept = true, this.gps = false});
   final List<Map<String, dynamic>> rows;
   final Map<String, Map<String, dynamic>> replies;
-  final bool fail, rawKept;
+  final bool fail, rawKept, gps;
+
+  @override
+  Future<List<HsFix>> route(int from, int to) async =>
+      gps ? track([for (var i = 0; i < 100; i++) ...[(50, 2.0), (4, 6.5)]], fromMs: from * 1000) : const [];
 
   @override
   Future<List<Map<String, dynamic>>> sessions(int from, int to) async =>
@@ -60,6 +66,15 @@ void main() {
     expect(d.earlier, hasLength(4));
     expect(d.compared, ['strain 2nd highest', 'average HR as usual', 'zone 4-5 share as usual']);
     expect(d.quarters, hasLength(4));
+  });
+
+  test('a route gives distance and sprints, per quarter', () async {
+    final today = row('now', now);
+    final d = (await load(FakeData([today], gps: true), today))!;
+    expect(d.move!.sprints, 100);
+    expect(d.quarterMoves, hasLength(4));
+    expect(d.quarterMoves.first.metres, greaterThan(1500));
+    expect((await load(FakeData([today]), today))!.move, isNull);
   });
 
   test('a partly covered session is not compared on heart rate', () async {

@@ -6,6 +6,7 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../ui2/theme.dart';
 import 'match.dart';
+import 'route.dart';
 import 'session_detail.dart';
 import 'today_section.dart';
 
@@ -85,9 +86,12 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
             ] else if (d.kind == 'hockey') ...[
               const SizedBox(height: S.x2),
               Text(
-                  d.fullHr
-                      ? 'No four quarters stand out in the heart rate.'
-                      : 'Quarters need the full heart rate, which the phone keeps for only a few days.',
+                  !d.fullHr
+                      ? 'Quarters need nearly all the heart rate, and some is missing: the phone keeps it '
+                          'for a few days only, or the strap had a gap.'
+                      : d.end.difference(d.start) > const Duration(hours: 4)
+                          ? 'Too long to look for quarters (over 4 hours).'
+                          : 'No four quarters stand out in the heart rate.',
                   style: t.label),
             ],
           ]),
@@ -102,10 +106,17 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
                 const SizedBox(height: S.x2),
                 Text('Heart rate fell $r bpm in the breaks, on average.', style: t.label),
               ],
-              const SizedBox(height: S.x2),
-              Text('Sprints and distance need a GPS route.', style: t.label),
+              if (d.quarterMoves.isEmpty) ...[
+                const SizedBox(height: S.x2),
+                Text('Sprints and distance need a GPS route.', style: t.label),
+              ] else ...[
+                const SizedBox(height: S.x2),
+                _quarterRow(t, 'Distance km', [for (final m in d.quarterMoves) _km(m)]),
+                _quarterRow(t, 'Sprints', [for (final m in d.quarterMoves) m.coveredMs == 0 ? '—' : '${m.sprints}']),
+              ],
             ]),
           ],
+          if (d.move case final m?) ..._gps(t, d, m),
           _head(t, 'HEART RATE ZONES'),
           _card(t, [
             _zoneBar(t, d.figures.zoneMin),
@@ -115,8 +126,13 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
               Text('Heart rate covers ${d.figures.coveragePct}% of the session.', style: t.label),
           ]),
         ],
-        _head(t,
-            'VS YOUR LAST ${d.earlier.length > 1 ? '${d.earlier.length} ${d.kind.toUpperCase()} SESSIONS' : '${d.kind.toUpperCase()} SESSION'}'),
+        _head(
+            t,
+            switch (d.earlier.length) {
+              0 => 'VS EARLIER ${d.kind.toUpperCase()} SESSIONS',
+              1 => 'VS YOUR LAST ${d.kind.toUpperCase()} SESSION',
+              final n => 'VS YOUR LAST $n ${d.kind.toUpperCase()} SESSIONS',
+            }),
         _card(t, [
           if (d.compared.isEmpty)
             Text('Nothing earlier to compare with yet.', style: t.label)
@@ -131,6 +147,24 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
             ]),
         ]),
       ];
+
+  String _km(HsMove m) => m.coveredMs == 0 ? '—' : (m.metres / 1000).toStringAsFixed(1);
+
+  List<Widget> _gps(OverlayTheme t, HsSessionDetail d, HsMove m) {
+    final share = (100 * m.coveredMs / d.end.difference(d.start).inMilliseconds).round();
+    return [
+      _head(t, 'FROM GPS'),
+      _card(t, [
+        Text('${_km(m)} km · ${m.sprints} sprints · top ${(m.topMps * 3.6).toStringAsFixed(1)} km/h',
+            style: t.title),
+        Text(
+            'A sprint is ${(kHsSprintMps * 3.6).toStringAsFixed(1)} km/h or faster for '
+            '${kHsSprintMs ~/ 1000} seconds. GPS figures are approximate.',
+            style: t.label),
+        if (share < 90) Text('The route covers $share% of the session.', style: t.label),
+      ]),
+    ];
+  }
 
   Widget _hero(OverlayTheme t, String value, String label, double size) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
