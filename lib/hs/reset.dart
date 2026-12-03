@@ -21,7 +21,7 @@ Future<bool> hsDeleteServerCopy(BuildContext context) async {
   final host = HsOverlayHost.instance.value;
   if (host == null || !host.linked) return true;
   switch (await host.deleteServerRows()) {
-    case HsServerDelete.done || HsServerDelete.gone:
+    case HsServerDelete.done:
       await hsForgetOverlay();
       return true;
     // A refused token cannot delete either: same warning, same choice.
@@ -61,5 +61,6 @@ Future<void> hsForgetOverlay() async {
 
 /// Added to the reset dialog only while linked.
 String hsResetNote() => HsOverlayHost.instance.value?.linked ?? false
-    ? '\n\nWhat this app sent to your server is deleted too.'
+    ? '\n\nWhat this app sent to your server is deleted first. If that fails, '
+        'you will be asked before anything on this phone is wiped.'
     : '';

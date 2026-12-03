@@ -54,9 +54,10 @@ class HsTransport implements OverlayTransport {
   }
 }
 
-/// What `DELETE /v1/overlay/app` came to. [gone] is a 404: switched off at
-/// the server or already removed. [unreachable] means the copy may remain.
-enum HsServerDelete { done, gone, unreachable, unauthorized }
+/// What `DELETE /v1/overlay/app` came to. Only [done] means the server copy
+/// is gone. The route is never gated, so a 404 is a proxy or a missing route:
+/// [unreachable], like any other failure.
+enum HsServerDelete { done, unreachable, unauthorized }
 
 /// One enrolment in progress. [pollSecret] stays in memory only.
 @immutable
@@ -197,7 +198,7 @@ class HsOverlayHost extends ChangeNotifier {
             await _unlink();
             problem = 'Unlinked, but what this app sent may still be on the server. '
                 'Link again, then switch off.';
-          case HsServerDelete.gone || HsServerDelete.unreachable:
+          case HsServerDelete.unreachable:
             problem = 'Could not switch off. Nothing was removed. Try again.';
         }
       });
@@ -206,7 +207,7 @@ class HsOverlayHost extends ChangeNotifier {
   /// [HsServerDelete.done].
   Future<HsServerDelete> deleteServerRows() async {
     final bearer = _token;
-    if (bearer == null) return HsServerDelete.gone;
+    if (bearer == null) return HsServerDelete.unreachable;
     final OverlayReply reply;
     try {
       reply = await transport.send(OverlayRequest(
@@ -217,7 +218,6 @@ class HsOverlayHost extends ChangeNotifier {
     } on OverlayNetworkError {
       return HsServerDelete.unreachable;
     }
-    if (reply.status == 404) return HsServerDelete.gone;
     if (reply.status == 401) return HsServerDelete.unauthorized;
     final j = reply.status == 200 ? reply.json : null;
     return j is Map && j['status'] == 'ok'

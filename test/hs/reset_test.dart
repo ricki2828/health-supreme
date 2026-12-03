@@ -45,22 +45,21 @@ void main() {
     return (answers: answers, tokens: tokens, host: host);
   }
 
-  for (final status in [200, 404]) {
-    testWidgets('$status: server first, then the token goes; no question asked',
-        (t) async {
-      final server = _Server(status: status);
-      final r = await start(t, server);
-      expect(server.deletes, 1);
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(r.answers, [true]);
-      expect(r.tokens.value, isNull);
-      expect(r.host.controller.snapshot, isNull);
-    });
-  }
+  testWidgets('200: server first, then the token goes; no question asked',
+      (t) async {
+    final server = _Server();
+    final r = await start(t, server);
+    expect(server.deletes, 1);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(r.answers, [true]);
+    expect(r.tokens.value, isNull);
+    expect(r.host.controller.snapshot, isNull);
+  });
 
   for (final (name, server) in [
     ('no network', () => _Server(drop: true)),
     ('a 503', () => _Server(status: 503)),
+    ('a 404', () => _Server(status: 404)),
   ]) {
     testWidgets('$name then Cancel: nothing is wiped', (t) async {
       final r = await start(t, server());
