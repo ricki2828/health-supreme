@@ -33,6 +33,7 @@ jobs:
       - run: flutter pub get
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 3
           name: pubspec-lock
           path: pubspec.lock
       - run: flutter analyze
@@ -120,6 +121,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          retention-days: 3
           name: hs-goldens
           path: |
             test/hs/goldens/
@@ -169,6 +171,15 @@ jobs:
           if grep -q REQUEST_INSTALL_PACKAGES badging.txt; then
             echo "::error::install permission present"; exit 1
           fi
+          if grep -qE "android.permission.(CAMERA|READ_CALENDAR|WRITE_CALENDAR)" badging.txt; then
+            echo "::error::removed permission present"; exit 1
+          fi
+          "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > manifest.txt
+          grep -q 'xyz.taiaroa.healthsupreme.BUZZ_STRAP' manifest.txt
+          # The two outbound actions are code constants: check_hosts.py scans for them.
+          if grep -q 'wtf\.openstrap\.openstrap_edge\.BUZZ_STRAP' manifest.txt; then
+            echo "::error::stock Edge intent action present"; exit 1
+          fi
           "$tools/apksigner" verify --print-certs "$apk" > certs.txt
           grep -i "$(echo "$CERT_SHA256" | tr -d ' ')" certs.txt
           python3 tool/ci/check_hosts.py apk "$apk"
@@ -178,5 +189,6 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk "dist/health-supreme-${GITHUB_SHA::7}-arm64.apk"
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 3
           name: health-supreme-arm64
           path: dist/*.apk

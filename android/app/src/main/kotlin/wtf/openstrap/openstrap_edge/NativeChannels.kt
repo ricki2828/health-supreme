@@ -39,7 +39,7 @@ object NativeChannels {
     private const val BLE_NATIVE_CHANNEL = "openstrap/ble_native"
     private const val STORAGE_CHANNEL = "openstrap/storage"
     const val TASKER_CHANNEL = "openstrap/tasker"
-    const val ACTION_DOUBLE_TAP = "wtf.openstrap.openstrap_edge.DOUBLE_TAP"
+    const val ACTION_DOUBLE_TAP = "xyz.taiaroa.healthsupreme.DOUBLE_TAP"
     private const val TASKER_TOKEN_KEY = "tasker_auth_token"
 
         /**
@@ -50,7 +50,7 @@ object NativeChannels {
          * implicit broadcasts on Android 8+; the O background restriction
          * applies to manifest-declared receivers.
          */
-        const val EVENT_ACTION_PREFIX = "wtf.openstrap.openstrap_edge."
+        const val EVENT_ACTION_PREFIX = "xyz.taiaroa.healthsupreme."
 
     // Real torch state per camera id, fed by a callback registered at startup
     // (its initial state arrives async, so it must be in before the first tap).
@@ -615,7 +615,7 @@ object NativeChannels {
 
     /** Send a broadcast intent so Tasker (or any automation app) can subscribe
      * to band double-taps. The intent action is
-     * `wtf.openstrap.openstrap_edge.DOUBLE_TAP`; Tasker listens via
+     * `xyz.taiaroa.healthsupreme.DOUBLE_TAP`; Tasker listens via
      * Event → Intent Received.
      */
     private fun sendTaskerBroadcast(ctx: Context) {

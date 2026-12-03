@@ -24,6 +24,10 @@ APK_FORBIDDEN_STRINGS = (
     'world.openfoodfacts.org', 'discovery.meethue.com',
     '/health/upload', '/app/status', 'reports.openstrap.site', 'FIRMWARE FLASH',
     'firebaselogging', 'com/google/mlkit',
+    # Stock Edge's broadcast actions: sharing them would collide at cutover.
+    'wtf.openstrap.openstrap_edge.BUZZ_STRAP',
+    'wtf.openstrap.openstrap_edge.DOUBLE_TAP',
+    'wtf.openstrap.openstrap_edge.SYNC_COMPLETE',
 )
 # One exact false hit in the UTF-16 pass: two neighbouring records in this
 # font's name table run together. Only this string, only in this file.

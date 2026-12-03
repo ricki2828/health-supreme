@@ -2568,7 +2568,7 @@
   "settingsNeverSendSectionTitle": "Was niemals gesendet wird",
   "settingsNeverSendBody": "Keine Tagesform, kein Strain, kein Schlafwert – auf keiner Plattform. Eine Zahl, die diese App als fehlend (mit Begründung) anzeigen würde, wäre draußen nur noch eine nackte Null. Gesendet werden Infos zur Synchronisierung, keine Messwerte.",
   "settingsBuzzFromShortcutSectionTitle": "Das Band per Kurzbefehl vibrieren lassen",
-  "settingsBuzzFromShortcutAndroidBody": "Sende wtf.openstrap.openstrap_edge.BUZZ_STRAP mit diesem Token als String-Extra „token“. Ohne Token könnte jede App auf deinem Smartphone das Band vibrieren lassen.",
+  "settingsBuzzFromShortcutAndroidBody": "Sende xyz.taiaroa.healthsupreme.BUZZ_STRAP mit diesem Token als String-Extra „token“. Ohne Token könnte jede App auf deinem Smartphone das Band vibrieren lassen.",
   "settingsBuzzFromShortcutIosBody": "Diese Richtung funktioniert unter iOS: Ein Kurzbefehl, den du selbst ausführst, kann die App ansprechen. Er kann sich aber nicht von selbst starten, wenn das Band synchronisiert.",
   "settingsNoTokenYet": "Noch kein Token – öffne diese Ansicht erneut.",
   "settingsCopied": "Kopiert",

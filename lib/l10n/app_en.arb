@@ -12508,7 +12508,7 @@
   "@settingsBuzzFromShortcutSectionTitle": {
     "description": "Section heading explaining the inbound band-buzz endpoint"
   },
-  "settingsBuzzFromShortcutAndroidBody": "Send wtf.openstrap.openstrap_edge.BUZZ_STRAP with this token as the “token” string extra. Without it any app on the phone could buzz your band.",
+  "settingsBuzzFromShortcutAndroidBody": "Send xyz.taiaroa.healthsupreme.BUZZ_STRAP with this token as the “token” string extra. Without it any app on the phone could buzz your band.",
   "@settingsBuzzFromShortcutAndroidBody": {
     "description": "Section body on Android explaining how to trigger the band buzz"
   },

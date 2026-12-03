@@ -15,6 +15,11 @@ const String kHsUnreachableOnReset =
     'server copy stays until you delete it from Run (Settings, Companion) or '
     'Telegram.';
 
+/// There is no server call that revokes a token, so say what unlinking does.
+const String kHsLinkKept =
+    'This phone forgets the link. Your server accepts the old link until you '
+    'link this app again.';
+
 /// Run after the user confirms the reset and before anything is wiped. False
 /// means they cancelled, and nothing has changed.
 Future<bool> hsDeleteServerCopy(BuildContext context) async {
@@ -25,13 +30,24 @@ Future<bool> hsDeleteServerCopy(BuildContext context) async {
       await hsForgetOverlay();
       return true;
     // A refused token cannot delete either: same warning, same choice.
-    case HsServerDelete.unreachable || HsServerDelete.unauthorized:
+    case final result && (HsServerDelete.unreachable || HsServerDelete.unauthorized):
       if (!context.mounted) return false;
       final wipe = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
         builder: (d) => AlertDialog(
-          content: const Text(kHsUnreachableOnReset),
+          scrollable: true,
+          content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(kHsUnreachableOnReset),
+                // A refused token is already dead: nothing to say about it.
+                if (result == HsServerDelete.unreachable) ...const [
+                  SizedBox(height: 12),
+                  Text(kHsLinkKept),
+                ],
+              ]),
           actions: [
             TextButton(
                 onPressed: () => Navigator.of(d).pop(false),

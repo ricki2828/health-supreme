@@ -2472,7 +2472,7 @@
   "settingsNeverSendSectionTitle": "它绝不会发送的内容",
   "settingsNeverSendBody": "无论哪个平台，都不会发送 readiness、strain 或睡眠分数。本应用原本会标注为“缺失并附带原因”的数字，一旦离开设备就会变成一个毫无说明的零。发送出去的只是关于同步本身的事实，而不是测量数据。",
   "settingsBuzzFromShortcutSectionTitle": "通过快捷指令让手环振动",
-  "settingsBuzzFromShortcutAndroidBody": "发送 wtf.openstrap.openstrap_edge.BUZZ_STRAP，并将此令牌作为字符串附加参数“token”传入。如果没有它，手机上的任何应用都能让你的手环振动。",
+  "settingsBuzzFromShortcutAndroidBody": "发送 xyz.taiaroa.healthsupreme.BUZZ_STRAP，并将此令牌作为字符串附加参数“token”传入。如果没有它，手机上的任何应用都能让你的手环振动。",
   "settingsBuzzFromShortcutIosBody": "这个方向在 iOS 上是可行的：你自己运行的快捷指令可以到达应用。但它无法在手环同步时自动运行自身。",
   "settingsNoTokenYet": "尚无令牌——请重新打开此页面。",
   "settingsCopied": "已复制",

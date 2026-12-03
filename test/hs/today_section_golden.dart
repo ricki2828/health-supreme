@@ -58,5 +58,15 @@ void main() {
   });
   testWidgets('linked with a Health Age', (t) => shot(t, 'today_overlay', FakeServer(healthAge: _healthAge), MemoryTokens('tok')));
   testWidgets('first link: backfill offer', (t) => shot(t, 'today_backfill', FakeServer(healthAge: _healthAge), MemoryTokens('tok'), days: FakeDays.nights(12)));
+  for (final scale in [1.0, 1.3]) {
+    final suffix = scale == 1 ? '' : '_x13';
+    testWidgets('switch-off dialog$suffix', (t) async {
+      await shot(t, 'today_before_switch_off$suffix', FakeServer(healthAge: _healthAge), MemoryTokens('tok'), textScale: scale);
+      await t.ensureVisible(find.text('Switch off'));
+      await t.tap(find.text('Switch off'));
+      await t.pumpAndSettle();
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/switch_off$suffix.png'));
+    });
+  }
   testWidgets('not linked', (t) => shot(t, 'today_link', FakeServer(), MemoryTokens()));
 }
