@@ -60,6 +60,10 @@ Any request shows the receiving service your IP address.
 - **Daybook** notes are kept in their own file on the phone. On Android they are not
   backed up; they are never exported or sent anywhere. Reset all data deletes them.
 - **Location** is read while you record a workout, and routes stay on the phone.
+- **Watch routes:** when you open a session your watch recorded with GPS, Android
+  asks whether to share that one route. If you allow it, a copy is kept in its own
+  file on the phone: not backed up, not exported, never sent. It is removed when
+  the imported workout is removed, and by Reset all data.
 - **Notification access** (optional) is used to buzz your strap.
 - **Broadcasts to other apps:** after every complete strap sync the app sends a
   "sync complete" broadcast (record count and time) that any app on this phone

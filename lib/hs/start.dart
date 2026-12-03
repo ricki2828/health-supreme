@@ -13,6 +13,7 @@ import 'overnight_nights.dart';
 import 'overnight_service.dart';
 import 'sleep_model.dart';
 import 'token_store.dart';
+import 'watch_route.dart';
 
 /// Edge finished deriving something. Cheap when nothing changed.
 void hsOnDayComputed() {
@@ -27,6 +28,8 @@ Future<void> _start() async {
   try {
     final support = await getApplicationSupportDirectory();
     hsDaybookRoot = Directory('${support.path}/hs_daybook');
+    hsRouteRoot = Directory('${support.path}/hs_routes');
+    unawaited(HsWatchRoutes(hsRouteRoot!, imports: hsImportedWorkouts).prune().then((_) {}, onError: (_) {}));
     HsSleepModel.instance.value = HsSleepModel(
       days: const HsLocalDays(),
       hrNight: (day) async =>

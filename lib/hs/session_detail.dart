@@ -12,6 +12,9 @@ import '../data/db.dart';
 import 'match.dart';
 import 'route.dart';
 import 'timeline.dart';
+import 'watch_route.dart';
+
+Future<List<Map<String, dynamic>>> hsImportedWorkouts() => LocalDb.importedWorkouts(limit: 1 << 30);
 
 /// How many earlier sessions of the same kind are compared with.
 const int kHsCompareWith = 4;
@@ -29,8 +32,9 @@ abstract interface class HsSessionData {
   /// Edge's `getWorkout` reply.
   Future<Map<String, dynamic>> workout(String id);
 
-  /// GPS fixes within the session, in time order; empty without a route.
-  Future<List<HsFix>> route(int from, int to);
+  /// GPS fixes for the session, in time order; empty without a route, null
+  /// when the user did not share it.
+  Future<List<HsFix>?> route(int from, int to);
 }
 
 class HsLocalSessionData implements HsSessionData {
@@ -49,9 +53,9 @@ class HsLocalSessionData implements HsSessionData {
   @override
   Future<Map<String, dynamic>> workout(String id) => reply(id);
 
-  // The watch route arrives with the Health Connect reader.
   @override
-  Future<List<HsFix>> route(int from, int to) async => const [];
+  Future<List<HsFix>?> route(int from, int to) async =>
+      HsWatchRoutes(await hsRouteDir(), imports: hsImportedWorkouts).forSession(from, to);
 }
 
 /// What Edge says about one session; any part may be unknown.
@@ -112,6 +116,7 @@ class HsSessionDetail {
     this.match,
     this.quarters = const [],
     this.move,
+    this.routeDeclined = false,
     this.quarterMoves = const [],
     this.earlier = const [],
   });
@@ -132,6 +137,7 @@ class HsSessionDetail {
 
   /// From the GPS route: the whole session, and each quarter. Null without one.
   final HsMove? move;
+  final bool routeDeclined;
   final List<HsMove> quarterMoves;
 
   /// Up to [kHsCompareWith] earlier sessions of this kind.
@@ -200,7 +206,9 @@ Future<HsSessionDetail?> hsLoadSession(
         hsStats(beats.where((b) => b.sec >= p.start && b.sec < p.end), figures.zoneLower),
     ];
   }
-  final fixes = await data.route(start, end);
+  final shared = await data.route(start, end);
+  // Only the session's own time, whatever the watch recorded around it.
+  final fixes = [for (final f in shared ?? const <HsFix>[]) if (f.ms >= start * 1000 && f.ms < end * 1000) f];
   final moves = [
     if (fixes.isNotEmpty)
       for (final p in match?.quarters ?? const <HsPeriod>[])
@@ -224,6 +232,7 @@ Future<HsSessionDetail?> hsLoadSession(
     match: match,
     quarters: quarters,
     move: fixes.isEmpty ? null : hsMove(fixes),
+    routeDeclined: shared == null,
     quarterMoves: moves,
     earlier: [for (final r in before.take(kHsCompareWith)) await figuresOf(r)],
   );

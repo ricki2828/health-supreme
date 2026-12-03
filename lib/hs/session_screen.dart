@@ -126,6 +126,10 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
               Text('Heart rate covers ${d.figures.coveragePct}% of the session.', style: t.label),
           ]),
         ],
+        if (d.routeDeclined) ...[
+          const SizedBox(height: S.x3),
+          Text('The watch route was not shared.', style: t.label),
+        ],
         _head(
             t,
             switch (d.earlier.length) {
@@ -167,6 +171,7 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
               'GPS figures are approximate${d.quarterMoves.isEmpty ? '' : ', and quarters may not add up to the total'}.',
               style: t.label),
           if (share < 90) Text('The route covers $share% of the session.', style: t.label),
+          if (m.sparse) Text('This route has few GPS points, so short sprints are missed.', style: t.label),
         ],
       ]),
     ];

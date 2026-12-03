@@ -55,6 +55,8 @@ void main() {
     List<HsFix> slow(List<(int, double)> s) => [for (final f in track(s)) if (f.ms % 5000 == 0) f];
     expect(hsMove(slow([(20, 2), (5, 7), (20, 2)])).sprints, 0);
     expect(hsMove(slow([(20, 2), (20, 7), (20, 2)])).sprints, 1);
+    expect(hsMove(slow([(60, 2)])).sparse, isTrue);
+    expect(hsMove(track([(60, 2)])).sparse, isFalse);
   });
 
   test('ten fixes a second reads like one', () {
