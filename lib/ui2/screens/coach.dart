@@ -930,9 +930,12 @@ List<_Preset> _presets(BuildContext c) {
   return <_Preset>[
     _Preset('Ollama', local, 'http://localhost:11434/v1', local: true),
     _Preset('LM Studio', local, 'http://localhost:1234/v1', local: true),
-    _Preset('OpenAI', 'api.openai.com', 'https://api.openai.com/v1'),
-    _Preset('Anthropic', 'api.anthropic.com', 'https://api.anthropic.com/v1'),
-    _Preset('OpenRouter', 'openrouter.ai', 'https://openrouter.ai/api/v1'),
+    if (kHsCloudFeatures)
+      _Preset('OpenAI', 'api.openai.com', 'https://api.openai.com/v1'),
+    if (kHsCloudFeatures)
+      _Preset('Anthropic', 'api.anthropic.com', 'https://api.anthropic.com/v1'),
+    if (kHsCloudFeatures)
+      _Preset('OpenRouter', 'openrouter.ai', 'https://openrouter.ai/api/v1'),
   ];
 }
 
@@ -1645,7 +1648,8 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
                           : (l?.coachApiKeyLabel ?? 'API key'),
                       hint: 'sk-…',
                     ),
-                    if (coachEndpointOrigin(_base.text.trim()) == 'https://openrouter.ai') ...[
+                    if (kHsCloudFeatures &&
+                        coachEndpointOrigin(_base.text.trim()) == 'https://openrouter.ai') ...[
                       const SizedBox(height: S.x3),
                       BigButton(
                         uiText(c, 'Sign in with OpenRouter'),

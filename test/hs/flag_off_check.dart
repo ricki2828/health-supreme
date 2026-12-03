@@ -6,6 +6,8 @@ import 'package:openstrap_edge/coach/coach_chatgpt.dart';
 import 'package:openstrap_edge/coach/coach_config.dart';
 import 'package:openstrap_edge/data/off_lookup.dart';
 import 'package:openstrap_edge/hs_flags.dart';
+import 'package:openstrap_edge/integrations/openrouter.dart';
+import 'package:openstrap_edge/ui2/community_links.dart';
 
 void main() {
   test('cut features are shut in the shipped configuration', () {
@@ -16,5 +18,9 @@ void main() {
     expect(CoachConfig.defaultBaseUrl, isEmpty);
     expect(kChatGptIssuer, isEmpty);
     expect(kChatGptApiBase, isEmpty);
+    expect(kChatGptUsageUrl, isEmpty);
+    expect(kOpenRouterBaseUrl, isEmpty);
+    expect(kDiscordUrl, isEmpty);
+    expect(kOffSite, isEmpty);
   });
 }

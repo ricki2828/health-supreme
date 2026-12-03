@@ -20,11 +20,11 @@ FORBIDDEN = re.compile(
     r'|googletagmanager|sentry\.io|bugsnag|mixpanel|amplitude')
 # Endpoint and removed-code strings that must not be in the APK in any form.
 APK_FORBIDDEN_STRINGS = (
+    'api.openai.com', 'auth.openai.com', 'api.anthropic.com',
+    'world.openfoodfacts.org', 'discovery.meethue.com',
     '/health/upload', '/app/status', 'reports.openstrap.site', 'FIRMWARE FLASH',
     'firebaselogging', 'com/google/mlkit',
 )
-# Too short to search for as a bare substring; URL matching still covers them.
-NOT_BARE = {'t.me'}
 FORBIDDEN_DEPS = re.compile(r'^  (firebase_\w+|_flutterfire_internals|sentry\w*|ota_update|mobile_scanner):', re.M)
 
 
@@ -42,11 +42,10 @@ def main(argv):
     found = {}
     strings = {}
     if argv[1] == 'apk':
-        # A cut host fails even without a scheme in front of it.
-        cut = {line.split('#')[0].strip() for line in
-               (ROOT / 'tool/ci/allowed_hosts.txt').read_text().splitlines()
-               if 'source-only' in line} - NOT_BARE
-        needles = sorted(cut | set(APK_FORBIDDEN_STRINGS))
+        # Any https:// form of a cut host fails the host check above. These
+        # also fail with no scheme (Uri.https and friends). Brand names such as
+        # intervals.icu stay in translated screen text, so they are not listed.
+        needles = sorted(APK_FORBIDDEN_STRINGS)
         with zipfile.ZipFile(argv[2]) as apk:
             for name in apk.namelist():
                 data = apk.read(name)

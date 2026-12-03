@@ -50,8 +50,10 @@ const kOffAttribution =
     'Contains information from Open Food Facts, available under the Open '
     'Database License.';
 
-const kOffSite = 'https://openfoodfacts.org';
-const kOffLicence = 'https://opendatacommons.org/licenses/odbl/1-0/';
+const kOffSite =
+    kHsCloudFeatures ? 'https://openfoodfacts.org' : '';
+const kOffLicence =
+    kHsCloudFeatures ? 'https://opendatacommons.org/licenses/odbl/1-0/' : '';
 
 /// Their terms' first requirement. A generic Dart user-agent is the one thing
 /// guaranteed to get an app blocked.

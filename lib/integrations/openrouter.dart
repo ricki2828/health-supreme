@@ -3,16 +3,18 @@
 // no secret; the key lands in the coach's keychain slot like a pasted one.
 // https://openrouter.ai/docs/guides/overview/auth/oauth
 
+import '../hs_flags.dart';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
 import 'oauth_loopback.dart';
 
-const kOpenRouterBaseUrl = 'https://openrouter.ai/api/v1';
+const kOpenRouterBaseUrl =
+    kHsCloudFeatures ? 'https://openrouter.ai/api/v1' : '';
 
 Uri openRouterAuthorizeUri(String redirectUri, String state, String challenge) =>
-    Uri.parse('https://openrouter.ai/auth').replace(queryParameters: {
+    Uri.parse(kHsCloudFeatures ? 'https://openrouter.ai/auth' : '').replace(queryParameters: {
       'callback_url': redirectUri,
       'code_challenge': challenge,
       'code_challenge_method': 'S256',
@@ -28,7 +30,9 @@ Future<String> openRouterSignIn(LoopbackAuth auth, Future<bool> Function(Uri) op
   final c = client ?? http.Client();
   try {
     final resp = await c
-        .post(Uri.parse('https://openrouter.ai/api/v1/auth/keys'),
+        .post(Uri.parse(kHsCloudFeatures
+            ? 'https://openrouter.ai/api/v1/auth/keys'
+            : ''),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
               'code': r.code,
