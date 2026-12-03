@@ -8,6 +8,7 @@
 // An import that silently drops rows is worse than one that refuses them, so
 // [ImportOutcome] carries what the source cost us and [WelcomeView] renders it.
 
+import '../../hs/import_guard.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -96,8 +97,12 @@ class ImportOutcome {
   /// Part of a mixed selection could not be read while the rest imported.
   final String? readError;
 
+  /// Night and workout counts after a database import (Health Supreme).
+  final String? hsCounts;
+
   const ImportOutcome({
     required this.source,
+    this.hsCounts,
     this.days = 0,
     this.workouts = 0,
     this.skippedDays = 0,
@@ -127,6 +132,7 @@ class ImportOutcome {
   /// first run this report is the only place the user ever hears about it, so
   /// the gate waits for them instead of moving on to pairing.
   bool get needsReading =>
+      hsCounts != null ||
       lostSomething ||
       needsReentry.isNotEmpty ||
       prefsRefused > 0 ||
@@ -391,6 +397,7 @@ Future<ImportOutcome> runImport(
   final rejected = <String>[];
   String? rollupError;
   String? cryptoError;
+  String? hsCounts;
 
   final plain = <String>[];
   // Any throw out of this loop jumps past the try/finally below, which has not
@@ -470,7 +477,14 @@ Future<ImportOutcome> runImport(
     db.addAll([...plain.where(ownDb.contains), ...decrypted]);
     for (final p in db) {
       try {
+        final guard = hsImportGuard;
+        final check = await guard?.check(p);
+        if (check?.refusal != null) {
+          fileErrors.add('${nameOf(p)}: ${check!.refusal}');
+          continue;
+        }
         days += await app.importEdgeBackup(p);
+        if (guard != null) hsCounts = await guard.report(check!.source!);
       } catch (e) {
         fileErrors.add('${nameOf(p)}: $e');
         continue;
@@ -623,6 +637,7 @@ Future<ImportOutcome> runImport(
     ?cryptoError,
   ];
   return ImportOutcome(
+    hsCounts: hsCounts,
     source: sources.isEmpty
         ? (l?.importSourceNothingSelected ?? 'Nothing selected')
         : sources.join(' + '),
@@ -996,6 +1011,11 @@ class ImportReport extends StatelessWidget {
               'The rest imported. ${o.readError}',
           icon: LucideIcons.fileWarning,
         ),
+      ],
+      if (o.hsCounts != null) ...[
+        const SizedBox(height: S.x3),
+        StatusCard('Check the counts', o.hsCounts!,
+            icon: LucideIcons.listChecks),
       ],
       if (o.rollupError != null) ...[
         const SizedBox(height: S.x3),
