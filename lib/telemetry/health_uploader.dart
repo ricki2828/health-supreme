@@ -10,15 +10,10 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:battery_plus/battery_plus.dart';
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../cloud/companion_client.dart';
-import '../data/db.dart';
 
 /// Compile-time gate for the whole health-data-contribution feature (this
 /// upload path + the "Contribute my health data" toggle in Settings and
@@ -57,14 +52,11 @@ class HealthUploader {
   static final HealthUploader instance = HealthUploader._();
 
   static const String _kLastUpload = 'health_upload_last_ts'; // unix sec
-  static const int _minIntervalSec = 24 * 60 * 60; // once/day max
 
   /// Anchors stamped on the upload (AppState sets these).
   String? deviceId;
   String? userId;
   int consentVersion = 1;
-
-  bool _running = false;
 
   /// When a full-.db upload last actually happened, or null if never.
   ///
@@ -81,69 +73,8 @@ class HealthUploader {
     }
   }
 
-  /// Attempt an upload if [consented] AND on Wi-Fi AND charging AND >24h since the
-  /// last one. Returns true if an upload actually happened.
-  ///
-  /// Defense in depth: even though the Settings/onboarding toggle that sets
-  /// [consented] is itself hidden when [kHealthDataContributionEnabled] is
-  /// false, gate the actual network call on the same flag directly — no
-  /// build without the flag should ever attempt this upload regardless of
-  /// how `consented` ended up true (e.g. a stale local pref).
-  Future<bool> maybeUpload({required bool consented}) async {
-    if (!kHealthDataContributionEnabled) return false;
-    if (!consented || !CompanionClient.configured || _running) return false;
-    if (deviceId == null) return false;
-    _running = true;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final last = prefs.getInt(_kLastUpload) ?? 0;
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      if (now - last < _minIntervalSec) return false;
-
-      if (!await _onWifi()) return false;
-      if (!await _charging()) return false;
-
-      // Snapshot the DB, gzip it, upload, record the timestamp. WITHOUT the
-      // substrate archive: what this contributes is unchanged by it, and a
-      // year of already-compressed raw history read into memory and re-gzipped
-      // here would be both a bigger upload than anyone consented to and a
-      // memory spike on the phone.
-      final path = await LocalDb.exportCopy(
-          includeSubstrateArchive: false, includePrefs: false);
-      final file = File(path);
-      try {
-        final (gz, digest) = await gzipFile(path);
-        String? appVersion;
-        try {
-          appVersion = (await PackageInfo.fromPlatform()).version;
-        } catch (_) {}
-        final ok = await CompanionClient.uploadHealthDb(
-          deviceId: deviceId!,
-          gzBytes: gz,
-          userId: userId,
-          consentVersion: consentVersion,
-          appVersion: appVersion,
-          // Integrity of what was sent, so the server can record it.
-          sha256: digest,
-        );
-        // Counted locally (into the next contributed database), so a broken
-        // uploader shows up as failures instead of as silence.
-        await LocalDb.bumpUsageCounter(
-            ok ? 'health_upload_ok' : 'health_upload_failed');
-        if (ok) {
-          await prefs.setInt(_kLastUpload, now);
-          return true;
-        }
-        return false;
-      } finally {
-        if (await file.exists()) await file.delete(); // don't leave the copy around
-      }
-    } catch (_) {
-      return false; // best-effort
-    } finally {
-      _running = false;
-    }
-  }
+  /// Health Supreme: the database upload is removed. Never sends anything.
+  Future<bool> maybeUpload({required bool consented}) async => false;
 
   /// Gzip [path] and hash the result off the UI isolate. The file is
   /// streamed through the encoder, so the raw database is never held in
@@ -156,23 +87,4 @@ class HealthUploader {
         final gz = out.takeBytes();
         return (gz, sha256.convert(gz).toString());
       });
-
-  Future<bool> _onWifi() async {
-    try {
-      final res = await Connectivity().checkConnectivity();
-      return res.contains(ConnectivityResult.wifi) ||
-          res.contains(ConnectivityResult.ethernet);
-    } catch (_) {
-      return false; // unknown → don't burn mobile data
-    }
-  }
-
-  Future<bool> _charging() async {
-    try {
-      final s = await Battery().batteryState;
-      return s == BatteryState.charging || s == BatteryState.full;
-    } catch (_) {
-      return false;
-    }
-  }
 }

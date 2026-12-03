@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../hs_flags.dart';
 import 'coach_text.dart';
 // COACH — the door onto the agentic AI that was already built.
 //
@@ -56,6 +57,7 @@ const Color kCoachAccent = C.purple;
 /// process just could not read it through a locked keychain, and hiding the
 /// button there would tell a configured user their coach had vanished.
 bool coachReady(BuildContext c) {
+  if (!kHsCloudFeatures) return false;
   try {
     final cfg = c.watch<CoachConfig>();
     return cfg.configured || cfg.keyUnreadable;
@@ -70,6 +72,7 @@ bool coachReady(BuildContext c) {
 /// that into a plain "not configured" — so a tap handler asking [coachReady]
 /// sends a fully configured user to the setup form every time.
 bool coachReadyNow(BuildContext c) {
+  if (!kHsCloudFeatures) return false;
   try {
     final cfg = c.read<CoachConfig>();
     return cfg.configured || cfg.keyUnreadable;
@@ -554,7 +557,7 @@ class _CoachScreenState extends State<CoachScreen> {
           StatusCard(
             l?.coachNotSetUpTitle ?? 'The coach is not set up',
             l?.coachNotSetUpBody ??
-                'Pick a model on your own computer, or any OpenAI-compatible provider with your own key. Nothing goes through OpenStrap either way.',
+                'Pick a model on your own computer, or any OpenAI-compatible provider with your own key. Nothing goes through Health Supreme either way.',
             fix: l?.coachChooseModelFix ?? 'Choose a model',
             icon: LucideIcons.sparkles,
             onFix: () => go(c, const CoachSetup()),
@@ -927,9 +930,12 @@ List<_Preset> _presets(BuildContext c) {
   return <_Preset>[
     _Preset('Ollama', local, 'http://localhost:11434/v1', local: true),
     _Preset('LM Studio', local, 'http://localhost:1234/v1', local: true),
-    _Preset('OpenAI', 'api.openai.com', 'https://api.openai.com/v1'),
-    _Preset('Anthropic', 'api.anthropic.com', 'https://api.anthropic.com/v1'),
-    _Preset('OpenRouter', 'openrouter.ai', 'https://openrouter.ai/api/v1'),
+    if (kHsCloudFeatures)
+      _Preset('OpenAI', 'api.openai.com', 'https://api.openai.com/v1'),
+    if (kHsCloudFeatures)
+      _Preset('Anthropic', 'api.anthropic.com', 'https://api.anthropic.com/v1'),
+    if (kHsCloudFeatures)
+      _Preset('OpenRouter', 'openrouter.ai', 'https://openrouter.ai/api/v1'),
   ];
 }
 
@@ -1247,7 +1253,7 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
       _msg = revoked
           ? uiText(context, 'Signed out of ChatGPT.')
           : uiText(context,
-              'Signed out here, but ChatGPT did not confirm it. You can also disconnect OpenStrap in ChatGPT settings.');
+              'Signed out here, but ChatGPT did not confirm it. You can also disconnect Health Supreme in ChatGPT settings.');
     });
   }
 
@@ -1399,7 +1405,7 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
       const SizedBox(height: S.x2),
       Text(
         uiText(c,
-            'Complete eligible AI requests in this app with usage included in your ChatGPT plan or credits balance. OpenStrap never charges for this.'),
+            'Complete eligible AI requests in this app with usage included in your ChatGPT plan or credits balance. Health Supreme never charges for this.'),
         style: F.cap.copyWith(color: p.ink3, height: 1.5),
       ),
       const SizedBox(height: S.x4),
@@ -1642,7 +1648,8 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
                           : (l?.coachApiKeyLabel ?? 'API key'),
                       hint: 'sk-…',
                     ),
-                    if (coachEndpointOrigin(_base.text.trim()) == 'https://openrouter.ai') ...[
+                    if (kHsCloudFeatures &&
+                        coachEndpointOrigin(_base.text.trim()) == 'https://openrouter.ai') ...[
                       const SizedBox(height: S.x3),
                       BigButton(
                         uiText(c, 'Sign in with OpenRouter'),

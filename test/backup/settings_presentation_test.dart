@@ -152,7 +152,7 @@ void main() {
   for (final prefs in [0, 2]) {
     testWidgets('ChatGPT sign-in notice is visible with $prefs restored settings',
         (tester) async {
-      final result = ImportOutcome(source: 'OpenStrap backup',
+      final result = ImportOutcome(source: 'Health Supreme backup',
           prefsRestored: prefs, needsReentry: const ['coach_chatgpt']);
       expect(result.needsReading, isTrue);
       await tester.pumpWidget(MaterialApp(
@@ -164,7 +164,7 @@ void main() {
 
   for (final prefs in [0, 2]) {
     testWidgets('coach re-entry is visible with $prefs restored settings', (tester) async {
-      final result = ImportOutcome(source: 'OpenStrap backup',
+      final result = ImportOutcome(source: 'Health Supreme backup',
           prefsRestored: prefs, needsReentry: const ['coach_api_key']);
       expect(result.needsReading, isTrue);
       await tester.pumpWidget(MaterialApp(
@@ -178,7 +178,7 @@ void main() {
   }
 
   testWidgets('skipped settings are reported, not hidden', (tester) async {
-    final result = ImportOutcome(source: 'OpenStrap backup',
+    final result = ImportOutcome(source: 'Health Supreme backup',
         prefsRestored: 5, prefsRefused: 1);
     expect(result.needsReading, isTrue);
     await tester.pumpWidget(MaterialApp(

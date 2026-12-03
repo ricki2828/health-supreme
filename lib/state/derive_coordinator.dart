@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../hs_flags.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -176,7 +177,7 @@ class DeriveCoordinator {
       // Same signal, for the surfaces that can't listen: home/lock-screen
       // widget, Watch mirror, Siri intents (WidgetService.refresh).
       unawaited(WidgetService.refresh(_repo()));
-      unawaited(IntervalsIcu.instance.pushAfterDerive());
+      if (kHsCloudFeatures) unawaited(IntervalsIcu.instance.pushAfterDerive());
       // "Recovery ready" push, on light passes too: it waits for the settled
       // night (#448), and once a heavy has run before the edge passed the
       // wake, only light drains are left to see it settle.

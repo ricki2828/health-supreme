@@ -1,4 +1,5 @@
 import '../../l10n/display_text.dart';
+import '../../hs_flags.dart';
 import 'step_calibration.dart';
 // Settings, and editing the profile.
 //
@@ -47,7 +48,6 @@ import 'gallery.dart';
 import 'gestures.dart';
 import 'health_store.dart';
 import 'profile.dart';
-import 'report_issue.dart';
 import 'wearable_numbers.dart' show WearableDisplay, wearableSettingsGroup;
 import '../activity/tiles.dart' show setWorkoutMapOn, workoutMapOn;
 
@@ -630,7 +630,7 @@ Future<void> _confirmReset(BuildContext c, AppState app) async {
     messenger.showSnackBar(SnackBar(
       content: Text(l?.settingsResetChatGptWarning ??
           'App data deleted, but the ChatGPT sign-in may not be fully removed. '
-              'Disconnect OpenStrap in ChatGPT settings to make sure its access is revoked. '
+              'Disconnect Health Supreme in ChatGPT settings to make sure its access is revoked. '
               'Deleting everything again only retries removing what is left on this device.'),
     ));
   }
@@ -1018,21 +1018,16 @@ class MoreSettingsView extends StatelessWidget {
                       onTap: () => goto(c, const StepCalibrationScreen())),
                 ]),
                 settingsGroup(c, l?.settingsGroupPrivacy ?? 'Privacy', [
-                  SetRow(LucideIcons.bug, C.orange,
+                  if (kHsCloudFeatures) SetRow(LucideIcons.bug, C.orange,
                       l?.settingsCrashReportsRowTitle ?? 'Crash reports',
                       sub: l?.settingsCrashReportsRowSub ??
                           'Crash reports and usage counts, tied to a random install ID. No health data',
                       value: telemetry ? on : off,
                       onTap: onToggleTelemetry),
-                  SetRow(LucideIcons.messageSquareWarning, C.orange,
-                      l?.settingsReportIssueRowTitle ?? 'Report an issue',
-                      sub: l?.settingsReportIssueRowSub ??
-                          'Sends what you choose to the maintainers, encrypted',
-                      onTap: () => goto(c, const ReportIssueScreen())),
                   // The food log's one outbound call. Named by what it sends,
                   // not by the feature it powers — a scan is the only thing
                   // that triggers it and the barcode is the whole payload.
-                  SetRow(LucideIcons.scanBarcode, C.domFood,
+                  if (kHsCloudFeatures) SetRow(LucideIcons.scanBarcode, C.domFood,
                       l?.settingsBarcodeLookupRowTitle ??
                           'Look barcodes up online',
                       sub: l?.settingsBarcodeLookupRowSub ??
@@ -1096,7 +1091,7 @@ class MoreSettingsView extends StatelessWidget {
                           'Who this app is not, and whose data it uses',
                       onTap: () => launchUrl(
                           Uri.parse(
-                              'https://openstrap.github.io/edge/notice.html'),
+                              'https://github.com/ricki2828/health-supreme/blob/main/NOTICE.md'),
                           mode: LaunchMode.externalApplication)),
                 ]),
                 if (devMode)

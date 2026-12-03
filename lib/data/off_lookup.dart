@@ -33,6 +33,7 @@
 // data must not be used for medical purposes; [FoodSource.barcode] exists so
 // it can never be ranked as a panel the user read off a pack.
 
+import '../hs_flags.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -49,13 +50,15 @@ const kOffAttribution =
     'Contains information from Open Food Facts, available under the Open '
     'Database License.';
 
-const kOffSite = 'https://openfoodfacts.org';
-const kOffLicence = 'https://opendatacommons.org/licenses/odbl/1-0/';
+const kOffSite =
+    kHsCloudFeatures ? 'https://openfoodfacts.org' : '';
+const kOffLicence =
+    kHsCloudFeatures ? 'https://opendatacommons.org/licenses/odbl/1-0/' : '';
 
 /// Their terms' first requirement. A generic Dart user-agent is the one thing
 /// guaranteed to get an app blocked.
 const _userAgent =
-    'OpenStrap/1.0 (+https://github.com/OpenStrap/edge; local-first health '
+    'HealthSupreme/1.0 (+https://github.com/ricki2828/health-supreme; local-first health '
     'app; one product lookup per barcode the user scans)';
 
 // ══════════════════ CONSENT ══════════════════
@@ -82,7 +85,7 @@ const _userAgent =
 const kOffConsentKey = 'nutrition.barcode_lookup';
 
 bool get offLookupAllowed =>
-    Prefs.loaded && Prefs.getBool(kOffConsentKey, true);
+    kHsCloudFeatures && Prefs.loaded && Prefs.getBool(kOffConsentKey, true);
 
 /// Record the choice, and say whether it was actually RECORDED.
 ///

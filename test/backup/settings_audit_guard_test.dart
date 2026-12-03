@@ -45,7 +45,7 @@ const _mustTravel = {
   'health_import_profile_at', 'health_import_workouts_at',
   'health_workout_import_deleted', 'health_routeless_workout_uuids',
   'phone_steps_healthstore_purged',
-  'whoop_import_deleted_workouts', 'issue_reports_sent',
+  'whoop_import_deleted_workouts',
   'device_alerts.last_charge_event_ts', 'device_alerts.last_charge_wall_sec',
   'device_alerts.charge_shown_day',
   // One concrete member of each dynamic family below.

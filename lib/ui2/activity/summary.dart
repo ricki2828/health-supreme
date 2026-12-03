@@ -18,6 +18,7 @@
 // come from elsewhere (`workout_route`, `strength_set`) or not at all, and the
 // screen has to be honest about it without falling apart.
 
+import '../../hs_flags.dart';
 import '../../l10n/display_text.dart';
 import '../../state/locale_controller.dart';
 import 'package:intl/intl.dart';
@@ -1605,7 +1606,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
           // Plainly labelled rows, text only. Strava and GPX live in the
           // Share section at the bottom of the overview.
           for (final (label, onTap) in <(String, VoidCallback)>[
-            if (canPost && IntervalsIcu.instance.signedIn)
+            if (kHsCloudFeatures && canPost && IntervalsIcu.instance.signedIn)
               ('Send to intervals.icu', () => _sendToIntervals(c)),
           ])
             Padding(

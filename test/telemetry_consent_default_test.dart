@@ -23,8 +23,6 @@ void main() {
 
   group('platform config: Firebase auto-collection is off by default', () {
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
-    final manifest =
-        File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
 
     /// The Info.plist value immediately following [key].
     String? plistValueAfter(String key) {
@@ -51,28 +49,6 @@ void main() {
       // path entirely rather than gate it.
       expect(plist, isNot(contains('FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED')));
       expect(plist,
-          isNot(contains('firebase_performance_collection_deactivated')));
-    });
-
-    for (final key in const [
-      'firebase_analytics_collection_enabled',
-      'firebase_crashlytics_collection_enabled',
-      'firebase_performance_collection_enabled',
-    ]) {
-      test('AndroidManifest sets $key to false', () {
-        final m = RegExp(
-          '<meta-data\\s+android:name="$key"\\s+android:value="(\\w+)"',
-          multiLine: true,
-        ).firstMatch(manifest);
-        expect(m, isNotNull, reason: '$key meta-data missing entirely');
-        expect(m!.group(1), 'false',
-            reason: 'Android would auto-collect before consent exists');
-      });
-    }
-
-    test('AndroidManifest does not use firebase_performance_collection_deactivated',
-        () {
-      expect(manifest,
           isNot(contains('firebase_performance_collection_deactivated')));
     });
   });

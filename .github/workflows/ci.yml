@@ -1,0 +1,132 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.41.6
+  CERT_SHA256: e69b802ea5b499d3bd8304c299625ebee56ef9988587fb0f2008b2c2af8b854c
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: python3 tool/ci/check_hosts.py source
+      - run: flutter pub get
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pubspec-lock
+          path: pubspec.lock
+      - run: flutter analyze
+      - name: The APK scan can fail (planted cut strings)
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('canary.zip', 'w') as z:
+              z.writestr('lib/a.so', b'..api.openai.com..https://intervals.icu/x..')
+              z.writestr('lib/b.so', 'FIRMWARE FLASH'.encode('utf-16-le'))
+          PY
+          if python3 tool/ci/check_hosts.py apk canary.zip > canary.txt; then
+            echo "::error::scan passed a planted string"; exit 1
+          fi
+          grep -q 'host not allowed: intervals.icu' canary.txt
+          grep -q 'cut string present: api.openai.com' canary.txt
+          grep -q 'FIRMWARE FLASH' canary.txt
+      - name: Flag-off build keeps cut features shut
+        run: flutter test test/hs/flag_off_check.dart
+      - run: python3 -m unittest discover -s .github/scripts -p 'test_verify_apk.py'
+      - name: Zone-dependent tests (+05:30, -04:00)
+        run: |
+          TZ=Asia/Kolkata flutter test --concurrency=1 --dart-define=HS_CLOUD_FEATURES=true test/whoop_freeze_golden_test.dart test/adapters/miscale_test.dart
+          TZ=America/New_York flutter test --concurrency=1 --dart-define=HS_CLOUD_FEATURES=true test/whoop_freeze_golden_test.dart test/adapters/miscale_test.dart
+
+  suite:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: bash .github/scripts/test_shard.sh ${{ matrix.shard }} 6
+
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      # Fork PRs get no secrets; the build then fails here rather than shipping
+      # a debug-signed APK.
+      - name: Restore release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.HS_KEYSTORE_B64 }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "::error::no signing secret"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+      - run: flutter pub get
+      - name: Build arm64 release APK
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.HS_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: healthsupreme
+          ANDROID_KEY_PASSWORD: ${{ secrets.HS_KEYSTORE_PASSWORD }}
+        run: flutter build apk --release --target-platform android-arm64
+      - name: Verify manifest, signer and hosts
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)
+          python3 .github/scripts/verify_apk.py "$apk" --variant arm64-v8a --aapt2 "$tools/aapt2"
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          grep -E "^package: name='xyz\.taiaroa\.healthsupreme'" badging.txt
+          grep -E "^application-label:'Health Supreme'" badging.txt
+          if grep -q REQUEST_INSTALL_PACKAGES badging.txt; then
+            echo "::error::install permission present"; exit 1
+          fi
+          "$tools/apksigner" verify --print-certs "$apk" > certs.txt
+          grep -i "$(echo "$CERT_SHA256" | tr -d ' ')" certs.txt
+          python3 tool/ci/check_hosts.py apk "$apk"
+      - name: Name the APK
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/health-supreme-${GITHUB_SHA::7}-arm64.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: health-supreme-arm64
+          path: dist/*.apk

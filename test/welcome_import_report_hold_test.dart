@@ -66,7 +66,7 @@ void main() {
       (tester) async {
     final app = await _fresh();
     addTearDown(app.dispose);
-    const o = ImportOutcome(source: 'OpenStrap backup', days: 30);
+    const o = ImportOutcome(source: 'Health Supreme backup', days: 30);
     expect(await settleOnboardImport(app, o), isFalse);
     expect(app.route, AppRoute.pairing);
   });

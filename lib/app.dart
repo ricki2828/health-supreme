@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -215,7 +216,7 @@ class _OpenStrapAppState extends State<OpenStrapApp> with WidgetsBindingObserver
       child: GuideDimScope(controller: _guideRunner.dim, child: MaterialApp(
       scrollBehavior: const GuideScrollBehavior(),
       navigatorKey: _navigatorKey,
-      title: 'OpenStrap',
+      title: 'Health Supreme',
       debugShowCheckedModeBanner: false,
       // The palette is the design system's, the CHOICE is still the user's.
       theme: buildTheme(Brightness.light),
@@ -421,7 +422,7 @@ class _InitFailed extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('OpenStrap could not start',
+                Text('Health Supreme could not start',
                     style: F.t2.copyWith(color: p.ink)),
                 const SizedBox(height: 8),
                 Text(
@@ -546,9 +547,9 @@ ShellDomain domainForRoute(String route) => switch (routePath(route)) {
 /// `/ai/*` used to be in that list too. It now lands on the briefing itself,
 /// which also carries the exact snapshot that was sent to produce it.
 Widget? screenForRoute(String route) => switch (routePath(route)) {
-      kRouteAiMorning =>
+      kRouteAiMorning when kHsCloudFeatures =>
         const AiBriefingScreen(period: BriefingPeriod.morning),
-      kRouteAiEvening =>
+      kRouteAiEvening when kHsCloudFeatures =>
         const AiBriefingScreen(period: BriefingPeriod.evening),
       kRouteJournalCompose => const JournalCompose(),
       kRouteBreathing => const CalmBreathing(),

@@ -2,13 +2,15 @@
 // Community rows and the Home nudge (nudges.dart) that points at two of
 // these.
 
+import '../hs_flags.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const kGithubUrl = 'https://github.com/OpenStrap/edge';
+const kGithubUrl = 'https://github.com/ricki2828/health-supreme';
 const kRedditUrl = 'https://www.reddit.com/r/OpenStrap/';
-const kDiscordUrl = 'https://discord.gg/dUXds5MWkd';
+const kDiscordUrl =
+    kHsCloudFeatures ? 'https://discord.gg/dUXds5MWkd' : '';
 const kSponsorUrl = 'https://github.com/sponsors/abdulsaheel';
 
 /// Every link here is external — the browser/app the platform already picks

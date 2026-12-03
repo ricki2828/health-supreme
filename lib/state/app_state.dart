@@ -10,6 +10,7 @@
 //   not paired → Pairing (LOCAL device pref)
 //   else       → main Shell (auto-connect saved band, drain, go live)
 
+import '../hs_flags.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -2843,6 +2844,7 @@ class AppState extends ChangeNotifier {
         if (overnightState != 'ready') return;
       }
       _lastBriefingAttemptMs = at.millisecondsSinceEpoch;
+      if (!kHsCloudFeatures) return;
       await BriefingEngine(config: cfg, repo: r).generate(want, now: at);
       _log('[ai] ${want.id} briefing generated');
       notifyListeners(); // Today card reads the store synchronously
@@ -3788,7 +3790,7 @@ class AppState extends ChangeNotifier {
       await NotificationCenter.instance.scheduleAiReminders(
         prefs,
         ai,
-        aiConfigured: aiRemindersConfigured(coachConfig),
+        aiConfigured: kHsCloudFeatures && aiRemindersConfigured(coachConfig),
         lastNightDataReady: await _lastNightDataReady(cd.recent),
         bedtimeMinOfDay: cd.bedtimeMin,
         typicalWakeMinOfDay: cd.wakeMin,
@@ -3970,7 +3972,7 @@ class AppState extends ChangeNotifier {
   }
 
   void _log(String line) {
-    debugPrint('[OpenStrap] $line');
+    debugPrint('[Health Supreme] $line');
     FileLog.write(line);
     logLines.insert(0, line);
     if (logLines.length > 200) logLines.removeLast();
@@ -5813,7 +5815,7 @@ class AppState extends ChangeNotifier {
         // Every weekday got disabled since the last arm — the strap doesn't
         // give up its old alarm on its own (PR #329 review).
         _clearArmedAlarmState();
-        unawaited(hueSunriseFor(null)); // the bridge's sunrise goes with the alarm
+        if (kHsCloudFeatures) unawaited(hueSunriseFor(null)); // the bridge's sunrise goes with the alarm
         notifyListeners();
         return true;
       }
@@ -6175,7 +6177,7 @@ class AppState extends ChangeNotifier {
   Future<void> _onArmed(DateTime when, int epoch,
       {bool echoed = false, required String? armedFor}) async {
     // Lights follow the alarm only once a band holds it; best effort.
-    if (armedFor == paired?.remoteId) unawaited(hueSunriseFor(when));
+    if (kHsCloudFeatures && armedFor == paired?.remoteId) unawaited(hueSunriseFor(when));
     if (armedFor != paired?.remoteId) {
       _log('[alarm] the band that took this alarm is no longer paired; '
           'not recording it.');
@@ -6431,7 +6433,7 @@ class AppState extends ChangeNotifier {
     try {
       if (previous != null) await previous;
       await _disableAlarmNow();
-      unawaited(hueSunriseFor(null));
+      if (kHsCloudFeatures) unawaited(hueSunriseFor(null));
     } finally {
       if (identical(_disableInFlight, done.future)) _disableInFlight = null;
       done.complete();

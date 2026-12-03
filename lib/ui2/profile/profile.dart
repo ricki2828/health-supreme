@@ -9,6 +9,7 @@
 // tier would have to be sold. What replaces them is what this app actually
 // knows — how much it has measured, and from what.
 
+import '../../hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -398,7 +399,9 @@ class ProfileHomeView extends StatelessWidget {
                   Builder(builder: (c) => SetRow(
                       LucideIcons.plug, C.purple,
                       uiText(c, 'Connected apps'),
-                      sub: uiText(c, 'AI coach, intervals.icu, weather, calendar, Hue'),
+                      sub: uiText(c, kHsCloudFeatures
+                          ? 'AI coach, intervals.icu, weather, calendar, Hue'
+                          : 'Weather'),
                       onTap: onCoach)),
                   SetRow(LucideIcons.circleHelp, C.blue,
                       l?.profileHelpRow ?? 'Help',
@@ -429,7 +432,7 @@ class ProfileHomeView extends StatelessWidget {
                           'Band, app, data, privacy and advanced',
                       onTap: onSettings),
                 ]),
-                settingsGroup(c, l?.profileCommunityGroup ?? 'Community', [
+                if (kHsCloudFeatures) settingsGroup(c, l?.profileCommunityGroup ?? 'Community', [
                   SetRow.brand(brandGlyph('assets/icons/github.svg'), C.n500,
                       l?.profileGithubTitle ?? 'GitHub',
                       sub: l?.profileGithubSub ??
@@ -439,7 +442,7 @@ class ProfileHomeView extends StatelessWidget {
                   SetRow.brand(brandGlyph('assets/icons/reddit.svg'), C.orange,
                       l?.profileRedditTitle ?? 'Reddit',
                       sub: l?.profileRedditSub ??
-                          'Join r/OpenStrap — post your achievements, '
+                          'Join r/Health Supreme — post your achievements, '
                               'questions, anything',
                       onTap: () => open3rdPartyLink(kRedditUrl)),
                   SetRow.brand(brandGlyph('assets/icons/discord.svg'),

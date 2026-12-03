@@ -2,6 +2,7 @@
 // list their ways out: each band's official pairing-mode page and the
 // project's Discord. Nothing expands, so nothing shifts. Links open in the
 // user's own browser, never inside the app.
+import '../../hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -91,7 +92,7 @@ class TroubleConnectingCard extends StatelessWidget {
                   entry: k.entry, heading: false, link: false),
             ),
         ],
-        _LinkRow(
+        if (kHsCloudFeatures) _LinkRow(
           key: const ValueKey('trouble-link-discord'),
           icon: LucideIcons.messagesSquare,
           title: l.pairTroubleDiscord,

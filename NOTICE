@@ -1,3 +1,11 @@
+Health Supreme is a modified version of OpenStrap edge (https://github.com/OpenStrap),
+changed from v0.13.0, first modified 2 December 2026. It is licensed under AGPL-3.0
+(see LICENSE). It is not official, endorsed by or supported by OpenStrap.
+Changes: Firebase, companion uploads, issue reports, self-update and strap firmware
+install removed; new application id, name and icon.
+
+---
+
 OpenStrap edge
 Copyright (c) 2026 OpenStrap
 

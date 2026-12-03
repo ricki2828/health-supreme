@@ -5,6 +5,7 @@
 // sent to auth.openai.com and api.openai.com.
 // https://developers.openai.com/siwc/token-sharing-open-source
 
+import '../hs_flags.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -22,13 +23,16 @@ import 'package:uuid/uuid.dart';
 import '../sync/reset_gate.dart';
 import 'coach_chatgpt_jwks.dart';
 
-const kChatGptIssuer = 'https://auth.openai.com';
+const kChatGptIssuer = kHsCloudFeatures ? 'https://auth.openai.com' : '';
 
 /// Both the OAuth `resource` and the Responses API base requests go to.
-const kChatGptApiBase = 'https://api.openai.com/v1';
-const kChatGptUsageUrl = 'https://chatgpt.com/settings/usage';
-const kOpenAiTermsUrl = 'https://openai.com/policies/terms-of-use/';
-const kOpenAiUsagePoliciesUrl = 'https://openai.com/policies/usage-policies/';
+const kChatGptApiBase = kHsCloudFeatures ? 'https://api.openai.com/v1' : '';
+const kChatGptUsageUrl =
+    kHsCloudFeatures ? 'https://chatgpt.com/settings/usage' : '';
+const kOpenAiTermsUrl =
+    kHsCloudFeatures ? 'https://openai.com/policies/terms-of-use/' : '';
+const kOpenAiUsagePoliciesUrl =
+    kHsCloudFeatures ? 'https://openai.com/policies/usage-policies/' : '';
 const kChatGptPlanScope = 'chatgpt.tokens.use.direct';
 
 // ponytail: endpoints copied from $kChatGptIssuer/.well-known/openid-configuration
@@ -38,7 +42,7 @@ const _tokenUrl = '$kChatGptIssuer/api/accounts/oauth/token';
 const _revokeUrl = '$kChatGptIssuer/api/accounts/oauth/revoke';
 const _scopes =
     'openid profile email offline_access resource.invoke $kChatGptPlanScope';
-const _agentName = 'OpenStrap Edge';
+const _agentName = 'Health Supreme Edge';
 
 /// True for the iOS/macOS errSecDuplicateItem shape the plugin surfaces when
 /// its own check-then-act (containsKey -> update, else add) still lands on
@@ -183,7 +187,7 @@ String chatGptErrorMessage(int? status, String? code, String? detail) {
           '${detail == null ? '' : ': $detail'}';
     case 'subscription_sharing_invalid_user':
       return 'ChatGPT didn’t accept this sign-in. If you disconnected '
-          'OpenStrap in ChatGPT settings, sign in again.';
+          'Health Supreme in ChatGPT settings, sign in again.';
   }
   if (status == 401) {
     return 'ChatGPT didn’t accept this sign-in. Sign in again from AI settings.';
@@ -278,7 +282,7 @@ Map<String, dynamic> chatGptRequest(Map<String, dynamic> body) {
           {
             'type': 'namespace',
             'name': kChatGptToolNamespace,
-            'description': 'Read and present this person\'s OpenStrap health data.',
+            'description': 'Read and present this person\'s Health Supreme health data.',
             'tools': functions,
           },
         ...others,
@@ -627,7 +631,7 @@ class ChatGptAuth extends ChangeNotifier {
         ..write(ours
             ? '<!doctype html><meta name="viewport" content="width=device-width">'
                 '<p style="font:16px system-ui;margin:2em">Done. You can close '
-                'this page and go back to OpenStrap.</p>'
+                'this page and go back to Health Supreme.</p>'
             : 'Bad request');
       await req.response.close();
       if (ours) return q;

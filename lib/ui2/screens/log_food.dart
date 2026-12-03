@@ -25,6 +25,7 @@ import '../../l10n/display_text.dart';
 // behind is left EMPTY for the user to type. None of it is a measurement —
 // see `FoodSource.barcode`.
 
+import '../../hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -615,7 +616,7 @@ class _LogFoodSheetState extends State<LogFoodSheet> {
             if (_detail) ...[
               if (_editing == null) ...[
               const SizedBox(height: S.x3),
-              Surface(
+              if (kHsCloudFeatures) Surface(
                 pad: const EdgeInsets.symmetric(horizontal: S.x4),
                 child: SetRow(
                   LucideIcons.scanBarcode,
