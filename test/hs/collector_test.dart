@@ -127,6 +127,23 @@ void main() {
     });
   });
 
+  test('approximate nights fill only days Edge scored no night, once', () async {
+    final server = _Server();
+    final queue = HsUploadQueue(transport: server, token: () => 'tok', onUnauthorized: () async {});
+    final days = FakeDays([fakeDayRow(today), fakeDayRow(ago(1), night: false)]);
+    HsMeasured approx(String day) => HsMeasured(
+        day: day, source: 'strap', computedAt: DateTime.utc(2026, 11, 24), coveragePct: 70, rhr: 55);
+    final collector = HsCollector(
+        days: days, now: () => kNow, approx: (_, _) async => [approx(today), approx(ago(1)), approx(ago(40))]);
+    await collector.begin();
+    await collector.answer(send: true);
+    await collector.collect(queue);
+    await queue.flush();
+    await collector.collect(queue);
+    await queue.flush();
+    expect([for (final m in server.measured) if (m['coverage_pct'] == 70) m['day']], [ago(1)]);
+  });
+
   test('a permanent error drops that item instead of blocking the queue', () async {
     final server = _Server()..status = 413;
     final queue = HsUploadQueue(transport: server, token: () => 'tok', onUnauthorized: () async {});

@@ -39,6 +39,11 @@ String hsDay(DateTime now, [int back = 0]) {
       '${d.day.toString().padLeft(2, '0')}';
 }
 
+/// Approximate nights from outside Edge's scoring, for days `from`..`to`.
+/// Night values and `coveragePct` only; `computedAt` must be stable per night.
+/// A day Edge scored a night for is ignored: Edge always wins.
+typedef HsApproxNights = Future<List<HsMeasured>> Function(String from, String to);
+
 DateTime _deviceLocal(int ms) => DateTime.fromMillisecondsSinceEpoch(ms);
 
 /// One strap day as an upload, or null when there is nothing honest to send.
@@ -99,7 +104,9 @@ HsMeasured? hsMeasuredFromDay(
 /// What has been sent, and from which day on. Without a backfill, only days
 /// from the link day are ever sent.
 class HsCollector {
-  HsCollector({required this.days, required this.now, this.file});
+  HsCollector({required this.days, required this.now, this.file, this.approx});
+
+  final HsApproxNights? approx;
 
   final HsDaySource days;
   final DateTime Function() now;
@@ -242,6 +249,19 @@ class HsCollector {
       if (m == null) continue;
       if (!await queue.addMeasured(m)) break;
       _sent[id] = stamp;
+      changed = true;
+    }
+    for (final m in await approx?.call(from, today) ?? const <HsMeasured>[]) {
+      if (m.day.compareTo(from) < 0 || m.day.compareTo(today) > 0) continue;
+      final key = '${m.day}:${m.source}';
+      final stamp = m.computedAt.toUtc().toIso8601String();
+      if (_sent[key] == stamp) continue;
+      final row = await days.day(m.day);
+      if (row != null && hsMeasuredFromDay(row, today: today)?.coveragePct != null) {
+        continue;
+      }
+      if (!await queue.addMeasured(m)) break;
+      _sent[key] = stamp;
       changed = true;
     }
     // Unlinked or reset while reading: write nothing back.

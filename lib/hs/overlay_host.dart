@@ -78,11 +78,13 @@ class HsOverlayHost extends ChangeNotifier {
     OverlayStateStore? stateStore,
     DateTime Function()? now,
     HsDaySource? days,
+    HsApproxNights? approx,
   }) {
     collector = days == null
         ? null
         : HsCollector(
             days: days,
+            approx: approx,
             now: now ?? DateTime.now,
             file: dataDir == null ? null : File('${dataDir.path}/upload_ledger.json'),
           );
