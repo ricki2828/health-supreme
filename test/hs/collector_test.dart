@@ -123,8 +123,21 @@ void main() {
         ..measured.clear();
       await host.collect();
       expect(host.backfillNights, 0);
-      expect(server.days, [today]);
+      expect(server.days, isEmpty, reason: 'still off: nothing is queued');
     });
+  });
+
+  test('a permanent error drops that item instead of blocking the queue', () async {
+    final server = _Server()..status = 413;
+    final queue = HsUploadQueue(transport: server, token: () => 'tok', onUnauthorized: () async {});
+    final days = FakeDays([fakeDayRow(today), fakeDayRow(ago(1))]);
+    final collector = HsCollector(days: days, now: () => kNow);
+    await collector.begin();
+    await collector.answer(send: true);
+    await collector.collect(queue);
+    await queue.flush();
+    expect(server.measured, hasLength(2));
+    expect(queue.length, 0);
   });
 
   test('a re-send after a lost ledger carries the same computed_at', () async {

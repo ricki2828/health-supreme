@@ -88,7 +88,10 @@ class HsOverlayHost extends ChangeNotifier {
           );
     controller = OverlayController(
       client: OverlayClient(
-        transport: _SourceTap(transport, _saveSources),
+        transport: _SourceTap(transport, () => _token, (on, sources) async {
+          await collector?.gateOn();
+          await _saveSources(on, sources);
+        }),
         token: () async => _token,
         onUnauthorized: _unlink,
       ),
@@ -101,7 +104,7 @@ class HsOverlayHost extends ChangeNotifier {
       transport: transport,
       token: () => _token,
       onUnauthorized: _unlink,
-      onGateOff: () async => collector?.restartFromToday(),
+      onGateOff: () async => collector?.gateOff(),
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
     );
   }
@@ -135,13 +138,22 @@ class HsOverlayHost extends ChangeNotifier {
   /// reply. The shared model (4b78c35d) does not carry it. Kept in a file
   /// beside the overlay cache: outside the database (so outside exports) and
   /// outside Android backup, which is off for the whole app.
-  Map<String, String> factorSources = const {};
+  /// Empty unless they belong to the Health Age on screen: a stale source
+  /// would put the wrong chip on a factor.
+  Map<String, String> get factorSources =>
+      _sourcesOn == controller.snapshot?.healthAge?.computedOn
+          ? _sources
+          : const {};
+  Map<String, String> _sources = const {};
+  DateTime? _sourcesOn;
   late final File? _sourcesFile;
 
-  Future<void> _saveSources(Map<String, String> sources) async {
-    factorSources = sources;
+  Future<void> _saveSources(String? computedOn, Map<String, String> sources) async {
+    _sources = sources;
+    _sourcesOn = DateTime.tryParse(computedOn ?? '');
     try {
-      await _sourcesFile?.writeAsString(jsonEncode(sources));
+      await _sourcesFile
+          ?.writeAsString(jsonEncode({'on': computedOn, 'sources': sources}));
     } on FileSystemException {
       // Chips are then absent after a restart, never wrong.
     }
@@ -151,13 +163,15 @@ class HsOverlayHost extends ChangeNotifier {
     try {
       final f = _sourcesFile;
       if (f == null || !await f.exists()) return;
-      factorSources =
-          Map<String, String>.from(jsonDecode(await f.readAsString()) as Map);
+      final j = jsonDecode(await f.readAsString()) as Map;
+      _sources = Map<String, String>.from(j['sources'] as Map);
+      _sourcesOn = DateTime.tryParse(j['on'] as String? ?? '');
     } catch (_) {}
   }
 
   Future<void> _clearSources() async {
-    factorSources = const {};
+    _sources = const {};
+    _sourcesOn = null;
     try {
       await _sourcesFile?.delete();
     } on FileSystemException {
@@ -202,7 +216,7 @@ class HsOverlayHost extends ChangeNotifier {
   Future<void> _sendUploads() async {
     if (controller.serverOff) {
       await uploads.clear();
-      await collector?.restartFromToday();
+      await collector?.gateOff();
       return;
     }
     try {
@@ -360,33 +374,50 @@ class HsOverlayHost extends ChangeNotifier {
   Future<void> _unlink() async {
     _token = null;
     controller.enabled = false;
-    await controller.clearLocal();
-    await uploads.clear();
-    await collector?.reset();
-    await _clearSources();
+    // The token first: if a file delete fails, the link must not come back.
     await tokens.delete();
+    for (final clear in [
+      controller.clearLocal,
+      uploads.clear,
+      () async => collector?.reset(),
+      _clearSources,
+    ]) {
+      try {
+        await clear();
+      } on FileSystemException {
+        // The rest still goes.
+      }
+    }
     notifyListeners();
   }
 }
 
 class _SourceTap implements OverlayTransport {
-  _SourceTap(this.inner, this.onSources);
+  _SourceTap(this.inner, this.token, this.onSources);
   final OverlayTransport inner;
-  final Future<void> Function(Map<String, String>) onSources;
+  final String? Function() token;
+  final Future<void> Function(String? computedOn, Map<String, String>) onSources;
 
   @override
   Future<OverlayReply> send(OverlayRequest request) async {
     final reply = await inner.send(request);
     final j = request.method == 'GET' && reply.ok ? reply.json : null;
-    final age = j is Map ? j['health_age'] : null;
+    // Only a reply the controller will accept, for the link that is still on:
+    // one landing after an unlink must not write the file back.
+    final bearer = token();
+    if (j is! Map || j['v'] != 1 || bearer == null ||
+        request.headers['Authorization'] != 'Bearer $bearer') {
+      return reply;
+    }
+    final age = j['health_age'];
     final factors = age is Map ? age['factors'] : null;
-    if (factors is List) {
-      await onSources({
+    final on = age is Map ? age['computed_on'] : null;
+    await onSources(on is String ? on : null, {
+      if (factors is List)
         for (final f in factors)
           if (f is Map && f['key'] is String && f['source'] is String)
             f['key'] as String: f['source'] as String,
-      });
-    }
+    });
     return reply;
   }
 }

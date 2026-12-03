@@ -156,6 +156,12 @@ class HsUploadQueue {
         case 401:
           await onUnauthorized();
           return;
+        case 429:
+          return;
+        case >= 400 && < 500:
+          // Never acceptable (405, 409, 413...): it must not block the rest.
+          _items.remove(key);
+          await _persist();
         default:
           return;
       }

@@ -80,6 +80,11 @@ void main() {
     await emptyTarget();
     await LocalDb.importFromDbFile(src);
     expect((await guard.check(src)).refusal, contains('already holds'));
+    await emptyTarget();
+    await (await LocalDb.instance).insert('sessions', {
+      'id': 'x', 'start_ts': 1, 'type': 'run', 'status': 'done', 'created_at': 1,
+    });
+    expect((await guard.check(src)).refusal, contains('already holds'));
   });
 
   test('refuses a newer or unversioned database, and a non-database', () async {

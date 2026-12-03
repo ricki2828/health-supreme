@@ -109,6 +109,9 @@ class HsCollector {
 
   String? _since;
   int _offer = 0;
+
+  /// The server's gate is off: nothing is queued until it answers again.
+  bool _off = false;
   final Map<String, String> _sent = {};
   bool _loaded = false;
   Future<void> _running = Future<void>.value();
@@ -125,6 +128,7 @@ class HsCollector {
       final j = jsonDecode(await f.readAsString()) as Map;
       _since = j['since'] as String?;
       _offer = (j['offer'] as num?)?.toInt() ?? 0;
+      _off = j['off'] == true;
       _sent.addAll(Map<String, String>.from(j['sent'] as Map));
     } catch (_) {
       // A damaged ledger starts again from today: never a silent backfill.
@@ -141,7 +145,7 @@ class HsCollector {
       if (await f.exists()) await f.delete();
       return;
     }
-    await f.writeAsString(jsonEncode({'since': _since, 'offer': _offer, 'sent': _sent}));
+    await f.writeAsString(jsonEncode({'since': _since, 'offer': _offer, 'off': _off, 'sent': _sent}));
   }
 
   String get _oldest => hsDay(now(), kHsMaxBackfillDays - 1);
@@ -160,6 +164,7 @@ class HsCollector {
   Future<void> begin() async {
     await load();
     _since = hsDay(now());
+    _off = false;
     _sent.clear();
     var nights = 0;
     for (final r in await _window(_oldest)) {
@@ -186,17 +191,28 @@ class HsCollector {
     await load();
     _since = null;
     _offer = 0;
+    _off = false;
     _sent.clear();
     await _persist();
   }
 
   /// The server said the overlay is off: nothing earlier is ever sent for this
   /// link unless the runner links again.
-  Future<void> restartFromToday() async {
+  Future<void> gateOff() async {
     await load();
     _since = hsDay(now());
     _offer = 0;
+    _off = true;
     _sent.clear();
+    await _persist();
+  }
+
+  /// The server answers again: from that day on, never the days in between.
+  Future<void> gateOn() async {
+    await load();
+    if (!_off) return;
+    _since = hsDay(now());
+    _off = false;
     await _persist();
   }
 
@@ -210,6 +226,7 @@ class HsCollector {
 
   Future<void> _collect(HsUploadQueue queue) async {
     await load();
+    if (_off) return;
     // Linked before this collector existed: the same as a first link.
     if (_since == null) await begin();
     final today = hsDay(now()), since = _since!;
