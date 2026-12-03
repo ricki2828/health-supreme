@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../ui2/theme.dart';
 import 'health_age_tile.dart';
+import 'activity_screen.dart';
 import 'collector.dart';
 import 'overlay_host.dart';
 import 'reset.dart';
@@ -119,6 +120,13 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(foregroundColor: t.ink),
+                  onPressed: () => Navigator.of(c).push(MaterialPageRoute<void>(
+                      builder: (_) => const HsActivityScreen())),
+                  child: const Text('Activity'),
+                ),
+                const SizedBox(height: S.x3),
                 if (h.controller.visible) ...[
                   if (h.backfillNights > 0) ...[
                     _backfillCard(h, t),
@@ -127,6 +135,14 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
                   HsHealthAgeTile(controller: h.controller, sources: h.factorSources),
                   const SizedBox(height: S.x3),
                   CheckinCard(controller: h.controller),
+                  if (h.workouts case final w?)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Send workouts', style: t.label),
+                      value: w.enabled,
+                      activeThumbColor: t.accent,
+                      onChanged: h.setSendWorkouts,
+                    ),
                   if (h.problem != null)
                     Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
                   TextButton(
@@ -189,7 +205,10 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
           children: [
             Text('Health Age and daily check-in', style: t.title),
             const SizedBox(height: S.x2),
-            Text('Links to your own server through Telegram.', style: t.label),
+            Text(
+                'Links to your own server through Telegram. Once linked it gets '
+                'your nights, workouts you record or accept, and activities you add.',
+                style: t.label),
             if (h.problem != null) ...[
               const SizedBox(height: S.x2),
               Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),

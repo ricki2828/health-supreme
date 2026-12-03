@@ -15,20 +15,26 @@ not affiliated with, sponsored by, or endorsed by WHOOP, Inc.
 
 ## The server (off until you link it)
 
-Linking goes through Telegram. Once linked, the app sends to your server:
+Linking goes through Telegram. Once linked, the app sends to the server:
 
 - for each night: the date, resting heart rate, HRV, sleep duration, the middle
   of the sleep window, and how much of the window the strap covered;
 - steps for finished days;
+- workouts you record live, and ones the strap detects and you accept (start,
+  end, type, average heart rate, strain). Turn this off with **Send workouts**. Private
+  sessions are not sent. Deleting one on the phone, or marking it private,
+  deletes it on the server. The server takes changes only for the last 35 days;
+- activities you add, and hockey sessions you confirm;
 - your daily check-in answers.
 
 Nights from before you linked are sent only if you say yes when asked (at most
-35). The app reads back your Health Age, and the check-in data and week plan
-your other apps shared with the same server.
+35); workouts from before you linked are never sent. The app reads back your
+Health Age, and the check-in data and week plan your other apps shared with the
+same server.
 
 **Switch off** deletes what only this app sent and makes the phone forget the
 link. Check-in answers and Health Age history are shared with your other apps
-and stay. Your server accepts the old link until you link this app again.
+and stay. The server accepts the old link until you link this app again.
 
 ## Other requests the app can make
 
@@ -61,7 +67,7 @@ Any request shows the receiving service your IP address.
 
 ## Deleting your data
 
-**Settings › Reset all data** first deletes what this app sent to your server
+**Settings › Reset all data** first deletes what this app sent to the server
 (and asks before continuing if the server cannot be reached), then wipes the
 phone. Uninstalling removes the data on the phone only. Delete Health Age
-history from the app that shares it (Run Supreme) or from your server.
+history from the app that shares it (Run Supreme) or from the server.

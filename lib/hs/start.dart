@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'activities.dart';
 import 'collector.dart';
 import 'overlay_host.dart';
 import 'overnight_hook.dart';
@@ -24,6 +25,7 @@ Future<void> _start() async {
       tokens: const HsSecureTokenStore(),
       dataDir: dir,
       days: const HsLocalDays(),
+      sessions: const HsLocalSessions(),
       approx: hsHrOnlyNight,
     );
     HsOverlayHost.instance.value = host;

@@ -16,8 +16,11 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import 'activities.dart';
 import 'collector.dart';
+import 'timeline.dart';
 import 'upload_queue.dart';
+import 'workouts.dart';
 
 const String kHsCompanionUrl = 'https://companion.taiaroa.xyz';
 
@@ -79,7 +82,15 @@ class HsOverlayHost extends ChangeNotifier {
     DateTime Function()? now,
     HsDaySource? days,
     HsApproxNight? approx,
+    HsSessionSource? sessions,
   }) {
+    workouts = sessions == null
+        ? null
+        : HsWorkouts(
+            source: sessions,
+            now: now ?? DateTime.now,
+            file: dataDir == null ? null : File('${dataDir.path}/workouts.json'),
+          );
     collector = days == null
         ? null
         : HsCollector(
@@ -92,6 +103,7 @@ class HsOverlayHost extends ChangeNotifier {
       client: OverlayClient(
         transport: _SourceTap(transport, () => _token, (on, sources) async {
           await collector?.gateOn();
+          await workouts?.gateOn();
           await _saveSources(on, sources);
         }),
         token: () async => _token,
@@ -106,14 +118,30 @@ class HsOverlayHost extends ChangeNotifier {
       transport: transport,
       token: () => _token,
       onUnauthorized: _unlink,
-      onGateStop: () => collector?.stop(),
-      onGateOff: () async => collector?.gateOff(),
+      onGateStop: () {
+        collector?.stop();
+        workouts?.stop();
+      },
+      onGateOff: () async {
+        await collector?.gateOff();
+        await workouts?.gateOff();
+      },
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
     );
   }
 
   /// Null where there is no database to read (most tests).
   late final HsCollector? collector;
+
+  /// Null where there is no database to read.
+  late final HsWorkouts? workouts;
+
+  Future<void> setSendWorkouts(bool on) async {
+    await workouts?.setEnabled(on, uploads);
+    notifyListeners();
+    // Off: this sends the tombstones for anything withdrawn.
+    await collect();
+  }
 
   /// Nights on offer for the one-time backfill; 0 for none.
   int get backfillNights => linked ? collector?.offer ?? 0 : 0;
@@ -202,7 +230,11 @@ class HsOverlayHost extends ChangeNotifier {
     controller.enabled = linked;
     await uploads.load();
     await collector?.load();
-    if (uploads.damaged) await collector?.forgetSent();
+    await workouts?.load();
+    if (uploads.damaged) {
+      await collector?.forgetSent();
+      await workouts?.requeue();
+    }
     if (linked) await _loadSources();
     notifyListeners();
     if (linked) {
@@ -220,14 +252,21 @@ class HsOverlayHost extends ChangeNotifier {
   Future<void> _sendUploads() async {
     if (controller.serverOff) {
       collector?.stop();
+      workouts?.stop();
       await uploads.clear();
       await collector?.gateOff();
+      await workouts?.gateOff();
       return;
     }
     try {
       await collector?.collect(uploads);
     } catch (_) {
       // An unreadable day must not stop what is already queued.
+    }
+    try {
+      await workouts?.collect(uploads, _tombstone);
+    } catch (_) {
+      // Nor an unreadable session.
     }
     await uploads.flush();
   }
@@ -297,6 +336,7 @@ class HsOverlayHost extends ChangeNotifier {
         enrolment = null;
         await _turnOn();
         try {
+          await workouts?.begin();
           await collector?.begin();
           // Today goes at once; earlier nights wait for the answer.
           await _sendUploads();
@@ -356,6 +396,52 @@ class HsOverlayHost extends ChangeNotifier {
         : HsServerDelete.unreachable;
   }
 
+  Future<OverlayReply?> _authed(String method, String path) async {
+    final bearer = _token;
+    if (bearer == null) return null;
+    final OverlayReply reply;
+    try {
+      reply = await transport.send(OverlayRequest(
+        method: method,
+        path: path,
+        headers: {'Authorization': 'Bearer $bearer', 'Accept': 'application/json'},
+      ));
+    } on OverlayNetworkError {
+      return null;
+    }
+    if (reply.status == 401 && bearer == _token) await _unlink();
+    return reply;
+  }
+
+  /// Sessions for the local days [from]..[to]; null when they cannot be read.
+  Future<List<HsSession>?> activities(DateTime from, DateTime to) async {
+    final r = await _authed('GET', '/v1/overlay/activities?from=${hsDay(from)}&to=${hsDay(to)}');
+    return r != null && r.ok ? hsParseActivities(r.json) : null;
+  }
+
+  /// Sends what is queued.
+  Future<void> flushActivities() async {
+    await uploads.flush();
+    // A flush already running may have started before this was queued.
+    await uploads.flush();
+    notifyListeners();
+  }
+
+  /// Dropped from the queue, and tombstoned on the server in case it arrived.
+  Future<bool> deleteActivity(String opId) async {
+    // Written down first: a failed delete is retried on the next collect.
+    await workouts?.tombstone(opId);
+    final gone = await _tombstone(opId);
+    if (gone) await workouts?.tombstoned(opId);
+    return gone;
+  }
+
+  Future<bool> _tombstone(String opId) async {
+    await uploads.dropActivity(opId);
+    final r = await _authed('DELETE', '/v1/overlay/activities/${Uri.encodeComponent(opId)}');
+    return r != null && r.ok;
+  }
+
   /// "Delete everything": forgets the token and every local copy on the phone.
   /// The server copy is deleted first, by `hsDeleteServerCopy`.
   Future<void> forget() async {
@@ -385,6 +471,7 @@ class HsOverlayHost extends ChangeNotifier {
       controller.clearLocal,
       uploads.clear,
       () async => collector?.reset(),
+      () async => workouts?.reset(),
       _clearSources,
     ]) {
       try {

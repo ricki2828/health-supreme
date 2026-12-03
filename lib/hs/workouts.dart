@@ -1,0 +1,295 @@
+// Uploads workouts Edge measured: detections the user accepted (`strap_auto`)
+// and ones recorded live (`manual`). Only ones starting after the link, or
+// after sending was switched back on: nothing earlier is backfilled. A workout
+// deleted on the phone (or marked private) is deleted on the server; one that
+// changes is deleted and sent again.
+//
+// The ledger is written BEFORE anything is queued, so a crash can lose a send
+// (it is queued again under the same op_id) but never send one twice.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'activities.dart';
+import 'timeline.dart';
+import 'upload_queue.dart';
+
+/// Edge stores an accepted detection under `suggestion:` and a typed past entry
+/// under `manual:`; a live recording has neither prefix and source `manual`.
+/// Null for a row that is never sent: typed entries, imports, private sessions
+/// and ones whose end time Edge had to invent.
+String? hsUploadSource(Map<String, dynamic> row) {
+  if (row['private'] == 1 || row['end_ts_fabricated'] == 1) return null;
+  final id = '${row['id']}';
+  if (id.startsWith('suggestion:')) return 'strap_auto';
+  if (id.startsWith('manual:') || row['source'] != 'manual') return null;
+  return 'manual';
+}
+
+/// Edge writes some figures just after a session is marked done.
+const Duration kHsWorkoutSettle = Duration(minutes: 10);
+
+class HsWorkouts {
+  HsWorkouts({required this.source, required this.now, this.file});
+
+  final HsSessionSource source;
+  final DateTime Function() now;
+  final File? file;
+
+  /// The user's setting. Survives unlinking.
+  bool enabled = true;
+
+  /// Epoch seconds; sessions starting before it are not sent for the first
+  /// time. Null while the gate is off or before the first look.
+  int? _from;
+  bool _off = false;
+  int _epoch = 0;
+
+  /// Session id to `{op, start, sig, hr, strain, queued}`. `queued` is false
+  /// (not yet queued), true, or `'gate'`: cleared by the gate, never again.
+  final Map<String, Map<String, Object?>> _sent = {};
+
+  /// `op_id`s the server still has to tombstone. Kept across a re-link.
+  final Set<String> _deletes = {};
+  Future<void>? _loading;
+  Future<void>? _running;
+  Future<void> _writing = Future.value();
+
+  int get _nowSec => now().millisecondsSinceEpoch ~/ 1000;
+
+  Future<void> load() => _loading ??= _load();
+
+  Future<void> _load() async {
+    try {
+      final f = file;
+      if (f == null || !await f.exists()) return;
+      final j = jsonDecode(await f.readAsString()) as Map;
+      enabled = j['on'] != false;
+      _from = j['from'] as int?;
+      _off = j['off'] == true;
+      for (final e in (j['sent'] as Map).entries) {
+        _sent['${e.key}'] = Map<String, Object?>.from(e.value as Map);
+      }
+      _deletes.addAll([for (final d in j['del'] as List) '$d']);
+    } catch (_) {
+      // Unreadable: send nothing until the user switches it on again.
+      enabled = false;
+      _from = null;
+      _sent.clear();
+      _deletes.clear();
+    }
+  }
+
+  /// One write at a time: a screen delete can arrive during a collect.
+  Future<void> _persist() {
+    final next = _writing.then((_) => _write());
+    _writing = next.catchError((_) {});
+    return next;
+  }
+
+  /// Written aside and renamed, so a kill cannot leave half a ledger.
+  Future<void> _write() async {
+    final f = file;
+    if (f == null) return;
+    final tmp = File('${f.path}.tmp');
+    await tmp.writeAsString(
+        jsonEncode({'on': enabled, 'from': _from, 'off': _off, 'sent': _sent, 'del': _deletes.toList()}),
+        flush: true);
+    await tmp.rename(f.path);
+  }
+
+  /// A new link.
+  Future<void> begin() async {
+    _epoch++;
+    await load();
+    _off = false;
+    _from = _nowSec;
+    _sent.clear();
+    await _persist();
+  }
+
+  /// Unlinked: forget what was sent. The setting and unsent tombstones stay.
+  Future<void> reset() async {
+    _epoch++;
+    await load();
+    _off = false;
+    _from = null;
+    _sent.clear();
+    await _persist();
+  }
+
+  /// Synchronous: nothing more is queued from this moment.
+  void stop() {
+    _epoch++;
+    _off = true;
+  }
+
+  Future<void> gateOff() async {
+    stop();
+    await load();
+    _off = true;
+    _from = null;
+    // The queue was cleared: nothing waiting is to be queued again.
+    for (final e in _sent.values) {
+      e['queued'] = 'gate';
+    }
+    await _persist();
+  }
+
+  Future<void> gateOn() async {
+    await load();
+    if (!_off) return;
+    _off = false;
+    _from = _nowSec;
+    await _persist();
+  }
+
+  /// Switching off also withdraws everything still waiting to be sent. One may
+  /// already be on its way, so each gets a tombstone too.
+  Future<void> setEnabled(bool on, HsUploadQueue queue) async {
+    _epoch++;
+    await load();
+    enabled = on;
+    try {
+      await _running;
+    } catch (_) {}
+    if (on) {
+      _from = _nowSec;
+    } else {
+      final waiting = {for (final b in queue.pendingActivities) b['op_id']};
+      for (final e in _sent.entries.toList()) {
+        final op = '${e.value['op']}';
+        if (e.value['queued'] != false && !waiting.contains(op)) continue;
+        await queue.dropActivity(op);
+        _deletes.add(op);
+        _sent.remove(e.key);
+      }
+    }
+    await _persist();
+  }
+
+  /// The saved queue was lost: queue unfinished ones again, same `op_id`.
+  Future<void> requeue() async {
+    await load();
+    for (final e in _sent.values) {
+      if (e['queued'] != 'gate') e['queued'] = false;
+    }
+    await _persist();
+  }
+
+  /// A delete that must reach the server, however long that takes.
+  Future<void> tombstone(String op) async {
+    await load();
+    _deletes.add(op);
+    await _persist();
+  }
+
+  Future<void> tombstoned(String op) async {
+    await load();
+    if (_deletes.remove(op)) await _persist();
+  }
+
+  /// Queues new sessions and sends tombstones through [delete].
+  Future<void> collect(HsUploadQueue queue, Future<bool> Function(String opId) delete) =>
+      _running ??= _collect(queue, delete).whenComplete(() => _running = null);
+
+  Future<void> _collect(HsUploadQueue queue, Future<bool> Function(String) delete) async {
+    await load();
+    if (!_off) await _queueChanges(queue);
+    for (final op in _deletes.toList()) {
+      if (!await delete(op)) break;
+      _deletes.remove(op);
+      await _persist();
+    }
+  }
+
+  Future<void> _queueChanges(HsUploadQueue queue) async {
+    final epoch = _epoch;
+    _from ??= _nowSec;
+    var earliest = _from!;
+    for (final s in _sent.values) {
+      final start = s['start'];
+      if (start is int && start < earliest) earliest = start;
+    }
+    // Throws when the database cannot be read: nothing is then taken as deleted.
+    final rows = await source.since(DateTime.fromMillisecondsSinceEpoch(earliest * 1000));
+    if (epoch != _epoch) return;
+    final found = {
+      for (final r in rows)
+        if (hsUploadSource(r) != null) '${r['id']}': r,
+    };
+
+    for (final id in _sent.keys.toList()) {
+      if (found.containsKey(id)) continue;
+      final gone = _sent.remove(id);
+      if (gone == null) continue;
+      final op = '${gone['op']}';
+      await queue.dropActivity(op);
+      _deletes.add(op);
+    }
+    await _persist();
+
+    final oldest = _nowSec - kHsActivityBackDays * 86400;
+    final settled = _nowSec - kHsWorkoutSettle.inSeconds;
+    for (final e in found.entries) {
+      if (epoch != _epoch || !enabled) return;
+      final row = e.value, session = hsStrapSession(row);
+      final start = row['start_ts'], end = row['end_ts'];
+      if (session == null || start is! int || end is! int) continue;
+      final before = _sent[e.key], sig = _signature(row);
+      // Only a figure appearing counts. One vanishing (Edge hides them when a
+      // device flag is off) must not strip the server copy.
+      final hasHr = row['avg_hr'] != null, hasStrain = row['strain'] != null;
+      final changed = before != null &&
+          (before['sig'] != sig ||
+              (hasHr && before['hr'] != true) ||
+              (hasStrain && before['strain'] != true));
+      if (before != null && !changed && before['queued'] != false) continue;
+      // A first send needs a start after the link; a change to one already
+      // sent does not.
+      if (before == null && start < _from!) continue;
+      // Too old for the server: leave whatever it has.
+      if (start < oldest || end > settled) continue;
+      final op = before == null || changed ? hsUuid4() : '${before['op']}';
+      if (changed) {
+        await queue.dropActivity('${before['op']}');
+        _deletes.add('${before['op']}');
+      }
+      final entry = <String, Object?>{
+        'op': op,
+        'start': start,
+        'sig': sig,
+        'hr': hasHr,
+        'strain': hasStrain,
+        'queued': false,
+      };
+      _sent[e.key] = entry;
+      await _persist();
+      if (epoch != _epoch || !enabled) return;
+      final strain = row['strain'], hr = row['avg_hr'];
+      final queued = await queue.addActivity({
+        'op_id': op,
+        'start': session.start.toUtc().toIso8601String(),
+        'end': session.end.toUtc().toIso8601String(),
+        'kind': _wireKind(session.kind),
+        'source': hsUploadSource(row),
+        if (hr is num && hr >= 30 && hr <= 230) 'avg_hr': hr.round(),
+        if (strain is num && strain >= 0 && strain <= 21) 'strain': strain.toDouble(),
+        // Without a strain the server estimates one from the length.
+        'estimated': strain is! num,
+      });
+      if (!queued) return;
+      entry['queued'] = true;
+      await _persist();
+    }
+  }
+
+  /// The times and kind of the server copy.
+  static String _signature(Map<String, dynamic> r) =>
+      '${r['start_ts']}-${r['end_ts']}-${_wireKind(hsKindOf('${r['type']}'))}';
+
+  /// The server's kinds; a detected run or lift has no kind of its own there.
+  static String _wireKind(String kind) =>
+      const {'hockey', 'walk', 'cycle', 'padel'}.contains(kind) ? kind : 'other';
+}

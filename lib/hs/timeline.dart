@@ -1,0 +1,134 @@
+// The activity timeline's data: server sessions (Run, hockey confirms, added
+// past), what is still waiting to be sent, and strap sessions that stay on the
+// phone. Pure: no I/O.
+library;
+
+import 'dart:math';
+
+final Random _secure = Random.secure();
+
+/// A random (version 4) uuid. The shared package has one but does not export it.
+String hsUuid4() {
+  final b = List<int>.generate(16, (_) => _secure.nextInt(256));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  final s = [for (final v in b) v.toRadixString(16).padLeft(2, '0')].join();
+  return '${s.substring(0, 8)}-${s.substring(8, 12)}-${s.substring(12, 16)}-'
+      '${s.substring(16, 20)}-${s.substring(20)}';
+}
+
+enum HsFrom { run, gym, slot, manual, strapAuto, strap }
+
+class HsSession {
+  const HsSession({
+    required this.start,
+    required this.end,
+    required this.kind,
+    required this.from,
+    this.strain,
+    this.estimated = false,
+    this.avgHr,
+    this.opId,
+    this.slotId,
+    this.pending = false,
+  });
+
+  /// Local time.
+  final DateTime start, end;
+  final String kind;
+  final HsFrom from;
+  final double? strain;
+  final bool estimated, pending;
+  final int? avgHr;
+
+  /// Set only for what this app sent: the rows it may delete.
+  final String? opId;
+  final String? slotId;
+
+  Duration get length => end.difference(start);
+  bool overlaps(HsSession o) => start.isBefore(o.end) && o.start.isBefore(end);
+}
+
+const _from = {
+  'run': HsFrom.run,
+  'gym': HsFrom.gym,
+  'slot_confirm': HsFrom.slot,
+  'manual': HsFrom.manual,
+  'strap_auto': HsFrom.strapAuto,
+};
+
+HsSession? _session(Map j, {String? source, bool pending = false}) {
+  final start = DateTime.tryParse('${j['start']}'), end = DateTime.tryParse('${j['end']}');
+  if (start == null || end == null || !end.isAfter(start)) return null;
+  final from = _from[source ?? j['source']];
+  final strain = j['strain'], hr = j['avg_hr'];
+  return HsSession(
+    start: start.toLocal(),
+    end: end.toLocal(),
+    kind: '${j['kind']}',
+    from: from ?? HsFrom.manual,
+    strain: strain is num ? strain.toDouble() : null,
+    estimated: j['estimated'] == true,
+    avgHr: hr is num ? hr.round() : null,
+    opId: j['op_id'] is String ? j['op_id'] as String : null,
+    slotId: j['slot_id'] is String ? j['slot_id'] as String : null,
+    pending: pending,
+  );
+}
+
+/// `GET /v1/overlay/activities`; null for a reply this app does not know.
+List<HsSession>? hsParseActivities(Object? j) {
+  if (j is! Map || j['v'] != 1 || j['sessions'] is! List) return null;
+  return [
+    for (final s in j['sessions'] as List)
+      if (s is Map) ?_session(s),
+  ];
+}
+
+/// A queued `POST /v1/overlay/activities` body.
+HsSession? hsPendingSession(Map<String, Object?> body) => _session(body, pending: true);
+
+String hsKindOf(String edgeType) {
+  final t = edgeType.toLowerCase();
+  if (t.contains('hockey')) return 'hockey';
+  if (t.contains('padel')) return 'padel';
+  if (t.contains('run')) return 'run';
+  if (t.contains('walk') || t.contains('hik')) return 'walk';
+  if (t.contains('cycl') || t.contains('bik') || t.contains('ride')) return 'cycle';
+  if (t.contains('strength') || t.contains('weight') || t.contains('lift')) return 'gym';
+  return 'other';
+}
+
+/// One finished row of Edge's `sessions` table.
+HsSession? hsStrapSession(Map<String, dynamic> row) {
+  final start = row['start_ts'], end = row['end_ts'];
+  if (row['status'] != 'done' || start is! int || end is! int || end <= start) return null;
+  final strain = row['strain'];
+  return HsSession(
+    start: DateTime.fromMillisecondsSinceEpoch(start * 1000),
+    end: DateTime.fromMillisecondsSinceEpoch(end * 1000),
+    kind: hsKindOf('${row['type']}'),
+    from: HsFrom.strap,
+    strain: strain is num ? strain.toDouble() : null,
+  );
+}
+
+/// Newest first. The server has already removed overlaps among its own rows;
+/// a strap session shows only where nothing else covers its time.
+List<HsSession> hsMergeTimeline({
+  required List<HsSession> server,
+  required List<HsSession> pending,
+  required List<HsSession> strap,
+}) {
+  final sent = {for (final s in server) ?s.opId};
+  final out = [
+    ...server,
+    for (final p in pending)
+      if (!sent.contains(p.opId)) p,
+  ];
+  for (final s in strap) {
+    if (!out.any(s.overlaps)) out.add(s);
+  }
+  out.sort((a, b) => b.start.compareTo(a.start));
+  return out;
+}
