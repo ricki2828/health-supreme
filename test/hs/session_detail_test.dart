@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/match.dart';
 import 'package:openstrap_edge/hs/route.dart';
 import 'package:openstrap_edge/hs/session_detail.dart';
+import 'package:openstrap_edge/hs/timeline.dart';
 
 import 'match_test.dart' as m;
 import 'route_test.dart' show track;
@@ -22,6 +23,11 @@ class FakeData implements HsSessionData {
   final List<Map<String, dynamic>> rows;
   final Map<String, Map<String, dynamic>> replies;
   final bool fail, rawKept, gps;
+
+  /// A watch that records every five seconds.
+  @override
+  Future<List<HsBeat>> watchBeats(int from, int to, String source) async =>
+      source == 'watch.app' ? [for (final b in m.beats(m.match, from: from)) if (b.sec % 5 == 0) b] : const [];
 
   @override
   Future<List<HsFix>?> route(int from, int to) async =>
@@ -75,6 +81,38 @@ void main() {
     expect(d.quarterMoves, hasLength(4));
     expect(d.quarterMoves.first.metres, greaterThan(1500));
     expect((await load(FakeData([today]), today))!.move, isNull);
+  });
+
+  test('a watch-only game: quarters and distance, no strain', () async {
+    Map<String, dynamic> game(String id, int start) =>
+        {'uuid': id, 'start_ts': start, 'end_ts': start + 105 * 60, 'kind': 'HOCKEY', 'source': 'watch.app'};
+    final today = game('w1', now);
+    final d = (await hsLoadWatchSession(
+        FakeData([row('s', now - week)], gps: true), today, [today, game('w0', now - week)],
+        find: (b) async => hsFindQuarters(b)))!;
+    expect(d.fromWatch, isTrue);
+    expect(d.figures.strain, isNull);
+    expect(d.figures.coveragePct, greaterThan(89));
+    expect(d.quarters, hasLength(4));
+    expect(d.quarters.first.avg, closeTo(165, 3));
+    expect(d.figures.zoneMin, isNotNull);
+    expect(d.quarterMoves, hasLength(4));
+    expect(d.earlier, hasLength(1));
+    final other = (await hsLoadWatchSession(FakeData([]), {...today, 'source': 'x'}, const []))!;
+    expect(other.figures.curve, isEmpty);
+  });
+
+  test('a scrap of strap time does not hide a watch game', () {
+    HsSession s(int from, int to, HsFrom f) => HsSession(
+        start: DateTime(2026, 12, 6, 10, from), end: DateTime(2026, 12, 6, 10, to), kind: 'hockey', from: f);
+    final game = s(0, 50, HsFrom.watch);
+    expect(hsMergeTimeline(server: [], pending: [], strap: [s(0, 5, HsFrom.strap)], watch: [game]), hasLength(2));
+    expect(hsMergeTimeline(server: [], pending: [], strap: [s(0, 45, HsFrom.strap)], watch: [game]), hasLength(1));
+  });
+
+  test('readings are held for at most fifteen seconds', () {
+    final s = hsPerSecond([(sec: 10, hr: 100), (sec: 12, hr: 110), (sec: 100, hr: 120)], 0, 200);
+    expect(s.length, 2 + 15 + 1);
   });
 
   test('a partly covered session is not compared on heart rate', () async {

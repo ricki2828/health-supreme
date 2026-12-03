@@ -83,6 +83,7 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
         Text('${_days[d.start.weekday - 1]} ${d.start.day} ${_months[d.start.month - 1]} · '
             '${_hhmm(d.start)}-${_hhmm(d.end)}', style: t.label),
         Text(_title(d.kind), style: t.title),
+        if (d.fromWatch) Text('From your watch. Strain is only worked out for strap sessions.', style: t.label),
         const SizedBox(height: S.x3),
         Container(
           padding: const EdgeInsets.all(S.x4),
@@ -92,14 +93,16 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
             crossAxisAlignment: WrapCrossAlignment.end,
             spacing: S.x4,
             children: [
-              _hero(t, d.figures.strain?.toStringAsFixed(1) ?? '—', 'strain (0-21)', 48),
+              if (!d.fromWatch) _hero(t, d.figures.strain?.toStringAsFixed(1) ?? '—', 'strain (0-21)', 48),
               _hero(t, '${d.end.difference(d.start).inMinutes} min', 'recorded', 24),
             ],
           ),
         ),
         if (d.figures.curve.isEmpty) ...[
           const SizedBox(height: S.x4),
-          Text('No heart rate is stored for this session.', style: t.label),
+          Text(d.fromWatch ? 'The watch shared no heart rate for this session.' : 'No heart rate is stored for this session.',
+              style: t.label),
+          if (d.move case final m?) ..._gps(t, d, m),
         ] else ...[
           _head(t, d.match == null ? 'HEART RATE' : 'SESSION TIMELINE (INFERRED)'),
           _card(t, [
@@ -114,7 +117,9 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
             ] else if (d.kind == 'hockey') ...[
               const SizedBox(height: S.x2),
               Text(
-                  !d.fullHr
+                  !d.fullHr && d.fromWatch
+                      ? 'Quarters need nearly all the heart rate, and the watch did not record all of it.'
+                      : !d.fullHr
                       ? 'Quarters need nearly all the heart rate, and some is missing: the phone keeps it '
                           'for a few days only, or the strap had a gap.'
                       : d.tooLong

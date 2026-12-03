@@ -27,12 +27,25 @@ class HsLocalSessions implements HsSessionSource {
 }
 
 class HsActivities extends ChangeNotifier {
-  HsActivities({required this.host, required this.strap, DateTime Function()? now})
+  HsActivities({required this.host, required this.strap, this.watch, DateTime Function()? now})
       : now = now ?? DateTime.now;
 
   /// Null before the overlay has started; the strap sessions still show.
   final HsOverlayHost? host;
   final HsSessionSource strap;
+
+  /// Rows of Edge's `imported_workout`.
+  final Future<List<Map<String, dynamic>>> Function()? watch;
+  List<Map<String, dynamic>> _watchRows = const [];
+
+  /// The imported row behind a [HsFrom.watch] entry.
+  Map<String, dynamic>? watchRow(HsSession s) {
+    for (final r in _watchRows) {
+      final mine = hsWatchSession(r);
+      if (mine != null && mine.start == s.start && mine.end == s.end) return r;
+    }
+    return null;
+  }
   final DateTime Function() now;
 
   List<HsSession> sessions = const [];
@@ -102,6 +115,17 @@ class HsActivities extends ChangeNotifier {
       _rows = const [];
       problem = 'Could not read the strap sessions.';
     }
+    var imported = <HsSession>[];
+    try {
+      _watchRows = await watch?.call() ?? const [];
+      imported = [
+        for (final r in _watchRows)
+          if (hsWatchSession(r) case final s? when !s.start.isBefore(from)) s,
+      ];
+    } catch (_) {
+      _watchRows = const [];
+      problem = 'Could not read the watch workouts.';
+    }
     var server = <HsSession>[];
     if (linked) {
       final rows = await host!.activities(from, daysAgo(0));
@@ -118,6 +142,7 @@ class HsActivities extends ChangeNotifier {
           for (final b in host!.uploads.pendingActivities) ?hsPendingSession(b),
       ],
       strap: local,
+      watch: imported,
     );
     if (host?.uploads.refused case final why?) {
       host!.uploads.refused = null;
