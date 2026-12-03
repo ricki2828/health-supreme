@@ -37,12 +37,14 @@ def resolve_aapt2(aapt2):
     return str(path)
 
 
-def verify_apk(apk, pubspec, variant, aapt2, application_id=APPLICATION_ID):
+def verify_apk(apk, pubspec, variant, aapt2, application_id=APPLICATION_ID, version_code=None):
     version = re.search(r"^version:\s*([^\s+]+)\+([0-9]+)\s*(?:#.*)?$",
                         pubspec.read_text(), re.MULTILINE)
     if not version:
         raise ValueError("pubspec must contain version: NAME+BUILD")
     expected_name, expected_code = version.groups()
+    if version_code is not None:
+        expected_code = str(version_code)
     badging = subprocess.run(
         [resolve_aapt2(aapt2), "dump", "badging", str(apk.resolve())],
         check=True, capture_output=True, text=True,
@@ -82,9 +84,11 @@ def main():
     parser.add_argument("--pubspec", type=Path, default=Path("pubspec.yaml"))
     parser.add_argument("--variant", choices=VARIANT_ABIS, required=True)
     parser.add_argument("--aapt2", default="aapt2")
+    parser.add_argument("--version-code", type=int, help="the --build-number passed to flutter")
     args = parser.parse_args()
     try:
-        result = verify_apk(args.apk, args.pubspec, args.variant, args.aapt2)
+        result = verify_apk(args.apk, args.pubspec, args.variant, args.aapt2,
+                            version_code=args.version_code)
     except (ValueError, OSError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         print(f"APK verification failed: {error}", file=sys.stderr)
         return 1
