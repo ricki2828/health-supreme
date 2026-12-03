@@ -79,7 +79,7 @@ class HsOverlayHost extends ChangeNotifier {
   }) {
     controller = OverlayController(
       client: OverlayClient(
-        transport: transport,
+        transport: _SourceTap(transport, (s) => factorSources = s),
         token: () async => _token,
         onUnauthorized: _unlink,
       ),
@@ -101,6 +101,11 @@ class HsOverlayHost extends ChangeNotifier {
 
   final OverlayTransport transport;
   final HsTokenStore tokens;
+
+  /// Health Age factor key to `measured | self | estimate`, from the last
+  /// reply. The shared model (4b78c35d) does not carry it. Empty after a
+  /// restart until the first fetch.
+  Map<String, String> factorSources = const {};
   late final OverlayController controller;
   late final HsUploadQueue uploads;
 
@@ -280,5 +285,27 @@ class HsOverlayHost extends ChangeNotifier {
     await uploads.clear();
     await tokens.delete();
     notifyListeners();
+  }
+}
+
+class _SourceTap implements OverlayTransport {
+  _SourceTap(this.inner, this.onSources);
+  final OverlayTransport inner;
+  final void Function(Map<String, String>) onSources;
+
+  @override
+  Future<OverlayReply> send(OverlayRequest request) async {
+    final reply = await inner.send(request);
+    final j = request.method == 'GET' && reply.ok ? reply.json : null;
+    final age = j is Map ? j['health_age'] : null;
+    final factors = age is Map ? age['factors'] : null;
+    if (factors is List) {
+      onSources({
+        for (final f in factors)
+          if (f is Map && f['key'] is String && f['source'] is String)
+            f['key'] as String: f['source'] as String,
+      });
+    }
+    return reply;
   }
 }
