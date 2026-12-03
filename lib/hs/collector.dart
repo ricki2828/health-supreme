@@ -121,7 +121,9 @@ class HsCollector {
   bool _off = false;
   final Map<String, String> _sent = {};
   bool _loaded = false;
-  Future<void> _running = Future<void>.value();
+  /// Null until used: a future made in the constructor would belong to the
+  /// caller's zone, and a widget test's never completes under `runAsync`.
+  Future<void>? _running;
 
   /// Nights the one-time backfill would send; 0 when nothing is on offer.
   int get offer => _offer;
@@ -226,7 +228,10 @@ class HsCollector {
   /// Queues every day that is new or recomputed since it was last queued.
   /// Calls run one after another, so one made after an answer sees it.
   Future<void> collect(HsUploadQueue queue) {
-    final next = _running.then((_) => _collect(queue));
+    final previous = _running;
+    final next = previous == null
+        ? _collect(queue)
+        : previous.then((_) => _collect(queue));
     _running = next.catchError((_) {});
     return next;
   }
