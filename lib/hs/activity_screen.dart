@@ -31,7 +31,7 @@ const _tags = {
   HsFrom.manual: 'Logged by you',
   HsFrom.strapAuto: 'Auto · Strap',
   HsFrom.strap: 'This phone',
-  HsFrom.watch: 'Watch',
+  HsFrom.watch: 'Imported',
 };
 const _mint = Color(0xFFD5E8DC), _inkOnMint = Color(0xFF0B0D11);
 
@@ -161,7 +161,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
       );
 
   Widget _summary(OverlayTheme t, List<HsSession> week) {
-    final total = week.fold(Duration.zero, (a, s) => a + s.length);
+    final total = hsTimeCovered(week);
     final strain = week.fold(0.0, (a, s) => a + (s.strain ?? 0));
     final rough = week.any((s) => s.estimated);
     return Container(

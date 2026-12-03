@@ -19,15 +19,26 @@ Map<String, dynamic> reply({int coverage = 100, int avg = 143, List<double> z = 
     };
 
 class FakeData implements HsSessionData {
-  FakeData(this.rows, {this.replies = const {}, this.fail = false, this.rawKept = true, this.gps = false});
+  FakeData(this.rows, {this.replies = const {}, this.fail = false, this.rawKept = true, this.gps = false, this.allowed = true});
   final List<Map<String, dynamic>> rows;
   final Map<String, Map<String, dynamic>> replies;
   final bool fail, rawKept, gps;
 
+  final bool allowed;
+  int asked = 0, reads = 0;
+
+  @override
+  Future<bool> watchAllowed() async {
+    asked++;
+    return allowed;
+  }
+
   /// A watch that records every five seconds.
   @override
-  Future<List<HsBeat>> watchBeats(int from, int to, String source) async =>
-      source == 'watch.app' ? [for (final b in m.beats(m.match, from: from)) if (b.sec % 5 == 0) b] : const [];
+  Future<List<HsBeat>> watchBeats(int from, int to, String source) async {
+    reads++;
+    return source == 'watch.app' ? [for (final b in m.beats(m.match, from: from)) if (b.sec % 5 == 0) b] : const [];
+  }
 
   @override
   Future<List<HsFix>?> route(int from, int to) async =>
@@ -100,6 +111,28 @@ void main() {
     expect(d.earlier, hasLength(1));
     final other = (await hsLoadWatchSession(FakeData([]), {...today, 'source': 'x'}, const []))!;
     expect(other.figures.curve, isEmpty);
+  });
+
+  test('one question; a refusal reads nothing; two copies of a game are one', () async {
+    Map<String, dynamic> game(String id, int start, [String source = 'watch.app']) =>
+        {'uuid': id, 'start_ts': start, 'end_ts': start + 105 * 60, 'kind': 'HOCKEY', 'source': source};
+    final today = game('copy', now, 'other.app');
+    final all = [today, game('w1', now + 60), game('e1', now - week), game('e1b', now - week + 30, 'other.app')];
+    final data = FakeData([]);
+    final d = (await hsLoadWatchSession(data, today, all, find: (b) async => hsFindQuarters(b)))!;
+    expect(data.asked, 1);
+    expect(d.figures.curve, isNotEmpty, reason: 'taken from the copy that has it');
+    expect(d.earlier, hasLength(1));
+    final refused = FakeData([], allowed: false);
+    final r = (await hsLoadWatchSession(refused, today, all))!;
+    expect((refused.asked, refused.reads), (1, 0));
+    expect(r.watchHrDenied, isTrue);
+  });
+
+  test('overlapping time is counted once', () {
+    HsSession s(int from, int to) => HsSession(
+        start: DateTime(2026, 12, 6, 10, from), end: DateTime(2026, 12, 6, 10, to), kind: 'hockey', from: HsFrom.strap);
+    expect(hsTimeCovered([s(0, 50), s(10, 30), s(40, 55)]), const Duration(minutes: 55));
   });
 
   test('a scrap of strap time does not hide a watch game', () {

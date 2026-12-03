@@ -126,6 +126,21 @@ HsSession? hsWatchSession(Map<String, dynamic> row) {
   );
 }
 
+/// Time covered by [sessions], overlapping stretches counted once.
+Duration hsTimeCovered(List<HsSession> sessions) {
+  final sorted = [...sessions]..sort((a, b) => a.start.compareTo(b.start));
+  var total = Duration.zero;
+  DateTime? until;
+  for (final s in sorted) {
+    final from = until == null || s.start.isAfter(until) ? s.start : until;
+    if (s.end.isAfter(from)) {
+      total += s.end.difference(from);
+      until = s.end;
+    }
+  }
+  return total;
+}
+
 /// Newest first. The server has already removed overlaps among its own rows;
 /// a strap session shows only where nothing else covers its time.
 List<HsSession> hsMergeTimeline({

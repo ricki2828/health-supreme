@@ -33,7 +33,11 @@ abstract interface class HsSessionData {
   /// Edge's `getWorkout` reply.
   Future<Map<String, dynamic>> workout(String id);
 
-  /// Heart rate the app named [source] put in the health store.
+  /// Whether imported heart rate may be read. May show the system's question,
+  /// so call it once, for the session on screen.
+  Future<bool> watchAllowed();
+
+  /// Heart rate the app named [source] put in the health store. Never asks.
   Future<List<HsBeat>> watchBeats(int from, int to, String source);
 
   /// GPS fixes for the session, in time order; empty without a route, null
@@ -58,19 +62,28 @@ class HsLocalSessionData implements HsSessionData {
   @override
   Future<Map<String, dynamic>> workout(String id) => reply(id);
 
+  /// Asked at most once while the app runs: Android stops showing the question
+  /// for good after a couple of refusals.
+  static bool _asked = false;
+
   @override
-  Future<List<HsBeat>> watchBeats(int from, int to, String source) async {
+  Future<bool> watchAllowed() async {
     final health = Health();
     await health.configure();
     const types = [HealthDataType.HEART_RATE];
     const read = [HealthDataAccess.READ];
-    // Only ever reached from a session the user has just opened.
-    if (await health.hasPermissions(types, permissions: read) != true &&
-        !await health.requestAuthorization(types, permissions: read)) {
-      return const [];
-    }
+    if (await health.hasPermissions(types, permissions: read) == true) return true;
+    if (_asked || !(onScreen?.call() ?? true)) return false;
+    _asked = true;
+    return health.requestAuthorization(types, permissions: read);
+  }
+
+  @override
+  Future<List<HsBeat>> watchBeats(int from, int to, String source) async {
+    final health = Health();
+    await health.configure();
     final points = await health.getHealthDataFromTypes(
-      types: types,
+      types: const [HealthDataType.HEART_RATE],
       startTime: DateTime.fromMillisecondsSinceEpoch(from * 1000),
       endTime: DateTime.fromMillisecondsSinceEpoch(to * 1000),
     );
@@ -145,6 +158,7 @@ class HsSessionDetail {
     this.fullHr = false,
     this.tooLong = false,
     this.fromWatch = false,
+    this.watchHrDenied = false,
     this.match,
     this.quarters = const [],
     this.move,
@@ -162,6 +176,7 @@ class HsSessionDetail {
 
   /// Recorded by a watch only: no strain, and heart rate from the watch.
   final bool fromWatch;
+  final bool watchHrDenied;
 
   /// Too long for the quarter search to run.
   final bool tooLong;
@@ -304,19 +319,31 @@ Future<HsSessionDetail?> hsLoadWatchSession(
 
   List<int>? zoneLower;
   try {
+    // Newest first; three tries, since each asks Edge to rescore a session.
     final strap = await data.sessions(start - 120 * 86400, end);
-    for (final r in strap.reversed) {
+    for (final r in strap.take(3)) {
       zoneLower = HsFigures.from(r, await data.workout('${r['id']}')).zoneLower;
       if (zoneLower != null) break;
     }
   } catch (_) {}
 
-  Future<(HsFigures, List<HsBeat>)> read(Map<String, dynamic> r) async {
-    final a = r['start_ts'] as int, b = r['end_ts'] as int;
+  var allowed = false;
+  try {
+    allowed = await data.watchAllowed();
+  } catch (_) {}
+
+  /// The first copy of a game that has heart rate speaks for it.
+  Future<(HsFigures, List<HsBeat>)> read(List<Map<String, dynamic>> copies) async {
+    var a = copies.first['start_ts'] as int, b = copies.first['end_ts'] as int;
     var beats = const <HsBeat>[];
-    try {
-      beats = hsPerSecond(await data.watchBeats(a, b, '${r['source']}'), a, b);
-    } catch (_) {}
+    for (final r in allowed ? copies : const <Map<String, dynamic>>[]) {
+      a = r['start_ts'] as int;
+      b = r['end_ts'] as int;
+      try {
+        beats = hsPerSecond(await data.watchBeats(a, b, '${r['source']}'), a, b);
+      } catch (_) {}
+      if (beats.isNotEmpty) break;
+    }
     if (beats.isEmpty) return (const HsFigures(), beats);
     final stats = hsStats(beats, zoneLower);
     final edges = zoneLower;
@@ -350,7 +377,30 @@ Future<HsSessionDetail?> hsLoadWatchSession(
     );
   }
 
-  final (figures, beats) = await read(row);
+  // The same game can arrive from two apps: rows of one kind that mostly
+  // overlap are one game.
+  final games = <List<Map<String, dynamic>>>[
+    [row],
+  ];
+  final others = [
+    for (final r in imported)
+      if (r['uuid'] != row['uuid'] && hsWatchSession(r)?.kind == session.kind) r,
+  ]..sort((a, b) => (b['start_ts'] as int).compareTo(a['start_ts'] as int));
+  for (final r in others) {
+    bool same(Map<String, dynamic> g) {
+      final a = r['start_ts'] as int, b = r['end_ts'] as int, c = g['start_ts'] as int, d = g['end_ts'] as int;
+      final shared = (b < d ? b : d) - (a > c ? a : c);
+      return shared * 2 >= (b - a < d - c ? b - a : d - c);
+    }
+
+    final game = games.where((g) => same(g.first)).firstOrNull;
+    if (game == null) {
+      games.add([r]);
+    } else {
+      game.add(r);
+    }
+  }
+  final (figures, beats) = await read(games.first);
   var fullHr = false, tooLong = false;
   HsMatch? match;
   if (session.kind == 'hockey') {
@@ -367,9 +417,9 @@ Future<HsSessionDetail?> hsLoadWatchSession(
   final fixes = [for (final f in shared ?? const <HsFix>[]) if (f.ms >= start * 1000 && f.ms < end * 1000) f];
 
   final before = [
-    for (final r in imported)
-      if (hsWatchSession(r) case final s? when s.kind == session.kind && (r['start_ts'] as int) < start) r,
-  ]..sort((a, b) => (b['start_ts'] as int).compareTo(a['start_ts'] as int));
+    for (final g in games.skip(1))
+      if ((g.first['start_ts'] as int) < start) g,
+  ];
 
   return HsSessionDetail(
     kind: session.kind,
@@ -377,6 +427,7 @@ Future<HsSessionDetail?> hsLoadWatchSession(
     end: session.end,
     figures: figures,
     fromWatch: true,
+    watchHrDenied: !allowed,
     fullHr: fullHr,
     tooLong: tooLong,
     match: match,
@@ -388,6 +439,6 @@ Future<HsSessionDetail?> hsLoadWatchSession(
           hsMove(fixes, fromMs: p.start * 1000, toMs: p.end * 1000),
     ],
     routeDeclined: shared == null,
-    earlier: [for (final r in before.take(kHsCompareWith)) (await read(r)).$1],
+    earlier: [for (final g in before.take(kHsCompareWith)) (await read(g)).$1],
   );
 }

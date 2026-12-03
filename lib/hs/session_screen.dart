@@ -83,7 +83,7 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
         Text('${_days[d.start.weekday - 1]} ${d.start.day} ${_months[d.start.month - 1]} · '
             '${_hhmm(d.start)}-${_hhmm(d.end)}', style: t.label),
         Text(_title(d.kind), style: t.title),
-        if (d.fromWatch) Text('From your watch. Strain is only worked out for strap sessions.', style: t.label),
+        if (d.fromWatch) Text('Imported from another app or watch. Strain is only worked out for strap sessions.', style: t.label),
         const SizedBox(height: S.x3),
         Container(
           padding: const EdgeInsets.all(S.x4),
@@ -100,7 +100,11 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
         ),
         if (d.figures.curve.isEmpty) ...[
           const SizedBox(height: S.x4),
-          Text(d.fromWatch ? 'The watch shared no heart rate for this session.' : 'No heart rate is stored for this session.',
+          Text(d.watchHrDenied
+                  ? 'Reading heart rate is not allowed. You can allow it for this app in Health Connect.'
+                  : d.fromWatch
+                      ? 'No heart rate came with this workout.'
+                      : 'No heart rate is stored for this session.',
               style: t.label),
           if (d.move case final m?) ..._gps(t, d, m),
         ] else ...[
@@ -118,7 +122,7 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
               const SizedBox(height: S.x2),
               Text(
                   !d.fullHr && d.fromWatch
-                      ? 'Quarters need nearly all the heart rate, and the watch did not record all of it.'
+                      ? 'Quarters need nearly all the heart rate, and the import does not have all of it.'
                       : !d.fullHr
                       ? 'Quarters need nearly all the heart rate, and some is missing: the phone keeps it '
                           'for a few days only, or the strap had a gap.'

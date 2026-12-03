@@ -124,7 +124,7 @@ class HsActivities extends ChangeNotifier {
       ];
     } catch (_) {
       _watchRows = const [];
-      problem = 'Could not read the watch workouts.';
+      problem ??= 'Could not read the imported workouts.';
     }
     var server = <HsSession>[];
     if (linked) {
