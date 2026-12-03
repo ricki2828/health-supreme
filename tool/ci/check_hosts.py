@@ -51,6 +51,12 @@ def main(argv):
                 data = apk.read(name)
                 for h in hosts_in(data):
                     found.setdefault(h, name)
+                # Dart stores a string with any non-Latin-1 character as
+                # UTF-16, at either byte alignment.
+                for skew in (0, 1):
+                    wide = data[skew:].decode('utf-16-le', 'ignore').encode()
+                    for h in hosts_in(wide):
+                        found.setdefault(h, name)
                 low = data.lower()
                 for n in needles:
                     if n.lower().encode() in low or n.lower().encode('utf-16-le') in low:

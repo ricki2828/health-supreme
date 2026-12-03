@@ -43,6 +43,7 @@ jobs:
           with zipfile.ZipFile('canary.zip', 'w') as z:
               z.writestr('lib/a.so', b'..api.openai.com..https://intervals.icu/x..')
               z.writestr('lib/b.so', 'FIRMWARE FLASH'.encode('utf-16-le'))
+              z.writestr('lib/c.so', b'x' + '— https://openrouter.ai/x'.encode('utf-16-le'))
           PY
           if python3 tool/ci/check_hosts.py apk canary.zip > canary.txt; then
             echo "::error::scan passed a planted string"; exit 1
@@ -50,6 +51,7 @@ jobs:
           grep -q 'host not allowed: intervals.icu' canary.txt
           grep -q 'cut string present: api.openai.com' canary.txt
           grep -q 'FIRMWARE FLASH' canary.txt
+          grep -q 'host not allowed: openrouter.ai' canary.txt
       - name: Flag-off build keeps cut features shut
         run: flutter test test/hs/flag_off_check.dart
       - run: python3 -m unittest discover -s .github/scripts -p 'test_verify_apk.py'
