@@ -2472,7 +2472,7 @@
   "settingsNeverSendSectionTitle": "यह कभी क्या नहीं भेजेगा",
   "settingsNeverSendBody": "न रेडीनेस, न स्ट्रेन, न स्लीप स्कोर — दोनों प्लेटफ़ॉर्म पर। एक नंबर जिसे यह ऐप कारण सहित अनुपस्थित दिखाता, बाहर जाते ही एक साधारण शून्य बन जाता है। सिंक के बारे में तथ्य बाहर जाते हैं; माप नहीं।",
   "settingsBuzzFromShortcutSectionTitle": "शॉर्टकट से बैंड को बजाना",
-  "settingsBuzzFromShortcutAndroidBody": "इस टोकन को “token” स्ट्रिंग एक्स्ट्रा के रूप में wtf.openstrap.openstrap_edge.BUZZ_STRAP भेजें। इसके बिना फ़ोन पर कोई भी ऐप आपके बैंड को बजा सकता है।",
+  "settingsBuzzFromShortcutAndroidBody": "इस टोकन को “token” स्ट्रिंग एक्स्ट्रा के रूप में xyz.taiaroa.healthsupreme.BUZZ_STRAP भेजें। इसके बिना फ़ोन पर कोई भी ऐप आपके बैंड को बजा सकता है।",
   "settingsBuzzFromShortcutIosBody": "यह दिशा iOS पर काम करती है: एक शॉर्टकट जिसे आप खुद चलाते हैं वह ऐप तक पहुंच सकता है। यह जो नहीं कर सकता वह है जब बैंड सिंक हो तो खुद चलना।",
   "settingsNoTokenYet": "अभी तक कोई टोकन नहीं — इस स्क्रीन को फिर से खोलें।",
   "settingsCopied": "कॉपी हो गया",

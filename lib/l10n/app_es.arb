@@ -2486,7 +2486,7 @@
   "settingsNeverSendSectionTitle": "Lo que nunca enviará",
   "settingsNeverSendBody": "No se envía ninguna puntuación de recuperación, esfuerzo ni sueño, en ninguna de las dos plataformas. Un número ausente llegaría como un simple cero. Salen datos de la sincronización, no mediciones.",
   "settingsBuzzFromShortcutSectionTitle": "Hacer vibrar la banda desde un atajo",
-  "settingsBuzzFromShortcutAndroidBody": "Envía wtf.openstrap.openstrap_edge.BUZZ_STRAP con este token como el extra de cadena “token”. Sin él, cualquier app del teléfono podría hacer vibrar tu banda.",
+  "settingsBuzzFromShortcutAndroidBody": "Envía xyz.taiaroa.healthsupreme.BUZZ_STRAP con este token como el extra de cadena “token”. Sin él, cualquier app del teléfono podría hacer vibrar tu banda.",
   "settingsBuzzFromShortcutIosBody": "Esta dirección funciona en iOS: un atajo que tú mismo ejecutas puede llegar a la app. Lo que no puede hacer es ejecutarse solo cuando la banda se sincroniza.",
   "settingsNoTokenYet": "Aún no hay token — vuelve a abrir esta pantalla.",
   "settingsCopied": "Copiado",

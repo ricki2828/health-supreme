@@ -103,7 +103,7 @@ class TaskerReceiver : BroadcastReceiver() {
     companion object {
         const val TAG = "TaskerReceiver"
         const val ACTION_BUZZ_STRAP =
-            "wtf.openstrap.openstrap_edge.BUZZ_STRAP"
+            "xyz.taiaroa.healthsupreme.BUZZ_STRAP"
         const val EXTRA_PATTERN = "pattern"
         const val EXTRA_TOKEN = "token"
         const val PENDING_BUZZ_KEY = "pending_tasker_buzz"
