@@ -115,6 +115,14 @@ void main() {
     expect(opens, 7);
   });
 
+  test('logs every attach after a drop', () async {
+    await capture.tick();
+    link.complete();
+    await Future<void>.delayed(Duration.zero);
+    await capture.tick();
+    expect(outcomes, ['attached', 'attached']);
+  });
+
   test('reopens after the link drops', () async {
     await capture.tick();
     link.complete();

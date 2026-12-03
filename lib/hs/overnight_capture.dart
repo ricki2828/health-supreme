@@ -105,7 +105,10 @@ class OvernightCapture {
     final opened = feed;
     unawaited(
       opened.done.then((_) {
-        if (identical(_feed, opened)) _feed = null;
+        if (!identical(_feed, opened)) return;
+        _feed = null;
+        // So the next attach is logged again.
+        _outcome = null;
       }),
     );
   }
