@@ -64,10 +64,13 @@ const _mustTravel = {
   'health_weight_maybe_landed:d1', 'health_weight_trimmed:d1',
   // Heart rate broadcast mirror; the strap's reading wins on connect.
   'band.hr_broadcast.AA:BB',
+  // Health Supreme: the overnight recording choice and its once-a-night cue.
+  'hs_overnight_mode', 'hs_overnight_cue',
   'future.setting',
 };
 
 const _mustStay = {
+  'hs_overnight_force',
   'device_alerts.low_armed',
   'install_device_id', 'paired_remote_id', 'paired_serial', 'paired_generation',
   'paired_worn_on', 'ble.ask_add_pending',
@@ -109,6 +112,8 @@ const _dynamicExamples = {
 // Runtime arguments and aliased constants the literal scanner cannot resolve.
 // Empty lists are delegating writers, audited at their owning call sites.
 const _indirectKeys = <String, List<String>>{
+  'lib/hs/overnight_row.dart:kOvernightForcePref': ['hs_overnight_force'],
+  'lib/hs/overnight_row.dart:kOvernightModePref': ['hs_overnight_mode'],
   'lib/ai/briefing.dart:_slotKey(b.period)': ['ai.briefing.morning'],
   'lib/ecg/ecg_guard_store.dart:guardKey(serial)': ['ecg.guard.MG123'],
   'lib/ecg/ecg_guard_store.dart:wristKey(serial)': ['ecg.wrist.MG123'],
@@ -119,7 +124,7 @@ const _indirectKeys = <String, List<String>>{
     'device_alerts.last_charge_event_ts', 'device_alerts.last_charge_wall_sec',
     'device_alerts.charge_shown_day', 'device_alerts.low_armed'],
   'lib/notify/notification_center.dart:prefsKey': [
-    'last_recovery_notif_day', 'last_stepgoal_day'],
+    'last_recovery_notif_day', 'last_stepgoal_day', 'hs_overnight_cue'],
   'lib/health/health_import_state.dart:what.key': [
     'health_import_profile_at', 'health_import_workouts_at'],
   'lib/notify/notification_prefs.dart:_kBatteryPct': ['notif_battery_pct'],

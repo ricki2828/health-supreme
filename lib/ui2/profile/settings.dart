@@ -1,4 +1,5 @@
 import '../../l10n/display_text.dart';
+import '../../hs/overnight_row.dart';
 import '../../hs/reset.dart';
 import '../../hs_flags.dart';
 import 'step_calibration.dart';
@@ -13,6 +14,8 @@ import 'step_calibration.dart';
 //   · Email, username, bio, location and date of birth are gone from the edit
 //     form. None of them feed a metric, and a field that changes nothing is a
 //     field that implies an account.
+
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
@@ -897,6 +900,7 @@ class MoreSettingsView extends StatelessWidget {
                       onTap: hrBroadcastBusy ? null : onToggleHrBroadcast,
                     ),
                   ],
+                  if (hasBand && Platform.isAndroid) const HsOvernightRow(),
                   if (backgroundExempt != null)
                     SetRow(LucideIcons.batteryCharging, C.green,
                         l?.settingsKeepAliveRowTitle ??

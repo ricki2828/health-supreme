@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'activities.dart';
 import 'collector.dart';
 import 'overlay_host.dart';
+import 'overnight_hook.dart';
 import 'token_store.dart';
 
 /// Edge finished deriving something. Cheap when nothing changed.
@@ -25,6 +26,7 @@ Future<void> _start() async {
       dataDir: dir,
       days: const HsLocalDays(),
       sessions: const HsLocalSessions(),
+      approx: hsHrOnlyNight,
     );
     HsOverlayHost.instance.value = host;
     await host.load();

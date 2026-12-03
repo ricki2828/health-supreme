@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'overlay_host.dart';
+import 'overnight_service.dart';
 
 /// Set by main(), so a reset can drop the token even if the overlay never
 /// started. Null in upstream's tests.
@@ -65,6 +66,14 @@ Future<bool> hsDeleteServerCopy(BuildContext context) async {
 
 /// Best effort: a failure here must not stop the database wipe.
 Future<void> hsForgetOverlay() async {
+  // Synchronous, so it is done before the wipe goes on. The root is known
+  // whenever capture has been started.
+  try {
+    final overnight = hsOvernightRoot;
+    if (overnight != null && overnight.existsSync()) {
+      overnight.deleteSync(recursive: true);
+    }
+  } catch (_) {}
   try {
     final host = HsOverlayHost.instance.value;
     if (host != null) {

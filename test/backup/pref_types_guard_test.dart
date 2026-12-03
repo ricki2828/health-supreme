@@ -28,7 +28,7 @@ const _dynamicReads = <String, List<String>>{
   ],
   "fired_keys.dart|'\$_prefix\$dedupeKey'|bool": ['notif_fired:2026-09-21:x'],
   'notification_center.dart|prefsKey|string': [
-    'last_recovery_notif_day', 'last_stepgoal_day',
+    'last_recovery_notif_day', 'last_stepgoal_day', 'hs_overnight_cue',
   ],
   'notification_ids.dart|nextKey|int': ['notif_osnext:health'],
   'notification_ids.dart|slotKey|int': ['notif_osid:health:2026-09-21:x'],
