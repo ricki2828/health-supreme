@@ -106,6 +106,7 @@ class HsOverlayHost extends ChangeNotifier {
       transport: transport,
       token: () => _token,
       onUnauthorized: _unlink,
+      onGateStop: () => collector?.stop(),
       onGateOff: () async => collector?.gateOff(),
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
     );
@@ -218,6 +219,7 @@ class HsOverlayHost extends ChangeNotifier {
 
   Future<void> _sendUploads() async {
     if (controller.serverOff) {
+      collector?.stop();
       await uploads.clear();
       await collector?.gateOff();
       return;
