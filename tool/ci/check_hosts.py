@@ -21,10 +21,11 @@ FORBIDDEN = re.compile(
 # Endpoint and removed-code strings that must not be in the APK in any form.
 APK_FORBIDDEN_STRINGS = (
     '/health/upload', '/app/status', 'reports.openstrap.site', 'FIRMWARE FLASH',
+    'firebaselogging', 'com/google/mlkit',
 )
 # Too short to search for as a bare substring; URL matching still covers them.
 NOT_BARE = {'t.me'}
-FORBIDDEN_DEPS = re.compile(r'^  (firebase_\w+|_flutterfire_internals|sentry\w*|ota_update):', re.M)
+FORBIDDEN_DEPS = re.compile(r'^  (firebase_\w+|_flutterfire_internals|sentry\w*|ota_update|mobile_scanner):', re.M)
 
 
 def hosts_in(data):

@@ -132,7 +132,7 @@ void main() {
         isA<BackupFormatException>().having(
           (e) => e.message,
           'message',
-          contains('not an Health Supreme backup'),
+          contains('not a Health Supreme backup'),
         ),
       ),
     );

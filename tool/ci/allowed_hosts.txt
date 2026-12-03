@@ -41,3 +41,22 @@ www.sqlite.org
 www.strava.com
 www.topografix.com
 www.ultrahuman.com
+# Doc links, licence notices and XML namespaces inside the built APK's libraries.
+android.googlesource.com
+api.flutter.dev
+dartbug.com
+developers.google.com
+docs.flutter.dev
+en.wikipedia.org
+issuetracker.google.com
+llvm.googlesource.com
+ns.adobe.com
+projects.eclipse.org
+pub.dev
+scripts.sil.org
+tools.ietf.org
+tribby.com
+www.apache.org
+www.unicode.org
+www.w3.org
+youtrack.jetbrains.com

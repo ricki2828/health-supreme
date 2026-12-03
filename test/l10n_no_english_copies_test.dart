@@ -63,6 +63,7 @@ void main() {
       final arb = _arb(code);
       for (final key in en.keys) {
         if (key.startsWith('@')) continue;
+        if (key == 'appTitle') continue; // the app's name, same everywhere
         final english = en[key];
         if (english is! String || english.length <= 12) continue;
         if (!english.contains(' ')) continue;

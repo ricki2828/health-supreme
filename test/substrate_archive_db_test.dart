@@ -1413,7 +1413,6 @@ void main() {
     String src(String path) => File(path).readAsStringSync();
     for (final auto in [
       'lib/data/auto_backup.dart',
-      'lib/telemetry/health_uploader.dart',
     ]) {
       expect(
         src(auto),

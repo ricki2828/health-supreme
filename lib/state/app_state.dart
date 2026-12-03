@@ -6177,7 +6177,7 @@ class AppState extends ChangeNotifier {
   Future<void> _onArmed(DateTime when, int epoch,
       {bool echoed = false, required String? armedFor}) async {
     // Lights follow the alarm only once a band holds it; best effort.
-    if (armedFor == paired?.remoteId) if (kHsCloudFeatures) unawaited(hueSunriseFor(when));
+    if (kHsCloudFeatures && armedFor == paired?.remoteId) unawaited(hueSunriseFor(when));
     if (armedFor != paired?.remoteId) {
       _log('[alarm] the band that took this alarm is no longer paired; '
           'not recording it.');
