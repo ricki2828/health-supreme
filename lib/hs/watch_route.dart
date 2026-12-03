@@ -37,7 +37,8 @@ class HsWatchRoutes {
 
   File _file(String uuid) => File('${dir.path}/${base64Url.encode(utf8.encode(uuid))}.json');
 
-  /// A route goes when its imported workout goes.
+  /// A route (or a refusal) goes once its imported workout has gone: checked at
+  /// app start and when a session is opened.
   Future<List<Map<String, dynamic>>> prune() async {
     final rows = await imports(); // a failed read throws, and deletes nothing
     if (await dir.exists()) {
@@ -49,44 +50,60 @@ class HsWatchRoutes {
     return rows;
   }
 
-  /// The route of the watch workout covering most of [from, to) (seconds), at
-  /// least half of it. Empty when there is none; null when it was not shared.
-  /// Asks for consent once; call only for the session on screen.
-  Future<List<HsFix>?> forSession(int from, int to) async {
+  /// Watch workouts covering at least half of [from, to) (seconds), most first.
+  Future<List<String>> _matching(int from, int to) async {
+    final found = <(int, String)>[];
+    for (final r in await prune()) {
+      final a = r['start_ts'], b = r['end_ts'];
+      if (a is! int || b is! int) continue;
+      final shared = (b < to ? b : to) - (a > from ? a : from);
+      if (shared >= (to - from) ~/ 2) found.add((shared, '${r['uuid']}'));
+    }
+    found.sort((x, y) => y.$1.compareTo(x.$1));
+    return [for (final f in found) f.$2];
+  }
+
+  /// The watch route for [from, to). Empty when there is none; null when it was
+  /// not shared. Asks for consent once, and only while [mayAsk] (the session is
+  /// still on screen).
+  Future<List<HsFix>?> forSession(int from, int to, {bool Function()? mayAsk}) async {
     try {
-      String? uuid;
-      var most = (to - from) ~/ 2;
-      for (final r in await prune()) {
-        final a = r['start_ts'], b = r['end_ts'];
-        if (a is! int || b is! int) continue;
-        final shared = (b < to ? b : to) - (a > from ? a : from);
-        if (shared >= most) {
-          most = shared;
-          uuid = '${r['uuid']}';
+      // The same game can arrive from two apps, only one of them with a route.
+      for (final uuid in await _matching(from, to)) {
+        final file = _file(uuid);
+        if (await file.exists()) {
+          final saved = jsonDecode(await file.readAsString()) as Map;
+          return saved['declined'] == true ? null : _fixes(saved['points']);
+        }
+        var reply = await kHsRouteChannel.invokeMapMethod<String, Object?>('read', {'id': uuid});
+        if (reply?['state'] == 'consent') {
+          if (mayAsk != null && !mayAsk()) return const [];
+          reply = await kHsRouteChannel.invokeMapMethod<String, Object?>('ask', {'id': uuid});
+        }
+        switch (reply?['state']) {
+          case 'data':
+            await _save(file, {'points': reply!['points']});
+            return _fixes(reply['points']);
+          case 'declined':
+            await _save(file, {'declined': true}); // not asked again by itself
+            return null;
+          case 'none':
+            continue;
+          default:
+            return const []; // could not be read or asked: try next time
         }
       }
-      if (uuid == null) return const [];
+    } catch (_) {}
+    return const [];
+  }
+
+  /// The user asks to be asked again.
+  Future<void> forgetRefusal(int from, int to) async {
+    for (final uuid in await _matching(from, to)) {
       final file = _file(uuid);
-      if (await file.exists()) {
-        final saved = jsonDecode(await file.readAsString()) as Map;
-        return saved['declined'] == true ? null : _fixes(saved['points']);
+      if (await file.exists() && (jsonDecode(await file.readAsString()) as Map)['declined'] == true) {
+        await file.delete();
       }
-      var reply = await kHsRouteChannel.invokeMapMethod<String, Object?>('read', {'id': uuid});
-      if (reply?['state'] == 'consent') {
-        reply = await kHsRouteChannel.invokeMapMethod<String, Object?>('ask', {'id': uuid});
-      }
-      switch (reply?['state']) {
-        case 'data':
-          await _save(file, {'points': reply!['points']});
-          return _fixes(reply['points']);
-        case 'declined':
-          await _save(file, {'declined': true}); // not asked again
-          return null;
-        default:
-          return const []; // not there yet, or it could not be asked: try next time
-      }
-    } catch (_) {
-      return const [];
     }
   }
 

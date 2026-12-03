@@ -38,8 +38,9 @@ abstract interface class HsSessionData {
 }
 
 class HsLocalSessionData implements HsSessionData {
-  const HsLocalSessionData(this.reply);
+  const HsLocalSessionData(this.reply, {this.onScreen});
   final Future<Map<String, dynamic>> Function(String id) reply;
+  final bool Function()? onScreen;
 
   @override
   Future<List<Map<String, dynamic>>> sessions(int from, int to) => LocalDb.sessionsInRange(from, to);
@@ -55,7 +56,7 @@ class HsLocalSessionData implements HsSessionData {
 
   @override
   Future<List<HsFix>?> route(int from, int to) async =>
-      HsWatchRoutes(await hsRouteDir(), imports: hsImportedWorkouts).forSession(from, to);
+      HsWatchRoutes(await hsRouteDir(), imports: hsImportedWorkouts).forSession(from, to, mayAsk: onScreen);
 }
 
 /// What Edge says about one session; any part may be unknown.

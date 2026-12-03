@@ -49,7 +49,10 @@ HsFix _mean(List<HsFix> f) => (
       ms: f.fold(0, (a, b) => a + b.ms) ~/ f.length,
       lat: f.fold(0.0, (a, b) => a + b.lat) / f.length,
       lng: f.fold(0.0, (a, b) => a + b.lng) / f.length,
-      accuracy: f.fold(0.0, (a, b) => a + (b.accuracy ?? 0)) / f.length,
+      // Of the fixes that say; a missing figure is not a perfect one.
+      accuracy: f.every((x) => x.accuracy == null)
+          ? null
+          : f.fold(0.0, (a, b) => a + (b.accuracy ?? 0)) / f.where((x) => x.accuracy != null).length,
     );
 
 /// Unbroken stretches of the window, at most one fix a second.

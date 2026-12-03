@@ -20,15 +20,32 @@ String _hhmm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toS
 String _title(String kind) => '${kind[0].toUpperCase()}${kind.substring(1)}';
 
 class HsSessionScreen extends StatefulWidget {
-  const HsSessionScreen({super.key, required this.load});
-  final Future<HsSessionDetail?> Function() load;
+  const HsSessionScreen({super.key, required this.load, this.share});
+
+  /// [onScreen] says whether this screen is still the one being looked at.
+  final Future<HsSessionDetail?> Function(bool Function() onScreen) load;
+
+  /// Forget a refused watch route, so loading asks again.
+  final Future<void> Function(HsSessionDetail)? share;
 
   @override
   State<HsSessionScreen> createState() => _HsSessionScreenState();
 }
 
 class _HsSessionScreenState extends State<HsSessionScreen> {
-  late final Future<HsSessionDetail?> _detail = widget.load();
+  late Future<HsSessionDetail?> _detail = _load();
+
+  Future<HsSessionDetail?> _load() =>
+      widget.load(() => mounted && (ModalRoute.of(context)?.isCurrent ?? true));
+
+  Future<void> _share(HsSessionDetail d) async {
+    await widget.share!(d);
+    if (mounted) {
+      setState(() {
+        _detail = _load();
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext c) {
@@ -129,6 +146,11 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
         if (d.routeDeclined) ...[
           const SizedBox(height: S.x3),
           Text('The watch route was not shared.', style: t.label),
+          if (widget.share != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(onPressed: () => _share(d), child: const Text('Share the watch route')),
+            ),
         ],
         _head(
             t,

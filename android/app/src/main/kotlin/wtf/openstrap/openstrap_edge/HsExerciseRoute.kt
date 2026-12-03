@@ -8,6 +8,7 @@ import androidx.health.connect.client.contracts.ExerciseRouteRequestContract
 import androidx.health.connect.client.records.ExerciseRoute
 import androidx.health.connect.client.records.ExerciseRouteResult
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.lifecycle.Lifecycle
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CancellationException
@@ -76,17 +77,26 @@ object HsExerciseRoute {
     @Suppress("TooGenericExceptionCaught")
     private fun ask(id: String, result: MethodChannel.Result) {
         val activity = CompanionBridge.currentActivity as? ComponentActivity
-        if (activity == null || pending != null) {
+        // Only in front: a launch from a stopped Activity can be dropped silently.
+        if (activity == null || pending != null ||
+            !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        ) {
             result.success(state("busy"))
             return
         }
         pending = result
         try {
             // Registered on the registry itself: allowed after the Activity has started.
+            // One key per session: an answer left over from a killed process can
+            // only ever reach the session it was asked for.
             val request = activity.activityResultRegistry.register(
-                "hs_exercise_route",
+                "hs_exercise_route_$id",
                 ExerciseRouteRequestContract(),
             ) { route -> finish(if (route == null) state("declined") else data(route)) }
+            if (pending == null) {
+                request.unregister() // register() handed over that held answer
+                return
+            }
             launcher = request
             request.launch(id)
         } catch (e: Exception) {

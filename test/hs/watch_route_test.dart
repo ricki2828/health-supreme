@@ -50,10 +50,31 @@ void main() {
     expect(calls, hasLength(2));
   });
 
+  test('asked again only when the user says so; never off screen', () async {
+    native = (m) => {'state': m == 'read' ? 'consent' : 'declined'};
+    expect(await routes().forSession(1000, 5000, mayAsk: () => false), isEmpty);
+    expect(calls, ['read game/1']);
+    expect(await routes().forSession(1000, 5000), isNull);
+    await routes().forgetRefusal(1000, 5000);
+    native = (m) => {'state': 'data', 'points': points};
+    expect(await routes().forSession(1000, 5000), hasLength(2));
+  });
+
+  test('a second copy of the game is tried when the first has no route', () async {
+    rows = [
+      {'uuid': 'a', 'start_ts': 1000, 'end_ts': 5000},
+      {'uuid': 'b', 'start_ts': 1200, 'end_ts': 5000},
+    ];
+    var n = 0;
+    native = (_) => ++n == 1 ? {'state': 'none'} : {'state': 'data', 'points': points};
+    expect(await routes().forSession(1000, 5000), hasLength(2));
+    expect(calls, ['read a', 'read b']);
+  });
+
   test('nothing to read, or no way to ask, is tried again', () async {
     native = (m) => {'state': m == 'read' ? 'consent' : 'busy'};
     expect(await routes().forSession(1000, 5000), isEmpty);
-    native = (_) => {'state': 'none'};
+    native = (_) => {'state': 'error'};
     expect(await routes().forSession(1000, 5000), isEmpty);
     expect(calls, hasLength(3));
     expect(await routes().forSession(90000, 99000), isEmpty);

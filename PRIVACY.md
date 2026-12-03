@@ -62,8 +62,9 @@ Any request shows the receiving service your IP address.
 - **Location** is read while you record a workout, and routes stay on the phone.
 - **Watch routes:** when you open a session your watch recorded with GPS, Android
   asks whether to share that one route. If you allow it, a copy is kept in its own
-  file on the phone: not backed up, not exported, never sent. It is removed when
-  the imported workout is removed, and by Reset all data.
+  file on the phone: not backed up, not exported, never sent. It is removed the
+  next time the app starts after the imported workout is removed, and by Reset all
+  data. Reset does not withdraw a permission you gave in Health Connect.
 - **Notification access** (optional) is used to buzz your strap.
 - **Broadcasts to other apps:** after every complete strap sync the app sends a
   "sync complete" broadcast (record count and time) that any app on this phone
