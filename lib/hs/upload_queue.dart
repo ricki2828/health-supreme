@@ -84,6 +84,9 @@ class HsUploadQueue {
 
   int get length => _items.length;
 
+  /// The saved queue could not be read.
+  bool damaged = false;
+
   Future<void> load() async {
     try {
       final f = file;
@@ -93,8 +96,9 @@ class HsUploadQueue {
             (path: '${e['path']}', body: Map<String, Object?>.from(e['body'] as Map));
       }
     } catch (_) {
-      // A damaged queue is dropped: the next night is computed afresh.
+      // A damaged queue is dropped, and the collector told to send again.
       _items.clear();
+      damaged = true;
     }
   }
 
@@ -156,11 +160,11 @@ class HsUploadQueue {
         case 401:
           await onUnauthorized();
           return;
-        case 429:
+        case 408 || 425 || 429:
           return;
         case >= 400 && < 500:
           // Never acceptable (405, 409, 413...): it must not block the rest.
-          _items.remove(key);
+          if (identical(_items[key]?.body, item.body)) _items.remove(key);
           await _persist();
         default:
           return;

@@ -47,12 +47,14 @@ class FakeServer implements OverlayTransport {
 
 /// One scored strap day, shaped like Edge's stored row.
 Map<String, dynamic> fakeDayRow(String day,
-    {int computedAt = 1000, bool night = true, int steps = 9000, int observedSec = 25480}) {
+    {int? computedAt, bool night = true, int steps = 9000, int observedSec = 25480}) {
   final wake = DateTime.parse('${day}T07:00:00');
   final onset = wake.subtract(const Duration(hours: 8));
   return {
     'day_id': day,
-    'computed_at': computedAt,
+    // After the day ended, unless a test says otherwise.
+    'computed_at': computedAt ??
+        wake.add(const Duration(hours: 18)).millisecondsSinceEpoch,
     'skipped': 0,
     'partial': 0,
     'imported': 0,
@@ -65,6 +67,8 @@ Map<String, dynamic> fakeDayRow(String day,
           'accounting': {'value': {'tst_sec': 25860, 'in_bed_sec': 28000, 'observed_in_bed_sec': observedSec}},
         },
       'scalars': {'steps': steps},
+      // The band's data runs an hour past the wake: a settled night.
+      'data_edge_sec': wake.millisecondsSinceEpoch ~/ 1000 + 3600,
     }),
   };
 }

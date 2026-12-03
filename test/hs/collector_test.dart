@@ -33,7 +33,7 @@ void main() {
 
   group('one day', () {
     test('maps Edge fields; coverage is a percentage', () {
-      final j = hsMeasuredFromDay(fakeDayRow(ago(1)), today: today)!.toJson();
+      final j = hsMeasuredFromDay(fakeDayRow(ago(1)), today: today, now: kNow)!.toJson();
       expect(j['day'], ago(1));
       expect(j['source'], 'strap');
       expect(j['coverage_pct'], 91.0);
@@ -42,20 +42,40 @@ void main() {
       expect(j['sleep_min'], 431);
       expect(j['sleep_mid_min'], 3 * 60);
       expect(j['steps'], 9000);
-      expect(j['computed_at'], '1970-01-01T00:00:01.000Z');
+      expect(
+          j['computed_at'],
+          DateTime.fromMillisecondsSinceEpoch(fakeDayRow(ago(1))['computed_at'] as int, isUtc: true)
+              .toIso8601String());
     });
 
     test('today sends no steps; no night means no night key at all', () {
-      expect(hsMeasuredFromDay(fakeDayRow(today), today: today)!.toJson(),
+      expect(hsMeasuredFromDay(fakeDayRow(today), today: today, now: kNow)!.toJson(),
           isNot(contains('steps')));
-      final j = hsMeasuredFromDay(fakeDayRow(ago(1), night: false), today: today)!.toJson();
+      final j = hsMeasuredFromDay(fakeDayRow(ago(1), night: false), today: today, now: kNow)!.toJson();
       expect(j.keys, unorderedEquals(['day', 'source', 'computed_at', 'steps']));
-      expect(hsMeasuredFromDay(fakeDayRow(today, night: false), today: today), isNull);
+      expect(hsMeasuredFromDay(fakeDayRow(today, night: false), today: today, now: kNow), isNull);
+    });
+
+    test('today\'s night waits until the data runs past the wake', () {
+      final row = fakeDayRow(today);
+      final wake = DateTime.parse('${today}T07:00:00').millisecondsSinceEpoch ~/ 1000;
+      final payload = jsonDecode(row['payload_json'] as String) as Map<String, dynamic>;
+      for (final edge in [wake, null]) {
+        row['payload_json'] = jsonEncode({...payload, 'data_edge_sec': edge});
+        expect(hsMeasuredFromDay(row, today: today, now: kNow), isNull, reason: '$edge');
+      }
+    });
+
+    test('steps wait for a row computed after the day ended', () {
+      final noon = DateTime.parse('${ago(1)}T12:00:00').millisecondsSinceEpoch;
+      expect(
+          hsMeasuredFromDay(fakeDayRow(ago(1), computedAt: noon), today: today, now: kNow)!.toJson(),
+          isNot(contains('steps')));
     });
 
     test('imported, skipped and half-derived rows are never sent', () {
       for (final flag in ['imported', 'skipped', 'partial']) {
-        expect(hsMeasuredFromDay({...fakeDayRow(ago(1)), flag: 1}, today: today), isNull, reason: flag);
+        expect(hsMeasuredFromDay({...fakeDayRow(ago(1)), flag: 1}, today: today, now: kNow), isNull, reason: flag);
       }
     });
   });
@@ -198,7 +218,7 @@ void main() {
     const source = HsLocalDays();
     expect((await source.recent(35)).single['day_id'], ago(1));
     final row = (await source.day(ago(1)))!;
-    final j = hsMeasuredFromDay(row, today: today)!.toJson();
+    final j = hsMeasuredFromDay(row, today: today, now: kNow)!.toJson();
     expect(j['coverage_pct'], 91.0);
     expect(j['sleep_min'], 431);
     expect(j['rhr'], 57);

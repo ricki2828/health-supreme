@@ -201,6 +201,7 @@ class HsOverlayHost extends ChangeNotifier {
     controller.enabled = linked;
     await uploads.load();
     await collector?.load();
+    if (uploads.damaged) await collector?.forgetSent();
     if (linked) await _loadSources();
     notifyListeners();
     if (linked) {
