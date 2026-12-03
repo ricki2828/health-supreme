@@ -79,7 +79,7 @@ class HsSessionDetail {
     void change(String name, int? mine, List<int> theirs, String unit) {
       if (mine == null || theirs.isEmpty) return;
       final d = mine - (theirs.reduce((a, b) => a + b) / theirs.length).round();
-      out.add(d == 0 ? '$name average' : '$name ${d > 0 ? '+' : '−'}${d.abs()}$unit');
+      out.add(d == 0 ? '$name as usual' : '$name ${d > 0 ? '+' : '−'}${d.abs()}$unit');
     }
 
     change('average HR', stats.avg, [for (final e in earlier) ?e.stats.avg], '');

@@ -43,7 +43,7 @@ void main() {
     final d = (await hsLoadSession(data, today))!;
     expect(d.earlier, hasLength(4));
     expect(d.compared.first, 'strain 2nd highest');
-    expect(d.compared, contains('average HR average'));
+    expect(d.compared, contains('average HR as usual'));
     expect(d.quarters, hasLength(4));
   });
 

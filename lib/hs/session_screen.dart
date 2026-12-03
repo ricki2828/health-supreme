@@ -109,7 +109,8 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
             Text('Peak ${d.stats.peak ?? '—'} · average ${d.stats.avg ?? '—'}', style: t.label),
           ]),
         ],
-        _head(t, 'VS YOUR LAST ${d.earlier.length > 1 ? '${d.earlier.length} ' : ''}${d.kind.toUpperCase()}'),
+        _head(t,
+            'VS YOUR LAST ${d.earlier.length > 1 ? '${d.earlier.length} ${d.kind.toUpperCase()} SESSIONS' : '${d.kind.toUpperCase()} SESSION'}'),
         _card(t, [
           if (d.compared.isEmpty)
             Text('Nothing earlier to compare with yet.', style: t.label)
@@ -167,7 +168,8 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
           borderRadius: R.rLg,
           child: SizedBox(
             height: 16,
-            child: Row(children: [
+            // Stretched: a bare ColoredBox has no height of its own.
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               for (var i = 0; i < 5; i++)
                 if (z[i] > 0) Expanded(flex: z[i], child: ColoredBox(color: _zones[i])),
             ]),
