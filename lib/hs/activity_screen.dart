@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../ui2/theme.dart';
@@ -21,9 +22,10 @@ const _tags = {
   HsFrom.run: 'Run Supreme',
   HsFrom.gym: 'Gym Supreme',
   HsFrom.slot: 'Confirmed',
-  HsFrom.manual: 'Added past',
+  // Added past and live recordings are the same source on the server.
+  HsFrom.manual: 'Logged by you',
   HsFrom.strapAuto: 'Auto · Strap',
-  HsFrom.strap: 'Strap · this phone',
+  HsFrom.strap: 'This phone',
 };
 const _mint = Color(0xFFD5E8DC), _inkOnMint = Color(0xFF0B0D11);
 
@@ -122,9 +124,9 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
               ],
               const SizedBox(height: S.x4),
               Wrap(spacing: S.x3, runSpacing: S.x2, children: [
-                OutlinedButton(onPressed: () => _open(kHsRunPackages), child: const Text('Start run ↗')),
-                OutlinedButton(onPressed: () => _open(kHsGymPackages), child: const Text('Start workout ↗')),
-                if (_m.linked) OutlinedButton(onPressed: _add, child: const Text('+ Add past')),
+                _button(t, 'Start run', () => _open(kHsRunPackages), icon: LucideIcons.arrowUpRight),
+                _button(t, 'Start workout', () => _open(kHsGymPackages), icon: LucideIcons.arrowUpRight),
+                if (_m.linked) _button(t, '+ Add past', _add),
               ]),
               const SizedBox(height: S.x3),
               Text('Gym sessions arrive with Gym 0.5.', style: t.label),
@@ -135,6 +137,15 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
       ),
     );
   }
+
+  Widget _button(OverlayTheme t, String label, VoidCallback onPressed, {IconData? icon}) => OutlinedButton(
+        style: OutlinedButton.styleFrom(foregroundColor: t.ink),
+        onPressed: onPressed,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(label),
+          if (icon != null) ...[const SizedBox(width: S.x2), Icon(icon, size: 16)],
+        ]),
+      );
 
   Widget _card(OverlayTheme t, Widget child) => Container(
         padding: const EdgeInsets.all(S.x4),
@@ -239,10 +250,16 @@ class _AddSheetState extends State<_AddSheet> {
     final end = start.add(Duration(minutes: _minutes));
     final problem = widget.model.check(start, end);
     if (problem != null) return setState(() => _problem = problem);
-    _saving = true;
-    final nav = Navigator.of(context);
-    await widget.model.add(kind: _kind, start: start, end: end, slotId: widget.slot?.slotId);
-    nav.pop();
+    setState(() => _saving = true);
+    final saved = await widget.model.add(kind: _kind, start: start, end: end, slotId: widget.slot?.slotId);
+    // The sheet may have been swiped away meanwhile: popping then would close
+    // the screen behind it.
+    if (!mounted) return;
+    if (saved) return Navigator.of(context).pop();
+    setState(() {
+      _saving = false;
+      _problem = 'Could not save. Try again.';
+    });
   }
 
   @override
@@ -292,7 +309,7 @@ class _AddSheetState extends State<_AddSheet> {
           const SizedBox(height: S.x3),
           const Text('Strain is estimated from the length.'),
           const SizedBox(height: S.x3),
-          FilledButton(onPressed: _save, child: const Text('Save')),
+          FilledButton(onPressed: _saving ? null : _save, child: const Text('Save')),
         ]),
       ),
     );

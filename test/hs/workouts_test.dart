@@ -92,6 +92,63 @@ void main() {
     expect(q.pendingActivities, isEmpty);
   });
 
+  test('private sessions and invented end times are never sent', () async {
+    rows.rows.addAll([
+      row('suggestion:p', kNow.add(const Duration(hours: 1)))..['private'] = 1,
+      row('w1', kNow.add(const Duration(hours: 2)))..['end_ts_fabricated'] = 1,
+    ]);
+    await run();
+    expect(q.pendingActivities, isEmpty);
+  });
+
+  test('marking a sent one private deletes it', () async {
+    rows.rows.add(row('suggestion:a', kNow.add(const Duration(hours: 1))));
+    await run();
+    final op = q.pendingActivities.single['op_id'];
+    rows.rows.single['private'] = 1;
+    await run();
+    expect(deleted, [op]);
+  });
+
+  test('a retime after off and on is deleted and sent again', () async {
+    rows.rows.add(row('suggestion:a', kNow.add(const Duration(hours: 1))));
+    await run();
+    final first = q.pendingActivities.single['op_id'];
+    await q.clear(); // it reached the server
+    await w.setEnabled(false, q);
+    now = now.add(const Duration(hours: 1));
+    await w.setEnabled(true, q);
+    rows.rows.single['end_ts'] = (rows.rows.single['end_ts'] as int) - 600;
+    await run();
+    expect(deleted, [first]);
+    expect(q.pendingActivities.single['op_id'], isNot(first));
+  });
+
+  test('a lost queue is filled again under the same op_id', () async {
+    rows.rows.add(row('suggestion:a', kNow.add(const Duration(hours: 1))));
+    await run();
+    final op = q.pendingActivities.single['op_id'];
+    await q.clear();
+    await w.requeue();
+    await run();
+    expect(q.pendingActivities.single['op_id'], op);
+  });
+
+  test('switching off while a collect runs leaves nothing to send', () async {
+    rows.rows.add(row('suggestion:a', kNow.add(const Duration(hours: 1))));
+    final running = run();
+    await w.setEnabled(false, q);
+    await running;
+    expect(q.pendingActivities, isEmpty);
+  });
+
+  test('a failed delete is tried again', () async {
+    await w.tombstone('op-x');
+    await w.collect(q, (_) async => false);
+    await run();
+    expect(deleted, ['op-x']);
+  });
+
   test('off sends nothing, and switching on again does not backfill', () async {
     rows.rows.add(row('suggestion:a', kNow.add(const Duration(hours: 1))));
     await w.setEnabled(false, q);

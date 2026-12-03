@@ -121,6 +121,7 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 OutlinedButton(
+                  style: OutlinedButton.styleFrom(foregroundColor: t.ink),
                   onPressed: () => Navigator.of(c).push(MaterialPageRoute<void>(
                       builder: (_) => const HsActivityScreen())),
                   child: const Text('Activity'),

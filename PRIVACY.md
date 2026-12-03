@@ -21,8 +21,9 @@ Linking goes through Telegram. Once linked, the app sends to the server:
   of the sleep window, and how much of the window the strap covered;
 - steps for finished days;
 - workouts you record live, and ones the strap detects and you accept (start,
-  end, type, average heart rate, strain). Turn this off with **Send workouts**. Deleting one on
-  the phone deletes it on the server;
+  end, type, average heart rate, strain). Turn this off with **Send workouts**. Private
+  sessions are not sent. Deleting one on the phone, or marking it private,
+  deletes it on the server. The server takes changes only for the last 35 days;
 - activities you add, and hockey sessions you confirm;
 - your daily check-in answers.
 

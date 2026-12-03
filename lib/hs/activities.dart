@@ -1,6 +1,8 @@
-// What the activity screen shows and does. Strap sessions are read from the
-// phone and never uploaded; only what Ricki adds or confirms is sent.
+// What the activity screen shows and does. Uploading measured workouts is in
+// workouts.dart; here a session is sent only when it is added or confirmed.
 library;
+
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
@@ -19,8 +21,9 @@ abstract class HsSessionSource {
 class HsLocalSessions implements HsSessionSource {
   const HsLocalSessions();
   @override
-  Future<List<Map<String, dynamic>>> since(DateTime from) => LocalDb.sessionsInRange(
-      from.millisecondsSinceEpoch ~/ 1000, DateTime.now().millisecondsSinceEpoch ~/ 1000);
+  // No upper bound: a clock set back must not make a session look deleted.
+  Future<List<Map<String, dynamic>>> since(DateTime from) =>
+      LocalDb.sessionsInRange(from.millisecondsSinceEpoch ~/ 1000, 1 << 40);
 }
 
 class HsActivities extends ChangeNotifier {
@@ -91,6 +94,14 @@ class HsActivities extends ChangeNotifier {
       ],
       strap: local,
     );
+    if (host?.uploads.refused case final why?) {
+      host!.uploads.refused = null;
+      problem = switch (why) {
+        'slot' => 'Your server did not accept that confirmation (already confirmed, or another day).',
+        'time' => 'Your server did not accept that time.',
+        _ => 'Your server did not accept the last session.',
+      };
+    }
     loading = false;
     if (!_disposed) notifyListeners();
   }
@@ -106,11 +117,12 @@ class HsActivities extends ChangeNotifier {
 
   /// Queued first, so it survives being offline. No strain: the server
   /// estimates it and marks it estimated.
-  Future<void> add({required String kind, required DateTime start, required DateTime end, String? slotId}) async {
+  /// False when nothing was saved. Sending carries on after this returns.
+  Future<bool> add({required String kind, required DateTime start, required DateTime end, String? slotId}) async {
     final h = host;
-    if (h == null || !h.linked || check(start, end) != null) return;
+    if (h == null || !h.linked || check(start, end) != null) return false;
     final id = hsUuid4();
-    await h.addActivity({
+    final queued = await h.uploads.addActivity({
       'op_id': id,
       'start': start.toUtc().toIso8601String(),
       'end': end.toUtc().toIso8601String(),
@@ -119,7 +131,9 @@ class HsActivities extends ChangeNotifier {
       'slot_id': ?slotId,
       'estimated': true,
     });
-    await load();
+    if (!queued) return false;
+    unawaited(h.flushActivities().then((_) => load()).catchError((_) {}));
+    return true;
   }
 
   Future<void> remove(HsSession s) async {
@@ -128,9 +142,14 @@ class HsActivities extends ChangeNotifier {
     final gone = await h.deleteActivity(id);
     await load();
     if (!gone) {
-      problem = 'Could not delete. Try again.';
+      problem = 'Not deleted on your server yet. It will be tried again.';
       if (!_disposed) notifyListeners();
     }
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
   }
 
   @override

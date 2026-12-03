@@ -139,7 +139,8 @@ class HsOverlayHost extends ChangeNotifier {
   Future<void> setSendWorkouts(bool on) async {
     await workouts?.setEnabled(on, uploads);
     notifyListeners();
-    if (on) await collect();
+    // Off: this sends the tombstones for anything withdrawn.
+    await collect();
   }
 
   /// Nights on offer for the one-time backfill; 0 for none.
@@ -230,7 +231,10 @@ class HsOverlayHost extends ChangeNotifier {
     await uploads.load();
     await collector?.load();
     await workouts?.load();
-    if (uploads.damaged) await collector?.forgetSent();
+    if (uploads.damaged) {
+      await collector?.forgetSent();
+      await workouts?.requeue();
+    }
     if (linked) await _loadSources();
     notifyListeners();
     if (linked) {
@@ -260,7 +264,7 @@ class HsOverlayHost extends ChangeNotifier {
       // An unreadable day must not stop what is already queued.
     }
     try {
-      await workouts?.collect(uploads, deleteActivity);
+      await workouts?.collect(uploads, _tombstone);
     } catch (_) {
       // Nor an unreadable session.
     }
@@ -415,8 +419,8 @@ class HsOverlayHost extends ChangeNotifier {
     return r != null && r.ok ? hsParseActivities(r.json) : null;
   }
 
-  Future<void> addActivity(Map<String, Object?> body) async {
-    if (!await uploads.addActivity(body)) return;
+  /// Sends what is queued.
+  Future<void> flushActivities() async {
     await uploads.flush();
     // A flush already running may have started before this was queued.
     await uploads.flush();
@@ -425,6 +429,14 @@ class HsOverlayHost extends ChangeNotifier {
 
   /// Dropped from the queue, and tombstoned on the server in case it arrived.
   Future<bool> deleteActivity(String opId) async {
+    // Written down first: a failed delete is retried on the next collect.
+    await workouts?.tombstone(opId);
+    final gone = await _tombstone(opId);
+    if (gone) await workouts?.tombstoned(opId);
+    return gone;
+  }
+
+  Future<bool> _tombstone(String opId) async {
     await uploads.dropActivity(opId);
     final r = await _authed('DELETE', '/v1/overlay/activities/${Uri.encodeComponent(opId)}');
     return r != null && r.ok;
