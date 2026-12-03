@@ -89,7 +89,7 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
                   !d.fullHr
                       ? 'Quarters need nearly all the heart rate, and some is missing: the phone keeps it '
                           'for a few days only, or the strap had a gap.'
-                      : d.end.difference(d.start) > const Duration(hours: 4)
+                      : d.tooLong
                           ? 'Too long to look for quarters (over 4 hours).'
                           : 'No four quarters stand out in the heart rate.',
                   style: t.label),
@@ -155,13 +155,19 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
     return [
       _head(t, 'FROM GPS'),
       _card(t, [
-        Text('${_km(m)} km · ${m.sprints} sprints · top ${(m.topMps * 3.6).toStringAsFixed(1)} km/h',
-            style: t.title),
-        Text(
-            'A sprint is ${(kHsSprintMps * 3.6).toStringAsFixed(1)} km/h or faster for '
-            '${kHsSprintMs ~/ 1000} seconds. GPS figures are approximate.',
-            style: t.label),
-        if (share < 90) Text('The route covers $share% of the session.', style: t.label),
+        if (m.coveredMs == 0)
+          Text('The route was too rough to use.', style: t.label)
+        else ...[
+          Text(
+              '${_km(m)} km · ${m.sprints} ${m.sprints == 1 ? 'sprint' : 'sprints'} · '
+              'top ${(m.topMps * 3.6).toStringAsFixed(1)} km/h',
+              style: t.title),
+          Text(
+              'A sprint is about 3 seconds at ${(kHsSprintMps * 3.6).toStringAsFixed(1)} km/h or faster. '
+              'GPS figures are approximate${d.quarterMoves.isEmpty ? '' : ', and quarters may not add up to the total'}.',
+              style: t.label),
+          if (share < 90) Text('The route covers $share% of the session.', style: t.label),
+        ],
       ]),
     ];
   }

@@ -108,6 +108,7 @@ class HsSessionDetail {
     required this.end,
     required this.figures,
     this.fullHr = false,
+    this.tooLong = false,
     this.match,
     this.quarters = const [],
     this.move,
@@ -121,6 +122,9 @@ class HsSessionDetail {
 
   /// The raw heart rate still covers the session, so quarters could be sought.
   final bool fullHr;
+
+  /// Too long for the quarter search to run.
+  final bool tooLong;
 
   /// Hockey only, and only when four quarters stand out.
   final HsMatch? match;
@@ -183,12 +187,13 @@ Future<HsSessionDetail?> hsLoadSession(
   }
 
   final figures = await figuresOf(row);
-  var fullHr = false;
+  var fullHr = false, tooLong = false;
   HsMatch? match;
   var quarters = const <HsStats>[];
   if (session.kind == 'hockey') {
     final beats = await data.beats(start, end);
     fullHr = beats.length >= (end - start) * kHsMinCoveragePct / 100;
+    tooLong = beats.isNotEmpty && beats.last.sec - beats.first.sec > kHsMaxSearchSec;
     if (fullHr) match = await find(beats);
     quarters = [
       for (final p in match?.quarters ?? const <HsPeriod>[])
@@ -215,6 +220,7 @@ Future<HsSessionDetail?> hsLoadSession(
     end: session.end,
     figures: figures,
     fullHr: fullHr,
+    tooLong: tooLong,
     match: match,
     quarters: quarters,
     move: fixes.isEmpty ? null : hsMove(fixes),

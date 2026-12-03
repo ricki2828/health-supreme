@@ -63,7 +63,7 @@ const int _perMin = 60 ~/ _step;
 const int _dip = 12;
 
 /// Longest session searched: past this it is a forgotten stop, not a match.
-const int _maxSec = 4 * 3600;
+const int kHsMaxSearchSec = 4 * 3600;
 
 /// Fits the shape of a match (four equal quarters, two short breaks and a half
 /// time of at least five minutes) to the heart rate. A placing counts only if
@@ -75,7 +75,7 @@ const int _maxSec = 4 * 3600;
 HsMatch? hsFindQuarters(List<HsBeat> beats, {int minContrast = 15}) {
   if (beats.isEmpty) return null;
   final t0 = beats.first.sec;
-  if (beats.last.sec - t0 > _maxSec) return null;
+  if (beats.last.sec - t0 > kHsMaxSearchSec) return null;
   final bins = (beats.last.sec - t0) ~/ _step + 1;
   if (bins < 60 * _perMin) return null;
   final sum = List<double>.filled(bins, 0), count = List<int>.filled(bins, 0);
