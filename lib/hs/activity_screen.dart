@@ -3,9 +3,13 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:provider/provider.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import '../state/app_state.dart';
 import '../ui2/theme.dart';
+import 'session_detail.dart';
+import 'session_screen.dart';
 import 'activities.dart';
 import 'launch.dart';
 import 'overlay_host.dart';
@@ -117,7 +121,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
                   ),
                 ])),
               ],
-              for (final s in week) ...[const SizedBox(height: S.x3), _row(t, s)],
+              for (final s in week) ...[const SizedBox(height: S.x3), _tappable(t, s)],
               if (week.isEmpty) ...[
                 const SizedBox(height: S.x4),
                 Text('Nothing in the last 7 days.', style: t.label),
@@ -193,6 +197,24 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
           ]),
         ),
     ]));
+  }
+
+  /// Opens the detail when the phone has its own record of the session.
+  Widget _tappable(OverlayTheme t, HsSession s) {
+    final row = _m.localRow(s);
+    if (row == null) return _row(t, s);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        final repo = context.read<AppState>().repo;
+        Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => HsSessionScreen(
+                load: () => hsLoadSession(
+                    HsLocalSessionData((id) async => await repo?.getWorkout(id) ?? <String, dynamic>{}),
+                    row))));
+      },
+      child: _row(t, s),
+    );
   }
 
   Widget _row(OverlayTheme t, HsSession s) {

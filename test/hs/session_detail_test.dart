@@ -1,0 +1,98 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/match.dart';
+import 'package:openstrap_edge/hs/session_detail.dart';
+
+import 'match_test.dart' as m;
+
+/// Edge's session reply, as `getWorkout` shapes it.
+Map<String, dynamic> reply({int coverage = 100, int avg = 143, List<double> z = const [28, 7, 19, 41, 0], int start = 0}) => {
+      'avg_hr': avg,
+      'max_hr': 168,
+      'trace_coverage_pct': coverage,
+      'zone_bands': [
+        for (var i = 0; i < 5; i++) {'zone': i + 1, 'lo': [90, 120, 140, 160, 175][i], 'min': z[i]},
+      ],
+      'hr': [for (var i = 0; i < 100; i++) {'t': start + i * 60, 'v': 130 + i % 30}],
+    };
+
+class FakeData implements HsSessionData {
+  FakeData(this.rows, {this.replies = const {}, this.fail = false, this.rawKept = true});
+  final List<Map<String, dynamic>> rows;
+  final Map<String, Map<String, dynamic>> replies;
+  final bool fail, rawKept;
+
+  @override
+  Future<List<Map<String, dynamic>>> sessions(int from, int to) async =>
+      [for (final r in rows) if ((r['start_ts'] as int) >= from && (r['start_ts'] as int) < to) r];
+
+  @override
+  Future<List<HsBeat>> beats(int from, int to) async => rawKept ? m.beats(m.match, from: from) : [];
+
+  @override
+  Future<Map<String, dynamic>> workout(String id) async => fail
+      ? throw StateError('no reply')
+      : replies[id] ?? reply(start: rows.firstWhere((r) => r['id'] == id)['start_ts'] as int);
+}
+
+Map<String, dynamic> row(String id, int start, {String type = 'hockey', num strain = 12}) => {
+      'id': id,
+      'status': 'done',
+      'type': type,
+      'start_ts': start,
+      'end_ts': start + 105 * 60,
+      'strain': strain,
+    };
+
+Future<HsSessionDetail?> load(FakeData data, Map<String, dynamic> r) =>
+    hsLoadSession(data, r, find: (b) async => hsFindQuarters(b));
+
+void main() {
+  const now = 1795000000, week = 7 * 86400;
+
+  test('compares with the last four of the same kind only', () async {
+    final today = row('now', now, strain: 14.6);
+    final data = FakeData([
+      today,
+      for (var i = 1; i <= 6; i++) row('h$i', now - i * week, strain: i == 1 ? 15 : 10),
+      row('walk', now - 86400, type: 'walking', strain: 20),
+    ]);
+    final d = (await load(data, today))!;
+    expect(d.earlier, hasLength(4));
+    expect(d.compared, ['strain 2nd highest', 'average HR as usual', 'zone 4-5 share as usual']);
+    expect(d.quarters, hasLength(4));
+  });
+
+  test('a partly covered session is not compared on heart rate', () async {
+    final today = row('now', now);
+    final data = FakeData(
+      [today, row('h1', now - week), row('h2', now - 2 * week)],
+      replies: {'now': reply(avg: 150), 'h1': reply(coverage: 20, avg: 100), 'h2': reply(avg: 140)},
+    );
+    final d = (await load(data, today))!;
+    expect(d.compared, contains('average HR +10 (vs 1)'));
+  });
+
+  test('pruned heart rate: Edge\'s figures stay, quarters do not', () async {
+    final today = row('now', now);
+    final d = (await load(FakeData([today], rawKept: false), today))!;
+    expect(d.fullHr, isFalse);
+    expect(d.match, isNull);
+    expect(d.figures.avg, 143);
+    expect(d.figures.curve, isNotEmpty);
+  });
+
+  test('no reply: heart-rate figures unknown; strain still from the row', () async {
+    final today = row('now', now);
+    final d = (await load(FakeData([today], fail: true), today))!;
+    expect(d.figures.zoneMin, isNull);
+    expect(d.figures.avg, isNull);
+    expect(d.figures.strain, 12);
+    expect(d.compared, isEmpty);
+  });
+
+  test('quarters are looked for in hockey only; a live row gives nothing', () async {
+    final walk = row('w', now, type: 'walking');
+    expect((await load(FakeData([walk]), walk))!.match, isNull);
+    expect(await load(FakeData([]), {...walk, 'status': 'live'}), isNull);
+  });
+}
