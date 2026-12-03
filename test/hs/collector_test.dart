@@ -1,0 +1,172 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/data/db.dart';
+import 'package:openstrap_edge/hs/collector.dart';
+import 'package:openstrap_edge/hs/overlay_host.dart';
+import 'package:openstrap_edge/hs/upload_queue.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:supreme_overlay/supreme_overlay.dart';
+
+import 'hs_fakes.dart';
+
+class _Server extends FakeServer {
+  final List<Map<String, Object?>> measured = [];
+  int status = 200;
+
+  @override
+  Future<OverlayReply> send(OverlayRequest r) async {
+    if (!r.path.contains('v1/overlay/measured')) return super.send(r);
+    measured.add(Map<String, Object?>.from(jsonDecode(r.body!) as Map));
+    return OverlayReply(status, '{"status":"applied"}');
+  }
+
+  List<Object?> get days => [for (final m in measured) m['day']]..sort((a, b) => '$a'.compareTo('$b'));
+}
+
+void main() {
+  final today = hsDay(kNow);
+  String ago(int n) => hsDay(kNow, n);
+
+  group('one day', () {
+    test('maps Edge fields; coverage is a percentage', () {
+      final j = hsMeasuredFromDay(fakeDayRow(ago(1)), today: today)!.toJson();
+      expect(j['day'], ago(1));
+      expect(j['source'], 'strap');
+      expect(j['coverage_pct'], 91.0);
+      expect(j['rhr'], 57);
+      expect(j['hrv_ms'], 44.5);
+      expect(j['sleep_min'], 431);
+      expect(j['sleep_mid_min'], 3 * 60);
+      expect(j['steps'], 9000);
+      expect(j['computed_at'], '1970-01-01T00:00:01.000Z');
+    });
+
+    test('today sends no steps; no night means no night key at all', () {
+      expect(hsMeasuredFromDay(fakeDayRow(today), today: today)!.toJson(),
+          isNot(contains('steps')));
+      final j = hsMeasuredFromDay(fakeDayRow(ago(1), night: false), today: today)!.toJson();
+      expect(j.keys, unorderedEquals(['day', 'source', 'computed_at', 'steps']));
+      expect(hsMeasuredFromDay(fakeDayRow(today, night: false), today: today), isNull);
+    });
+
+    test('imported, skipped and half-derived rows are never sent', () {
+      for (final flag in ['imported', 'skipped', 'partial']) {
+        expect(hsMeasuredFromDay({...fakeDayRow(ago(1)), flag: 1}, today: today), isNull, reason: flag);
+      }
+    });
+  });
+
+  group('first link', () {
+    late _Server server;
+    late FakeDays days;
+
+    setUp(() {
+      server = _Server();
+      // 50 earlier nights and today's.
+      days = FakeDays([for (var i = 0; i <= 50; i++) fakeDayRow(ago(i))]);
+    });
+
+    Future<HsOverlayHost> link() async {
+      final host = hostFor(server, MemoryTokens(), days: days);
+      await host.load();
+      await host.startLink();
+      await host.confirm('123456');
+      return host;
+    }
+
+    test('offers the earlier nights; only today goes before the answer', () async {
+      final host = await link();
+      expect(host.backfillNights, 34);
+      expect(server.days, [today]);
+    });
+
+    test('Send: 35 days at most, and nothing twice', () async {
+      final host = await link();
+      await host.answerBackfill(send: true);
+      expect(host.backfillNights, 0);
+      expect(server.days.toSet(), {for (var i = 0; i < 35; i++) ago(i)});
+      expect(server.measured, hasLength(35));
+      await host.collect();
+      expect(server.measured, hasLength(35));
+    });
+
+    test('Not now: earlier nights never go', () async {
+      final host = await link();
+      await host.answerBackfill(send: false);
+      await host.collect();
+      expect(host.backfillNights, 0);
+      expect(server.days, [today]);
+    });
+
+    test('switch off then link again asks again and sends nothing by itself', () async {
+      final host = await link();
+      await host.answerBackfill(send: true);
+      await host.switchOff();
+      expect(host.backfillNights, 0);
+      server.measured.clear();
+      await host.startLink();
+      await host.confirm('123456');
+      expect(host.backfillNights, 34);
+      expect(server.days, [today]);
+    });
+
+    test('the gate going off drops the offer and the backfill', () async {
+      final host = await link();
+      server.status = 404;
+      await host.answerBackfill(send: true);
+      server
+        ..status = 200
+        ..measured.clear();
+      await host.collect();
+      expect(host.backfillNights, 0);
+      expect(server.days, [today]);
+    });
+  });
+
+  test('a re-send after a lost ledger carries the same computed_at', () async {
+    final server = _Server();
+    final days = FakeDays([fakeDayRow(today, computedAt: 123456789)]);
+    for (var i = 0; i < 2; i++) {
+      final queue = HsUploadQueue(transport: server, token: () => 'tok', onUnauthorized: () async {});
+      await HsCollector(days: days, now: () => kNow).collect(queue);
+      await queue.flush();
+    }
+    expect(server.measured, hasLength(2));
+    expect(server.measured[0], server.measured[1]);
+  });
+
+  test('reads a row written by Edge\'s own day writer', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    LocalDb.dbName = 'hs_collector_test.db';
+    final path = p.join(await databaseFactory.getDatabasesPath(), LocalDb.dbName);
+    await databaseFactory.deleteDatabase(path);
+    addTearDown(() async {
+      await LocalDb.close();
+      if (File(path).existsSync()) await databaseFactory.deleteDatabase(path);
+    });
+    final fake = fakeDayRow(ago(1));
+    await LocalDb.putDayResult(
+      dayId: ago(1),
+      algoVersion: 1,
+      payloadJson: fake['payload_json'] as String,
+      windowJson: '{}',
+      rhr: 57.4,
+      rmssd: 44.5,
+    );
+    const source = HsLocalDays();
+    expect((await source.recent(35)).single['day_id'], ago(1));
+    final row = (await source.day(ago(1)))!;
+    final j = hsMeasuredFromDay(row, today: today)!.toJson();
+    expect(j['coverage_pct'], 91.0);
+    expect(j['sleep_min'], 431);
+    expect(j['rhr'], 57);
+    expect(j['steps'], 9000);
+  });
+}

@@ -1,0 +1,233 @@
+// Turns Edge's scored days into measured uploads (A2). Read-only over Edge's
+// tables: no scoring code is touched. Values are health data: nothing is logged,
+// and the ledger holds only dates and timestamps.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import '../data/db.dart';
+import '../data/series_codec.dart';
+import 'upload_queue.dart';
+
+/// Days older than this are never sent, backfill included.
+const int kHsMaxBackfillDays = 35;
+
+abstract interface class HsDaySource {
+  /// Newest first: `day_id`, `computed_at`, `skipped`, `partial`.
+  Future<List<Map<String, dynamic>>> recent(int limit);
+
+  /// The full `day_result` row.
+  Future<Map<String, dynamic>?> day(String dayId);
+}
+
+class HsLocalDays implements HsDaySource {
+  const HsLocalDays();
+
+  @override
+  Future<List<Map<String, dynamic>>> recent(int limit) =>
+      LocalDb.recentDayResultsMeta(limit);
+
+  @override
+  Future<Map<String, dynamic>?> day(String dayId) => LocalDb.dayResult(dayId);
+}
+
+/// `yyyy-mm-dd`, [back] calendar days before [now].
+String hsDay(DateTime now, [int back = 0]) {
+  final d = DateTime(now.year, now.month, now.day - back);
+  return '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+}
+
+DateTime _deviceLocal(int ms) => DateTime.fromMillisecondsSinceEpoch(ms);
+
+/// One strap day as an upload, or null when there is nothing honest to send.
+///
+/// Edge's `day_id` is the date of the wake that opens the day, so the night
+/// values belong to the night ENDING that morning. Steps go only for days
+/// before [today]. Imported (another vendor's), skipped and half-derived rows
+/// are never sent.
+HsMeasured? hsMeasuredFromDay(
+  Map<String, dynamic> row, {
+  required String today,
+  DateTime Function(int ms) local = _deviceLocal,
+}) {
+  final day = row['day_id'];
+  final computedAt = row['computed_at'];
+  if (day is! String || computedAt is! num) return null;
+  if (row['skipped'] == 1 || row['partial'] == 1 || row['imported'] == 1) return null;
+  final payload = SeriesCodec.decodePayloadJson(row['payload_json']);
+  if (payload == null || payload['imported'] == true) return null;
+
+  // An absent metric's `value` is a string, so every level is type-checked.
+  Map<Object?, Object?>? map(Object? v) => v is Map ? v : null;
+  num? n(Object? v) => v is num && v.isFinite ? v : null;
+  final sleep = map(payload['sleep']);
+  final window = map(map(sleep?['window'])?['value']);
+  final acct = map(map(sleep?['accounting'])?['value']);
+  final scalars = map(payload['scalars']);
+
+  final onset = n(window?['onset_ms']), offset = n(window?['offset_ms']);
+  final inBed = n(acct?['in_bed_sec']), observed = n(acct?['observed_in_bed_sec']);
+  final tst = n(acct?['tst_sec']);
+  // Edge's observed share of the window. Unknown means no night at all: a
+  // zero would claim we watched none of it.
+  final coverage = onset == null || offset == null || offset <= onset ||
+          inBed == null || inBed <= 0 || observed == null
+      ? null
+      : 100.0 * observed / inBed;
+  final night = coverage != null;
+  final rhr = night ? n(row['rhr']) ?? n(scalars?['rhr']) : null;
+  final hrv = night ? n(row['rmssd']) ?? n(scalars?['rmssd']) : null;
+  final mid = night ? local(((onset! + offset!) / 2).round()) : null;
+  final steps = day.compareTo(today) < 0 ? n(scalars?['steps']) : null;
+  if (!night && steps == null) return null;
+
+  return HsMeasured(
+    day: day,
+    source: 'strap',
+    computedAt: DateTime.fromMillisecondsSinceEpoch(computedAt.toInt(), isUtc: true),
+    coveragePct: coverage,
+    rhr: rhr?.round(),
+    hrvMs: hrv?.toDouble(),
+    sleepMin: night && tst != null ? (tst / 60).round() : null,
+    sleepMidMin: mid == null ? null : mid.hour * 60 + mid.minute,
+    steps: steps?.round(),
+  );
+}
+
+/// What has been sent, and from which day on. Without a backfill, only days
+/// from the link day are ever sent.
+class HsCollector {
+  HsCollector({required this.days, required this.now, this.file});
+
+  final HsDaySource days;
+  final DateTime Function() now;
+
+  /// Null keeps the ledger in memory (tests).
+  final File? file;
+
+  String? _since;
+  int _offer = 0;
+  final Map<String, String> _sent = {};
+  bool _loaded = false;
+  Future<void> _running = Future<void>.value();
+
+  /// Nights the one-time backfill would send; 0 when nothing is on offer.
+  int get offer => _offer;
+
+  Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final f = file;
+      if (f == null || !await f.exists()) return;
+      final j = jsonDecode(await f.readAsString()) as Map;
+      _since = j['since'] as String?;
+      _offer = (j['offer'] as num?)?.toInt() ?? 0;
+      _sent.addAll(Map<String, String>.from(j['sent'] as Map));
+    } catch (_) {
+      // A damaged ledger starts again from today: never a silent backfill.
+      _since = null;
+      _offer = 0;
+      _sent.clear();
+    }
+  }
+
+  Future<void> _persist() async {
+    final f = file;
+    if (f == null) return;
+    if (_since == null) {
+      if (await f.exists()) await f.delete();
+      return;
+    }
+    await f.writeAsString(jsonEncode({'since': _since, 'offer': _offer, 'sent': _sent}));
+  }
+
+  String get _oldest => hsDay(now(), kHsMaxBackfillDays - 1);
+
+  Future<List<Map<String, dynamic>>> _window(String from) async {
+    final today = hsDay(now());
+    return [
+      for (final r in await days.recent(kHsMaxBackfillDays))
+        if (r['day_id'] case final String d
+            when d.compareTo(from) >= 0 && d.compareTo(today) <= 0)
+          r,
+    ];
+  }
+
+  /// A new link: from today on, and offer the earlier nights once.
+  Future<void> begin() async {
+    await load();
+    _since = hsDay(now());
+    _sent.clear();
+    var nights = 0;
+    for (final r in await _window(_oldest)) {
+      final id = r['day_id'] as String;
+      if (id == _since) continue; // today goes either way
+      final row = await days.day(id);
+      if (row == null) continue;
+      if (hsMeasuredFromDay(row, today: _since!)?.coveragePct != null) nights++;
+    }
+    _offer = nights;
+    await _persist();
+  }
+
+  /// The runner's answer to the offer.
+  Future<void> answer({required bool send}) async {
+    if (_offer == 0) return;
+    if (send) _since = _oldest;
+    _offer = 0;
+    await _persist();
+  }
+
+  /// Forget the link: the next one asks again.
+  Future<void> reset() async {
+    await load();
+    _since = null;
+    _offer = 0;
+    _sent.clear();
+    await _persist();
+  }
+
+  /// The server said the overlay is off: nothing earlier is ever sent for this
+  /// link unless the runner links again.
+  Future<void> restartFromToday() async {
+    await load();
+    _since = hsDay(now());
+    _offer = 0;
+    _sent.clear();
+    await _persist();
+  }
+
+  /// Queues every day that is new or recomputed since it was last queued.
+  /// Calls run one after another, so one made after an answer sees it.
+  Future<void> collect(HsUploadQueue queue) {
+    final next = _running.then((_) => _collect(queue));
+    _running = next.catchError((_) {});
+    return next;
+  }
+
+  Future<void> _collect(HsUploadQueue queue) async {
+    await load();
+    // Linked before this collector existed: the same as a first link.
+    if (_since == null) await begin();
+    final today = hsDay(now()), since = _since!;
+    final from = since.compareTo(_oldest) > 0 ? since : _oldest;
+    var changed = false;
+    for (final r in await _window(from)) {
+      final id = r['day_id'] as String;
+      // A finished day is sent again once, now with its steps.
+      final stamp = '${r['computed_at']}|${id.compareTo(today) < 0}';
+      if (_sent[id] == stamp) continue;
+      final row = await days.day(id);
+      final m = row == null ? null : hsMeasuredFromDay(row, today: today);
+      if (m == null) continue;
+      if (!await queue.addMeasured(m)) break;
+      _sent[id] = stamp;
+      changed = true;
+    }
+    // Unlinked or reset while reading: write nothing back.
+    if (changed && _since == since) await _persist();
+  }
+}

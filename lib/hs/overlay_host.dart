@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import 'collector.dart';
 import 'upload_queue.dart';
 
 const String kHsCompanionUrl = 'https://companion.taiaroa.xyz';
@@ -76,7 +77,15 @@ class HsOverlayHost extends ChangeNotifier {
     required Directory? dataDir,
     OverlayStateStore? stateStore,
     DateTime Function()? now,
+    HsDaySource? days,
   }) {
+    collector = days == null
+        ? null
+        : HsCollector(
+            days: days,
+            now: now ?? DateTime.now,
+            file: dataDir == null ? null : File('${dataDir.path}/upload_ledger.json'),
+          );
     controller = OverlayController(
       client: OverlayClient(
         transport: _SourceTap(transport, _saveSources),
@@ -92,8 +101,27 @@ class HsOverlayHost extends ChangeNotifier {
       transport: transport,
       token: () => _token,
       onUnauthorized: _unlink,
+      onGateOff: () async => collector?.restartFromToday(),
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
     );
+  }
+
+  /// Null where there is no database to read (most tests).
+  late final HsCollector? collector;
+
+  /// Nights on offer for the one-time backfill; 0 for none.
+  int get backfillNights => linked ? collector?.offer ?? 0 : 0;
+
+  Future<void> answerBackfill({required bool send}) => _guard(() async {
+        await collector?.answer(send: send);
+        if (send) await _sendUploads();
+      });
+
+  /// Edge has scored something new.
+  Future<void> collect() async {
+    if (!loaded || !linked) return;
+    await _sendUploads();
+    notifyListeners();
   }
 
   /// Set by main() once storage is ready, so screens listen for it. Null in
@@ -156,6 +184,7 @@ class HsOverlayHost extends ChangeNotifier {
     loaded = true;
     controller.enabled = linked;
     await uploads.load();
+    await collector?.load();
     if (linked) await _loadSources();
     notifyListeners();
     if (linked) {
@@ -170,8 +199,19 @@ class HsOverlayHost extends ChangeNotifier {
     await _sendUploads();
   }
 
-  Future<void> _sendUploads() =>
-      controller.serverOff ? uploads.clear() : uploads.flush();
+  Future<void> _sendUploads() async {
+    if (controller.serverOff) {
+      await uploads.clear();
+      await collector?.restartFromToday();
+      return;
+    }
+    try {
+      await collector?.collect(uploads);
+    } catch (_) {
+      // An unreadable day must not stop what is already queued.
+    }
+    await uploads.flush();
+  }
 
   Future<OverlayReply?> _post(String path, Map<String, Object?> body) async {
     try {
@@ -237,6 +277,11 @@ class HsOverlayHost extends ChangeNotifier {
         _token = token;
         enrolment = null;
         await _turnOn();
+        try {
+          await collector?.begin();
+          // Today goes at once; earlier nights wait for the answer.
+          await _sendUploads();
+        } catch (_) {}
       });
 
   Future<void> retryOn() => _guard(_turnOn);
@@ -317,6 +362,7 @@ class HsOverlayHost extends ChangeNotifier {
     controller.enabled = false;
     await controller.clearLocal();
     await uploads.clear();
+    await collector?.reset();
     await _clearSources();
     await tokens.delete();
     notifyListeners();

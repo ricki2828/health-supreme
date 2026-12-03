@@ -16,7 +16,7 @@ class HsMeasured {
     required this.day,
     required this.source,
     required this.computedAt,
-    required this.coveragePct,
+    this.coveragePct,
     this.rhr,
     this.hrvMs,
     this.sleepMin,
@@ -28,9 +28,10 @@ class HsMeasured {
   final String day, source;
   final DateTime computedAt;
 
-  /// Sleep-window minutes with heart rate, as a share of the window. Required
-  /// for every source: the server never counts a night without it.
-  final double coveragePct;
+  /// Sleep-window minutes with heart rate, as a share of the window. Without it
+  /// the body carries no night value at all (steps only): the server never
+  /// counts a night that lacks it.
+  final double? coveragePct;
   final int? rhr, sleepMin, sleepMidMin, steps;
   final double? hrvMs;
 
@@ -39,16 +40,21 @@ class HsMeasured {
       'day': day,
       'source': source,
       'computed_at': computedAt.toUtc().toIso8601String(),
-      'coverage_pct': coveragePct.isFinite ? coveragePct.clamp(0, 100) : 0,
     };
+    final coverage = coveragePct;
+    if (coverage != null) {
+      out['coverage_pct'] = coverage.isFinite ? coverage.clamp(0, 100) : 0;
+    }
     void put(String key, num? v, num min, num max) {
       if (v != null && v >= min && v <= max) out[key] = v;
     }
 
-    put('rhr', rhr, 30, 120);
-    put('hrv_ms', hrvMs, 5, 250);
-    put('sleep_min', sleepMin, 0, 960);
-    put('sleep_mid_min', sleepMidMin, 0, 1439);
+    if (coverage != null) {
+      put('rhr', rhr, 30, 120);
+      put('hrv_ms', hrvMs, 5, 250);
+      put('sleep_min', sleepMin, 0, 960);
+      put('sleep_mid_min', sleepMidMin, 0, 1439);
+    }
     put('steps', steps, 0, 150000);
     return out;
   }
@@ -59,12 +65,14 @@ class HsUploadQueue {
     required this.transport,
     required this.token,
     required this.onUnauthorized,
+    this.onGateOff,
     this.file,
   });
 
   final OverlayTransport transport;
   final String? Function() token;
   final Future<void> Function() onUnauthorized;
+  final Future<void> Function()? onGateOff;
 
   /// Null keeps the queue in memory (tests).
   final File? file;
@@ -104,11 +112,12 @@ class HsUploadQueue {
   }
 
   /// Queued only while linked: nothing is collected for later backfill.
-  Future<void> addMeasured(HsMeasured m) async {
-    if (token() == null || _stopped) return;
+  Future<bool> addMeasured(HsMeasured m) async {
+    if (token() == null || _stopped) return false;
     _items['measured:${m.day}:${m.source}'] =
         (path: '/v1/overlay/measured', body: m.toJson());
     await _persist();
+    return true;
   }
 
   Future<void> flush() => _flushing ??= _flush().whenComplete(() => _flushing = null);
@@ -142,6 +151,7 @@ class HsUploadQueue {
           await _persist();
         case 404:
           await clear(); // the gate is off: drop everything, never backfill
+          await onGateOff?.call();
           return;
         case 401:
           await onUnauthorized();
