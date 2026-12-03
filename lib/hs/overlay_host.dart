@@ -33,10 +33,11 @@ class HsTransport implements OverlayTransport {
   @override
   Future<OverlayReply> send(OverlayRequest request) async {
     try {
-      final r = http.Request(
-        request.method,
-        Uri.parse('$kHsCompanionUrl/${request.path.replaceFirst(RegExp('^/'), '')}'),
-      )
+      var path = request.path.replaceFirst(RegExp('^/'), '');
+      // The week holds only the caller's own rows unless asked: the hub shows
+      // Run's slots too.
+      if (request.method == 'GET' && path == 'v1/overlay') path += '?with=others';
+      final r = http.Request(request.method, Uri.parse('$kHsCompanionUrl/$path'))
         ..followRedirects = false
         ..headers.addAll(request.headers);
       if (request.body != null) r.bodyBytes = utf8.encode(request.body!);
