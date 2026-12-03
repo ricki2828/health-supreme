@@ -3,16 +3,25 @@ library;
 
 import 'collector.dart';
 import 'overnight_nights.dart';
+import 'overnight_policy.dart';
 import 'overnight_service.dart';
 import 'upload_queue.dart';
 
 /// The upload body for [night] on its wake date [day], or null when it should
-/// not be sent: too thin, or today's before the capture window has closed.
-HsMeasured? hsApproxMeasured(String day, HrOnlyNight night, DateTime now) {
-  if (!night.sendable) return null;
+/// not be sent: capture switched off, too thin or short, or today's before noon,
+/// which leaves a delayed offload time to score the night properly.
+///
+/// No sleep length: heart rate alone cannot take the time awake out of it.
+HsMeasured? hsApproxMeasured(
+  String day,
+  HrOnlyNight night,
+  DateTime now,
+  OvernightMode mode,
+) {
+  if (mode == OvernightMode.off || !night.sendable) return null;
   final date = DateTime.tryParse(day);
   if (date == null ||
-      now.isBefore(DateTime(date.year, date.month, date.day, 10))) {
+      now.isBefore(DateTime(date.year, date.month, date.day, 12))) {
     return null;
   }
   final mid = DateTime.fromMillisecondsSinceEpoch(
@@ -28,13 +37,18 @@ HsMeasured? hsApproxMeasured(String day, HrOnlyNight night, DateTime now) {
     ),
     coveragePct: night.coveragePct,
     rhr: night.rhr,
-    sleepMin: night.sleepMin,
     sleepMidMin: mid.hour * 60 + mid.minute,
   );
 }
 
 /// The [HsApproxNight] hook. Null fast for a day with no overnight file.
 Future<HsMeasured?> hsHrOnlyNight(String day) async {
-  final night = await OvernightStore(await overnightDir()).night(day);
-  return night == null ? null : hsApproxMeasured(day, night, DateTime.now());
+  final mode = await overnightMode();
+  if (mode == OvernightMode.off) return null;
+  final night = await OvernightStore(
+    await overnightDir(),
+  ).night(day, await overnightWindow(day));
+  return night == null
+      ? null
+      : hsApproxMeasured(day, night, DateTime.now(), mode);
 }

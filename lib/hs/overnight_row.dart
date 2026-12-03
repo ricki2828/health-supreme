@@ -61,6 +61,15 @@ class HsOvernightRow extends StatefulWidget {
 class _HsOvernightRowState extends State<HsOvernightRow> {
   OvernightMode? _mode;
   HrOnlyNight? _night;
+  bool _force = false;
+
+  Future<void> _toggleForce() async {
+    final next = !_force;
+    setState(() => _force = next);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(kOvernightForcePref, next);
+    hsOvernightPoke();
+  }
 
   @override
   void initState() {
@@ -74,7 +83,10 @@ class _HsOvernightRowState extends State<HsOvernightRow> {
       if (mounted) setState(() => _mode = mode);
       final night = await OvernightStore(
         await overnightDir(),
-      ).night(todayLabel());
+      ).night(todayLabel(), await overnightWindow(todayLabel()));
+      final prefs = await SharedPreferences.getInstance();
+      final force = prefs.getBool(kOvernightForcePref) ?? false;
+      if (mounted) setState(() => _force = force);
       if (mounted) setState(() => _night = night);
     } catch (_) {
       // The row is optional.
@@ -87,10 +99,23 @@ class _HsOvernightRowState extends State<HsOvernightRow> {
     setState(() => _mode = next);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(kOvernightModePref, next.name);
+    hsOvernightPoke();
   }
 
   @override
   Widget build(BuildContext context) => _mode == null
       ? const SizedBox.shrink()
-      : HsOvernightRowView(mode: _mode!, night: _night, onTap: _cycle);
+      : Column(
+          children: [
+            HsOvernightRowView(mode: _mode!, night: _night, onTap: _cycle),
+            SetRow(
+              LucideIcons.flaskConical,
+              C.blue,
+              'Record heart rate now (test)',
+              value: _force ? 'On' : 'Off',
+              chevron: false,
+              onTap: _toggleForce,
+            ),
+          ],
+        );
 }

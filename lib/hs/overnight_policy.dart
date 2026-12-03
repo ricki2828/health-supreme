@@ -51,6 +51,39 @@ bool wantsOvernightHr({
   return mode == OvernightMode.always || offloadFailing;
 }
 
+/// The window for a wake date: from 21:00 to an hour after the user's wake
+/// alarm for that day, when it is a morning one. [OvernightWindow.fallback]
+/// otherwise. The app has no bedtime setting to read.
+OvernightWindow overnightWindowForAlarm(int? wakeMin) =>
+    wakeMin == null || wakeMin < 3 * 60 || wakeMin > 13 * 60
+    ? OvernightWindow.fallback
+    : OvernightWindow(OvernightWindow.fallback.startMin, wakeMin + 60);
+
+/// Epoch seconds the window covers for the wake date [day] ('yyyy-mm-dd').
+(int, int) overnightSpan(String day, OvernightWindow window) {
+  final d = DateTime.parse(day);
+  final end =
+      DateTime(d.year, d.month, d.day, 0, window.endMin)
+          .millisecondsSinceEpoch ~/
+      1000;
+  return (end - window.lengthMin * 60, end);
+}
+
+/// How long to sleep before looking again.
+Duration overnightRecheck({
+  required OvernightWindow window,
+  required int minuteOfDay,
+  required OvernightMode mode,
+  required bool wanted,
+}) {
+  if (wanted) return const Duration(minutes: 1);
+  if (mode != OvernightMode.off && window.contains(minuteOfDay)) {
+    return const Duration(minutes: 30);
+  }
+  final toStart = (window.startMin - minuteOfDay) % _day;
+  return Duration(minutes: toStart == 0 ? _day : toStart);
+}
+
 /// Share (0-100) of the seconds in [fromSec, toSec) that have a heart rate.
 /// [hrSecs] are the epoch seconds of samples with HR above zero.
 double hrCoveragePct(Iterable<int> hrSecs, int fromSec, int toSec) {

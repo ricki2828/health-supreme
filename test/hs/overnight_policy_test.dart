@@ -51,6 +51,31 @@ void main() {
     expect(dead(null, locked: true), isFalse);
   });
 
+  test('a morning wake alarm ends the window an hour later', () {
+    expect(overnightWindowForAlarm(at(6, 30)).endMin, at(7, 30));
+    expect(overnightWindowForAlarm(null).endMin, at(10));
+    expect(overnightWindowForAlarm(at(15)).endMin, at(10));
+    final (from, to) = overnightSpan('2026-12-04', night);
+    expect(to - from, 13 * 3600);
+  });
+
+  test('sleeps to the next window start when there is nothing to do', () {
+    Duration next(OvernightMode mode, int minute, {bool wanted = false}) =>
+        overnightRecheck(
+          window: night,
+          minuteOfDay: minute,
+          mode: mode,
+          wanted: wanted,
+        );
+    expect(next(OvernightMode.auto, at(12)), const Duration(hours: 9));
+    expect(next(OvernightMode.auto, at(23)), const Duration(minutes: 30));
+    expect(next(OvernightMode.off, at(23)), const Duration(hours: 22));
+    expect(
+      next(OvernightMode.always, at(23), wanted: true),
+      const Duration(minutes: 1),
+    );
+  });
+
   test('the debug switch forces it on at any hour', () {
     expect(
       wantsOvernightHr(

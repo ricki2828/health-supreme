@@ -10,6 +10,7 @@
 //   not paired → Pairing (LOCAL device pref)
 //   else       → main Shell (auto-connect saved band, drain, go live)
 
+import '../hs/overnight_radio.dart';
 import '../hs/reset.dart';
 import '../hs/start.dart';
 import '../hs_flags.dart';
@@ -2262,6 +2263,7 @@ class AppState extends ChangeNotifier {
       // nothing new and keeps both signals consistent with each other.
       isForegroundActive: () => !_background,
     );
+    hsEngine = engine;
     _bandHost = _newPrimaryBandHost();
     // Seed the engine's link-power state (issue #200). `setBackground` is
     // otherwise only called on TRANSITIONS, and a headless start begins

@@ -995,6 +995,15 @@ class _FbpGattOps implements GattBootstrapOps {
   }
 }
 
+/// A live [BleEngine.subscribeStandardHr].
+class StandardHrSubscription {
+  StandardHrSubscription._(this.done, this.close);
+
+  /// Completes when the link goes, or after [close].
+  final Future<void> done;
+  final Future<void> Function() close;
+}
+
 class BleEngine {
   final SampleSink onRecord;
   final StateSink onState;
@@ -4034,6 +4043,12 @@ class BleEngine {
     final services =
         await device.discoverServices().timeout(_serviceDiscoveryTimeout);
     _logGattTable(services);
+    _standardHr = null;
+    for (final s in services) {
+      for (final c in s.characteristics) {
+        if (c.uuid.str128 == kHeartRateMeasurementUuid) _standardHr = c;
+      }
+    }
     // Pin the band from whichever registered service the peripheral exposes.
     // This drives the frame header/CRC, command envelope, ACK, and record
     // decode for the session.
@@ -9347,6 +9362,67 @@ class BleEngine {
   }
 
   /// Idempotent, intentional teardown. Safe to call repeatedly.
+  // ── standard Heart Rate service, for a consumer outside the engine ──────────
+  /// 0x2A37 as the last discovery found it.
+  BluetoothCharacteristic? _standardHr;
+
+  /// Ends of the live [subscribeStandardHr] subscriptions, run on teardown.
+  final List<void Function()> _standardHrEnds = [];
+
+  /// Notifications from the standard Heart Rate service on the CURRENT ready
+  /// link, reusing its discovery. Never connects, never discovers: null when
+  /// there is no ready link or the band has no such characteristic. The only
+  /// write is the notification enable, serialised with every other link
+  /// operation.
+  Future<StandardHrSubscription?> subscribeStandardHr(
+    void Function(List<int> value) onValue,
+  ) => _locked(() async {
+    final session = _session;
+    final c = _standardHr;
+    if (session == null ||
+        c == null ||
+        !isConnected ||
+        session.closing ||
+        c.remoteId != session.device.remoteId) {
+      return null;
+    }
+    final values = c.onValueReceived.listen(onValue);
+    session.subs.add(values);
+    final done = Completer<void>();
+    void end() {
+      if (!done.isCompleted) done.complete();
+    }
+
+    _standardHrEnds.add(end);
+    Future<void> drop() async {
+      _standardHrEnds.remove(end);
+      session.subs.remove(values);
+      await values.cancel();
+      end();
+    }
+
+    try {
+      await c.setNotifyValue(true).timeout(_notifySetupTimeout);
+    } catch (e) {
+      _log('[hr-std] subscribe failed: $e');
+      await drop();
+      return null;
+    }
+    if (_session != session || session.closing) {
+      await drop();
+      return null;
+    }
+    return StandardHrSubscription._(done.future, () => _locked(() async {
+      await drop();
+      if (_session != session || !session.connected || session.closing) return;
+      try {
+        await c.setNotifyValue(false).timeout(_notifySetupTimeout);
+      } catch (e) {
+        _log('[hr-std] unsubscribe failed: $e');
+      }
+    }));
+  });
+
   Future<void> disconnect() => _locked(() async {
     // Desired is forced to OFF for the shutdown reconcile AND the teardown, so
     // an owner change cannot re-arm the closing link in either await window.
@@ -9409,6 +9485,10 @@ class BleEngine {
     _highFreqUntil = null;
     _imuDirty = false;
     _hrDirty = false;
+    for (final end in List.of(_standardHrEnds)) {
+      end();
+    }
+    _standardHrEnds.clear();
     // Per-link state: Android resets the connection interval on every new GATT
     // connection, so a remembered priority would make the next link skip its
     // request. The battery stamp resets too — a fresh session should read the

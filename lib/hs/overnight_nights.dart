@@ -35,6 +35,7 @@ class HrOnlyNight {
   /// Median five-minute RMSSD, for display only: not yet checked against a
   /// motion-scored night, so it is not to be uploaded.
   final double? hrvMs;
+  /// Share of the capture window with a heart rate, not of the dip.
   final double coveragePct;
 
   const HrOnlyNight({
@@ -44,9 +45,6 @@ class HrOnlyNight {
     required this.hrvMs,
     required this.coveragePct,
   });
-
-  /// Time between falling and rising heart rate. Includes any wake in bed.
-  int get sleepMin => (offsetSec - onsetSec) ~/ 60;
 
   Map<String, Object?> _toJson() => {
     'on': onsetSec,
@@ -66,8 +64,8 @@ class HrOnlyNight {
           coveragePct: (j['cov'] as num).toDouble(),
         );
 
-  /// A thinner night is shown, but not sent as measured.
-  bool get sendable => coveragePct >= 60;
+  /// A thinner or shorter night is shown, but not sent as measured.
+  bool get sendable => coveragePct >= 60 && offsetSec - onsetSec >= 3 * 3600;
 }
 
 const int _blockSec = 300;
@@ -76,12 +74,18 @@ const int _blockSec = 300;
 /// still reads as sleep. Its seconds count as missing.
 const int _bridgeDropoutSec = 3 * 3600;
 
-/// The night in [samples], or null when there is no convincing heart-rate dip.
-/// [wakingHr] anchors the dip; without it the highest tenth of [samples] does.
-HrOnlyNight? hrOnlyNightFrom(List<HrSample> samples, {List<double>? wakingHr}) {
+/// The night in the capture window [fromSec, toSec) of [samples], or null when
+/// there is no convincing heart-rate dip. [wakingHr] anchors the dip; without
+/// it the highest tenth of the window's samples does.
+HrOnlyNight? hrOnlyNightFrom(
+  List<HrSample> samples, {
+  required int fromSec,
+  required int toSec,
+  List<double>? wakingHr,
+}) {
   final bySec = <int, HrSample>{
     for (final s in samples)
-      if (s.hr > 0) s.sec: s,
+      if (s.hr > 0 && s.sec >= fromSec && s.sec < toSec) s.sec: s,
   };
   if (bySec.isEmpty) return null;
   final secs = bySec.keys.toList()..sort();
@@ -122,7 +126,7 @@ HrOnlyNight? hrOnlyNightFrom(List<HrSample> samples, {List<double>? wakingHr}) {
     offsetSec: to,
     rhr: lowest.round(),
     hrvMs: rmssds.isEmpty ? null : rmssds[rmssds.length ~/ 2],
-    coveragePct: hrCoveragePct(secs, from, to),
+    coveragePct: hrCoveragePct(secs, fromSec, toSec),
   );
 }
 
@@ -194,10 +198,11 @@ class OvernightStore {
   /// The day's night. Scoring a full night is slow and the uploader asks for
   /// every day it may send, so the answer is kept beside the samples until the
   /// file grows.
-  Future<HrOnlyNight?> night(String day) async {
+  Future<HrOnlyNight?> night(String day, OvernightWindow window) async {
     final f = _file(day);
     if (!await f.exists()) return null;
-    final length = await f.length();
+    final (fromSec, toSec) = overnightSpan(day, window);
+    final length = '${await f.length()}|$fromSec|$toSec';
     final cache = File('${dir.path}/night-$day.json');
     try {
       final j = jsonDecode(await cache.readAsString()) as Map;
@@ -208,7 +213,9 @@ class OvernightStore {
       // No cache yet, or a damaged one.
     }
     final samples = await read(day);
-    final night = await Isolate.run(() => hrOnlyNightFrom(samples));
+    final night = await Isolate.run(
+      () => hrOnlyNightFrom(samples, fromSec: fromSec, toSec: toSec),
+    );
     await cache.writeAsString(
       jsonEncode({'length': length, 'night': night?._toJson()}),
     );

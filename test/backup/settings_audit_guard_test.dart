@@ -70,6 +70,7 @@ const _mustTravel = {
 };
 
 const _mustStay = {
+  'hs_overnight_force',
   'device_alerts.low_armed',
   'install_device_id', 'paired_remote_id', 'paired_serial', 'paired_generation',
   'paired_worn_on', 'ble.ask_add_pending',
@@ -111,6 +112,7 @@ const _dynamicExamples = {
 // Runtime arguments and aliased constants the literal scanner cannot resolve.
 // Empty lists are delegating writers, audited at their owning call sites.
 const _indirectKeys = <String, List<String>>{
+  'lib/hs/overnight_row.dart:kOvernightForcePref': ['hs_overnight_force'],
   'lib/hs/overnight_row.dart:kOvernightModePref': ['hs_overnight_mode'],
   'lib/ai/briefing.dart:_slotKey(b.period)': ['ai.briefing.morning'],
   'lib/ecg/ecg_guard_store.dart:guardKey(serial)': ['ecg.guard.MG123'],
