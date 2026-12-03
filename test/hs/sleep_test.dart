@@ -85,4 +85,16 @@ void main() {
       }
     }
   });
+
+  // The daybook's directory is Android's internal files dir (domain "file").
+  test('backup and device transfer take no files', () {
+    expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(),
+        contains('android:allowBackup="false"'));
+    final rules = File('android/app/src/main/res/xml/data_extraction_rules.xml').readAsStringSync();
+    for (final section in ['cloud-backup', 'device-transfer']) {
+      final body = rules.split('<$section>')[1].split('</$section>').first;
+      expect(body, contains('<exclude domain="file" />'), reason: section);
+      expect(body, isNot(contains('<include')), reason: section);
+    }
+  });
 }
