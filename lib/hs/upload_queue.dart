@@ -65,6 +65,7 @@ class HsUploadQueue {
     required this.transport,
     required this.token,
     required this.onUnauthorized,
+    this.onGateStop,
     this.onGateOff,
     this.file,
   });
@@ -72,6 +73,8 @@ class HsUploadQueue {
   final OverlayTransport transport;
   final String? Function() token;
   final Future<void> Function() onUnauthorized;
+  /// Called before the queue is cleared; must not fail or wait.
+  final void Function()? onGateStop;
   final Future<void> Function()? onGateOff;
 
   /// Null keeps the queue in memory (tests).
@@ -154,9 +157,15 @@ class HsUploadQueue {
           if (identical(_items[key]?.body, item.body)) _items.remove(key);
           await _persist();
         case 404:
-          // The gate is off: stop the collector first, then drop everything.
-          await onGateOff?.call();
+          // The gate is off. The queued health data goes first; saving that
+          // fact comes second, so a failed write cannot leave data queued.
+          onGateStop?.call();
           await clear();
+          try {
+            await onGateOff?.call();
+          } on FileSystemException {
+            // Still off in memory.
+          }
           return;
         case 401:
           await onUnauthorized();

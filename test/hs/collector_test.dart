@@ -150,7 +150,8 @@ void main() {
   test('approximate nights fill only days Edge scored no night, once', () async {
     final server = _Server();
     final queue = HsUploadQueue(transport: server, token: () => 'tok', onUnauthorized: () async {});
-    final days = FakeDays([fakeDayRow(today), fakeDayRow(ago(1), night: false)]);
+    // ago(4) gives the offer something to count: approximate nights are not.
+    final days = FakeDays([fakeDayRow(today), fakeDayRow(ago(1), night: false), fakeDayRow(ago(4))]);
     HsMeasured approx(String day) => HsMeasured(
         day: day, source: 'strap', computedAt: DateTime.utc(2026, 11, 24), coveragePct: 70, rhr: 55);
     final collector = HsCollector(
@@ -184,6 +185,28 @@ void main() {
     await collector.begin();
     await collector.collect(queue);
     expect(queue.length, 0);
+  });
+
+  test('a 404 empties the queue even if saving the gate-off fails', () async {
+    final server = _Server()..status = 404;
+    final queue = HsUploadQueue(
+        transport: server,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+        onGateOff: () async => throw const FileSystemException('disk full'));
+    await queue.addMeasured(hsMeasuredFromDay(fakeDayRow(today), today: today, now: kNow)!);
+    await queue.flush();
+    expect(queue.length, 0);
+  });
+
+  test('approximate nights are not counted in the offer', () async {
+    final collector = HsCollector(
+        days: FakeDays([]),
+        now: () => kNow,
+        approx: (day) async =>
+            HsMeasured(day: day, source: 'strap', computedAt: kNow, coveragePct: 70));
+    await collector.begin();
+    expect(collector.offer, 0);
   });
 
   test('a permanent error drops that item instead of blocking the queue', () async {

@@ -222,7 +222,7 @@ class HsCollector {
       final row = rows.contains(id) ? await days.day(id) : null;
       final scored = row != null &&
           hsMeasuredFromDay(row, today: _since!, now: now())?.coveragePct != null;
-      if (scored || await approx?.call(id) != null) nights++;
+      if (scored) nights++;
     }
     _offer = nights;
     await _persist();
@@ -250,6 +250,12 @@ class HsCollector {
 
   /// The server said the overlay is off: nothing earlier is ever sent for this
   /// link unless the runner links again.
+  /// Synchronous: nothing more is queued from this moment. [gateOff] saves it.
+  void stop() {
+    _epoch++;
+    _off = true;
+  }
+
   Future<void> gateOff() async {
     _epoch++;
     await load();
