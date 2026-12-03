@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../ui2/theme.dart';
 import 'health_age_tile.dart';
+import 'collector.dart';
 import 'overlay_host.dart';
 
 OverlayTheme hsOverlayTheme(BuildContext c) {
@@ -111,6 +112,10 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (h.controller.visible) ...[
+                  if (h.backfillNights > 0) ...[
+                    _backfillCard(h, t),
+                    const SizedBox(height: S.x3),
+                  ],
                   HsHealthAgeTile(controller: h.controller, sources: h.factorSources),
                   const SizedBox(height: S.x3),
                   CheckinCard(controller: h.controller),
@@ -128,6 +133,43 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
           ),
         );
       },
+    );
+  }
+
+  /// Asked once per link. Nothing earlier is sent without "Send".
+  Widget _backfillCard(HsOverlayHost h, OverlayTheme t) {
+    final n = h.backfillNights;
+    return Container(
+      padding: const EdgeInsets.all(S.x4),
+      decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Send your last ${n == 1 ? 'night' : '$n nights'} '
+            '(max $kHsMaxBackfillDays) to your server?',
+            style: t.title,
+          ),
+          const SizedBox(height: S.x3),
+          Wrap(
+            spacing: S.x3,
+            children: [
+              FilledButton(
+                autofocus: true,
+                style: FilledButton.styleFrom(
+                    backgroundColor: t.accent, foregroundColor: t.onAccent),
+                onPressed: h.busy ? null : () => h.answerBackfill(send: true),
+                child: const Text('Send'),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: const Color(0xFF9AA1AD)),
+                onPressed: h.busy ? null : () => h.answerBackfill(send: false),
+                child: const Text('Not now'),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

@@ -1,6 +1,7 @@
 // Run by the CI "goldens" job, not by the test shards (no _test suffix).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/collector.dart';
 import 'package:openstrap_edge/hs/today_section.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 
@@ -22,11 +23,11 @@ void main() {
   setUpAll(loadFonts);
 
   Future<void> shot(WidgetTester tester, String name, FakeServer server, MemoryTokens tokens,
-      {double textScale = 1}) async {
+      {double textScale = 1, HsDaySource? days}) async {
     tester.view.physicalSize = const Size(412 * 2, 915 * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
-    final host = hostFor(server, tokens);
+    final host = hostFor(server, tokens, days: days);
     await tester.runAsync(host.load);
     await tester.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -56,5 +57,6 @@ void main() {
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/why_sheet.png'));
   });
   testWidgets('linked with a Health Age', (t) => shot(t, 'today_overlay', FakeServer(healthAge: _healthAge), MemoryTokens('tok')));
+  testWidgets('first link: backfill offer', (t) => shot(t, 'today_backfill', FakeServer(healthAge: _healthAge), MemoryTokens('tok'), days: FakeDays.nights(12)));
   testWidgets('not linked', (t) => shot(t, 'today_link', FakeServer(), MemoryTokens()));
 }

@@ -75,11 +75,14 @@ class HsImportGuard {
             '(${LocalDb.schemaVersion}). Update this app first.');
       }
       final db = await LocalDb.instance;
-      final days = await db.rawQuery('SELECT COUNT(*) AS n FROM day_result');
-      if (days.single['n'] != 0) {
-        return const HsImportCheck.refused(
-            'This app already holds scored days. Import merges, so clear this '
-            "app's data first and import before anything else.");
+      for (final table in const ['day_result', 'sessions', 'journal']) {
+        final rows = await db.rawQuery('SELECT COUNT(*) AS n FROM $table');
+        if (rows.single['n'] != 0) {
+          return const HsImportCheck.refused(
+              'This app already holds days, workouts or journal entries. Import '
+              "merges, so clear this app's data first and import before "
+              'anything else.');
+        }
       }
       return HsImportCheck.ok(counts);
     } catch (_) {

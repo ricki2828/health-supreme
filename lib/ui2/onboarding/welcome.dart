@@ -8,7 +8,6 @@
 // An import that silently drops rows is worse than one that refuses them, so
 // [ImportOutcome] carries what the source cost us and [WelcomeView] renders it.
 
-import '../../hs/import_guard.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -21,6 +20,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
+import '../../hs/import_guard.dart';
 import '../../import/backup_crypto.dart';
 import '../../import/import_container.dart';
 import '../../import/journal_csv_import.dart';
@@ -484,7 +484,13 @@ Future<ImportOutcome> runImport(
           continue;
         }
         days += await app.importEdgeBackup(p);
-        if (guard != null) hsCounts = await guard.report(check!.source!);
+        if (guard != null) {
+          // The rows are in: a failed count must not report the file as
+          // failed, or the retry is refused as "already holds".
+          try {
+            hsCounts = await guard.report(check!.source!);
+          } catch (_) {}
+        }
       } catch (e) {
         fileErrors.add('${nameOf(p)}: $e');
         continue;
