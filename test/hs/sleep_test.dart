@@ -39,13 +39,33 @@ void main() {
         '2026-11-23' => night(DateTime(2026, 11, 22, 23), 90),
         _ => null,
       },
-      now: () => DateTime(2026, 11, 24, 8),
+      now: () => DateTime(2026, 11, 24, 13),
     );
     await m.load();
     expect(m.nights, hasLength(7));
     expect(m.nights.last.coveragePct, 41);
     expect(m.mids, {'2026-11-23': 180});
     expect(m.nights.first.coveragePct, isNull);
+  });
+
+  test('before noon today has no heart-rate-only night', () async {
+    final m = HsSleepModel(
+      days: _NoDays(),
+      hrNight: (day) async => night(DateTime(2026, 11, 23, 23), 90),
+      now: () => DateTime(2026, 11, 24, 8),
+    );
+    await m.load();
+    expect(m.nights.last.coveragePct, isNull);
+  });
+
+  test('saves close together lose neither note', () async {
+    final dir = Directory.systemTemp.createTempSync('daybook');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final book = HsDaybook(dir);
+    await Future.wait([book.save('2026-11-23', 'one'), book.save('2026-11-24', 'two')]);
+    final again = HsDaybook(dir);
+    await again.load();
+    expect(again.notes, {'2026-11-23': 'one', '2026-11-24': 'two'});
   });
 
   test('notes are saved, reloaded, removed when emptied and deleted', () async {
@@ -73,7 +93,8 @@ void main() {
     final book = HsDaybook(dir);
     await book.load();
     await book.save('2026-11-24', 'new');
-    expect(File('${dir.path}/notes.json.bad').readAsStringSync(), '{broken');
+    final aside = dir.listSync().whereType<File>().where((f) => f.path.contains('.bad-'));
+    expect(aside.single.readAsStringSync(), '{broken');
   });
 
   // The database is exported whole, so the notes must never reach it.

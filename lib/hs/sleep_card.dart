@@ -47,7 +47,7 @@ class _HsSleepCardState extends State<HsSleepCard> {
           final t = hsOverlayTheme(c);
           final nights = widget.model.nights;
           final coverage = nights.isEmpty ? null : nights.last.coveragePct;
-          final low = coverage != null && coverage < kHsLowCoverage;
+          final low = coverage != null && nights.last.low;
           final mids = widget.model.mids;
           final spread = mids.length < kHsMinSpreadNights ? null : hsClockSpread(mids.values.toList());
           return Column(
@@ -68,7 +68,9 @@ class _HsSleepCardState extends State<HsSleepCard> {
                       coverage == null
                           ? 'No settled night for today yet'
                           : low
-                              ? 'Low: much of last night had no heart rate'
+                              ? (coverage < kHsLowCoverage
+                                  ? 'Low: much of last night had no heart rate'
+                                  : 'Low: too short a night to count')
                               : 'Of last night had heart rate',
                       style: t.label,
                     ),
@@ -116,17 +118,17 @@ class _HsSleepCardState extends State<HsSleepCard> {
               children: [
                 SizedBox(
                   height: 56,
-                  child: Align(
-                    alignment: Alignment(0, _y(mids[n.day], spread)),
-                    child: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: spread != null && mids.containsKey(n.day) ? t.accent : t.hair,
-                      ),
-                    ),
-                  ),
+                  // No dot for a night that is not compared.
+                  child: spread == null || !mids.containsKey(n.day)
+                      ? null
+                      : Align(
+                          alignment: Alignment(0, _y(mids[n.day], spread)),
+                          child: Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(shape: BoxShape.circle, color: t.accent),
+                          ),
+                        ),
                 ),
                 Text(letters[(DateTime.parse(n.day).weekday - 1) % 7], style: t.label),
               ],

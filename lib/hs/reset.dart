@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'daybook.dart';
 import 'overlay_host.dart';
 import 'overnight_service.dart';
+import 'sleep_model.dart';
 
 /// Set by main(), so a reset can drop the token even if the overlay never
 /// started. Null in upstream's tests.
@@ -68,6 +69,7 @@ Future<bool> hsDeleteServerCopy(BuildContext context) async {
 /// Best effort: a failure here must not stop the database wipe.
 Future<void> hsForgetOverlay() async {
   hsDeleteDaybook();
+  HsSleepModel.instance.value?.clear();
   // Synchronous, so it is done before the wipe goes on. The root is known
   // whenever capture has been started.
   try {

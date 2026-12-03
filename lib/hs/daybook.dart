@@ -39,15 +39,26 @@ class HsDaybook {
         notes['${e.key}'] = '${e.value}';
       }
     } on FormatException {
-      // Set aside, never overwritten.
-      await _file.rename('${_file.path}.bad');
+      await _setAside();
     } on TypeError {
-      await _file.rename('${_file.path}.bad');
+      await _setAside();
     }
   }
 
-  /// An empty note removes the day.
-  Future<void> save(String day, String text) async {
+  /// Kept under its own name, never overwritten.
+  Future<void> _setAside() =>
+      _file.rename('${_file.path}.bad-${DateTime.now().microsecondsSinceEpoch}');
+
+  Future<void>? _writing;
+
+  /// An empty note removes the day. One write at a time.
+  Future<void> save(String day, String text) {
+    final next = (_writing ?? Future<void>.value()).then((_) => _write(day, text));
+    _writing = next.catchError((_) {});
+    return next;
+  }
+
+  Future<void> _write(String day, String text) async {
     final next = {...notes};
     final t = text.trim();
     t.isEmpty ? next.remove(day) : next[day] = t;

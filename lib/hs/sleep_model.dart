@@ -17,8 +17,13 @@ const int kHsMinSpreadNights = 4;
 const double kHsLowCoverage = 60;
 
 class HsNight {
-  const HsNight(this.day, {this.coveragePct, this.midMin});
+  const HsNight(this.day, {this.coveragePct, this.midMin, this.thin = false});
   final String day;
+
+  /// A heart-rate-only night too short or patchy to be sent as measured.
+  final bool thin;
+
+  bool get low => thin || (coveragePct != null && coveragePct! < kHsLowCoverage);
 
   /// Null when there is no night, or today's has not settled.
   final double? coveragePct;
@@ -56,11 +61,26 @@ class HsSleepModel extends ChangeNotifier {
 
   /// Decoding a day is costly: kept until Edge scores it again.
   final Map<String, (String, HsNight?)> _edge = {};
-  Future<void> _running = Future.value();
+  Future<void>? _running;
+  Future<void>? _next;
+  int _epoch = 0;
 
-  Future<void> load() => _running = _running.then((_) => _load()).catchError((_) {});
+  /// A burst of calls costs one more pass, not one each.
+  Future<void> load() => _next ??= _running = (_running ?? Future<void>.value()).then((_) {
+        _next = null;
+        return _load();
+      }).catchError((_) {});
+
+  /// "Delete everything": drop what was read.
+  void clear() {
+    _epoch++;
+    _edge.clear();
+    nights = const [];
+    notifyListeners();
+  }
 
   Future<void> _load() async {
+    final epoch = _epoch;
     final at = now(), today = hsDay(at);
     final meta = {for (final r in await days.recent(kHsSleepNights + 1)) '${r['day_id']}': r};
     final out = <HsNight>[];
@@ -79,11 +99,13 @@ class HsSleepModel extends ChangeNotifier {
             final x = hsMeasuredFromDay(row, today: today, now: at);
             night = HsNight(id, coveragePct: x?.coveragePct, midMin: x?.sleepMidMin);
           }
-          _edge[id] = (stamp, night);
+          if (id != today) _edge[id] = (stamp, night);
         }
       }
-      out.add(night ?? await _fromHeartRate(id));
+      // Today's heart-rate-only night waits until noon, as the upload does.
+      out.add(night ?? (id == today && at.hour < 12 ? HsNight(id) : await _fromHeartRate(id)));
     }
+    if (epoch != _epoch) return;
     nights = out;
     notifyListeners();
   }
@@ -96,12 +118,13 @@ class HsSleepModel extends ChangeNotifier {
     } catch (_) {}
     if (n == null) return HsNight(day);
     final mid = DateTime.fromMillisecondsSinceEpoch((n.onsetSec + n.offsetSec) ~/ 2 * 1000);
-    return HsNight(day, coveragePct: n.coveragePct, midMin: mid.hour * 60 + mid.minute);
+    return HsNight(day,
+        coveragePct: n.coveragePct, midMin: mid.hour * 60 + mid.minute, thin: !n.sendable);
   }
 
   /// Midpoints good enough to compare, by day.
   Map<String, int> get mids => {
         for (final n in nights)
-          if (n.midMin != null && (n.coveragePct ?? 0) >= kHsLowCoverage) n.day: n.midMin!,
+          if (n.midMin != null && n.coveragePct != null && !n.low) n.day: n.midMin!,
       };
 }

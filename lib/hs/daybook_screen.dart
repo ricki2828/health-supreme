@@ -16,7 +16,9 @@ class HsDaybookScreen extends StatefulWidget {
   State<HsDaybookScreen> createState() => _HsDaybookScreenState();
 }
 
-class _HsDaybookScreenState extends State<HsDaybookScreen> {
+class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingObserver {
+  /// Set after a failed save on the way out: the next back leaves anyway.
+  bool _leaveAnyway = false;
   final _text = TextEditingController();
   HsDaybook? _book;
   late String _day = hsDay(widget.now());
@@ -25,6 +27,7 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _open();
   }
 
@@ -44,31 +47,78 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _text.dispose();
     super.dispose();
   }
 
-  Future<void> _save() async {
-    var status = 'Saved on this phone.';
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Leaving may be the last chance; coming back, "Today" may be yesterday.
+    if (state != AppLifecycleState.resumed) {
+      _flush();
+    } else if (mounted) {
+      setState(() {});
+    }
+  }
+
+  bool get _changed {
+    final book = _book;
+    return book != null && _text.text.trim() != (book.notes[_day] ?? '');
+  }
+
+  Future<bool> _save() async {
+    var ok = true;
     try {
       await _book!.save(_day, _text.text);
     } catch (_) {
-      status = 'Could not save. Try again.';
+      ok = false;
     }
-    if (mounted) setState(() => _status = status);
+    if (mounted) setState(() => _status = ok ? 'Saved on this phone.' : 'Could not save. Try again.');
+    return ok;
+  }
+
+  /// Saves what was typed; true when nothing is left unsaved.
+  Future<bool> _flush() async => !_changed || await _save();
+
+  Future<void> _show(String day) async {
+    if (!await _flush() || !mounted) return;
+    setState(() {
+      _day = day;
+      _text.text = _book?.notes[day] ?? '';
+      _status = null;
+    });
+  }
+
+  Future<void> _back() async {
+    final nav = Navigator.of(context);
+    if (_leaveAnyway || await _flush()) {
+      if (mounted) nav.pop();
+      return;
+    }
+    _leaveAnyway = true;
+    if (mounted) setState(() => _status = 'Could not save. Go back again to leave without it.');
   }
 
   @override
   Widget build(BuildContext c) {
     final t = hsOverlayTheme(c);
     final notes = _book?.notes ?? const <String, String>{};
-    final days = notes.keys.where((d) => d != _day).toList()..sort((a, b) => b.compareTo(a));
-    return Scaffold(
+    final today = hsDay(widget.now());
+    // Today is always listed, so there is a way back to it.
+    final days = {...notes.keys, today}.where((d) => d != _day).toList()
+      ..sort((a, b) => b.compareTo(a));
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _back();
+      },
+      child: Scaffold(
       appBar: AppBar(title: const Text('Daybook')),
       body: ListView(
         padding: const EdgeInsets.all(S.x4),
         children: [
-          Text(_day == hsDay(widget.now()) ? 'Today' : _day, style: t.title),
+          Text(_day == today ? 'Today' : _day, style: t.title),
           const SizedBox(height: S.x3),
           TextField(
             controller: _text,
@@ -94,11 +144,7 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> {
           for (final d in days) ...[
             const SizedBox(height: S.x3),
             InkWell(
-              onTap: () => setState(() {
-                _day = d;
-                _text.text = notes[d]!;
-                _status = null;
-              }),
+              onTap: () => _show(d),
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(S.x4),
@@ -106,8 +152,8 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(d, style: t.label),
-                    Text(notes[d]!, maxLines: 3, overflow: TextOverflow.ellipsis),
+                    Text(d == today ? 'Today' : d, style: t.label),
+                    Text(notes[d] ?? 'No note yet', maxLines: 3, overflow: TextOverflow.ellipsis),
                   ],
                 ),
               ),
@@ -115,6 +161,6 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> {
           ],
         ],
       ),
-    );
+    ));
   }
 }
