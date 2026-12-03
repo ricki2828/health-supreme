@@ -21,7 +21,8 @@ const _healthAge = {
 void main() {
   setUpAll(loadFonts);
 
-  Future<void> shot(WidgetTester tester, String name, FakeServer server, MemoryTokens tokens) async {
+  Future<void> shot(WidgetTester tester, String name, FakeServer server, MemoryTokens tokens,
+      {double textScale = 1}) async {
     tester.view.physicalSize = const Size(412 * 2, 915 * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -30,6 +31,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.dark),
+      builder: (c, child) => MediaQuery(
+        data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
       home: Scaffold(
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
@@ -43,6 +48,7 @@ void main() {
 
   testWidgets('empty: no number yet', (t) => shot(t, 'today_empty', FakeServer(why: const ['need_vo2', 'need_answers']), MemoryTokens('tok')));
   testWidgets('first week: no trend yet', (t) => shot(t, 'today_first_week', FakeServer(healthAge: {..._healthAge, 'change_28d': null, 'trend': false}), MemoryTokens('tok')));
+  testWidgets('first week at 1.3x font', (t) => shot(t, 'today_first_week_x13', FakeServer(healthAge: {..._healthAge, 'change_28d': null, 'trend': false}), MemoryTokens('tok'), textScale: 1.3));
   testWidgets('why this number', (t) async {
     await shot(t, 'today_overlay_before_why', FakeServer(healthAge: _healthAge), MemoryTokens('tok'));
     await t.tap(find.byKey(const ValueKey('hs-why-button')));

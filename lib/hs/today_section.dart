@@ -117,6 +117,7 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
                   if (h.problem != null)
                     Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
                   TextButton(
+                    style: TextButton.styleFrom(foregroundColor: const Color(0xFF9AA1AD)),
                     onPressed: h.busy ? null : () => _confirmOff(c, h),
                     child: const Text('Switch off'),
                   ),

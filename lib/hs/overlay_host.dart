@@ -207,6 +207,9 @@ class HsOverlayHost extends ChangeNotifier {
         final link = links is Map ? Uri.tryParse('${links['telegram']}') : null;
         if (j is Map && j['nonce'] is String && j['poll_secret'] is String && link != null && link.hasScheme) {
           enrolment = HsEnrolment(j['nonce'] as String, j['poll_secret'] as String, link);
+        } else if (r?.status == 422) {
+          // A server from before this app refuses `{"app":"health"}`.
+          problem = 'Your server needs an update. Try again later';
         } else {
           problem = 'Could not start. Check the connection and try again.';
         }

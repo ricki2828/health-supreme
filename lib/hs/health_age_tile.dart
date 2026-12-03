@@ -115,7 +115,7 @@ class HsHealthAgeTile extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              change == null ? 'trend appears after 4 weeks' : '${_signed(change)} in 28 days',
+              change == null ? 'Trend from week 4' : '${_signed(change)} in 28 days',
               style: _text(15, FontWeight.w700),
             ),
           ),
