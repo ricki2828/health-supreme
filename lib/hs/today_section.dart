@@ -71,6 +71,23 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
         (u) => launchUrl(u, mode: LaunchMode.externalApplication))(e.link);
   }
 
+  Future<void> _confirmOff(BuildContext c, HsOverlayHost h) async {
+    final yes = await showDialog<bool>(
+      context: c,
+      builder: (d) => AlertDialog(
+        title: const Text('Switch off?'),
+        content: const Text(
+            'Removes what this app sent to your server and unlinks it. '
+            'Run Supreme keeps its own data.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Keep on')),
+          TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Switch off')),
+        ],
+      ),
+    );
+    if (yes == true) await h.switchOff();
+  }
+
   @override
   Widget build(BuildContext c) {
     final h = _host;
@@ -91,6 +108,12 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
                   HealthAgeTile(controller: h.controller),
                   const SizedBox(height: S.x3),
                   CheckinCard(controller: h.controller),
+                  if (h.problem != null)
+                    Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
+                  TextButton(
+                    onPressed: h.busy ? null : () => _confirmOff(c, h),
+                    child: const Text('Switch off'),
+                  ),
                 ] else
                   _linkCard(h, t),
               ],

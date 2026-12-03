@@ -34,6 +34,9 @@ class HsTransport implements OverlayTransport {
   Future<OverlayReply> send(OverlayRequest request) async {
     try {
       var path = request.path.replaceFirst(RegExp('^/'), '');
+      // DELETE v1/overlay wipes EVERY app's rows. The hub only ever removes
+      // its own, whatever asked (the shared client's turnOff included).
+      if (request.method == 'DELETE' && path == 'v1/overlay') path += '/app';
       // The week holds only the caller's own rows unless asked: the hub shows
       // Run's slots too.
       if (request.method == 'GET' && path == 'v1/overlay') path += '?with=others';
@@ -174,6 +177,17 @@ class HsOverlayHost extends ChangeNotifier {
       });
 
   Future<void> retryOn() => _guard(_turnOn);
+
+  /// Removes the hub's own rows from the server (`DELETE /v1/overlay/app`),
+  /// then forgets the link and local data. Linking again never backfills.
+  Future<void> switchOff() => _guard(() async {
+        final o = await controller.turnOff();
+        if (o != OverlayOutcome.ok && o != OverlayOutcome.off) {
+          problem = 'Could not switch off. Nothing was removed. Try again.';
+          return;
+        }
+        await _unlink();
+      });
 
   Future<void> _turnOn() async {
     controller.enabled = true;
