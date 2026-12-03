@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'hs/reset.dart';
 import 'hs/start.dart';
+import 'hs/token_store.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:provider/provider.dart';
 
@@ -195,6 +197,7 @@ Future<void> main() async {
         ),
   );
 
+  hsTokenStore = const HsSecureTokenStore();
   startHsOverlay();
 
   runApp(

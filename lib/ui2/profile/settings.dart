@@ -605,6 +605,7 @@ Future<void> _confirmReset(BuildContext c, AppState app) async {
     ),
   );
   if (ok != true || !c.mounted) return;
+  if (!await hsDeleteServerCopy(c) || !c.mounted) return;
   final messenger = ScaffoldMessenger.of(c);
   String? backupCleanupError;
   try {

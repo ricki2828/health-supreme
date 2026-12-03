@@ -54,6 +54,10 @@ class HsTransport implements OverlayTransport {
   }
 }
 
+/// What `DELETE /v1/overlay/app` came to. [gone] is a 404: switched off at
+/// the server or already removed. [unreachable] means the copy may remain.
+enum HsServerDelete { done, gone, unreachable, unauthorized }
+
 /// One enrolment in progress. [pollSecret] stays in memory only.
 @immutable
 class HsEnrolment {
@@ -185,34 +189,44 @@ class HsOverlayHost extends ChangeNotifier {
   /// Only the server's own "ok" counts. A 404 can be a proxy or a missing
   /// route, and forgetting the token on one would strand the rows.
   Future<void> switchOff() => _guard(() async {
-        final bearer = _token;
-        if (bearer == null) return;
-        OverlayReply? reply;
-        try {
-          reply = await transport.send(OverlayRequest(
-            method: 'DELETE',
-            path: '/v1/overlay/app',
-            headers: {'Authorization': 'Bearer $bearer', 'Accept': 'application/json'},
-          ));
-        } on OverlayNetworkError {
-          reply = null;
+        if (_token == null) return;
+        switch (await deleteServerRows()) {
+          case HsServerDelete.done:
+            await _unlink();
+          case HsServerDelete.unauthorized:
+            await _unlink();
+            problem = 'Unlinked, but what this app sent may still be on the server. '
+                'Link again, then switch off.';
+          case HsServerDelete.gone || HsServerDelete.unreachable:
+            problem = 'Could not switch off. Nothing was removed. Try again.';
         }
-        if (reply?.status == 401) {
-          await _unlink();
-          problem = 'Unlinked, but what this app sent may still be on the server. '
-              'Link again, then switch off.';
-          return;
-        }
-        final j = reply != null && reply.status == 200 ? reply.json : null;
-        if (j is! Map || j['status'] != 'ok') {
-          problem = 'Could not switch off. Nothing was removed. Try again.';
-          return;
-        }
-        await _unlink();
       });
 
-  /// "Delete everything": forgets the token and every local copy. The phone
-  /// only; server rows go through [switchOff].
+  /// The one server delete the hub makes. Only the server's own "ok" is
+  /// [HsServerDelete.done].
+  Future<HsServerDelete> deleteServerRows() async {
+    final bearer = _token;
+    if (bearer == null) return HsServerDelete.gone;
+    final OverlayReply reply;
+    try {
+      reply = await transport.send(OverlayRequest(
+        method: 'DELETE',
+        path: '/v1/overlay/app',
+        headers: {'Authorization': 'Bearer $bearer', 'Accept': 'application/json'},
+      ));
+    } on OverlayNetworkError {
+      return HsServerDelete.unreachable;
+    }
+    if (reply.status == 404) return HsServerDelete.gone;
+    if (reply.status == 401) return HsServerDelete.unauthorized;
+    final j = reply.status == 200 ? reply.json : null;
+    return j is Map && j['status'] == 'ok'
+        ? HsServerDelete.done
+        : HsServerDelete.unreachable;
+  }
+
+  /// "Delete everything": forgets the token and every local copy on the phone.
+  /// The server copy is deleted first, by `hsDeleteServerCopy`.
   Future<void> forget() async {
     enrolment = null;
     problem = null;
