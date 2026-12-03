@@ -31,7 +31,7 @@ OverlayTheme hsOverlayTheme(BuildContext c) {
     habitGood: cyan,
     habitMid: const Color(0xFFF5B041),
     habitBad: vermillion,
-    number: base.number.copyWith(fontFamily: 'Barlow Condensed'),
+    number: base.number.copyWith(fontFamily: 'Saira Extra Condensed'),
   );
 }
 

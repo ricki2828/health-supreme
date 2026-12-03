@@ -762,6 +762,17 @@ flutter:
   # SIL Open Font License (OFL.txt alongside the .ttf files, from
   # https://github.com/google/fonts).
   fonts:
+    - family: Saira Extra Condensed
+      fonts:
+        - asset: assets/fonts/SairaExtraCondensed/SairaExtraCondensed-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/SairaExtraCondensed/SairaExtraCondensed-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/SairaExtraCondensed/SairaExtraCondensed-ExtraBold.ttf
+          weight: 800
+    - family: Schibsted Grotesk
+      fonts:
+        - asset: assets/fonts/SchibstedGrotesk/SchibstedGrotesk-Variable.ttf
     - family: Barlow Condensed
       fonts:
         - asset: assets/fonts/BarlowCondensed/BarlowCondensed-Bold.ttf

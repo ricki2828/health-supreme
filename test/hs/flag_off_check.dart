@@ -1,6 +1,8 @@
 // Run WITHOUT --dart-define=HS_CLOUD_FEATURES: this is what ships. No _test
 // suffix, so the shards (which turn the flag on) do not pick it up.
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/theme/theme_controller.dart';
 import 'package:openstrap_edge/app.dart';
 import 'package:openstrap_edge/coach/coach_chatgpt.dart';
 import 'package:openstrap_edge/coach/coach_config.dart';
@@ -22,5 +24,8 @@ void main() {
     expect(kOpenRouterBaseUrl, isEmpty);
     expect(kDiscordUrl, isEmpty);
     expect(kOffSite, isEmpty);
+    // One theme: a stored "light" choice still paints dark.
+    expect(ThemeController.seed(AppThemeChoice.light, Brightness.light).isDark,
+        isTrue);
   });
 }

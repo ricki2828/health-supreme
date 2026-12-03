@@ -29,10 +29,23 @@ APK_FORBIDDEN_STRINGS = (
     'wtf.openstrap.openstrap_edge.DOUBLE_TAP',
     'wtf.openstrap.openstrap_edge.SYNC_COMPLETE',
 )
-# One exact false hit in the UTF-16 pass: two neighbouring records in this
-# font's name table run together. Only this string, only in this file.
-FONT_JUNK = ('www.jetbrains.comhttps',
-             'packages/gpt_markdown/lib/fonts/JetBrainsMono-Regular.ttf')
+# Hits from font name tables (maker and licence URLs, never contacted). Each is
+# one exact string in one exact file, so the host stays rejected everywhere else.
+FONT_JUNK = (
+    # Two neighbouring records run together in the UTF-16 pass.
+    ('www.jetbrains.comhttps',
+     'packages/gpt_markdown/lib/fonts/JetBrainsMono-Regular.ttf'),
+    ('schibsted.comhttps',
+     'assets/fonts/SchibstedGrotesk/SchibstedGrotesk-Variable.ttf'),
+) + tuple(
+    ('www.omnibus-type.com',
+     f'assets/fonts/SairaExtraCondensed/SairaExtraCondensed-{w}.ttf')
+    for w in ('Medium', 'Bold', 'ExtraBold'))
+
+
+def is_font_junk(host, name):
+    return any(host == h and name.endswith(f) for h, f in FONT_JUNK)
+
 FORBIDDEN_DEPS = re.compile(r'^  (firebase_\w+|_flutterfire_internals|sentry\w*|ota_update|mobile_scanner):', re.M)
 
 
@@ -58,13 +71,14 @@ def main(argv):
             for name in apk.namelist():
                 data = apk.read(name)
                 for h in hosts_in(data):
-                    found.setdefault(h, name)
+                    if not is_font_junk(h, name):
+                        found.setdefault(h, name)
                 # Dart stores a string with any non-Latin-1 character as
                 # UTF-16, at either byte alignment.
                 for skew in (0, 1):
                     wide = data[skew:].decode('utf-16-le', 'ignore').encode()
                     for h in hosts_in(wide):
-                        if not (h == FONT_JUNK[0] and name.endswith(FONT_JUNK[1])):
+                        if not is_font_junk(h, name):
                             found.setdefault(h, name)
                 low = data.lower()
                 for n in needles:

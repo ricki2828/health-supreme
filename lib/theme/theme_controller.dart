@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../hs_flags.dart';
 import '../widget/widget_service.dart';
 import 'tokens.dart';
 import 'theme.dart';
@@ -64,6 +65,7 @@ class ThemeController extends ChangeNotifier {
 
   /// The brightness actually being rendered.
   Brightness get effective => switch (_choice) {
+        _ when kHsDarkOnly => Brightness.dark,
         AppThemeChoice.light => Brightness.light,
         AppThemeChoice.dark => Brightness.dark,
         AppThemeChoice.system => _platform,
