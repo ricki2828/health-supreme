@@ -19,7 +19,8 @@ class MemoryTokens implements HsTokenStore {
 }
 
 class FakeServer implements OverlayTransport {
-  FakeServer({this.confirmStatus = 200, this.overlayStatus = 200, this.offline = false, this.healthAge});
+  FakeServer({this.confirmStatus = 200, this.overlayStatus = 200, this.offline = false, this.healthAge, this.why = const []});
+  final List<String> why;
   final int confirmStatus, overlayStatus;
   final bool offline;
   final Object? healthAge;
@@ -39,7 +40,7 @@ class FakeServer implements OverlayTransport {
     if (path == 'v1/enrol/confirm') {
       return OverlayReply(confirmStatus, jsonEncode({'state': 'claimed', 'token': 'tok'}));
     }
-    return OverlayReply(overlayStatus, jsonEncode(overlayJson(healthAge: healthAge)));
+    return OverlayReply(overlayStatus, jsonEncode(overlayJson(healthAge: healthAge, why: why)));
   }
 }
 

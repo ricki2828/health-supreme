@@ -8,6 +8,7 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../ui2/theme.dart';
+import 'health_age_tile.dart';
 import 'overlay_host.dart';
 
 OverlayTheme hsOverlayTheme(BuildContext c) {
@@ -110,12 +111,13 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (h.controller.visible) ...[
-                  HealthAgeTile(controller: h.controller),
+                  HsHealthAgeTile(controller: h.controller, sources: h.factorSources),
                   const SizedBox(height: S.x3),
                   CheckinCard(controller: h.controller),
                   if (h.problem != null)
                     Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
                   TextButton(
+                    style: TextButton.styleFrom(foregroundColor: const Color(0xFF9AA1AD)),
                     onPressed: h.busy ? null : () => _confirmOff(c, h),
                     child: const Text('Switch off'),
                   ),
@@ -151,6 +153,8 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
               ),
               const SizedBox(height: S.x2),
               FilledButton(
+                style: FilledButton.styleFrom(
+                    backgroundColor: t.accent, foregroundColor: t.onAccent),
                 onPressed: h.busy ? null : () => h.confirm(_code.text),
                 child: const Text('Confirm code'),
               ),
@@ -160,6 +164,8 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
               ),
             ] else
               FilledButton(
+                style: FilledButton.styleFrom(
+                    backgroundColor: t.accent, foregroundColor: t.onAccent),
                 onPressed: h.busy ? null : (h.linked ? h.retryOn : () => _link(h)),
                 child: Text(h.linked ? 'Turn on' : 'Link'),
               ),

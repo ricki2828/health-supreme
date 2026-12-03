@@ -16,6 +16,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import 'upload_queue.dart';
+
 const String kHsCompanionUrl = 'https://companion.taiaroa.xyz';
 
 /// The one secret the hub holds.
@@ -77,13 +79,20 @@ class HsOverlayHost extends ChangeNotifier {
   }) {
     controller = OverlayController(
       client: OverlayClient(
-        transport: transport,
+        transport: _SourceTap(transport, _saveSources),
         token: () async => _token,
         onUnauthorized: _unlink,
       ),
       dataDir: dataDir,
       store: stateStore,
       now: now,
+    );
+    _sourcesFile = dataDir == null ? null : File('${dataDir.path}/factor_sources.json');
+    uploads = HsUploadQueue(
+      transport: transport,
+      token: () => _token,
+      onUnauthorized: _unlink,
+      file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
     );
   }
 
@@ -93,7 +102,42 @@ class HsOverlayHost extends ChangeNotifier {
 
   final OverlayTransport transport;
   final HsTokenStore tokens;
+
+  /// Health Age factor key to `measured | self | estimate`, from the last
+  /// reply. The shared model (4b78c35d) does not carry it. Kept in a file
+  /// beside the overlay cache: outside the database (so outside exports) and
+  /// outside Android backup, which is off for the whole app.
+  Map<String, String> factorSources = const {};
+  late final File? _sourcesFile;
+
+  Future<void> _saveSources(Map<String, String> sources) async {
+    factorSources = sources;
+    try {
+      await _sourcesFile?.writeAsString(jsonEncode(sources));
+    } on FileSystemException {
+      // Chips are then absent after a restart, never wrong.
+    }
+  }
+
+  Future<void> _loadSources() async {
+    try {
+      final f = _sourcesFile;
+      if (f == null || !await f.exists()) return;
+      factorSources =
+          Map<String, String>.from(jsonDecode(await f.readAsString()) as Map);
+    } catch (_) {}
+  }
+
+  Future<void> _clearSources() async {
+    factorSources = const {};
+    try {
+      await _sourcesFile?.delete();
+    } on FileSystemException {
+      // Never written.
+    }
+  }
   late final OverlayController controller;
+  late final HsUploadQueue uploads;
 
   String? _token;
   bool loaded = false;
@@ -111,13 +155,23 @@ class HsOverlayHost extends ChangeNotifier {
     }
     loaded = true;
     controller.enabled = linked;
+    await uploads.load();
+    if (linked) await _loadSources();
     notifyListeners();
-    if (linked) await controller.open();
+    if (linked) {
+      await controller.open();
+      await _sendUploads();
+    }
   }
 
   Future<void> resume() async {
-    if (linked) await controller.resume();
+    if (!linked) return;
+    await controller.resume();
+    await _sendUploads();
   }
+
+  Future<void> _sendUploads() =>
+      controller.serverOff ? uploads.clear() : uploads.flush();
 
   Future<OverlayReply?> _post(String path, Map<String, Object?> body) async {
     try {
@@ -153,6 +207,9 @@ class HsOverlayHost extends ChangeNotifier {
         final link = links is Map ? Uri.tryParse('${links['telegram']}') : null;
         if (j is Map && j['nonce'] is String && j['poll_secret'] is String && link != null && link.hasScheme) {
           enrolment = HsEnrolment(j['nonce'] as String, j['poll_secret'] as String, link);
+        } else if (r?.status == 422) {
+          // A server from before this app refuses `{"app":"health"}`.
+          problem = 'Your server needs an update. Try again later';
         } else {
           problem = 'Could not start. Check the connection and try again.';
         }
@@ -194,6 +251,7 @@ class HsOverlayHost extends ChangeNotifier {
         switch (await deleteServerRows()) {
           case HsServerDelete.done:
             await _unlink();
+            uploads.start();
           case HsServerDelete.unauthorized:
             await _unlink();
             problem = 'Unlinked, but what this app sent may still be on the server. '
@@ -206,6 +264,15 @@ class HsOverlayHost extends ChangeNotifier {
   /// The one server delete the hub makes. Only the server's own "ok" is
   /// [HsServerDelete.done].
   Future<HsServerDelete> deleteServerRows() async {
+    // An upload still in the air could land after the delete. They stay
+    // stopped after a "done", until the caller has unlinked.
+    await uploads.stop();
+    final result = await _delete();
+    if (result != HsServerDelete.done) uploads.start();
+    return result;
+  }
+
+  Future<HsServerDelete> _delete() async {
     final bearer = _token;
     if (bearer == null) return HsServerDelete.unreachable;
     final OverlayReply reply;
@@ -230,7 +297,9 @@ class HsOverlayHost extends ChangeNotifier {
   Future<void> forget() async {
     enrolment = null;
     problem = null;
+    await uploads.stop();
     await _unlink();
+    uploads.start();
   }
 
   Future<void> _turnOn() async {
@@ -247,7 +316,31 @@ class HsOverlayHost extends ChangeNotifier {
     _token = null;
     controller.enabled = false;
     await controller.clearLocal();
+    await uploads.clear();
+    await _clearSources();
     await tokens.delete();
     notifyListeners();
+  }
+}
+
+class _SourceTap implements OverlayTransport {
+  _SourceTap(this.inner, this.onSources);
+  final OverlayTransport inner;
+  final Future<void> Function(Map<String, String>) onSources;
+
+  @override
+  Future<OverlayReply> send(OverlayRequest request) async {
+    final reply = await inner.send(request);
+    final j = request.method == 'GET' && reply.ok ? reply.json : null;
+    final age = j is Map ? j['health_age'] : null;
+    final factors = age is Map ? age['factors'] : null;
+    if (factors is List) {
+      await onSources({
+        for (final f in factors)
+          if (f is Map && f['key'] is String && f['source'] is String)
+            f['key'] as String: f['source'] as String,
+      });
+    }
+    return reply;
   }
 }
