@@ -52,6 +52,19 @@ jobs:
           grep -q 'cut string present: api.openai.com' canary.txt
           grep -q 'FIRMWARE FLASH' canary.txt
           grep -q 'host not allowed: openrouter.ai' canary.txt
+          # An unknown host in UTF-16 in a non-font asset must trip, and so
+          # must the exempted font string anywhere but that font.
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('canary2.zip', 'w') as z:
+              z.writestr('assets/blob.bin', 'https://canary.invalid/x'.encode('utf-16-le'))
+              z.writestr('assets/other.ttf', 'https://www.jetbrains.comhttps/x'.encode('utf-16-be'))
+          PY
+          if python3 tool/ci/check_hosts.py apk canary2.zip > canary2.txt; then
+            echo "::error::scan passed a planted UTF-16 host"; exit 1
+          fi
+          grep -q 'host not allowed: canary.invalid' canary2.txt
+          grep -q 'host not allowed: www.jetbrains.comhttps' canary2.txt
       - name: Flag-off build keeps cut features shut
         run: flutter test test/hs/flag_off_check.dart
       - run: python3 tool/ci/check_overlay_parity.py

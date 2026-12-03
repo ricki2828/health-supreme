@@ -25,6 +25,10 @@ APK_FORBIDDEN_STRINGS = (
     '/health/upload', '/app/status', 'reports.openstrap.site', 'FIRMWARE FLASH',
     'firebaselogging', 'com/google/mlkit',
 )
+# One exact false hit in the UTF-16 pass: two neighbouring records in this
+# font's name table run together. Only this string, only in this file.
+FONT_JUNK = ('www.jetbrains.comhttps',
+             'packages/gpt_markdown/lib/fonts/JetBrainsMono-Regular.ttf')
 FORBIDDEN_DEPS = re.compile(r'^  (firebase_\w+|_flutterfire_internals|sentry\w*|ota_update|mobile_scanner):', re.M)
 
 
@@ -42,10 +46,6 @@ def main(argv):
     found = {}
     strings = {}
     if argv[1] == 'apk':
-        # Hosts that are in the source behind a flag and must not ship.
-        cut = {line.split('#')[0].strip() for line in
-               (ROOT / 'tool/ci/allowed_hosts.txt').read_text().splitlines()
-               if 'source-only' in line}
         # Any https:// form of a cut host fails the host check above. These
         # also fail with no scheme (Uri.https and friends). Brand names such as
         # intervals.icu stay in translated screen text, so they are not listed.
@@ -59,10 +59,9 @@ def main(argv):
                 # UTF-16, at either byte alignment.
                 for skew in (0, 1):
                     wide = data[skew:].decode('utf-16-le', 'ignore').encode()
-                    # Cut hosts only: binary tables (font name records)
-                    # decode into run-together nonsense that is not a URL.
-                    for h in hosts_in(wide) & cut:
-                        found.setdefault(h, name)
+                    for h in hosts_in(wide):
+                        if not (h == FONT_JUNK[0] and name.endswith(FONT_JUNK[1])):
+                            found.setdefault(h, name)
                 low = data.lower()
                 for n in needles:
                     if n.lower().encode() in low or n.lower().encode('utf-16-le') in low:
