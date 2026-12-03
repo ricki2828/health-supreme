@@ -37,7 +37,7 @@ void main() {
           ms: i * 1000,
           lat: -36.85 + ((i * 7 % 13) - 6) / 2 / 111195,
           lng: 174.76 + ((i * 5 % 11) - 5) * 0.4 / 89000,
-          accuracy: 8,
+          accuracy: 8.0,
         ),
     ]);
     expect(m.metres, lessThan(20));
@@ -60,7 +60,7 @@ void main() {
   test('ten fixes a second reads like one', () {
     final tenth = [
       for (var i = 0; i < 600; i++)
-        (ms: i * 100, lat: -36.85 + (i * 0.2 + (i % 3 - 1) * 0.8) / 111195, lng: 174.76, accuracy: 4),
+        (ms: i * 100, lat: -36.85 + (i * 0.2 + (i % 3 - 1) * 0.8) / 111195, lng: 174.76, accuracy: 4.0),
     ];
     final m = hsMove(tenth);
     expect(m.metres, closeTo(120, 10));
