@@ -1,5 +1,5 @@
-// Uploads the workouts the strap detected (and Ricki accepted) as
-// `strap_auto` activities. Only ones starting after the link, or after sending
+// Uploads workouts Edge measured: detections Ricki accepted (`strap_auto`)
+// and ones he recorded live (`manual`). Only ones starting after the link, or after sending
 // was switched back on: nothing earlier is ever backfilled. A workout deleted
 // or retimed on the phone is deleted on the server.
 library;
@@ -13,9 +13,16 @@ import 'activities.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
 
-/// Edge stores an accepted detection under this id prefix; sessions started or
-/// typed in by hand have other ids and are not sent.
-const String kHsDetectedPrefix = 'suggestion:';
+/// Edge stores an accepted detection under `suggestion:` and a typed past entry
+/// under `manual:`; a live recording has neither prefix and source `manual`.
+/// Typed entries and imports are not sent (past ones are added on the Activity
+/// screen). Null for a row that is not sent.
+String? hsUploadSource(Map<String, dynamic> row) {
+  final id = '${row['id']}';
+  if (id.startsWith('suggestion:')) return 'strap_auto';
+  if (id.startsWith('manual:') || row['source'] != 'manual') return null;
+  return 'manual';
+}
 
 class HsWorkouts {
   HsWorkouts({required this.source, required this.now, this.file});
@@ -154,7 +161,7 @@ class HsWorkouts {
     final rows = await source.since(DateTime.fromMillisecondsSinceEpoch(earliest * 1000));
     final found = {
       for (final r in rows)
-        if ('${r['id']}'.startsWith(kHsDetectedPrefix)) '${r['id']}': r,
+        if (hsUploadSource(r) != null) '${r['id']}': r,
     };
 
     for (final e in _sent.entries.toList()) {
@@ -179,7 +186,7 @@ class HsWorkouts {
         'start': session.start.toUtc().toIso8601String(),
         'end': session.end.toUtc().toIso8601String(),
         'kind': _wireKind(session.kind),
-        'source': 'strap_auto',
+        'source': hsUploadSource(row),
         if (hr is num && hr >= 30 && hr <= 230) 'avg_hr': hr.round(),
         if (strain is num && strain >= 0 && strain <= 21) 'strain': strain.toDouble(),
         // Without a strain the server estimates one from the length.

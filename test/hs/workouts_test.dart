@@ -25,7 +25,8 @@ void main() {
     return true;
   }
 
-  Map<String, dynamic> row(String id, DateTime start, {num? strain = 8.5}) => {
+  Map<String, dynamic> row(String id, DateTime start, {num? strain = 8.5, String source = 'manual'}) => {
+        'source': source,
         'id': id,
         'status': 'done',
         'start_ts': start.millisecondsSinceEpoch ~/ 1000,
@@ -51,7 +52,8 @@ void main() {
     rows.rows.addAll([
       row('suggestion:old', kNow.subtract(const Duration(hours: 2))),
       row('suggestion:new', kNow.add(const Duration(hours: 1))),
-      row('live:typed', kNow.add(const Duration(hours: 3))),
+      row('manual:123', kNow.add(const Duration(hours: 3))),
+      row('imported', kNow.add(const Duration(hours: 4)), source: 'whoop'),
     ]);
     await run();
     await run();
@@ -62,6 +64,15 @@ void main() {
     expect(sent.single['strain'], 8.5);
     expect(sent.single['avg_hr'], 131);
     expect(sent.single['estimated'], false);
+  });
+
+  test('a live recording goes as manual with its measured values', () async {
+    rows.rows.add(row('w1795600000000', kNow.add(const Duration(hours: 1))));
+    await run();
+    final sent = q.pendingActivities.single;
+    expect(sent['source'], 'manual');
+    expect(sent['estimated'], false);
+    expect(sent['strain'], 8.5);
   });
 
   test('without a strain it is marked estimated', () async {

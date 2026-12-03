@@ -137,7 +137,7 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
                   if (h.workouts case final w?)
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: Text('Send detected workouts', style: t.label),
+                      title: Text('Send workouts', style: t.label),
                       value: w.enabled,
                       activeThumbColor: t.accent,
                       onChanged: h.setSendWorkouts,
@@ -206,7 +206,7 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
             const SizedBox(height: S.x2),
             Text(
                 'Links to your own server through Telegram. Once linked it gets '
-                'your nights, workouts the strap detects, and activities you add.',
+                'your nights, workouts you record or accept, and activities you add.',
                 style: t.label),
             if (h.problem != null) ...[
               const SizedBox(height: S.x2),

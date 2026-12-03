@@ -30,20 +30,23 @@ Future<bool> hsDeleteServerCopy(BuildContext context) async {
       await hsForgetOverlay();
       return true;
     // A refused token cannot delete either: same warning, same choice.
-    case HsServerDelete.unreachable || HsServerDelete.unauthorized:
+    case final result && (HsServerDelete.unreachable || HsServerDelete.unauthorized):
       if (!context.mounted) return false;
       final wipe = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
         builder: (d) => AlertDialog(
           scrollable: true,
-          content: const Column(
+          content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(kHsUnreachableOnReset),
-                SizedBox(height: 12),
-                Text(kHsLinkKept),
+                const Text(kHsUnreachableOnReset),
+                // A refused token is already dead: nothing to say about it.
+                if (result == HsServerDelete.unreachable) ...const [
+                  SizedBox(height: 12),
+                  Text(kHsLinkKept),
+                ],
               ]),
           actions: [
             TextButton(

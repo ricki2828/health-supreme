@@ -171,12 +171,13 @@ jobs:
           if grep -q REQUEST_INSTALL_PACKAGES badging.txt; then
             echo "::error::install permission present"; exit 1
           fi
-          if grep -q "android.permission.CAMERA" badging.txt; then
-            echo "::error::camera permission present"; exit 1
+          if grep -qE "android.permission.(CAMERA|READ_CALENDAR|WRITE_CALENDAR)" badging.txt; then
+            echo "::error::removed permission present"; exit 1
           fi
           "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > manifest.txt
           grep -q 'xyz.taiaroa.healthsupreme.BUZZ_STRAP' manifest.txt
-          if grep -qE 'wtf\.openstrap\.openstrap_edge\.(BUZZ_STRAP|DOUBLE_TAP|SYNC_COMPLETE)' manifest.txt; then
+          # The two outbound actions are code constants: check_hosts.py scans for them.
+          if grep -q 'wtf\.openstrap\.openstrap_edge\.BUZZ_STRAP' manifest.txt; then
             echo "::error::stock Edge intent action present"; exit 1
           fi
           "$tools/apksigner" verify --print-certs "$apk" > certs.txt
