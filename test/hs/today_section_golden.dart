@@ -69,8 +69,8 @@ void main() {
     testWidgets('server: backfill offer$suffix', (t) => shot(t, 'server_backfill$suffix', full(), MemoryTokens('tok'), days: FakeDays.nights(12), textScale: scale, settings: true));
     testWidgets('server: switch off$suffix', (t) async {
       await shot(t, 'server_linked$suffix', full(), MemoryTokens('tok'), textScale: scale, settings: true);
-      await t.ensureVisible(find.text('Switch off'));
-      await t.tap(find.text('Switch off'));
+      await t.ensureVisible(find.text('SWITCH OFF'));
+      await t.tap(find.text('SWITCH OFF'));
       await t.pumpAndSettle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/switch_off$suffix.png'));
     });

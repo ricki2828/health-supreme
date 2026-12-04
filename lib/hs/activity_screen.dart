@@ -8,6 +8,7 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../state/app_state.dart';
 import '../ui2/theme.dart';
+import 'caps_text.dart';
 import 'session_detail.dart';
 import 'session_screen.dart';
 import 'activities.dart';
@@ -97,7 +98,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
   Widget build(BuildContext c) {
     final t = hsOverlayTheme(c);
     return Scaffold(
-      appBar: AppBar(title: const Text('Activity')),
+      appBar: AppBar(title: const CapsText('Activity')),
       body: ListenableBuilder(
         listenable: _m,
         builder: (c, _) {
@@ -119,7 +120,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
                   FilledButton(
                     style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: t.onAccent),
                     onPressed: () => _add(slot: slot),
-                    child: const Text('Confirm'),
+                    child: const CapsText('Confirm'),
                   ),
                 ])),
               ],
@@ -145,7 +146,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
         style: OutlinedButton.styleFrom(foregroundColor: t.ink),
         onPressed: onPressed,
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text(label),
+          CapsText(label),
           if (icon != null) ...[const SizedBox(width: S.x2), Icon(icon, size: 16)],
         ]),
       );
@@ -320,14 +321,14 @@ class _AddSheetState extends State<_AddSheet> {
                           lastDate: widget.model.daysAgo(0));
                       if (d != null && mounted) setState(() => _day = d);
                     },
-              child: Text('${_days[_day.weekday - 1]} ${_day.day}/${_day.month}'),
+              child: CapsText('${_days[_day.weekday - 1]} ${_day.day}/${_day.month}'),
             ),
             OutlinedButton(
               onPressed: () async {
                 final v = await showTimePicker(context: c, initialTime: _time);
                 if (v != null && mounted) setState(() => _time = v);
               },
-              child: Text('Started ${_time.format(c)}'),
+              child: CapsText('Started ${_time.format(c)}'),
             ),
           ]),
           const SizedBox(height: S.x3),
@@ -339,7 +340,7 @@ class _AddSheetState extends State<_AddSheet> {
           const SizedBox(height: S.x3),
           const Text('Strain is estimated from the length.'),
           const SizedBox(height: S.x3),
-          FilledButton(onPressed: _saving ? null : _save, child: const Text('Save')),
+          FilledButton(onPressed: _saving ? null : _save, child: const CapsText('Save')),
         ]),
       ),
     );

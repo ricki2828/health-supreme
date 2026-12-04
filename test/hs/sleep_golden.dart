@@ -95,6 +95,10 @@ void main() {
       await t.runAsync(book.load);
       await shoot(t, 'daybook_still', 1.0, still: true,
           HsDaybookScreen(book: _Loaded(dir, book.notes), now: () => DateTime(2026, 11, 24, 20)));
+      // A past day's heading reads as a date too.
+      await t.tap(find.text('Sun 22 Nov'));
+      await t.pumpAndSettle();
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/daybook_past.png'));
     });
 }
 

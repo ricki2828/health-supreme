@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../ui2/profile/profile.dart' show SetRow, goto, settingsGroup;
 import '../ui2/theme.dart';
+import 'caps_text.dart';
 import 'collector.dart';
 import 'overlay_host.dart';
 import 'reset.dart';
@@ -115,7 +116,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
   Widget build(BuildContext c) {
     final h = widget.host;
     return Scaffold(
-      appBar: AppBar(title: const Text('Your server')),
+      appBar: AppBar(title: const CapsText('Your server')),
       body: ListenableBuilder(
         listenable: Listenable.merge([h, h.controller]),
         builder: (c, _) {
@@ -147,7 +148,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                       foregroundColor: t.habitBad,
                       minimumSize: const Size.fromHeight(48)),
                   onPressed: h.busy ? null : () => _confirmOff(c, h),
-                  child: const Text('Switch off'),
+                  child: const CapsText('Switch off'),
                 ),
               ],
               const SizedBox(height: S.x5),
@@ -194,7 +195,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                 autofocus: true,
                 style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: t.onAccent),
                 onPressed: h.busy ? null : () => h.answerBackfill(send: true),
-                child: const Text('Send'),
+                child: const CapsText('Send'),
               ),
               TextButton(
                 style: TextButton.styleFrom(foregroundColor: t.inkSecondary),
@@ -234,7 +235,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
               FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: t.onAccent),
                 onPressed: h.busy ? null : () => h.confirm(_code.text),
-                child: const Text('Confirm code'),
+                child: const CapsText('Confirm code'),
               ),
               TextButton(
                 onPressed: h.busy ? null : () => _link(h),
@@ -244,7 +245,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
               FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: t.onAccent),
                 onPressed: h.busy ? null : (h.linked ? h.retryOn : () => _link(h)),
-                child: Text(h.linked ? 'Turn on' : 'Link'),
+                child: CapsText(h.linked ? 'Turn on' : 'Link'),
               ),
           ],
         ),

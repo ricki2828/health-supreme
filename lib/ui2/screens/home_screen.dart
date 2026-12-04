@@ -1,3 +1,4 @@
+import '../../hs/caps_text.dart';
 import '../../l10n/date_text.dart';
 // HOME — decision-oriented. "What matters today?"
 //
@@ -2538,7 +2539,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Flexible(
-                  child: Text(
+                  child: CapsText(
                     d.name == null || d.name!.isEmpty
                         ? g.word
                         : '${g.word}, ${d.name}',

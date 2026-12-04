@@ -5,13 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../ui2/theme.dart';
+import 'caps_text.dart';
 import 'match.dart';
 import 'route.dart';
 import 'session_detail.dart';
+import 'timeline.dart';
 import 'today_section.dart';
 
-const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const _lilac = Color(0xFFDFD6FA), _dark = Color(0xFF13101D);
 // The Ledger zone ramp (docs/design/ledger-spec.md): every app, every sport.
 const _zones = [Color(0xFF2F6DB5), Color(0xFF2E9E5B), Color(0xFFD9A21B), Color(0xFFE86A1C), Color(0xFFD6283B)];
@@ -63,7 +63,7 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
   Widget build(BuildContext c) {
     final t = hsOverlayTheme(c);
     return Scaffold(
-      appBar: AppBar(title: const Text('Session')),
+      appBar: AppBar(title: const CapsText('Session')),
       body: FutureBuilder(
         future: _detail,
         builder: (c, snap) {
@@ -81,8 +81,7 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
   }
 
   List<Widget> _sections(OverlayTheme t, HsSessionDetail d) => [
-        Text('${_days[d.start.weekday - 1]} ${d.start.day} ${_months[d.start.month - 1]} · '
-            '${_hhmm(d.start)}-${_hhmm(d.end)}', style: t.label),
+        Text('${hsShortDay(d.start)} · ${_hhmm(d.start)}-${_hhmm(d.end)}', style: t.label),
         Text(_title(d.kind), style: t.title),
         if (d.fromWatch) Text('Imported from another app or watch. Strain is only worked out for strap sessions.', style: t.label),
         const SizedBox(height: S.x3),

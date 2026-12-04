@@ -29,6 +29,7 @@
 //     and the golden sweep measures every Pressable in every case rather than
 //     the five tabs of the shell.
 
+import '../hs/caps_text.dart';
 import '../l10n/display_text.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/decimal_text.dart' show parseTypedNumber;
@@ -2625,7 +2626,7 @@ class ScreenTitle extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: CapsText(
               title,
               style: F.title.copyWith(color: p.ink),
               // A second line only in the shipped build: upstream keeps its one.
@@ -2729,7 +2730,7 @@ class BigButton extends StatelessWidget {
               const SizedBox(width: S.x2),
             ],
             Flexible(
-              child: Text(
+              child: CapsText(
                 label,
                 style: F.button.copyWith(color: ink),
                 textAlign: TextAlign.center,
@@ -3331,7 +3332,7 @@ class NavBar extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
+                CapsText(
                   title,
                   style: F.title.copyWith(color: p.ink),
                   textAlign: TextAlign.center,
