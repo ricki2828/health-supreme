@@ -102,6 +102,7 @@
   "alarmStateConfirmed": "पुष्टि की गई",
   "alarmStateWaiting": "प्रतीक्षा में",
   "alarmStateNotConfirmed": "पुष्टि नहीं हुई",
+  "homeAlarmNone": "कोई अलार्म सेट नहीं",
   "alarmStateNotSet": "सेट नहीं",
   "alarmHeadlineConfirmed": "बैंड के पास यह अलार्म है",
   "alarmHeadlinePending": "भेजा गया — बैंड की पुष्टि की प्रतीक्षा",

@@ -117,6 +117,7 @@
   "alarmStateConfirmed": "Подтверждён",
   "alarmStateWaiting": "Ожидание",
   "alarmStateNotConfirmed": "Не подтверждён",
+  "homeAlarmNone": "Будильник не установлен",
   "alarmStateNotSet": "Не установлен",
   "alarmHeadlineConfirmed": "Будильник записан в браслет",
   "alarmHeadlinePending": "Отправлено — ждём подтверждения браслета",

@@ -128,7 +128,7 @@ void main() {
 
     testWidgets('no alarm says it is not set', (t) async {
       await pump(t, null, AlarmArmState.none);
-      expect(find.text('Not set'), findsOneWidget);
+      expect(find.text('No alarm set'), findsOneWidget);
       expect(find.text('Set an alarm'), findsOneWidget);
     });
 

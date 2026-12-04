@@ -2920,13 +2920,16 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       LucideIcons.footprints,
       C.green,
       l?.homeSteps ?? 'Steps',
-      d.steps.value == null ? (l?.homeStepsNone ?? 'None') : thousands(d.steps.value),
+      d.steps.value == null
+          ? (l?.dayTimelineNotRecorded ?? 'Not recorded')
+          : thousands(d.steps.value),
+      words: d.steps.value == null,
       // The sensor rides the line that is already there rather than adding a
       // row: the day is resolved per window now, so "8,412" can be the strap's
       // count, the phone's, or both, and the card has to say which. The split
       // behind a mixed day is on Nerd stats, one tap down.
       sub: d.steps.value == null
-          ? (l?.homeStepsNotRecorded ?? 'NOT RECORDED')
+          ? ''
           : [
               if (d.stepGoal > 0)
                 l?.homeStepsPercentGoal(

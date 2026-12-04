@@ -102,6 +102,7 @@
   "alarmStateConfirmed": "已确认",
   "alarmStateWaiting": "等待中",
   "alarmStateNotConfirmed": "未确认",
+  "homeAlarmNone": "未设置闹钟",
   "alarmStateNotSet": "未设置",
   "alarmHeadlineConfirmed": "腕带已收到此闹钟",
   "alarmHeadlinePending": "已发送——等待腕带确认",

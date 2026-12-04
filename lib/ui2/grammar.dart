@@ -848,6 +848,10 @@ class SignalCard extends StatelessWidget {
   /// showing progress toward its goal without a second card.
   final Widget? trailing;
 
+  /// [value] is words ("Not recorded"), not a number: body text, never the
+  /// numeral face.
+  final bool words;
+
   const SignalCard(
     this.icon,
     this.color,
@@ -858,6 +862,7 @@ class SignalCard extends StatelessWidget {
     this.sub = '',
     this.onTap,
     this.trailing,
+    this.words = false,
   });
 
   @override
@@ -887,7 +892,9 @@ class SignalCard extends StatelessWidget {
           const SizedBox(height: S.x3),
           // Past 1.3x a long unit ("уд/мин") will not fit beside its number in
           // a half-width card, so it drops to the next line.
-          if (bigText(c))
+          if (words)
+            Text(value, style: F.body.copyWith(color: p.ink2))
+          else if (bigText(c))
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.end,
               spacing: S.x1,

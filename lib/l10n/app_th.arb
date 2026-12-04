@@ -364,6 +364,7 @@
   "@alarmStateNotConfirmed": {
     "description": "Arm state label: unknown/not confirmed."
   },
+  "homeAlarmNone": "ยังไม่ได้ตั้งนาฬิกาปลุก",
   "alarmStateNotSet": "ยังไม่ตั้งค่า",
   "@alarmStateNotSet": {
     "description": "Arm state label: none."

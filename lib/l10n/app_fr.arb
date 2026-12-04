@@ -102,6 +102,7 @@
   "alarmStateConfirmed": "Confirmée",
   "alarmStateWaiting": "En attente",
   "alarmStateNotConfirmed": "Non confirmée",
+  "homeAlarmNone": "Aucune alarme réglée",
   "alarmStateNotSet": "Non réglée",
   "alarmHeadlineConfirmed": "Le bracelet a cette alarme",
   "alarmHeadlinePending": "Envoyée — en attente de confirmation du bracelet",
