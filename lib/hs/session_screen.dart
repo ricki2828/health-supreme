@@ -88,13 +88,22 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
         Container(
           padding: const EdgeInsets.all(S.x4),
           decoration: const BoxDecoration(color: _lilac, borderRadius: R.rLg),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: S.x4,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!d.fromWatch) _hero(t, d.figures.strain?.toStringAsFixed(1) ?? '—', 'strain (0-21)', 48),
-              _hero(t, '${d.end.difference(d.start).inMinutes} min', 'recorded', 24),
+              if (d.verdict case final verdict?) ...[
+                Text(verdict, style: t.title.copyWith(color: _dark)),
+                const SizedBox(height: S.x2),
+              ],
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                spacing: S.x4,
+                children: [
+                  if (!d.fromWatch) _hero(t, d.figures.strain?.toStringAsFixed(1) ?? '—', 'strain (0-21)', 48),
+                  _hero(t, '${d.end.difference(d.start).inMinutes} min', 'recorded', 24),
+                ],
+              ),
             ],
           ),
         ),

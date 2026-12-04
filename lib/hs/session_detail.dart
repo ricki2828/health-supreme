@@ -20,6 +20,11 @@ Future<List<Map<String, dynamic>>> hsImportedWorkouts() => LocalDb.importedWorko
 /// How many earlier sessions of the same kind are compared with.
 const int kHsCompareWith = 4;
 
+/// Earlier sessions needed before a verdict, and how far from their average
+/// strain still counts as usual (strain runs 0-21).
+const kHsVerdictMin = 3;
+const kHsVerdictBand = 1.0;
+
 /// Share of a session that needs heart rate before its figures are compared.
 const int kHsMinCoveragePct = 90;
 
@@ -192,6 +197,27 @@ class HsSessionDetail {
 
   /// Up to [kHsCompareWith] earlier sessions of this kind.
   final List<HsFigures> earlier;
+
+  /// 'Harder than your usual hockey', from strain against [earlier]. Only
+  /// sessions with nearly all their heart rate count, on both sides: missing
+  /// heart rate lowers strain and would read as an easy one. Null otherwise.
+  String? get verdict {
+    final mine = figures.strain;
+    final theirs = [for (final e in earlier) if (e.comparable) ?e.strain];
+    if (mine == null || !figures.comparable || theirs.length < kHsVerdictMin) return null;
+    final gap = mine - theirs.reduce((a, b) => a + b) / theirs.length;
+    final noun = switch (kind) {
+      'cycle' => 'ride',
+      'gym' => 'gym session',
+      'other' => 'session',
+      _ => kind,
+    };
+    return gap > kHsVerdictBand
+        ? 'Harder than your usual $noun'
+        : gap < -kHsVerdictBand
+            ? 'Easier than your usual $noun'
+            : 'About your usual $noun';
+  }
 
   /// 'strain 2nd highest', 'average HR +6', ... against [earlier]. Heart-rate
   /// figures only where both sides have nearly all of it.

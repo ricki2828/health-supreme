@@ -85,6 +85,26 @@ void main() {
     expect(d.quarters, hasLength(4));
   });
 
+  test('verdict: strain against the usual, from three comparable sessions on', () async {
+    Future<String?> verdict(num mine, {int earlier = 4, Map<String, Map<String, dynamic>> replies = const {}}) async {
+      final today = row('now', now, strain: mine);
+      final data = FakeData(
+          [today, for (var i = 1; i <= earlier; i++) row('h$i', now - i * week, strain: 12)],
+          replies: replies);
+      return (await load(data, today))!.verdict;
+    }
+
+    expect(await verdict(14), 'Harder than your usual hockey');
+    expect(await verdict(13), 'About your usual hockey');
+    expect(await verdict(11), 'About your usual hockey');
+    expect(await verdict(10), 'Easier than your usual hockey');
+    expect(await verdict(14, earlier: 3), 'Harder than your usual hockey');
+    expect(await verdict(14, earlier: 2), isNull);
+    // Missing heart rate lowers strain: neither side may be partial.
+    expect(await verdict(8, replies: {'now': reply(coverage: 20)}), isNull);
+    expect(await verdict(14, earlier: 3, replies: {'h1': reply(coverage: 20)}), isNull);
+  });
+
   test('a route gives distance and sprints, per quarter', () async {
     final today = row('now', now);
     final d = (await load(FakeData([today], gps: true), today))!;
