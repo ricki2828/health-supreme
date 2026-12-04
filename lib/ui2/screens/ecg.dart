@@ -7,6 +7,7 @@ import '../../l10n/date_text.dart';
 // the MG connected and READY. Everything shown as a result is the band's own
 // category — labelled so — never a phone-side classification.
 
+import '../../hs/caps_text.dart';
 import '../../hs_flags.dart';
 import '../../l10n/display_text.dart';
 import 'dart:async';
@@ -166,7 +167,7 @@ class _EcgHomeScreenState extends State<EcgHomeScreen> {
       backgroundColor: p.bg,
       appBar: AppBar(
         backgroundColor: p.bg,
-        title: Text(l?.ecgHeartScreener ?? 'Heart Screener'),
+        title: CapsText(l?.ecgHeartScreener ?? 'Heart Screener'),
       ),
       body: ListView(
         padding: pad,
@@ -855,7 +856,7 @@ class _EcgDetailScreenState extends State<EcgDetailScreen> {
     );
     return Scaffold(
       backgroundColor: p.bg,
-      appBar: AppBar(backgroundColor: p.bg, title: Text(l?.ecgTitle ?? 'ECG')),
+      appBar: AppBar(backgroundColor: p.bg, title: CapsText(l?.ecgTitle ?? 'ECG')),
       body: ListView(
         padding: pad,
         children: [

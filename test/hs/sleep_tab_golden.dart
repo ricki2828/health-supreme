@@ -90,4 +90,38 @@ void main() {
     await t.pumpAndSettle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/time_picker.png'));
   });
+
+  // The add-a-past-session sheet opens this; it had never been rendered.
+  for (final v in const {'': 1.0, '_x13': 1.3}.entries) {
+    testWidgets('date_picker${v.key}', (t) async {
+      t.view.physicalSize = const Size(360 * 2, 800 * 2);
+      t.view.devicePixelRatio = 2;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Brightness.dark),
+        builder: (c, child) => MediaQuery(
+          data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(v.value)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (c) => TextButton(
+              onPressed: () => showDatePicker(
+                  context: c,
+                  initialDate: DateTime(2026, 11, 24),
+                  firstDate: DateTime(2026, 11, 18),
+                  lastDate: DateTime(2026, 11, 24),
+                  // Fixed, or the "today" ring moves with the clock.
+                  currentDate: DateTime(2026, 11, 24)),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ));
+      await t.tap(find.text('open'));
+      await t.pumpAndSettle();
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/date_picker${v.key}.png'));
+    });
+  }
 }
