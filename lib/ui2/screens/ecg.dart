@@ -64,9 +64,12 @@ String _wristLabel(AppLocalizations? l, EcgWrist w) => w == EcgWrist.left
     ? (l?.ecgWristLeft ?? 'Left wrist')
     : (l?.ecgWristRight ?? 'Right wrist');
 
-String ecgDisplayWhen(int epochS, AppLocalizations? l) {
+/// [code] is `dateCodeOf(context)`; '27 Aug 2026, 9:42 am' when it names a
+/// country.
+String ecgDisplayWhen(int epochS, AppLocalizations? l, [String? code]) {
   final d = DateTime.fromMillisecondsSinceEpoch(epochS * 1000);
-  return '${localizedDate(d, l?.localeName ?? 'en')} ${formatClockOf(d)}';
+  final sep = code?.contains('_') == true ? ', ' : ' ';
+  return '${localizedDate(d, code ?? l?.localeName ?? 'en')}$sep${formatClockOf(d)}';
 }
 
 // ═══════════════════ entry card (Health overview) ═══════════════════
@@ -230,7 +233,7 @@ class EcgReadingRow extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       semanticLabel:
-          '$cat, ${hr == null ? '' : '$hr ${uiText(c, 'bpm')}, '}${ecgDisplayWhen(reading.startTs, l)}',
+          '$cat, ${hr == null ? '' : '$hr ${uiText(c, 'bpm')}, '}${ecgDisplayWhen(reading.startTs, l, dateCodeOf(c))}',
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: S.x4, vertical: S.x3),
         child: Row(
@@ -242,7 +245,7 @@ class EcgReadingRow extends StatelessWidget {
                   Text(cat, style: F.body.copyWith(color: p.ink)),
                   const SizedBox(height: S.x1),
                   Text(
-                    '${ecgDisplayWhen(reading.startTs, l)} · ${_wristLabel(l, reading.wrist)}',
+                    '${ecgDisplayWhen(reading.startTs, l, dateCodeOf(c))} · ${_wristLabel(l, reading.wrist)}',
                     style: F.cap.copyWith(color: p.ink3),
                   ),
                 ],
@@ -872,7 +875,7 @@ class _EcgDetailScreenState extends State<EcgDetailScreen> {
                 Text(cat, style: F.t2.copyWith(color: p.ink)),
                 const SizedBox(height: S.x1),
                 Text(
-                  ecgDisplayWhen(r.startTs, l),
+                  ecgDisplayWhen(r.startTs, l, dateCodeOf(c)),
                   style: F.cap.copyWith(color: p.ink3),
                 ),
                 if (r.status == EcgReadingStatus.inconclusive ||

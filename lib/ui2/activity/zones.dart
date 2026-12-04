@@ -40,9 +40,9 @@ import 'catalogue.dart' show activityByName;
 
 /// 'YYYY-MM-DD' → '3 Aug'. Returns the raw label if it does not parse — a date
 /// we cannot format is still better than dropping the attribution.
-String _prettyDay(String iso, [AppLocalizations? l]) {
+String _prettyDay(String iso, String code) {
   final d = DateTime.tryParse(iso);
-  return d == null ? iso : localizedDate(d, l?.localeName ?? 'en');
+  return d == null ? iso : localizedDate(d, code);
 }
 
 /// One zone row as the repository serves it.
@@ -343,7 +343,7 @@ class _ZonesDetailState extends State<ZonesDetail> {
           },
         ),
       ] else ...[
-        _ceiling(p, l, d),
+        _ceiling(p, l, d, dateCodeOf(c)),
         Section(l?.activityZonesYourZonesSection ?? 'Your zones', _zones(p, l, d)),
         const SizedBox(height: S.x2),
         Pressable(
@@ -365,7 +365,7 @@ class _ZonesDetailState extends State<ZonesDetail> {
   }
 
   // ── the ceiling, said the only way it can honestly be said ─────────────────
-  Widget _ceiling(P p, AppLocalizations? l, ZonesData d) {
+  Widget _ceiling(P p, AppLocalizations? l, ZonesData d, String dateCode) {
     final bpm = d.ceilingBpm;
     if (bpm == null) {
       // THE CEILING METRIC'S OWN REASON, when it gave one. The hold sentence
@@ -406,8 +406,9 @@ class _ZonesDetailState extends State<ZonesDetail> {
             l);
     final where = [
       if (d.ceilingDate != null)
-        l?.activityZonesCeilingOnDate(_prettyDay(d.ceilingDate!, l)) ??
-            'on ${_prettyDay(d.ceilingDate!, l)}',
+        l?.activityZonesCeilingOnDate(
+              _prettyDay(d.ceilingDate!, dateCode)) ??
+            'on ${_prettyDay(d.ceilingDate!, dateCode)}',
       if (session != null)
         l?.activityZonesCeilingDuringSession(session) ?? 'during $session',
     ].join(', ');

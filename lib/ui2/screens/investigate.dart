@@ -361,7 +361,7 @@ class _InvestigateState extends State<Investigate> {
           MonoTable(l?.investigateProvenanceLabel ?? 'Provenance', [
             (
               l?.investigateDayLabel ?? 'Day',
-              d.day == null ? '—' : displayDay(d.day, l),
+              d.day == null ? '—' : displayDay(d.day, l, code: dateCodeOf(c)),
             ),
           (l?.investigateCoverageLabel ?? 'Coverage',
               d.coveragePct == null ? '—' : '${d.coveragePct} %'),

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/ecg/ecg_models.dart';
 import 'package:openstrap_edge/hs/locales.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/state/clock_format.dart';
 import 'package:openstrap_edge/ui2/screens/ecg.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 
@@ -48,15 +49,21 @@ void main() {
         supportedLocales: hsSupportedLocales,
         localeListResolutionCallback: hsResolveLocale,
         locale: const Locale('en', 'NZ'),
-        builder: (c, child) => MediaQuery(
-          data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(v.value)),
-          child: child!,
-        ),
+        builder: (c, child) {
+          // As the app does, so the clock text reads as on the phone.
+          bindClockLocalizations(MaterialLocalizations.of(c));
+          return MediaQuery(
+            data: MediaQuery.of(c)
+                .copyWith(textScaler: TextScaler.linear(v.value)),
+            child: child!,
+          );
+        },
         home: EcgDetailScreen(
           data: EcgDetailData(reading: _reading, packets: const []),
         ),
       ));
       await t.pumpAndSettle();
+      expect(find.textContaining('27 Aug 2026, '), findsOneWidget);
       await expectLater(find.byType(MaterialApp),
           matchesGoldenFile('goldens/ecg_detail${v.key}.png'));
     });

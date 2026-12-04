@@ -21,7 +21,13 @@ String localizedDate(
     unawaited(initializeDateFormatting());
     _dateDataLoaded = true;
   }
-  final locale = DateFormat.localeExists(code) ? code : 'en';
+  // 'en_NZ' if intl has it, else the language alone.
+  final language = code.split('_').first;
+  final locale = DateFormat.localeExists(code)
+      ? code
+      : DateFormat.localeExists(language)
+      ? language
+      : 'en';
   if (pattern != null) return DateFormat(pattern, locale).format(date);
   if (weekday) {
     final result = DateFormat('EEEE, d MMMM', locale).format(date);
@@ -30,15 +36,23 @@ String localizedDate(
   return DateFormat.yMMMd(locale).format(date);
 }
 
-String displayDate(BuildContext context, DateTime date) => localizedDate(
-  date,
-  AppLocalizations.of(context)?.localeName ??
-      Localizations.localeOf(context).languageCode,
-);
+/// The locale dates are written in. It carries the phone's country, which
+/// [AppLocalizations.localeName] does not.
+String dateCodeOf(BuildContext context) =>
+    Localizations.localeOf(context).toString();
 
-String displayDay(String? day, AppLocalizations? l, {bool weekday = false}) {
+String displayDate(BuildContext context, DateTime date) =>
+    localizedDate(date, dateCodeOf(context));
+
+/// [code] is [dateCodeOf]; without it the date follows the language only.
+String displayDay(
+  String? day,
+  AppLocalizations? l, {
+  bool weekday = false,
+  String? code,
+}) {
   final date = day == null ? null : DateTime.tryParse(day);
   return date == null
       ? day ?? ''
-      : localizedDate(date, l?.localeName ?? 'en', weekday: weekday);
+      : localizedDate(date, code ?? l?.localeName ?? 'en', weekday: weekday);
 }
