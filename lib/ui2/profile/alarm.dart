@@ -109,7 +109,7 @@ Widget alarmGlanceCard(BuildContext c, DateTime? at, AlarmArmState state,
         AlarmScreenView._stateColor(state),
         l?.alarmNavTitle ?? 'Alarm',
         at == null
-            ? (l?.alarmStateNotSet ?? 'Not set')
+            ? (l?.homeAlarmNone ?? 'No alarm set')
             : AlarmScreenView._hhmm(at),
         sub: at == null
             ? (l?.alarmSetAnAlarm ?? 'Set an alarm')

@@ -27,6 +27,7 @@ import '../../l10n/date_text.dart';
 // data layer. They live here rather than in a fourth file because there are
 // only three of them and they are read together.
 
+import '../../hs/today_hero.dart';
 import '../../hs/today_section.dart';
 import '../../hs_flags.dart';
 import 'dart:async';
@@ -1704,13 +1705,23 @@ class _RingText extends StatelessWidget {
         const SizedBox(height: S.x1),
         // Absent reads as words, never as a dash and never as a zero, so it
         // takes the sentence weight rather than the numeral one.
-        Text(
-          presentationText(AppLocalizations.of(c), r.value),
-          style: r.measured
-              ? F.n24.copyWith(color: r.provisional ? p.ink3 : p.ink)
-              : F.body.copyWith(color: p.ink2),
-          textAlign: align,
-        ),
+        // A number shrinks to its column rather than breaking in two.
+        if (r.measured)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              presentationText(AppLocalizations.of(c), r.value),
+              style: F.n24.copyWith(color: r.provisional ? p.ink3 : p.ink),
+              maxLines: 1,
+              softWrap: false,
+            ),
+          )
+        else
+          Text(
+            presentationText(AppLocalizations.of(c), r.value),
+            style: F.body.copyWith(color: p.ink2),
+            textAlign: align,
+          ),
         // No reserved caption lines: an empty caption takes no space, so the
         // card has no blank band under the rings.
         if (r.sub.isNotEmpty) const SizedBox(height: 2),
@@ -1722,8 +1733,8 @@ class _RingText extends StatelessWidget {
                   final spec = _CaptionSpec.of(c, p.ink3, align,
                       align == TextAlign.center ? 3 : null);
                   final forms = [
-                    presentationText(l, r.sub),
-                    for (final a in r.alts) presentationText(l, a),
+                    _keepDurations(presentationText(l, r.sub)),
+                    for (final a in r.alts) _keepDurations(presentationText(l, a)),
                   ];
                   // Measure every wording, widest first. The columns are only
                   // used when the worst-case tight wording fits them
@@ -1742,6 +1753,10 @@ class _RingText extends StatelessWidget {
   }
 }
 
+
+/// "8h 00m" never breaks between its hours and its minutes.
+String _keepDurations(String s) =>
+    kHsDarkOnly ? s.replaceAll(RegExp(r'(?<=h) (?=\d+m)'), '\u00a0') : s;
 
 // ═══════════════════ the screen ═══════════════════
 
@@ -2613,6 +2628,10 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // diagnostic used to go nowhere but a Firebase breadcrumb. It belongs
         // one tap away, on the Readiness screen: a wall of per-input
         // diagnostics on Home makes the app read as broken.
+        HsTodayHero(
+          healthAge: isToday,
+          figures: kHsDarkOnly ? _heroFigures(c, d, isToday: isToday) : const [],
+        ),
         if (RingTrio.has(d))
           RingTrio(
             d: d,
@@ -2807,6 +2826,40 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     await _load();
   }
 
+  /// Sleep and recovery as hero slides, only when there is a number. The rings
+  /// are the steady glance, so a slide adds the line they do not show: the
+  /// sleep shortfall, or how recovery changed today. Else the ring's own words.
+  List<HsHeroFigure> _heroFigures(BuildContext c, HomeData d, {required bool isToday}) {
+    final l = AppLocalizations.of(c);
+    final day = isToday ? null : _day;
+    final sleep = _ringOf(HomeRingKind.sleep, d, l);
+    final recovery = _ringOf(HomeRingKind.recovery, d, l);
+    final asleep = d.sleepMin.value, need = d.sleepNeedMin.value;
+    final short = asleep != null && need != null && need - asleep >= 1;
+    final update = recoveryUpdatedLine(d.readinessUpdate, l);
+    return [
+      if (sleep.measured)
+        (
+          kicker: sleep.label,
+          value: sleep.value,
+          unit: '',
+          note: _keepDurations([
+            short ? _sleepWhy(d, l) : sleep.sub,
+            if (sleep.provisional) l?.homeRecoveryFinishingUp ?? 'Finishing up',
+          ].join(' · ')),
+          onTap: () => go(c, SleepDetail(day: day)),
+        ),
+      if (recovery.measured)
+        (
+          kicker: recovery.label,
+          value: recovery.value,
+          unit: '/ 100',
+          note: [recovery.sub, ?update].join(' · '),
+          onTap: () => go(c, ReadinessDetail(day: day)),
+        ),
+    ];
+  }
+
   Widget _glance(BuildContext c, HomeData d, {required bool isToday}) {
     final l = AppLocalizations.of(c);
     final cards = <Widget>[];
@@ -2868,13 +2921,15 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       LucideIcons.footprints,
       C.green,
       l?.homeSteps ?? 'Steps',
-      d.steps.value == null ? (l?.homeStepsNone ?? 'None') : thousands(d.steps.value),
+      d.steps.value == null
+          ? (l?.dayTimelineNotRecorded ?? 'Not recorded')
+          : thousands(d.steps.value),
       // The sensor rides the line that is already there rather than adding a
       // row: the day is resolved per window now, so "8,412" can be the strap's
       // count, the phone's, or both, and the card has to say which. The split
       // behind a mixed day is on Nerd stats, one tap down.
       sub: d.steps.value == null
-          ? (l?.homeStepsNotRecorded ?? 'NOT RECORDED')
+          ? ''
           : [
               if (d.stepGoal > 0)
                 l?.homeStepsPercentGoal(

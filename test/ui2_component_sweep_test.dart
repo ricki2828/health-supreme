@@ -4,15 +4,14 @@
 // iOS reaches 3.1x with Larger Accessibility Sizes and Android about 2.6x
 // effective; accessibility text sizes are where cards overflow.
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 // The cases are the GALLERY's cases. One list, so a component added to the
 // gallery is swept here too.
 import 'package:openstrap_edge/ui2/profile/gallery.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'support/bundled_fonts.dart';
 
 /// The component, not the page: the boundary the sweeps measure.
 final _shot = GlobalKey();
@@ -43,25 +42,7 @@ Widget _frame(Widget child, Brightness b, double scale) => MediaQuery(
 
 /// Load the bundled type so text measures as it does on a phone, not as the
 /// test harness's block glyphs.
-Future<void> _loadType() async {
-  final files = Directory('assets/fonts/Manrope')
-      .listSync()
-      .whereType<File>()
-      .where((f) => f.path.endsWith('.ttf'));
-  // Registered under both names. `.SF Pro Text` does not exist off Apple
-  // hardware, so on Android and in the test harness the type IS Manrope —
-  // registering it under the primary name makes text measure as a non-Apple
-  // user sees it, rather than as the harness's fallback blocks.
-  for (final family in const ['Manrope', '.SF Pro Text']) {
-    final loader = FontLoader(family);
-    for (final f in files) {
-      loader.addFont(f
-          .readAsBytes()
-          .then((b) => ByteData.sublistView(Uint8List.fromList(b))));
-    }
-    await loader.load();
-  }
-}
+Future<void> _loadType() => loadFonts();
 
 
 void main() {

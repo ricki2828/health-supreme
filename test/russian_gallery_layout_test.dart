@@ -1,29 +1,15 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/ui2/profile/gallery.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'support/bundled_fonts.dart';
 
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    final fonts = Directory(
-      'assets/fonts/Manrope',
-    ).listSync().whereType<File>().where((f) => f.path.endsWith('.ttf'));
-    for (final family in ['Manrope', '.SF Pro Text']) {
-      final loader = FontLoader(family);
-      for (final file in fonts) {
-        loader.addFont(
-          file.readAsBytes().then(
-            (bytes) => ByteData.sublistView(Uint8List.fromList(bytes)),
-          ),
-        );
-      }
-      await loader.load();
-    }
+    await loadFonts();
   });
 
   for (final (width, scale) in [(320.0, 1.0), (320.0, 2.0), (390.0, 3.1)]) {

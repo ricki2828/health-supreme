@@ -442,6 +442,10 @@
   "@alarmStateNotConfirmed": {
     "description": "Arm state label: unknown/not confirmed."
   },
+  "homeAlarmNone": "No alarm set",
+  "@homeAlarmNone": {
+    "description": "At-a-glance alarm tile when no alarm is armed."
+  },
   "alarmStateNotSet": "Not set",
   "@alarmStateNotSet": {
     "description": "Arm state label: none."

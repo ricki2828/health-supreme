@@ -261,6 +261,8 @@ class P {
 /// silently landing on Roboto.
 class F {
   static const _f = '.SF Pro Text';
+  // Numerals and the like: the Ledger display face.
+  static const _num = 'Saira Extra Condensed';
   static const _fb = ['Schibsted Grotesk', 'Manrope'];
   static const _tab = [FontFeature.tabularFigures()];
 
@@ -312,36 +314,36 @@ class F {
   // Numerals — a parallel display ramp. Tabular, so a live value never jitters
   // its own layout as digits change.
   static const n48 = TextStyle(
-      fontFamily: _f,
+      fontFamily: _num,
       fontFamilyFallback: _fb,
       fontSize: 48,
       height: 1,
       fontWeight: FontWeight.w700,
-      letterSpacing: -1.8,
+      letterSpacing: 0,
       fontFeatures: _tab);
   static const n34 = TextStyle(
-      fontFamily: _f,
+      fontFamily: _num,
       fontFamilyFallback: _fb,
       fontSize: 34,
       height: 1,
       fontWeight: FontWeight.w700,
-      letterSpacing: -1.2,
+      letterSpacing: 0,
       fontFeatures: _tab);
   static const n24 = TextStyle(
-      fontFamily: _f,
+      fontFamily: _num,
       fontFamilyFallback: _fb,
       fontSize: 24,
       height: 1,
       fontWeight: FontWeight.w700,
-      letterSpacing: -.7,
+      letterSpacing: 0,
       fontFeatures: _tab);
   static const n17 = TextStyle(
-      fontFamily: _f,
+      fontFamily: _num,
       fontFamilyFallback: _fb,
       fontSize: 17,
       height: 1,
       fontWeight: FontWeight.w600,
-      letterSpacing: -.3,
+      letterSpacing: 0,
       fontFeatures: _tab);
 }
 

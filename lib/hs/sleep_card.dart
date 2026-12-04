@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../ui2/theme.dart';
-import 'daybook_screen.dart';
 import 'sleep_model.dart';
 import 'today_section.dart';
 
@@ -93,13 +92,6 @@ class _HsSleepCardState extends State<HsSleepCard> {
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: S.x3),
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(foregroundColor: t.ink),
-                onPressed: () => Navigator.of(c)
-                    .push(MaterialPageRoute<void>(builder: (_) => const HsDaybookScreen())),
-                child: const Text('Daybook'),
               ),
             ],
           );

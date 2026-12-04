@@ -1,6 +1,7 @@
 import '../../l10n/display_text.dart';
 import '../../hs/overnight_row.dart';
 import '../../hs/reset.dart';
+import '../../hs/server_settings.dart';
 import '../../hs_flags.dart';
 import 'step_calibration.dart';
 // Settings, and editing the profile.
@@ -924,6 +925,7 @@ class MoreSettingsView extends StatelessWidget {
                                 'the app can keep syncing overnight',
                         onTap: onOpenOemAutostart),
                 ]),
+                const HsServerGroup(),
                 // Band, App, Data, Privacy, Advanced: named for what is in
                 // them, so nothing needs a sub-line listing its contents.
                 settingsGroup(c, l?.settingsGroupApp ?? 'App', [

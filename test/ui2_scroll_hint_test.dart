@@ -10,30 +10,17 @@
 // The second is the honesty contract: absent when the content fits, present
 // when it does not, gone at the end of the scroll.
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'support/bundled_fonts.dart';
 
 /// The type the app ships. Without it the harness measures its fallback
 /// glyphs, and a width assertion against the wrong font is a width assertion
 /// against nothing.
-Future<void> _loadType() async {
-  final files = Directory('assets/fonts/Manrope')
-      .listSync()
-      .whereType<File>()
-      .where((f) => f.path.endsWith('.ttf'));
-  for (final family in const ['Manrope', '.SF Pro Text']) {
-    final loader = FontLoader(family);
-    for (final f in files) {
-      loader.addFont(f.readAsBytes().then((b) => b.buffer.asByteData()));
-    }
-    await loader.load();
-  }
-}
+Future<void> _loadType() => loadFonts();
 
 /// One `SubTabs` chip: the label at its own weight, plus S.x4 of padding on
 /// each side, floored at the 44 pt tap minimum.

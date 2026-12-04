@@ -11,10 +11,8 @@
 // swept from then on; each takes its own preloaded data, so nothing touches
 // the database.
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -26,22 +24,9 @@ import 'package:openstrap_edge/ui2/activity/day_strain.dart';
 import 'package:openstrap_edge/ui2/activity/zones.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'support/bundled_fonts.dart';
 
-Future<void> _loadType() async {
-  final files = Directory('assets/fonts/Manrope')
-      .listSync()
-      .whereType<File>()
-      .where((f) => f.path.endsWith('.ttf'));
-  for (final family in const ['Manrope', '.SF Pro Text']) {
-    final loader = FontLoader(family);
-    for (final f in files) {
-      loader.addFont(f
-          .readAsBytes()
-          .then((b) => ByteData.sublistView(Uint8List.fromList(b))));
-    }
-    await loader.load();
-  }
-}
+Future<void> _loadType() => loadFonts();
 
 final _onset = DateTime(2026, 5, 19, 23).millisecondsSinceEpoch ~/ 1000;
 final _wake = DateTime(2026, 5, 20, 7).millisecondsSinceEpoch ~/ 1000;

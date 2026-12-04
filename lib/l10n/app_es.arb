@@ -102,6 +102,7 @@
   "alarmStateConfirmed": "Confirmada",
   "alarmStateWaiting": "Esperando",
   "alarmStateNotConfirmed": "Sin confirmar",
+  "homeAlarmNone": "Sin alarma configurada",
   "alarmStateNotSet": "Sin configurar",
   "alarmHeadlineConfirmed": "La banda tiene esta alarma",
   "alarmHeadlinePending": "Enviada — esperando confirmación de la banda",

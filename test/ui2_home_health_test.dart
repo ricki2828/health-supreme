@@ -1,14 +1,13 @@
 // Widget tests for Home, Health and the shared drill-down: units, dated
 // percentiles, and that an absent value is never a bare em-dash.
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'support/bundled_fonts.dart';
 
 /// Deterministic, so a failure is never noise.
 List<double> _series(int n, double base, double amp) => List<double>.generate(
@@ -225,22 +224,8 @@ Widget _frame(Widget child, Brightness b, double scale) => MediaQuery(
   ),
 );
 
-Future<void> _loadType() async {
-  final files = Directory(
-    'assets/fonts/Manrope',
-  ).listSync().whereType<File>().where((f) => f.path.endsWith('.ttf'));
-  for (final family in const ['Manrope', '.SF Pro Text', 'Menlo']) {
-    final loader = FontLoader(family);
-    for (final f in files) {
-      loader.addFont(
-        f.readAsBytes().then(
-          (b) => ByteData.sublistView(Uint8List.fromList(b)),
-        ),
-      );
-    }
-    await loader.load();
-  }
-}
+// Menlo: the mono face some screens ask for.
+Future<void> _loadType() => loadFonts(aliases: const ['Menlo']);
 
 
 void main() {

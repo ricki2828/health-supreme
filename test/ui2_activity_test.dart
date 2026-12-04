@@ -12,10 +12,8 @@
 //   3. No screen renders a bare em-dash. Absence is a StatusCard, and the
 //      widget tests sweep for the dash directly.
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
@@ -38,6 +36,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../tool/wger_weightlifting_selection.dart';
+import 'support/bundled_fonts.dart';
 
 // ── deterministic fixtures ─────────────────────────────────────────────────
 
@@ -120,21 +119,7 @@ Widget _frame(Widget child, Brightness b, double scale) => MediaQuery(
       ),
     );
 
-Future<void> _loadType() async {
-  final files = Directory('assets/fonts/Manrope')
-      .listSync()
-      .whereType<File>()
-      .where((f) => f.path.endsWith('.ttf'));
-  for (final family in const ['Manrope', '.SF Pro Text']) {
-    final loader = FontLoader(family);
-    for (final f in files) {
-      loader.addFont(f
-          .readAsBytes()
-          .then((b) => ByteData.sublistView(Uint8List.fromList(b))));
-    }
-    await loader.load();
-  }
-}
+Future<void> _loadType() => loadFonts();
 
 /// Enough repo for [DayStrainData.load]: the persisted strain curve and the
 /// day's wear, which is all that screen reads.

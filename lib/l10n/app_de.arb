@@ -105,6 +105,7 @@
   "alarmStateConfirmed": "Bestätigt",
   "alarmStateWaiting": "Ausstehend",
   "alarmStateNotConfirmed": "Nicht bestätigt",
+  "homeAlarmNone": "Kein Wecker gestellt",
   "alarmStateNotSet": "Nicht gestellt",
   "alarmHeadlineConfirmed": "Das Band hat den Wecker übernommen",
   "alarmHeadlinePending": "Gesendet – Bestätigung des Bands steht noch aus",

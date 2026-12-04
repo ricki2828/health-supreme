@@ -221,11 +221,8 @@ class _TabBar extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
-    return Container(
-      decoration: BoxDecoration(
-        color: p.card,
-        border: Border(top: BorderSide(color: p.line)),
-      ),
+    return ColoredBox(
+      color: p.bg,
       child: SafeArea(
         top: false,
         child: IntrinsicHeight(
@@ -258,7 +255,8 @@ class _Tab extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
-    final ink = on ? p.on(domain.accent) : p.ink3;
+    // Ledger: no pill and no domain colour; the active item is plain text ink.
+    final ink = on ? p.ink : p.ink3;
     final label = domain.title(c);
     return Semantics(
       selected: on,
@@ -270,26 +268,18 @@ class _Tab extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-            AnimatedContainer(
-              duration: motion(c, Motion.base),
-              padding: EdgeInsets.symmetric(
-                horizontal: on ? S.x3 : 0,
-                vertical: S.x1,
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: S.x1),
+                child: Icon(domain.icon, size: 22, color: ink),
               ),
-              decoration: BoxDecoration(
-                color: on ? p.wash(domain.accent) : const Color(0x00000000),
-                borderRadius: R.rPill,
-              ),
-              child: Icon(domain.icon, size: 20, color: ink),
-            ),
               const SizedBox(height: 3),
               Text(
                 label,
                 textAlign: TextAlign.center,
-              style: F.over.copyWith(
-                color: ink,
-                fontWeight: on ? FontWeight.w600 : FontWeight.w500,
-              ),
+                style: F.cap.copyWith(
+                  color: ink,
+                  fontWeight: on ? FontWeight.w600 : FontWeight.w500,
+                ),
               ),
             ],
           ),

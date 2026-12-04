@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The vendored supreme_overlay must match run-solo 3633f0ea byte for byte.
+"""The vendored supreme_overlay must match run-solo 588cce23 byte for byte.
 
 overlay_manifest.txt holds run-solo's git blob ids. The one allowed edit: the
 pubspec SDK floor, because this app is pinned to an older Flutter.
@@ -33,7 +33,7 @@ def main():
     extra = [str(f.relative_to(ROOT)) for f in (ROOT / 'packages/supreme_overlay/lib').rglob('*')
              if f.is_file() and str(f.relative_to(ROOT)) not in want]
     for path in bad + extra:
-        print(f'::error::differs from run-solo 3633f0ea: {path}')
+        print(f'::error::differs from run-solo 588cce23: {path}')
     print(f'{len(want)} files checked, {len(bad) + len(extra)} differ')
     return 1 if bad or extra else 0
 

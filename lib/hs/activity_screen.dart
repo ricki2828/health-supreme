@@ -134,10 +134,6 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
                 _button(t, 'Start workout', () => _open(kHsGymPackages), icon: LucideIcons.arrowUpRight),
                 if (_m.linked) _button(t, '+ Add past', _add),
               ]),
-              const SizedBox(height: S.x3),
-              Text('Gym sessions arrive with Gym 0.5.', style: t.label),
-              Text('Watch workouts appear once workout import is allowed (Workouts screen, refresh).', style: t.label),
-              if (!_m.linked) Text('Link your server on Today to add or confirm sessions.', style: t.label),
             ],
           );
         },

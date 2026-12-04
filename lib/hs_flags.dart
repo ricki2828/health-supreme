@@ -5,5 +5,7 @@
 const bool kHsCloudFeatures = bool.fromEnvironment('HS_CLOUD_FEATURES');
 
 // The Ledger redesign has one theme, dark. Gated like the cuts above so the
-// upstream suite can still exercise the light palette it ships with.
+// upstream suite can still exercise the light palette it ships with. Tied to
+// the cloud flag only because that is the one switch the suite already sets:
+// it is not a claim that theme and cloud features are related.
 const bool kHsDarkOnly = !kHsCloudFeatures;
