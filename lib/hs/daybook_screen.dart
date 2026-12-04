@@ -144,7 +144,9 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
             textCapitalization: TextCapitalization.sentences,
             // Notes are private: the keyboard is asked not to learn them.
             enableIMEPersonalizedLearning: false,
-            decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'How was the day?'),
+            // The limit stays; the running count does not.
+            decoration: const InputDecoration(
+                border: OutlineInputBorder(), hintText: 'How was the day?', counterText: ''),
           ),
           Align(
             alignment: Alignment.centerLeft,
@@ -154,8 +156,10 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
               child: const Text('Save'),
             ),
           ),
-          const SizedBox(height: S.x2),
-          Text(_status ?? 'Stays on this phone. Not backed up, exported or sent.', style: t.label),
+          if (_status case final status?) ...[
+            const SizedBox(height: S.x2),
+            Text(status, style: t.label),
+          ],
           for (final d in days) ...[
             const SizedBox(height: S.x3),
             InkWell(

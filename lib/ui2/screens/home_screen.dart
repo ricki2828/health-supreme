@@ -2542,7 +2542,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
                     d.name == null || d.name!.isEmpty
                         ? g.word
                         : '${g.word}, ${d.name}',
-                    style: F.t2.copyWith(color: p.ink),
+                    style: F.title.copyWith(color: p.ink),
                   ),
                 ),
                 const SizedBox(width: S.x2),

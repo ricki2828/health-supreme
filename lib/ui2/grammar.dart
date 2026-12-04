@@ -2721,7 +2721,7 @@ class BigButton extends StatelessWidget {
             Flexible(
               child: Text(
                 label,
-                style: F.head.copyWith(color: ink),
+                style: F.button.copyWith(color: ink),
                 textAlign: TextAlign.center,
                 maxLines: 2,
               ),
@@ -3323,8 +3323,9 @@ class NavBar extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: F.head.copyWith(color: p.ink),
-                  maxLines: 1,
+                  style: F.title.copyWith(color: p.ink),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (sub.isNotEmpty)

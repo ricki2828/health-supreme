@@ -311,6 +311,12 @@ class F {
       fontWeight: FontWeight.w600,
       letterSpacing: .5);
 
+  // Screen titles and button labels (Ledger: the display face).
+  static const title = TextStyle(
+      fontFamily: _num, fontFamilyFallback: _fb, fontSize: 28, height: 30 / 28, fontWeight: FontWeight.w800, letterSpacing: .5);
+  static const button = TextStyle(
+      fontFamily: _num, fontFamilyFallback: _fb, fontSize: 22, height: 24 / 22, fontWeight: FontWeight.w800, letterSpacing: .5);
+
   // Numerals — a parallel display ramp. Tabular, so a live value never jitters
   // its own layout as digits change.
   static const n48 = TextStyle(
@@ -508,6 +514,10 @@ ThemeData buildTheme(Brightness b) {
         ColorScheme.fromSeed(seedColor: C.green, brightness: b, surface: p.card),
     fontFamily: '.SF Pro Text',
     fontFamilyFallback: const ['Schibsted Grotesk', 'Manrope'],
+    appBarTheme: AppBarTheme(titleTextStyle: F.title.copyWith(color: p.ink)),
+    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(textStyle: F.button)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(textStyle: F.button)),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(textStyle: F.button)),
     splashFactory: NoSplash.splashFactory,
     highlightColor: const Color(0x00000000),
     pageTransitionsTheme: PageTransitionsTheme(builders: {

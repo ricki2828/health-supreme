@@ -30,15 +30,15 @@ List<HsNight> _week(List<(double, int)?> v) => [
 void main() {
   setUpAll(loadFonts);
 
-  Future<void> shoot(WidgetTester t, String name, double scale, Widget home) async {
-    t.view.physicalSize = const Size(412 * 2, 600 * 2);
+  Future<void> shoot(WidgetTester t, String name, double scale, Widget home, {bool still = false}) async {
+    t.view.physicalSize = const Size(360 * 2, 800 * 2);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
     await t.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.dark),
       builder: (c, child) => MediaQuery(
-        data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)),
+        data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale), disableAnimations: still),
         child: child!,
       ),
       home: home,
@@ -55,6 +55,18 @@ void main() {
 
   for (final scale in [1.0, 1.3]) {
     final suffix = scale == 1 ? '' : '_x13';
+    testWidgets('daybook$suffix', (t) async {
+      final dir = Directory.systemTemp.createTempSync('daybook');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      File('${dir.path}/notes.json').writeAsStringSync(
+          '{"2026-11-24":"Legs heavy after training.","2026-11-22":"Late dinner, slept badly."}');
+      final book = HsDaybook(dir);
+      // Real file reads do not finish under the test's fake clock.
+      await t.runAsync(book.load);
+      await shoot(t, 'daybook$suffix', scale,
+          HsDaybookScreen(book: _Loaded(dir, book.notes), now: () => DateTime(2026, 11, 24, 20)));
+    });
+
     for (final e in cases.entries) {
       testWidgets('${e.key}$suffix', (t) async {
         await shoot(
@@ -71,7 +83,9 @@ void main() {
       });
     }
 
-    testWidgets('daybook$suffix', (t) async {
+  }
+
+    testWidgets('daybook_still', (t) async {
       final dir = Directory.systemTemp.createTempSync('daybook');
       addTearDown(() => dir.deleteSync(recursive: true));
       File('${dir.path}/notes.json').writeAsStringSync(
@@ -79,10 +93,9 @@ void main() {
       final book = HsDaybook(dir);
       // Real file reads do not finish under the test's fake clock.
       await t.runAsync(book.load);
-      await shoot(t, 'daybook$suffix', scale,
+      await shoot(t, 'daybook_still', 1.0, still: true,
           HsDaybookScreen(book: _Loaded(dir, book.notes), now: () => DateTime(2026, 11, 24, 20)));
     });
-  }
 }
 
 class _Loaded extends HsDaybook {

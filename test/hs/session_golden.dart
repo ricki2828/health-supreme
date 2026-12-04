@@ -26,11 +26,12 @@ void main() {
     for (var i = 0; i + 60 <= raw.length; i += 60) {'t': raw[i].sec, 'v': raw[i].hr},
   ];
 
-  for (final scale in [1.0, 1.3]) {
+  for (final v in const {'': (1.0, false), '_x13': (1.3, false), '_still': (1.0, true)}.entries) {
+    final (scale, still) = v.value;
     for (final e in cases.entries) {
-      final name = '${e.key}${scale == 1 ? '' : '_x13'}';
+      final name = '${e.key}${v.key}';
       testWidgets(name, (t) async {
-        t.view.physicalSize = const Size(412 * 2, 1500 * 2);
+        t.view.physicalSize = const Size(360 * 2, 1500 * 2);
         t.view.devicePixelRatio = 2;
         addTearDown(t.view.reset);
         final (today, earlier, noZones) = e.value;
@@ -45,7 +46,7 @@ void main() {
           debugShowCheckedModeBanner: false,
           theme: buildTheme(Brightness.dark),
           builder: (c, child) => MediaQuery(
-            data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)),
+            data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale), disableAnimations: still),
             child: child!,
           ),
           home: HsSessionScreen(load: (_) async => detail),
