@@ -343,7 +343,7 @@ class _ZonesDetailState extends State<ZonesDetail> {
           },
         ),
       ] else ...[
-        _ceiling(p, l, d),
+        _ceiling(p, l, d, dateCodeOf(c)),
         Section(l?.activityZonesYourZonesSection ?? 'Your zones', _zones(p, l, d)),
         const SizedBox(height: S.x2),
         Pressable(
@@ -365,7 +365,7 @@ class _ZonesDetailState extends State<ZonesDetail> {
   }
 
   // ── the ceiling, said the only way it can honestly be said ─────────────────
-  Widget _ceiling(P p, AppLocalizations? l, ZonesData d) {
+  Widget _ceiling(P p, AppLocalizations? l, ZonesData d, String dateCode) {
     final bpm = d.ceilingBpm;
     if (bpm == null) {
       // THE CEILING METRIC'S OWN REASON, when it gave one. The hold sentence
@@ -407,8 +407,8 @@ class _ZonesDetailState extends State<ZonesDetail> {
     final where = [
       if (d.ceilingDate != null)
         l?.activityZonesCeilingOnDate(
-              _prettyDay(d.ceilingDate!, dateCodeOf(c))) ??
-            'on ${_prettyDay(d.ceilingDate!, dateCodeOf(c))}',
+              _prettyDay(d.ceilingDate!, dateCode)) ??
+            'on ${_prettyDay(d.ceilingDate!, dateCode)}',
       if (session != null)
         l?.activityZonesCeilingDuringSession(session) ?? 'during $session',
     ].join(', ');
