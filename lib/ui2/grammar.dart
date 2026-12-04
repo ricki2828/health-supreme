@@ -46,6 +46,7 @@ import '../models/metric.dart';
 import 'skeleton/unit_paint.dart' show GuideUnitMark;
 import 'charts.dart';
 import 'scroll_hint.dart';
+import '../hs_flags.dart';
 import 'theme.dart';
 import 'trend.dart';
 import 'skeleton/guide_plot.dart' show GuideDecoration;
@@ -654,6 +655,9 @@ class ChartPanel extends StatelessWidget {
     )..layout();
     final height = tp.height;
     tp.dispose();
+    // The big numeral face is for numbers: a word in the cell ("Awake") is body
+    // text. The cell keeps the numeral's height, so a scrub does not reflow.
+    final word = big && present && !cell.value!.contains(RegExp(r'\p{Nd}', unicode: true));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -694,7 +698,9 @@ class ChartPanel extends StatelessWidget {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: AlignmentDirectional.centerStart,
-                  child: Text(cell.value ?? absent, maxLines: 1, style: style),
+                  child: Text(cell.value ?? absent,
+                      maxLines: 1,
+                      style: word ? F.body.copyWith(color: style.color, fontWeight: FontWeight.w700) : style),
                 ),
               ),
             ]),
@@ -2009,7 +2015,10 @@ class MetricRow extends StatelessWidget {
 /// Related numbers that belong on one line, not in four cards.
 class InlineMetrics extends StatelessWidget {
   final List<(String, String, Color)> items;
-  const InlineMetrics(this.items, {super.key});
+
+  /// Values in plain ink: colour is for figures where it says something.
+  final bool plain;
+  const InlineMetrics(this.items, {super.key, this.plain = false});
 
   @override
   Widget build(BuildContext c) {
@@ -2035,7 +2044,7 @@ class InlineMetrics extends StatelessWidget {
                   alignment: AlignmentDirectional.centerStart,
                   child: Text(
                     e.$2,
-                    style: F.n17.copyWith(color: p.on(e.$3)),
+                    style: F.n17.copyWith(color: plain ? p.ink : p.on(e.$3)),
                     maxLines: 1,
                   ),
                 ),
@@ -2618,8 +2627,9 @@ class ScreenTitle extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: F.t1.copyWith(color: p.ink),
-              maxLines: 1,
+              style: F.title.copyWith(color: p.ink),
+              // A second line only in the shipped build: upstream keeps its one.
+              maxLines: kHsDarkOnly ? 2 : 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
