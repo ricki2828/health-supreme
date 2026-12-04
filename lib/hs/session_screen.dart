@@ -12,8 +12,9 @@ import 'today_section.dart';
 
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const _lilac = Color(0xFFDDD4F3), _dark = Color(0xFF0B0D11), _line = Color(0xFFF2B8C6);
-const _zones = [Color(0xFF707E96), Color(0xFF7FC8A9), Color(0xFFF3D98B), Color(0xFFF2B8C6), Color(0xFFE07A8E)];
+const _lilac = Color(0xFFDFD6FA), _dark = Color(0xFF13101D);
+// The Ledger zone ramp (docs/design/ledger-spec.md): every app, every sport.
+const _zones = [Color(0xFF2F6DB5), Color(0xFF2E9E5B), Color(0xFFD9A21B), Color(0xFFE86A1C), Color(0xFFD6283B)];
 
 String _hhmm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
@@ -108,15 +109,14 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
               style: t.label),
           if (d.move case final m?) ..._gps(t, d, m),
         ] else ...[
-          _head(t, d.match == null ? 'HEART RATE' : 'SESSION TIMELINE (INFERRED)'),
+          _head(t, d.match == null ? 'HEART RATE' : 'SESSION TIMELINE (ESTIMATED)'),
           _card(t, [
-            SizedBox(height: 120, width: double.infinity, child: CustomPaint(painter: _Trace(d, t.hair))),
+            SizedBox(height: 120, width: double.infinity, child: CustomPaint(painter: _Trace(d, t.hair, t.ink))),
             if (d.match case final m?) ...[
               const SizedBox(height: S.x2),
               Text(
-                  'Q1 looks to start at '
-                  '${_hhmm(DateTime.fromMillisecondsSinceEpoch(m.quarters.first.start * 1000))}. '
-                  'Worked out from heart rate, so check it against what you remember.',
+                  'Q1 from ${_hhmm(DateTime.fromMillisecondsSinceEpoch(m.quarters.first.start * 1000))}, '
+                  'estimated from heart rate.',
                   style: t.label),
             ] else if (d.kind == 'hockey') ...[
               const SizedBox(height: S.x2),
@@ -277,9 +277,9 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
 
 /// Heart rate over the session, quarters shaded. Gaps stay gaps.
 class _Trace extends CustomPainter {
-  _Trace(this.d, this.shade);
+  _Trace(this.d, this.shade, this.line);
   final HsSessionDetail d;
-  final Color shade;
+  final Color shade, line;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -306,7 +306,7 @@ class _Trace extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = _line
+        ..color = line
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2,
     );

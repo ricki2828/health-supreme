@@ -34,6 +34,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../hs_flags.dart';
 import '../../l10n/app_localizations.dart';
 import '../ui2.dart';
 
@@ -91,6 +92,9 @@ class StartCard extends StatelessWidget {
     final p = P.of(c);
     final l = AppLocalizations.of(c);
     final subText = sub ?? (l?.startCardDefaultSub ?? 'Pick one and go');
+    // Health Supreme (Ledger): a flat card, no gradient. Gated like the rest of
+    // the dark-only cuts so upstream's light-theme tests still see their card.
+    const flat = kHsDarkOnly;
     // No side radius when bleeding — a rounded corner against the screen edge
     // reads as a card that failed to fit.
     final card = Pressable(
@@ -100,7 +104,10 @@ class StartCard extends StatelessWidget {
         child: Container(
           // A FLOOR, not a fixed height, so the copy can grow.
           constraints: const BoxConstraints(minHeight: 190),
-          decoration: BoxDecoration(
+          margin: flat ? const EdgeInsets.symmetric(horizontal: S.x4) : null,
+          decoration: flat
+              ? BoxDecoration(color: p.card, borderRadius: R.rLg)
+              : BoxDecoration(
             gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
@@ -150,9 +157,9 @@ class StartCard extends StatelessWidget {
                           width: 48,
                           height: 48,
                           decoration: BoxDecoration(
-                              color: C.white, shape: BoxShape.circle),
+                              color: flat ? p.ink : C.white, shape: BoxShape.circle),
                           child: Icon(LucideIcons.play,
-                              size: 22, color: p.fill(accent)),
+                              size: 22, color: flat ? p.bg : p.fill(accent)),
                         ),
                       ]),
                 ),

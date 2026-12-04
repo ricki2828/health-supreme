@@ -144,7 +144,9 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
             textCapitalization: TextCapitalization.sentences,
             // Notes are private: the keyboard is asked not to learn them.
             enableIMEPersonalizedLearning: false,
-            decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'How was the day?'),
+            // The limit stays; the running count does not.
+            decoration: const InputDecoration(
+                border: OutlineInputBorder(), hintText: 'How was the day?', counterText: ''),
           ),
           Align(
             alignment: Alignment.centerLeft,
