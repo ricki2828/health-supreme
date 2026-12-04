@@ -136,6 +136,14 @@ void main() {
               scrollable: find.byType(Scrollable).first);
           await t.pump(const Duration(milliseconds: 300));
         }
+        // The four tab labels stay on one line at 1.3x.
+        if (screen.key == 'theme_today' && v.key == '_x13') {
+          for (final label in ['Today', 'Sleep', 'Activity', 'Health']) {
+            for (final e in find.text(label).evaluate()) {
+              expect((e.renderObject! as RenderBox).size.height, lessThan(36), reason: label);
+            }
+          }
+        }
         await expectLater(find.byType(MaterialApp),
             matchesGoldenFile('goldens/${screen.key}${v.key}.png'));
       });

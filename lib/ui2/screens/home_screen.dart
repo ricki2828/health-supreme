@@ -2825,13 +2825,17 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     await _load();
   }
 
-  /// Sleep and recovery as hero slides: the same figures as their rings, in the
-  /// same words, and only when there is a number.
+  /// Sleep and recovery as hero slides, only when there is a number. The rings
+  /// are the steady glance, so a slide adds the line they do not show: the
+  /// sleep shortfall, or how recovery changed today. Else the ring's own words.
   List<HsHeroFigure> _heroFigures(BuildContext c, HomeData d, {required bool isToday}) {
     final l = AppLocalizations.of(c);
     final day = isToday ? null : _day;
     final sleep = _ringOf(HomeRingKind.sleep, d, l);
     final recovery = _ringOf(HomeRingKind.recovery, d, l);
+    final asleep = d.sleepMin.value, need = d.sleepNeedMin.value;
+    final short = asleep != null && need != null && need - asleep >= 1;
+    final update = recoveryUpdatedLine(d.readinessUpdate, l);
     return [
       if (sleep.measured)
         (
@@ -2839,7 +2843,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
           value: sleep.value,
           unit: '',
           note: _keepDurations([
-            sleep.sub,
+            short ? _sleepWhy(d, l) : sleep.sub,
             if (sleep.provisional) l?.homeRecoveryFinishingUp ?? 'Finishing up',
           ].join(' · ')),
           onTap: () => go(c, SleepDetail(day: day)),
@@ -2849,7 +2853,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
           kicker: recovery.label,
           value: recovery.value,
           unit: '/ 100',
-          note: recovery.sub,
+          note: [recovery.sub, ?update].join(' · '),
           onTap: () => go(c, ReadinessDetail(day: day)),
         ),
     ];
