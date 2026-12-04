@@ -206,7 +206,7 @@ From the 3 Dec design review. One line each; tick them off in the app's redesign
 - R2 Remove prose: HR-formula lecture, privacy and provider notes go to detail sheets; first-run tutorials shown once, not on every setup screen.
 - R3 Home hero shows next session, last run, lane scores or race estimates, not onboarding billboards.
 - R4 No full-bleed magenta or cyan headers; no duplicate heat-adjusted pace card; no near-empty route box.
-- R5 Live screens on `bg` (no full-screen yellow or crimson); "2:47 left" once; split alert without heavy dimming; one legend per chart.
+- R5 Live screens keep full zone colour (Ricki 4-Dec, see the zone-ramp exception); "2:47 left" once; split alert without heavy dimming; one legend per chart.
 - R6 The Ledger mock clipped "NORWEGIAN 4x4" in the hero: long session names wrap or scale down (section 2).
 
 ### Gym Supreme
