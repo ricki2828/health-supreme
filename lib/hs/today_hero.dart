@@ -30,7 +30,7 @@ class HsTodayHero extends StatefulWidget {
 class _HsTodayHeroState extends State<HsTodayHero> {
   Timer? _timer;
   int _index = 0, _count = 0;
-  bool _still = false, _onScreen = true;
+  bool _still = false, _onScreen = true, _held = false;
   double _dragged = 0;
 
   @override
@@ -50,8 +50,15 @@ class _HsTodayHeroState extends State<HsTodayHero> {
     });
   }
 
-  void _hold() => _timer?.cancel();
-  void _release() => _schedule(_resumeAfterTouch);
+  void _hold() {
+    _held = true;
+    _timer?.cancel();
+  }
+
+  void _release() {
+    _held = false;
+    _schedule(_resumeAfterTouch);
+  }
 
   void _step(int by) => setState(() => _index = (_index + by) % _count);
 
@@ -81,9 +88,10 @@ class _HsTodayHeroState extends State<HsTodayHero> {
     if (_index >= _count) _index = 0;
     final reduce = MediaQuery.disableAnimationsOf(c);
     _still = reduce || MediaQuery.accessibleNavigationOf(c);
-    _onScreen = TickerMode.of(c) && (ModalRoute.of(c)?.isCurrent ?? true);
+    // Visibility.of: false in a tab the shell's IndexedStack is not showing.
+    _onScreen = Visibility.of(c) && TickerMode.of(c) && (ModalRoute.of(c)?.isCurrent ?? true);
     if (_count > 1 && !_still) {
-      if (!(_timer?.isActive ?? false)) _schedule();
+      if (!_held && !(_timer?.isActive ?? false)) _schedule();
     } else {
       _timer?.cancel();
     }

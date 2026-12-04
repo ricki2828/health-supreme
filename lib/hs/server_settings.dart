@@ -32,7 +32,7 @@ class HsServerGroup extends StatelessWidget {
             builder: (c, _) => !h.loaded
                 ? const SizedBox.shrink()
                 : settingsGroup(c, 'Your server', [
-                    SetRow(LucideIcons.server, C.indigo, 'Health Age and check-in',
+                    SetRow(LucideIcons.cloud, C.indigo, 'Health Age and check-in',
                         value: !h.linked
                             ? 'Not linked'
                             : h.backfillNights > 0

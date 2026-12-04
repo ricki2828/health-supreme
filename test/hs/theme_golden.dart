@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
+import 'package:openstrap_edge/hs/sleep_model.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/state/app_state.dart';
@@ -29,6 +30,23 @@ final _day = HomeData(
   calories: _m(640),
 );
 
+class _Sleep extends HsSleepModel {
+  _Sleep()
+      : super(days: FakeDays(const []), hrNight: (_) async => null, now: () => kNow) {
+    nights = const [
+      HsNight('2026-09-28', coveragePct: 92, midMin: 185),
+      HsNight('2026-09-29', coveragePct: 88, midMin: 200),
+      HsNight('2026-09-30'),
+      HsNight('2026-10-01', coveragePct: 95, midMin: 170),
+      HsNight('2026-10-02', coveragePct: 71, midMin: 232),
+      HsNight('2026-10-03', coveragePct: 90, midMin: 190),
+      HsNight('2026-10-04', coveragePct: 87, midMin: 178),
+    ];
+  }
+  @override
+  Future<void> load() async {}
+}
+
 void main() {
   setUpAll(loadFonts);
 
@@ -43,6 +61,7 @@ void main() {
 
   final screens = <String, Widget Function()>{
     'theme_today': () => shell(HomeScreen(data: _day, hour: 9)),
+    'theme_today_lower': () => shell(HomeScreen(data: _day, hour: 9)),
     'theme_today_sleep': () => shell(HomeScreen(data: _day, hour: 9)),
     'theme_today_recovery': () => shell(HomeScreen(data: _day, hour: 9)),
     'theme_settings': () => const MoreSettingsView(),
@@ -73,6 +92,9 @@ void main() {
         await t.runAsync(host.load);
         HsOverlayHost.instance.value = host;
         addTearDown(() => HsOverlayHost.instance.value = null);
+        // The sleep signal card and its Daybook row.
+        HsSleepModel.instance.value = _Sleep();
+        addTearDown(() => HsSleepModel.instance.value = null);
         await t.pumpWidget(MultiProvider(
           providers: [
             ChangeNotifierProvider<AppState>.value(value: app),
@@ -107,6 +129,11 @@ void main() {
           await t.ensureVisible(find.byKey(ValueKey('hs-hero-dot-$slide')));
           await t.pump();
           await t.tap(find.byKey(ValueKey('hs-hero-dot-$slide')));
+          await t.pump(const Duration(milliseconds: 300));
+        }
+        if (screen.key == 'theme_today_lower') {
+          await t.scrollUntilVisible(find.text('Daybook'), 300,
+              scrollable: find.byType(Scrollable).first);
           await t.pump(const Duration(milliseconds: 300));
         }
         await expectLater(find.byType(MaterialApp),
