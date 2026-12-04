@@ -34,7 +34,6 @@ const _tags = {
   HsFrom.strap: 'This phone',
   HsFrom.watch: 'Imported',
 };
-const _mint = Color(0xFFD5E8DC), _inkOnMint = Color(0xFF0B0D11);
 
 String hsLength(Duration d) =>
     d.inMinutes < 60 ? '${d.inMinutes}m' : '${d.inHours}h ${d.inMinutes % 60}m';
@@ -163,12 +162,12 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
     final rough = week.any((s) => s.estimated);
     return Container(
       padding: const EdgeInsets.all(S.x4),
-      decoration: const BoxDecoration(color: _mint, borderRadius: R.rLg),
+      decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('WEEKLY LOAD', style: t.label.copyWith(color: _inkOnMint)),
-        Text(hsLength(total), style: t.number.copyWith(color: _inkOnMint, fontSize: 64)),
+        Text('WEEKLY LOAD', style: t.label),
+        Text(hsLength(total), style: t.number.copyWith(color: t.ink, fontSize: 64)),
         Text('${rough ? '~' : ''}${strain.toStringAsFixed(1)} total strain${rough ? ' (partly estimated)' : ''}',
-            style: t.label.copyWith(color: _inkOnMint)),
+            style: t.label),
       ]),
     );
   }
