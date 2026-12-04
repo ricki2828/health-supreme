@@ -53,5 +53,15 @@ void main() {
     expect(pick(const [Locale('en')]), const Locale('en', 'NZ'));
     expect(pick(const [Locale('de', 'AT')]), const Locale('de'));
     expect(pick(const [Locale('ja', 'JP')]), const Locale('en', 'NZ'));
+    // Choosing English in the app keeps the phone's English country.
+    expect(
+        hsOverrideLocale(const Locale('en'),
+            const [Locale('de', 'DE'), Locale('en', 'GB')]),
+        const Locale('en', 'GB'));
+    expect(hsOverrideLocale(const Locale('en'), const [Locale('de', 'DE')]),
+        const Locale('en'));
+    expect(hsOverrideLocale(const Locale('de'), const [Locale('de', 'AT')]),
+        const Locale('de'));
+    expect(hsOverrideLocale(null, const [Locale('en', 'GB')]), isNull);
   });
 }

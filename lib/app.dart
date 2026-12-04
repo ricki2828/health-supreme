@@ -223,7 +223,11 @@ class _OpenStrapAppState extends State<OpenStrapApp> with WidgetsBindingObserver
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       themeMode: theme.materialThemeMode,
-      locale: locale.locale, // null = follow the OS locale
+      // null = follow the OS locale
+      locale: kHsDarkOnly
+          ? hsOverrideLocale(locale.locale,
+              WidgetsBinding.instance.platformDispatcher.locales)
+          : locale.locale,
       // First, so a 12-hour choice reaches the time pickers (see the delegate).
       localizationsDelegates: [
         ClockMaterialLocalizationsDelegate(twelveHour: twelveHour),

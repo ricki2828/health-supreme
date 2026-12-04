@@ -1,5 +1,6 @@
-// English keeps its country, so dates, the first day of the week and the
-// pickers follow the phone. The app's own strings are the same for all of them.
+// English keeps its country, so the Material pickers (date order, first day of
+// the week) follow the phone. The app's own strings are the same for all of
+// them, and its own text dates do not follow the country yet.
 import 'package:flutter/widgets.dart';
 
 import '../l10n/app_localizations.dart';
@@ -22,6 +23,14 @@ final List<Locale> hsSupportedLocales = [
   for (final l in AppLocalizations.supportedLocales)
     if (l.languageCode != 'en') l,
 ];
+
+/// The in-app language choice is a bare language code: when the phone has that
+/// language as English with a country, keep the country.
+Locale? hsOverrideLocale(Locale? override, List<Locale> device) {
+  if (override?.languageCode != 'en') return override;
+  return device.firstWhere((d) => d.languageCode == 'en',
+      orElse: () => override!);
+}
 
 /// The first of the phone's languages the app ships; English by country,
 /// everything else by language. No match at all is en_NZ.

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/locales.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/state/clock_format.dart';
 import 'package:openstrap_edge/ui2/screens/sleep_detail.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 
@@ -124,6 +125,36 @@ void main() {
     await t.tap(find.text('open'));
     await t.pumpAndSettle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/time_picker_24h.png'));
+  });
+
+  // A 12-hour choice on a phone whose English is 24-hour by default.
+  testWidgets('time_picker_gb_12h', (t) async {
+    t.view.physicalSize = const Size(360 * 2, 800 * 2);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.dark),
+      locale: const Locale('en', 'GB'),
+      localizationsDelegates: const [
+        ClockMaterialLocalizationsDelegate(twelveHour: true),
+        ...AppLocalizations.localizationsDelegates,
+      ],
+      supportedLocales: hsSupportedLocales,
+      localeListResolutionCallback: hsResolveLocale,
+      home: Scaffold(
+        body: Builder(
+          builder: (c) => TextButton(
+            onPressed: () => showTimePicker(context: c, initialTime: const TimeOfDay(hour: 23, minute: 7)),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    expect(find.text('PM'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/time_picker_gb_12h.png'));
   });
 
   // The add-a-past-session sheet opens this; it had never been rendered.

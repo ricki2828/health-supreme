@@ -147,18 +147,30 @@ class ClockMaterialLocalizationsDelegate
   // falls through to the stock delegate (24-hour dial) until listed here.
   static const _langs = {'de', 'es', 'fr'};
 
+  // The English countries whose own data is 24-hour.
+  static const _english24 = {'GB', 'IE', 'ZA'};
+
   @override
   bool isSupported(Locale locale) =>
-      twelveHour && _langs.contains(locale.languageCode);
+      twelveHour &&
+      (_langs.contains(locale.languageCode) ||
+          (locale.languageCode == 'en' &&
+              _english24.contains(locale.countryCode)));
 
   @override
   Future<MaterialLocalizations> load(Locale locale) {
     // Loads intl's date symbols (cached), which the formats below need.
     GlobalMaterialLocalizations.delegate.load(locale);
-    final n = locale.languageCode;
+    // English keeps its country in the date formats too.
+    final n = locale.languageCode == 'en'
+        ? 'en_${locale.countryCode}'
+        : locale.languageCode;
     final make = switch (n) {
       'de' => _De12.new,
       'es' => _Es12.new,
+      'en_GB' => _EnGb12.new,
+      'en_IE' => _EnIe12.new,
+      'en_ZA' => _EnZa12.new,
       _ => _Fr12.new,
     };
     return SynchronousFuture(make(
@@ -187,3 +199,6 @@ mixin _TwelveHour on GlobalMaterialLocalizations {
 class _De12 = MaterialLocalizationDe with _TwelveHour;
 class _Es12 = MaterialLocalizationEs with _TwelveHour;
 class _Fr12 = MaterialLocalizationFr with _TwelveHour;
+class _EnGb12 = MaterialLocalizationEnGb with _TwelveHour;
+class _EnIe12 = MaterialLocalizationEnIe with _TwelveHour;
+class _EnZa12 = MaterialLocalizationEnZa with _TwelveHour;
