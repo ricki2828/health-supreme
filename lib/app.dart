@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'hs/locales.dart';
 import 'hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -228,7 +229,9 @@ class _OpenStrapAppState extends State<OpenStrapApp> with WidgetsBindingObserver
         ClockMaterialLocalizationsDelegate(twelveHour: twelveHour),
         ...AppLocalizations.localizationsDelegates,
       ],
-      supportedLocales: AppLocalizations.supportedLocales,
+      supportedLocales: kHsDarkOnly
+          ? hsSupportedLocales
+          : AppLocalizations.supportedLocales,
       // Runs even when `locale:` above has a user override — Flutter still
       // calls this callback, just with [locale.locale] as the sole
       // "device" candidate instead of the real device list, so an override
@@ -242,6 +245,7 @@ class _OpenStrapAppState extends State<OpenStrapApp> with WidgetsBindingObserver
       // and fall back to English explicitly instead of leaving that to
       // alphabetical luck.
       localeListResolutionCallback: (deviceLocales, supported) {
+        if (kHsDarkOnly) return hsResolveLocale(deviceLocales, supported);
         for (final deviceLocale in deviceLocales ?? const <Locale>[]) {
           for (final s in supported) {
             if (s.languageCode == deviceLocale.languageCode) return s;
