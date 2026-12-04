@@ -5,7 +5,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
-const _ink = Color(0xFF0B0D11), _lilac = Color(0xFFDDD4F3);
+const _ink = Color(0xFF13101D), _lilac = Color(0xFFDFD6FA);
 const _cyan = Color(0xFF19E6FF), _amber = Color(0xFFF5B041);
 const _self = Color(0xFFBFA8F0), _slate = Color(0xFF565C6B);
 
@@ -67,8 +67,11 @@ String? hsVo2From(String? asOf, DateTime? computedOn) {
 }
 
 class HsHealthAgeTile extends StatelessWidget {
-  const HsHealthAgeTile({super.key, required this.controller, this.sources = const {}});
+  const HsHealthAgeTile({super.key, required this.controller, this.sources = const {}, this.framed = true});
   final OverlayController controller;
+
+  /// False inside Today's hero, which draws the surface itself.
+  final bool framed;
 
   /// Factor key to source, from the last server reply.
   final Map<String, String> sources;
@@ -83,8 +86,10 @@ class HsHealthAgeTile extends StatelessWidget {
           return Container(
             key: const ValueKey('hs-health-age-tile'),
             width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(color: _lilac, borderRadius: BorderRadius.circular(24)),
+            padding: framed ? const EdgeInsets.all(22) : EdgeInsets.zero,
+            decoration: framed
+                ? BoxDecoration(color: _lilac, borderRadius: BorderRadius.circular(24))
+                : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -130,6 +135,24 @@ class HsHealthAgeTile extends StatelessWidget {
       const SizedBox(height: 2),
       Text(against, style: _text(15, FontWeight.w700)),
       Text(range, style: _text(13)),
+      if (h.factors.any((f) => f.status != FactorStatus.missing)) ...[
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final f in h.factors)
+              if (f.status != FactorStatus.missing)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                      color: _ink.withValues(alpha: .08), borderRadius: BorderRadius.circular(8)),
+                  child: Text('${factorName(f.key)} ${_signed(f.years)}',
+                      style: _text(12, FontWeight.w600)),
+                ),
+          ],
+        ),
+      ],
       const SizedBox(height: 10),
       Row(
         children: [

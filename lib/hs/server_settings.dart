@@ -1,0 +1,252 @@
+// Everything about the owner's server: link, backfill, workouts, switch off.
+// Lives under Settings so Today carries no prompts.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_overlay/supreme_overlay.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../ui2/profile/profile.dart' show SetRow, goto, settingsGroup;
+import '../ui2/theme.dart';
+import 'collector.dart';
+import 'overlay_host.dart';
+import 'reset.dart';
+import 'today_section.dart' show hsOverlayTheme;
+
+/// The Settings entry. Draws nothing until the overlay has started.
+class HsServerGroup extends StatelessWidget {
+  const HsServerGroup({super.key, this.host});
+  final HsOverlayHost? host;
+
+  @override
+  Widget build(BuildContext c) => ValueListenableBuilder(
+        valueListenable: HsOverlayHost.instance,
+        builder: (c, instance, _) {
+          final h = host ?? instance;
+          if (h == null) return const SizedBox.shrink();
+          return ListenableBuilder(
+            listenable: Listenable.merge([h, h.controller]),
+            builder: (c, _) => !h.loaded
+                ? const SizedBox.shrink()
+                : settingsGroup(c, 'Your server', [
+                    SetRow(LucideIcons.server, C.indigo, 'Health Age and check-in',
+                        value: !h.linked
+                            ? 'Not linked'
+                            : h.backfillNights > 0
+                                ? 'Nights to send'
+                                : h.controller.visible
+                                    ? 'Linked'
+                                    : 'Off',
+                        onTap: () => goto(c, HsServerScreen(host: h))),
+                  ]),
+          );
+        },
+      );
+}
+
+class HsServerScreen extends StatefulWidget {
+  const HsServerScreen({super.key, required this.host, this.open});
+  final HsOverlayHost host;
+
+  /// Opens the Telegram link; replaced in tests.
+  final Future<void> Function(Uri)? open;
+
+  @override
+  State<HsServerScreen> createState() => _HsServerScreenState();
+}
+
+class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObserver {
+  final _code = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _code.dispose();
+    super.dispose();
+  }
+
+  // Today's own observer is not mounted on a day with no strap data.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(widget.host.resume());
+  }
+
+  Future<void> _link(HsOverlayHost h) async {
+    await h.startLink();
+    final e = h.enrolment;
+    if (e == null) return;
+    await (widget.open ?? (u) => launchUrl(u, mode: LaunchMode.externalApplication))(e.link);
+  }
+
+  Future<void> _confirmOff(BuildContext c, HsOverlayHost h) async {
+    final yes = await showDialog<bool>(
+      context: c,
+      builder: (d) => AlertDialog(
+        title: const Text('Switch off?'),
+        scrollable: true,
+        content: const Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Removes what only this app sent to your server. '
+                  'Check-in answers and Health Age stay: Run Supreme shares them.'),
+              SizedBox(height: 12),
+              Text(kHsLinkKept),
+            ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Keep on')),
+          TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Switch off')),
+        ],
+      ),
+    );
+    if (yes == true) await h.switchOff();
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final h = widget.host;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Your server')),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([h, h.controller]),
+        builder: (c, _) {
+          final t = hsOverlayTheme(c);
+          final on = h.controller.visible;
+          return ListView(
+            padding: const EdgeInsets.all(S.x4),
+            children: [
+              if (on && h.backfillNights > 0) ...[_backfillCard(h, t), const SizedBox(height: S.x3)],
+              if (!on)
+                _linkCard(h, t)
+              else ...[
+                if (h.workouts case final w?)
+                  _card(
+                    t,
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Send workouts', style: t.label.copyWith(color: t.ink)),
+                      value: w.enabled,
+                      activeThumbColor: t.accent,
+                      onChanged: h.setSendWorkouts,
+                    ),
+                  ),
+                if (h.problem != null) Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
+                const SizedBox(height: S.x3),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                      backgroundColor: t.surfaceSunken,
+                      foregroundColor: t.habitBad,
+                      minimumSize: const Size.fromHeight(48)),
+                  onPressed: h.busy ? null : () => _confirmOff(c, h),
+                  child: const Text('Switch off'),
+                ),
+              ],
+              const SizedBox(height: S.x5),
+              Text('Gym sessions arrive with Gym 0.5.', style: t.label),
+              const SizedBox(height: S.x2),
+              Text('Watch workouts appear once workout import is allowed (Workouts screen, refresh).',
+                  style: t.label),
+              if (!h.linked) ...[
+                const SizedBox(height: S.x2),
+                Text('Link your server to add or confirm sessions.', style: t.label),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _card(OverlayTheme t, Widget child) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(S.x4),
+        decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg),
+        child: Material(type: MaterialType.transparency, child: child),
+      );
+
+  /// Asked once per link. Nothing earlier is sent without "Send".
+  Widget _backfillCard(HsOverlayHost h, OverlayTheme t) {
+    final n = h.backfillNights;
+    return _card(
+      t,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Send your last ${n == 1 ? 'night' : '$n nights'} '
+            '(max $kHsMaxBackfillDays) to your server?',
+            style: t.title,
+          ),
+          const SizedBox(height: S.x3),
+          Wrap(
+            spacing: S.x3,
+            children: [
+              FilledButton(
+                autofocus: true,
+                style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: t.onAccent),
+                onPressed: h.busy ? null : () => h.answerBackfill(send: true),
+                child: const Text('Send'),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: t.inkSecondary),
+                onPressed: h.busy ? null : () => h.answerBackfill(send: false),
+                child: const Text('Not now'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _linkCard(HsOverlayHost h, OverlayTheme t) => _card(
+        t,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Health Age and daily check-in', style: t.title),
+            const SizedBox(height: S.x2),
+            Text(
+                'Links to your own server through Telegram. Once linked it gets '
+                'your nights, workouts you record or accept, and activities you add.',
+                style: t.label),
+            if (h.problem != null) ...[
+              const SizedBox(height: S.x2),
+              Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
+            ],
+            const SizedBox(height: S.x3),
+            if (h.enrolment != null) ...[
+              TextField(
+                controller: _code,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Code from Telegram'),
+              ),
+              const SizedBox(height: S.x2),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: t.onAccent),
+                onPressed: h.busy ? null : () => h.confirm(_code.text),
+                child: const Text('Confirm code'),
+              ),
+              TextButton(
+                onPressed: h.busy ? null : () => _link(h),
+                child: const Text('Start again'),
+              ),
+            ] else
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: t.onAccent),
+                onPressed: h.busy ? null : (h.linked ? h.retryOn : () => _link(h)),
+                child: Text(h.linked ? 'Turn on' : 'Link'),
+              ),
+          ],
+        ),
+      );
+}

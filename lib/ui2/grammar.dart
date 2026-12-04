@@ -877,7 +877,7 @@ class SignalCard extends StatelessWidget {
                 child: Text(
                   label,
                   style: F.cap.copyWith(color: p.ink2),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

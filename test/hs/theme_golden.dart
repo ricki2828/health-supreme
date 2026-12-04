@@ -2,6 +2,7 @@
 // suffix). All figures are made up.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/overlay_host.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/state/app_state.dart';
@@ -14,6 +15,7 @@ import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:provider/provider.dart';
 
 import '../support/bundled_fonts.dart';
+import 'hs_fakes.dart';
 
 Metric _m(num v) => Metric(value: v, confidence: .8, tier: MetricTier.high);
 
@@ -41,6 +43,8 @@ void main() {
 
   final screens = <String, Widget Function()>{
     'theme_today': () => shell(HomeScreen(data: _day, hour: 9)),
+    'theme_today_sleep': () => shell(HomeScreen(data: _day, hour: 9)),
+    'theme_today_recovery': () => shell(HomeScreen(data: _day, hour: 9)),
     'theme_settings': () => const MoreSettingsView(),
     'theme_gallery': () => const GalleryScreen(),
   };
@@ -54,6 +58,21 @@ void main() {
         final app = AppState.forTesting();
         addTearDown(app.dispose);
         final (scale, still) = v.value;
+        // A linked server, so Today shows all three hero slides.
+        final host = hostFor(
+            FakeServer(healthAge: const {
+              'value': 43.8, 'chrono_age': 45, 'offset_y': -1.2, 'band_y': 2,
+              'change_28d': -0.4, 'trend': true, 'computed_on': '2026-10-04',
+              'factors': [
+                {'key': 'rhr', 'years': -0.8, 'status': 'ok'},
+                {'key': 'vo2', 'years': -1.5, 'status': 'estimated'},
+                {'key': 'alcohol', 'years': 0.6, 'status': 'ok'},
+              ],
+            }),
+            MemoryTokens('tok'));
+        await t.runAsync(host.load);
+        HsOverlayHost.instance.value = host;
+        addTearDown(() => HsOverlayHost.instance.value = null);
         await t.pumpWidget(MultiProvider(
           providers: [
             ChangeNotifierProvider<AppState>.value(value: app),
@@ -78,6 +97,17 @@ void main() {
         // Not pumpAndSettle: some gallery components tick.
         for (var i = 0; i < 10; i++) {
           await t.pump(const Duration(milliseconds: 200));
+        }
+        final slide = switch (screen.key) {
+          'theme_today_sleep' => 1,
+          'theme_today_recovery' => 2,
+          _ => 0,
+        };
+        if (slide > 0) {
+          await t.ensureVisible(find.byKey(ValueKey('hs-hero-dot-$slide')));
+          await t.pump();
+          await t.tap(find.byKey(ValueKey('hs-hero-dot-$slide')));
+          await t.pump(const Duration(milliseconds: 300));
         }
         await expectLater(find.byType(MaterialApp),
             matchesGoldenFile('goldens/${screen.key}${v.key}.png'));

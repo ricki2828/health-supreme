@@ -6,6 +6,7 @@ import 'dart:convert' show jsonDecode; import 'dart:io'; import 'dart:isolate'; 
 import 'package:flutter/material.dart'; import 'package:flutter/services.dart' show FontLoader; import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart'; import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'bundled_fonts.dart';
 /// A MaterialApp with the app's localization delegates, one locale, and ui2's
 /// theme, so P.of(context) and AppLocalizations.of(context) both work.
 Widget skHost( Widget home, { Locale locale = const Locale('en'), Brightness brightness = Brightness.light, }) => MaterialApp(
@@ -38,12 +39,10 @@ bool skOverlaps(Rect a, Rect b) => a.overlaps(b);
 class SkPainter extends CustomPainter { const SkPainter(); @override void paint(Canvas canvas, Size size) =>
       canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF336699)); @override
   bool shouldRepaint(covariant CustomPainter old) => false; }
-/// Loads the app's real fonts (Manrope, as ui2_activity_test does) so frame
+/// Loads the app's real fonts (see bundled_fonts.dart) so frame
 /// tests measure real glyph widths, not Ahem. Call from setUpAll.
-Future<void> skLoadAppFonts() async { final files = Directory('assets/fonts/Manrope') .listSync() .whereType<File>()
-      .where((f) => f.path.endsWith('.ttf')); for (final family in const ['Manrope', '.SF Pro Text']) { final loader = FontLoader(family);
-    for (final f in files) { loader.addFont(f .readAsBytes() .then((b) => ByteData.sublistView(Uint8List.fromList(b)))); }
-    await loader.load(); } await _skLoadIconFonts(); }
+Future<void> skLoadAppFonts() async { await loadFonts();
+    await _skLoadIconFonts(); }
 /// The directory of the Flutter SDK running the tests: `FLUTTER_ROOT` when
 /// the tool exported it, else found above the tester binary
 /// (`<sdk>/bin/cache/artifacts/engine/<arch>/flutter_tester`).
