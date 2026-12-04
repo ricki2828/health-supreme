@@ -28,6 +28,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
+import '../hs_flags.dart';
+
 /// ── COLOUR ────────────────────────────────────────────────────────────────
 ///
 /// Raw pigment. These are *not* safe to paint text with directly — most of
@@ -522,6 +524,15 @@ ThemeData buildTheme(Brightness b) {
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(textStyle: F.button)),
     outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(textStyle: F.button)),
     textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(textStyle: F.textButton, foregroundColor: p.ink)),
+    // Ledger: dialogs and sheets are plain cards. Material's own surfaces take
+    // a tint from the green seed. Dark-only, like the other Ledger cuts.
+    dialogTheme: kHsDarkOnly
+        ? DialogThemeData(backgroundColor: p.card2, surfaceTintColor: Colors.transparent)
+        : null,
+    bottomSheetTheme: kHsDarkOnly
+        ? BottomSheetThemeData(
+            backgroundColor: p.card2, modalBackgroundColor: p.card2, surfaceTintColor: Colors.transparent)
+        : null,
     splashFactory: NoSplash.splashFactory,
     highlightColor: const Color(0x00000000),
     pageTransitionsTheme: PageTransitionsTheme(builders: {
