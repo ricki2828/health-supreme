@@ -7,6 +7,7 @@ import 'package:openstrap_edge/app.dart';
 import 'package:openstrap_edge/coach/coach_chatgpt.dart';
 import 'package:openstrap_edge/coach/coach_config.dart';
 import 'package:openstrap_edge/data/off_lookup.dart';
+import 'package:openstrap_edge/hs/locales.dart';
 import 'package:openstrap_edge/hs_flags.dart';
 import 'package:openstrap_edge/integrations/openrouter.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
@@ -39,5 +40,28 @@ void main() {
     expect(find.text('SLEEP'), findsOneWidget);
     expect(find.bySemanticsLabel('Sleep'), findsOneWidget);
     semantics.dispose();
+  });
+
+  test('English keeps the phone\'s country, so dates follow it', () {
+    Locale pick(List<Locale> device) =>
+        hsResolveLocale(device, hsSupportedLocales);
+    expect(pick(const [Locale('en', 'NZ')]), const Locale('en', 'NZ'));
+    expect(pick(const [Locale('en', 'GB')]), const Locale('en', 'GB'));
+    expect(pick(const [Locale('en', 'US')]), const Locale('en', 'US'));
+    // A country we do not list, or none, reads as New Zealand.
+    expect(pick(const [Locale('en', 'KE')]), const Locale('en', 'NZ'));
+    expect(pick(const [Locale('en')]), const Locale('en', 'NZ'));
+    expect(pick(const [Locale('de', 'AT')]), const Locale('de'));
+    expect(pick(const [Locale('ja', 'JP')]), const Locale('en', 'NZ'));
+    // Choosing English in the app keeps the phone's English country.
+    expect(
+        hsOverrideLocale(const Locale('en'),
+            const [Locale('de', 'DE'), Locale('en', 'GB')]),
+        const Locale('en', 'GB'));
+    expect(hsOverrideLocale(const Locale('en'), const [Locale('de', 'DE')]),
+        const Locale('en'));
+    expect(hsOverrideLocale(const Locale('de'), const [Locale('de', 'AT')]),
+        const Locale('de'));
+    expect(hsOverrideLocale(null, const [Locale('en', 'GB')]), isNull);
   });
 }
