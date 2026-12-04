@@ -2624,7 +2624,7 @@ class ScreenTitle extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: CapsText(
               title,
               style: F.title.copyWith(color: p.ink),
               maxLines: 2,
@@ -2727,7 +2727,7 @@ class BigButton extends StatelessWidget {
               const SizedBox(width: S.x2),
             ],
             Flexible(
-              child: Text(
+              child: CapsText(
                 label,
                 style: F.button.copyWith(color: ink),
                 textAlign: TextAlign.center,
@@ -3329,7 +3329,7 @@ class NavBar extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
+                CapsText(
                   title,
                   style: F.title.copyWith(color: p.ink),
                   textAlign: TextAlign.center,

@@ -10,6 +10,7 @@ import 'package:openstrap_edge/data/off_lookup.dart';
 import 'package:openstrap_edge/hs_flags.dart';
 import 'package:openstrap_edge/integrations/openrouter.dart';
 import 'package:openstrap_edge/ui2/community_links.dart';
+import 'package:openstrap_edge/ui2/ui2.dart';
 
 void main() {
   test('cut features are shut in the shipped configuration', () {
@@ -27,5 +28,17 @@ void main() {
     // One theme: a stored "light" choice still paints dark.
     expect(ThemeController.seed(AppThemeChoice.light, Brightness.light).isDark,
         isTrue);
+  });
+
+  // The suites run with the flag on, so the dark-only capitals are seen here.
+  testWidgets('a screen title is uppercase, and read out as written', (t) async {
+    final semantics = t.ensureSemantics();
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.dark),
+      home: const Scaffold(body: ScreenTitle('Sleep')),
+    ));
+    expect(find.text('SLEEP'), findsOneWidget);
+    expect(find.bySemanticsLabel('Sleep'), findsOneWidget);
+    semantics.dispose();
   });
 }

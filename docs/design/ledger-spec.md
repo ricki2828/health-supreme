@@ -56,6 +56,7 @@ Settings, history and list screens have no hero.
 | Z4 | `#E86A1C` | `bg` | 5.95 | 5.45 |
 | Z5 | `#D6283B` | white `#FFFFFF` | 4.97 | 3.54 |
 Use these for heart-rate zones, intensity and any 1-5 scale (charts, bars, chips). Never as a background for a screen, card or button. Every app, every sport (hockey included), uses this ramp; no per-screen zone colours.
+Exception: Run live screens (during a run): the zone ramp may fill the screen. Ricki 4-Dec.
 
 ### Workout-type colours: Gym data only (decided 3 Dec)
 Gym keeps its workout-type colours, but ONLY on chips, chart bars, body-map fills and legend dots. Never as a screen, card, hero or button background: the hero stays `heroGym`. Run and Health don't use them.

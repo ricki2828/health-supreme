@@ -28,6 +28,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
+import '../hs_flags.dart';
+
 /// ── COLOUR ────────────────────────────────────────────────────────────────
 ///
 /// Raw pigment. These are *not* safe to paint text with directly — most of
@@ -529,4 +531,26 @@ ThemeData buildTheme(Brightness b) {
         e.key: _Gated(e.value),
     }),
   );
+}
+
+/// A screen title or button label: UPPERCASE in Health Supreme (dark-only
+/// builds, like the other Ledger cuts). A screen reader hears it as written, so
+/// short words are not spelled out.
+class CapsText extends StatelessWidget {
+  const CapsText(this.text, {super.key, this.style, this.textAlign, this.maxLines, this.overflow});
+  final String text;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+  final int? maxLines;
+  final TextOverflow? overflow;
+
+  @override
+  Widget build(BuildContext c) => Text(
+        kHsDarkOnly ? text.toUpperCase() : text,
+        semanticsLabel: kHsDarkOnly ? text : null,
+        style: style,
+        textAlign: textAlign,
+        maxLines: maxLines,
+        overflow: overflow,
+      );
 }

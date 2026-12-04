@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../ui2/theme.dart';
 import 'collector.dart';
 import 'daybook.dart';
+import 'timeline.dart';
 import 'today_section.dart';
 
 class HsDaybookScreen extends StatefulWidget {
@@ -114,6 +115,16 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
     if (mounted) setState(() => _status = 'Could not save. Go back again to leave without it.');
   }
 
+  /// For display only: the stored key and the sort stay `yyyy-MM-dd`. A note
+  /// from another year says which.
+  static String _dayName(String day, String today) {
+    if (day == today) return 'Today';
+    final date = DateTime.tryParse(day);
+    if (date == null) return day;
+    final year = day.substring(0, 4) == today.substring(0, 4) ? '' : ' ${date.year}';
+    return '${hsShortDay(date)}$year';
+  }
+
   @override
   Widget build(BuildContext c) {
     final t = hsOverlayTheme(c);
@@ -128,11 +139,11 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
         if (!popped) _back();
       },
       child: Scaffold(
-      appBar: AppBar(title: const Text('Daybook')),
+      appBar: AppBar(title: const CapsText('Daybook')),
       body: ListView(
         padding: const EdgeInsets.all(S.x4),
         children: [
-          Text(_day == today ? 'Today' : _day, style: t.title),
+          Text(_dayName(_day, today), style: t.title),
           const SizedBox(height: S.x3),
           TextField(
             controller: _text,
@@ -153,7 +164,7 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
             child: FilledButton(
               style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: t.onAccent),
               onPressed: _book == null ? null : _save,
-              child: const Text('Save'),
+              child: const CapsText('Save'),
             ),
           ),
           const SizedBox(height: S.x2),
@@ -169,7 +180,7 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(d == today ? 'Today' : d, style: t.label),
+                    Text(_dayName(d, today), style: t.label),
                     Text(notes[d] ?? 'No note yet', maxLines: 3, overflow: TextOverflow.ellipsis),
                   ],
                 ),

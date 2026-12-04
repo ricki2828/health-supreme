@@ -17,6 +17,12 @@ String hsUuid4() {
       '${s.substring(16, 20)}-${s.substring(20)}';
 }
 
+const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// "Sun 22 Nov".
+String hsShortDay(DateTime d) => '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
+
 enum HsFrom { run, gym, slot, manual, strapAuto, strap, watch }
 
 class HsSession {
