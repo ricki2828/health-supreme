@@ -10,6 +10,7 @@ import 'package:openstrap_edge/data/off_lookup.dart';
 import 'package:openstrap_edge/hs/locales.dart';
 import 'package:openstrap_edge/hs_flags.dart';
 import 'package:openstrap_edge/integrations/openrouter.dart';
+import 'package:openstrap_edge/l10n/date_text.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
 void main() {
@@ -63,5 +64,13 @@ void main() {
     expect(hsOverrideLocale(const Locale('de'), const [Locale('de', 'AT')]),
         const Locale('de'));
     expect(hsOverrideLocale(null, const [Locale('en', 'GB')]), isNull);
+  });
+
+  test('app text dates follow the country', () {
+    final d = DateTime(2026, 8, 27);
+    expect(localizedDate(d, 'en_NZ'), '27 Aug 2026');
+    expect(localizedDate(d, 'en_US'), 'Aug 27, 2026');
+    // A country intl does not know falls back to the language.
+    expect(localizedDate(d, 'de_XX'), localizedDate(d, 'de'));
   });
 }

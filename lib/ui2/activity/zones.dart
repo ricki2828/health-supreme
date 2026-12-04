@@ -40,9 +40,9 @@ import 'catalogue.dart' show activityByName;
 
 /// 'YYYY-MM-DD' → '3 Aug'. Returns the raw label if it does not parse — a date
 /// we cannot format is still better than dropping the attribution.
-String _prettyDay(String iso, [AppLocalizations? l]) {
+String _prettyDay(String iso, String code) {
   final d = DateTime.tryParse(iso);
-  return d == null ? iso : localizedDate(d, l?.localeName ?? 'en');
+  return d == null ? iso : localizedDate(d, code);
 }
 
 /// One zone row as the repository serves it.
@@ -406,8 +406,9 @@ class _ZonesDetailState extends State<ZonesDetail> {
             l);
     final where = [
       if (d.ceilingDate != null)
-        l?.activityZonesCeilingOnDate(_prettyDay(d.ceilingDate!, l)) ??
-            'on ${_prettyDay(d.ceilingDate!, l)}',
+        l?.activityZonesCeilingOnDate(
+              _prettyDay(d.ceilingDate!, dateCodeOf(c))) ??
+            'on ${_prettyDay(d.ceilingDate!, dateCodeOf(c))}',
       if (session != null)
         l?.activityZonesCeilingDuringSession(session) ?? 'during $session',
     ].join(', ');
