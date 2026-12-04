@@ -46,6 +46,7 @@ import '../models/metric.dart';
 import 'skeleton/unit_paint.dart' show GuideUnitMark;
 import 'charts.dart';
 import 'scroll_hint.dart';
+import '../hs_flags.dart';
 import 'theme.dart';
 import 'trend.dart';
 import 'skeleton/guide_plot.dart' show GuideDecoration;
@@ -2627,7 +2628,8 @@ class ScreenTitle extends StatelessWidget {
             child: Text(
               title,
               style: F.title.copyWith(color: p.ink),
-              maxLines: 2,
+              // A second line only in the shipped build: upstream keeps its one.
+              maxLines: kHsDarkOnly ? 2 : 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
