@@ -838,6 +838,8 @@ class Section extends StatelessWidget {
 // ══════════════════ A · SIGNAL ══════════════════
 /// One number. Glanceable. Lives in grids.
 class SignalCard extends StatelessWidget {
+  static final _digit = RegExp(r'\p{Nd}', unicode: true);
+
   final IconData icon;
   final Color color;
   final String label, value, unit, sub;
@@ -847,10 +849,6 @@ class SignalCard extends StatelessWidget {
   /// A small dial in the header row's slack — steps is the only caller today,
   /// showing progress toward its goal without a second card.
   final Widget? trailing;
-
-  /// [value] is words ("Not recorded"), not a number: body text, never the
-  /// numeral face.
-  final bool words;
 
   const SignalCard(
     this.icon,
@@ -862,7 +860,6 @@ class SignalCard extends StatelessWidget {
     this.sub = '',
     this.onTap,
     this.trailing,
-    this.words = false,
   });
 
   @override
@@ -892,7 +889,9 @@ class SignalCard extends StatelessWidget {
           const SizedBox(height: S.x3),
           // Past 1.3x a long unit ("уд/мин") will not fit beside its number in
           // a half-width card, so it drops to the next line.
-          if (words)
+          // The numeral face is for numbers: a value with no digit is words
+          // ("Not recorded") and reads as a reading if drawn like one.
+          if (!value.contains(_digit))
             Text(value, style: F.body.copyWith(color: p.ink2))
           else if (bigText(c))
             Wrap(

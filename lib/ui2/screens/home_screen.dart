@@ -2629,6 +2629,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // one tap away, on the Readiness screen: a wall of per-input
         // diagnostics on Home makes the app read as broken.
         HsTodayHero(
+          healthAge: isToday,
           figures: kHsDarkOnly ? _heroFigures(c, d, isToday: isToday) : const [],
         ),
         if (RingTrio.has(d))
@@ -2923,7 +2924,6 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       d.steps.value == null
           ? (l?.dayTimelineNotRecorded ?? 'Not recorded')
           : thousands(d.steps.value),
-      words: d.steps.value == null,
       // The sensor rides the line that is already there rather than adding a
       // row: the day is resolved per window now, so "8,412" can be the strap's
       // count, the phone's, or both, and the card has to say which. The split

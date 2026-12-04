@@ -244,7 +244,12 @@ class HsOverlayHost extends ChangeNotifier {
     }
   }
 
-  Future<void> resume() async {
+  /// Today and the server screen both watch the app lifecycle: one resume at a
+  /// time, however many ask.
+  Future<void> resume() => _resuming ??= _resume().whenComplete(() => _resuming = null);
+  Future<void>? _resuming;
+
+  Future<void> _resume() async {
     if (!linked) return;
     await controller.resume();
     await _sendUploads();

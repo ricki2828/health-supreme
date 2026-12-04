@@ -111,7 +111,6 @@ Widget alarmGlanceCard(BuildContext c, DateTime? at, AlarmArmState state,
         at == null
             ? (l?.homeAlarmNone ?? 'No alarm set')
             : AlarmScreenView._hhmm(at),
-        words: at == null,
         sub: at == null
             ? (l?.alarmSetAnAlarm ?? 'Set an alarm')
             : at.isAfter(n)

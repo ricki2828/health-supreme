@@ -19,33 +19,49 @@ typedef HsHeroFigure = ({String kicker, String value, String unit, String note, 
 const _advance = Duration(seconds: 3), _resumeAfterTouch = Duration(seconds: 5);
 
 class HsTodayHero extends StatefulWidget {
-  const HsTodayHero({super.key, this.host, this.figures = const []});
+  const HsTodayHero({super.key, this.host, this.figures = const [], this.healthAge = true});
   final HsOverlayHost? host;
+
+  /// False on a past day: the Health Age held is the current one, not that day's.
+  final bool healthAge;
   final List<HsHeroFigure> figures;
 
   @override
   State<HsTodayHero> createState() => _HsTodayHeroState();
 }
 
-class _HsTodayHeroState extends State<HsTodayHero> {
+class _HsTodayHeroState extends State<HsTodayHero> with WidgetsBindingObserver {
   Timer? _timer;
   int _index = 0, _count = 0;
-  bool _still = false, _onScreen = true, _held = false;
+  bool _canTurn = false, _held = false;
   double _dragged = 0;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
 
+  // Cancelled here, not only in build: no frames are drawn in the background.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _timer?.cancel();
+    setState(() {});
+  }
+
+  /// No timer runs unless the hero can turn: build and this are the only
+  /// starts, so a hidden tab or a covered route costs no wakeups.
   void _schedule([Duration after = _advance]) {
     _timer?.cancel();
     _timer = Timer(after, () {
-      final life = WidgetsBinding.instance.lifecycleState;
-      if (!_still && _onScreen && _count > 1 && (life == null || life == AppLifecycleState.resumed)) {
-        setState(() => _index = (_index + 1) % _count);
-      }
+      setState(() => _index = (_index + 1) % _count);
       _schedule();
     });
   }
@@ -57,7 +73,7 @@ class _HsTodayHeroState extends State<HsTodayHero> {
 
   void _release() {
     _held = false;
-    _schedule(_resumeAfterTouch);
+    if (_canTurn) _schedule(_resumeAfterTouch);
   }
 
   void _step(int by) => setState(() => _index = (_index + by) % _count);
@@ -70,7 +86,7 @@ class _HsTodayHeroState extends State<HsTodayHero> {
           if (h == null) return _hero(c, null);
           return ListenableBuilder(
             listenable: Listenable.merge([h, h.controller]),
-            builder: (c, _) => _hero(c, h.loaded && h.controller.visible ? h : null),
+            builder: (c, _) => _hero(c, h.loaded && h.controller.visible && widget.healthAge ? h : null),
           );
         },
       );
@@ -80,20 +96,34 @@ class _HsTodayHeroState extends State<HsTodayHero> {
       if (h != null) HsHealthAgeTile(controller: h.controller, sources: h.factorSources, framed: false),
       for (final f in widget.figures) _Figure(f),
     ];
+    final names = [if (h != null) 'Health Age', for (final f in widget.figures) f.kicker];
+    // A slide arriving or leaving (Health Age loads late) starts over.
+    if (slides.length != _count) _index = 0;
     _count = slides.length;
     if (_count == 0) {
+      _canTurn = false;
       _timer?.cancel();
       return const SizedBox.shrink();
     }
-    if (_index >= _count) _index = 0;
     final reduce = MediaQuery.disableAnimationsOf(c);
-    _still = reduce || MediaQuery.accessibleNavigationOf(c);
+    final life = WidgetsBinding.instance.lifecycleState;
     // Visibility.of: false in a tab the shell's IndexedStack is not showing.
-    _onScreen = Visibility.of(c) && TickerMode.valuesOf(c).enabled && (ModalRoute.of(c)?.isCurrent ?? true);
-    if (_count > 1 && !_still) {
-      if (!_held && !(_timer?.isActive ?? false)) _schedule();
-    } else {
+    // All of these are read so that a change rebuilds the hero.
+    final shown = Visibility.of(c);
+    final ticking = TickerMode.valuesOf(c).enabled;
+    final current = ModalRoute.of(c)?.isCurrent ?? true;
+    final screenReader = MediaQuery.accessibleNavigationOf(c);
+    _canTurn = _count > 1 &&
+        !reduce &&
+        !screenReader &&
+        shown &&
+        ticking &&
+        current &&
+        (life == null || life == AppLifecycleState.resumed);
+    if (!_canTurn) {
       _timer?.cancel();
+    } else if (!_held && !(_timer?.isActive ?? false)) {
+      _schedule();
     }
     return Padding(
       padding: const EdgeInsets.only(bottom: S.x3),
@@ -139,7 +169,7 @@ class _HsTodayHeroState extends State<HsTodayHero> {
                       Semantics(
                         button: true,
                         selected: i == _index,
-                        label: 'Slide ${i + 1} of $_count',
+                        label: '${names[i]}, slide ${i + 1} of $_count',
                         child: GestureDetector(
                           key: ValueKey('hs-hero-dot-$i'),
                           behavior: HitTestBehavior.opaque,
@@ -182,6 +212,7 @@ class _Figure extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(f.kicker.toUpperCase(),
+                  semanticsLabel: f.kicker,
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: kHsHeroMuted)),
               const SizedBox(height: S.x2),
               FittedBox(

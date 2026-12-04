@@ -66,6 +66,14 @@ String? hsVo2From(String? asOf, DateTime? computedOn) {
   };
 }
 
+/// What a chip adds when the figure was not measured. Words, not a colour dot:
+/// the why sheet's dots do not read on the lavender.
+String _provenance(FactorStatus status, String? source) => switch (source) {
+      'self' => ' · self',
+      'estimate' => ' · est.',
+      _ => status == FactorStatus.estimated ? ' · est.' : '',
+    };
+
 class HsHealthAgeTile extends StatelessWidget {
   const HsHealthAgeTile({super.key, required this.controller, this.sources = const {}, this.framed = true});
   final OverlayController controller;
@@ -147,7 +155,7 @@ class HsHealthAgeTile extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                       color: _ink.withValues(alpha: .08), borderRadius: BorderRadius.circular(8)),
-                  child: Text('${factorName(f.key)} ${_signed(f.years)}',
+                  child: Text('${factorName(f.key)} ${_signed(f.years)}${_provenance(f.status, sources[f.key])}',
                       style: _text(12, FontWeight.w600)),
                 ),
           ],
