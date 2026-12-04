@@ -68,4 +68,26 @@ void main() {
       });
     }
   }
+
+  // "Set the times myself" opens this straight after the sleep card.
+  testWidgets('time_picker', (t) async {
+    t.view.physicalSize = const Size(360 * 2, 800 * 2);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.dark),
+      home: Scaffold(
+        body: Builder(
+          builder: (c) => TextButton(
+            onPressed: () => showTimePicker(context: c, initialTime: const TimeOfDay(hour: 23, minute: 7)),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/time_picker.png'));
+  });
 }
