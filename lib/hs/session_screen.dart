@@ -298,19 +298,9 @@ class _Trace extends CustomPainter {
     // One point a minute; a missing minute breaks the line.
     final path = Path();
     var last = -1 << 30;
-    // The estimated (hockey) timeline holds each minute's value flat for that
-    // minute: steps, not a sawtooth between minutes. Same values.
-    final stepped = d.match != null;
     for (final b in curve) {
-      final joined = b.sec - last <= 60;
-      if (stepped) {
-        final from = x(b.sec).clamp(0.0, size.width), to = x(b.sec + 60).clamp(0.0, size.width);
-        joined ? path.lineTo(from, y(b.hr)) : path.moveTo(from, y(b.hr));
-        path.lineTo(to, y(b.hr));
-      } else {
-        final p = Offset(x(b.sec + 30).clamp(0, size.width), y(b.hr));
-        joined ? path.lineTo(p.dx, p.dy) : path.moveTo(p.dx, p.dy);
-      }
+      final p = Offset(x(b.sec + 30).clamp(0, size.width), y(b.hr));
+      b.sec - last <= 60 ? path.lineTo(p.dx, p.dy) : path.moveTo(p.dx, p.dy);
       last = b.sec;
     }
     canvas.drawPath(

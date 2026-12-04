@@ -156,10 +156,8 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
               child: const Text('Save'),
             ),
           ),
-          if (_status case final status?) ...[
-            const SizedBox(height: S.x2),
-            Text(status, style: t.label),
-          ],
+          const SizedBox(height: S.x2),
+          Text(_status ?? 'Stays on this phone. Not backed up, exported or sent.', style: t.label),
           for (final d in days) ...[
             const SizedBox(height: S.x3),
             InkWell(
