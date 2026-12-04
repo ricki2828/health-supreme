@@ -21,7 +21,7 @@ import 'hs_fakes.dart';
 Metric _m(num v) => Metric(value: v, confidence: .8, tier: MetricTier.high);
 
 final _day = HomeData(
-  dayId: '2026-10-04',
+  dayId: '2026-11-24',
   readiness: _m(74),
   sleepMin: _m(438),
   sleepNeedMin: _m(480),
@@ -34,13 +34,13 @@ class _Sleep extends HsSleepModel {
   _Sleep()
       : super(days: FakeDays(const []), hrNight: (_) async => null, now: () => kNow) {
     nights = const [
-      HsNight('2026-09-28', coveragePct: 92, midMin: 185),
-      HsNight('2026-09-29', coveragePct: 88, midMin: 200),
-      HsNight('2026-09-30'),
-      HsNight('2026-10-01', coveragePct: 95, midMin: 170),
-      HsNight('2026-10-02', coveragePct: 71, midMin: 232),
-      HsNight('2026-10-03', coveragePct: 90, midMin: 190),
-      HsNight('2026-10-04', coveragePct: 87, midMin: 178),
+      HsNight('2026-11-18', coveragePct: 92, midMin: 185),
+      HsNight('2026-11-19', coveragePct: 88, midMin: 200),
+      HsNight('2026-11-20'),
+      HsNight('2026-11-21', coveragePct: 95, midMin: 170),
+      HsNight('2026-11-22', coveragePct: 71, midMin: 232),
+      HsNight('2026-11-23', coveragePct: 90, midMin: 190),
+      HsNight('2026-11-24', coveragePct: 87, midMin: 178),
     ];
   }
   @override
@@ -81,7 +81,7 @@ void main() {
         final host = hostFor(
             FakeServer(healthAge: const {
               'value': 43.8, 'chrono_age': 45, 'offset_y': -1.2, 'band_y': 2,
-              'change_28d': -0.4, 'trend': true, 'computed_on': '2026-10-04',
+              'change_28d': -0.4, 'trend': true, 'computed_on': '2026-11-24',
               'factors': [
                 {'key': 'rhr', 'years': -0.8, 'status': 'ok'},
                 {'key': 'vo2', 'years': -1.5, 'status': 'estimated'},
@@ -129,6 +129,9 @@ void main() {
           await t.ensureVisible(find.byKey(ValueKey('hs-hero-dot-$slide')));
           await t.pump();
           await t.tap(find.byKey(ValueKey('hs-hero-dot-$slide')));
+          await t.pump(const Duration(milliseconds: 300));
+          // Back up so the slide, not just its dots, is in the picture.
+          await t.ensureVisible(find.byKey(const ValueKey('hs-hero')));
           await t.pump(const Duration(milliseconds: 300));
         }
         if (screen.key == 'theme_today_lower') {

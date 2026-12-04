@@ -885,24 +885,40 @@ class SignalCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: S.x3),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Flexible(
-                child: Text(
-                  value,
-                  style: F.n24.copyWith(color: p.ink),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (unit.isNotEmpty) ...[
-                const SizedBox(width: S.x1),
-                Text(uiText(c, unit), style: F.cap.copyWith(color: p.ink3)),
+          // Past 1.3x a long unit ("уд/мин") will not fit beside its number in
+          // a half-width card, so it drops to the next line.
+          if (bigText(c))
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: S.x1,
+              children: [
+                Text(value,
+                    style: F.n24.copyWith(color: p.ink),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+                if (unit.isNotEmpty)
+                  Text(uiText(c, unit), style: F.cap.copyWith(color: p.ink3)),
               ],
-            ],
-          ),
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Flexible(
+                  child: Text(
+                    value,
+                    style: F.n24.copyWith(color: p.ink),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (unit.isNotEmpty) ...[
+                  const SizedBox(width: S.x1),
+                  Text(uiText(c, unit), style: F.cap.copyWith(color: p.ink3)),
+                ],
+              ],
+            ),
           if (sub.isNotEmpty) ...[
             const SizedBox(height: S.x1),
             Text(

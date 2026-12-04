@@ -89,7 +89,7 @@ class _HsTodayHeroState extends State<HsTodayHero> {
     final reduce = MediaQuery.disableAnimationsOf(c);
     _still = reduce || MediaQuery.accessibleNavigationOf(c);
     // Visibility.of: false in a tab the shell's IndexedStack is not showing.
-    _onScreen = Visibility.of(c) && TickerMode.of(c) && (ModalRoute.of(c)?.isCurrent ?? true);
+    _onScreen = Visibility.of(c) && TickerMode.valuesOf(c).enabled && (ModalRoute.of(c)?.isCurrent ?? true);
     if (_count > 1 && !_still) {
       if (!_held && !(_timer?.isActive ?? false)) _schedule();
     } else {
