@@ -1,0 +1,71 @@
+// Run by the CI "goldens" job: what the Sleep tab itself shows, with a night
+// and without one. Synthetic data. The plan and alarm footers need app state
+// and are not drawn here.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/ui2/screens/sleep_detail.dart';
+import 'package:openstrap_edge/ui2/theme.dart';
+
+import '../support/bundled_fonts.dart';
+
+final _onset = DateTime(2026, 11, 23, 23, 7).millisecondsSinceEpoch ~/ 1000;
+
+final _night = <String, dynamic>{
+  'duration_min': 443,
+  'in_bed_min': 486,
+  'awake_min': 20,
+  'efficiency': .91,
+  'onset_ts': _onset,
+  'wake_ts': _onset + 486 * 60,
+  'light_min': 263,
+  'deep_min': 85,
+  'rem_min': 95,
+  'hypnogram': [
+    {'t': _onset, 'stage': 'light'},
+    {'t': _onset + 3600, 'stage': 'deep'},
+    {'t': _onset + 7200, 'stage': 'rem'},
+    {'t': _onset + 486 * 60, 'stage': 'awake'},
+  ],
+};
+
+void main() {
+  setUpAll(loadFonts);
+
+  const variants = {'': (1.0, false), '_x13': (1.3, false), '_still': (1.0, true)};
+  final cases = {
+    'sleep_tab': SleepData(day: '2026-11-24', latestDay: '2026-11-24', night: _night),
+    'sleep_tab_none': const SleepData(day: '2026-11-24', latestDay: '2026-11-24'),
+  };
+
+  for (final v in variants.entries) {
+    final (scale, still) = v.value;
+    for (final e in cases.entries) {
+      final name = '${e.key}${v.key}';
+      testWidgets(name, (t) async {
+        t.view.physicalSize = const Size(360 * 2, 800 * 2);
+        t.view.devicePixelRatio = 2;
+        addTearDown(t.view.reset);
+        await t.pumpWidget(MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (c, child) => MediaQuery(
+            data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale), disableAnimations: still),
+            child: child!,
+          ),
+          home: Scaffold(body: SafeArea(child: SleepDetail(data: e.value, embedded: true))),
+        ));
+        await t.pumpAndSettle();
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
+        // The rest of a night sits below the fold.
+        if (e.key == 'sleep_tab') {
+          await t.drag(find.byType(ListView).first, const Offset(0, -700));
+          await t.pumpAndSettle();
+          await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/${e.key}_lower${v.key}.png'));
+        }
+      });
+    }
+  }
+}
