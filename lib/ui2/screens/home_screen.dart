@@ -1,3 +1,4 @@
+import '../../hs/caps_text.dart';
 import '../../l10n/date_text.dart';
 // HOME — decision-oriented. "What matters today?"
 //

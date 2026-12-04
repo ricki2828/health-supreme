@@ -8,6 +8,7 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../state/app_state.dart';
 import '../ui2/theme.dart';
+import 'caps_text.dart';
 import 'session_detail.dart';
 import 'session_screen.dart';
 import 'activities.dart';

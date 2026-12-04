@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../ui2/theme.dart';
+import 'caps_text.dart';
 import 'collector.dart';
 import 'daybook.dart';
 import 'timeline.dart';

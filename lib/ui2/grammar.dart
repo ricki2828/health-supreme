@@ -29,6 +29,7 @@
 //     and the golden sweep measures every Pressable in every case rather than
 //     the five tabs of the shell.
 
+import '../hs/caps_text.dart';
 import '../l10n/display_text.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/decimal_text.dart' show parseTypedNumber;

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../ui2/theme.dart';
+import 'caps_text.dart';
 import 'match.dart';
 import 'route.dart';
 import 'session_detail.dart';

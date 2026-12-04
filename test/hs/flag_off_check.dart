@@ -9,7 +9,6 @@ import 'package:openstrap_edge/coach/coach_config.dart';
 import 'package:openstrap_edge/data/off_lookup.dart';
 import 'package:openstrap_edge/hs_flags.dart';
 import 'package:openstrap_edge/integrations/openrouter.dart';
-import 'package:openstrap_edge/ui2/community_links.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
 void main() {
