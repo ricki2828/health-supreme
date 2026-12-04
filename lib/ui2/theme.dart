@@ -28,6 +28,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
+import '../hs_flags.dart';
+
 /// ── COLOUR ────────────────────────────────────────────────────────────────
 ///
 /// Raw pigment. These are *not* safe to paint text with directly — most of
@@ -509,6 +511,15 @@ class _Gated extends PageTransitionsBuilder {
   }
 }
 
+/// One colour for the selected item, another for the rest. Disabled days stay
+/// dim.
+WidgetStateColor _picked(Color selected, Color other) => WidgetStateColor.resolveWith((states) =>
+    states.contains(WidgetState.selected)
+        ? selected
+        : states.contains(WidgetState.disabled)
+            ? other.withValues(alpha: other.a * .38)
+            : other);
+
 ThemeData buildTheme(Brightness b) {
   final p = P(b == Brightness.dark);
   return ThemeData(
@@ -522,6 +533,44 @@ ThemeData buildTheme(Brightness b) {
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(textStyle: F.button)),
     outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(textStyle: F.button)),
     textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(textStyle: F.textButton, foregroundColor: p.ink)),
+    // Ledger: dialogs and sheets are plain cards. Material's own surfaces take
+    // a tint from the green seed. Dark-only, like the other Ledger cuts.
+    dialogTheme: kHsDarkOnly
+        ? DialogThemeData(backgroundColor: p.card2, surfaceTintColor: Colors.transparent)
+        : null,
+    bottomSheetTheme: kHsDarkOnly
+        ? BottomSheetThemeData(
+            backgroundColor: p.card2, modalBackgroundColor: p.card2, surfaceTintColor: Colors.transparent)
+        : null,
+    // The pickers too: plain surfaces, white for what is selected.
+    timePickerTheme: kHsDarkOnly
+        ? TimePickerThemeData(
+            backgroundColor: p.card2,
+            dialBackgroundColor: p.card,
+            dialHandColor: p.ink,
+            dialTextColor: _picked(p.bg, p.ink),
+            hourMinuteColor: _picked(p.ink, p.card),
+            hourMinuteTextColor: _picked(p.bg, p.ink),
+            dayPeriodColor: _picked(p.ink, p.card),
+            dayPeriodTextColor: _picked(p.bg, p.ink),
+            dayPeriodBorderSide: BorderSide(color: p.card),
+          )
+        : null,
+    datePickerTheme: kHsDarkOnly
+        ? DatePickerThemeData(
+            backgroundColor: p.card2,
+            surfaceTintColor: Colors.transparent,
+            headerBackgroundColor: p.card2,
+            headerForegroundColor: p.ink,
+            dayBackgroundColor: _picked(p.ink, Colors.transparent),
+            dayForegroundColor: _picked(p.bg, p.ink),
+            todayBackgroundColor: _picked(p.ink, Colors.transparent),
+            todayForegroundColor: _picked(p.bg, p.ink),
+            todayBorder: BorderSide(color: p.ink),
+            yearBackgroundColor: _picked(p.ink, Colors.transparent),
+            yearForegroundColor: _picked(p.bg, p.ink),
+          )
+        : null,
     splashFactory: NoSplash.splashFactory,
     highlightColor: const Color(0x00000000),
     pageTransitionsTheme: PageTransitionsTheme(builders: {
