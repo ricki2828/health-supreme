@@ -995,7 +995,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         ],
         if (inBed != null || eff != null) ...[
           const SizedBox(height: S.x4),
-          InlineMetrics([
+          InlineMetrics(plain: true, [
             if (inBed != null) (l?.sleepDetailInBed ?? 'IN BED', hm(inBed), C.indigo),
             if (watched != null)
               (l?.sleepDetailWatched ?? 'WATCHED', hm(watched), C.sky),

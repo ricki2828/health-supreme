@@ -317,6 +317,10 @@ class F {
   static const button = TextStyle(
       fontFamily: _num, fontFamilyFallback: _fb, fontSize: 22, height: 24 / 22, fontWeight: FontWeight.w800, letterSpacing: .5);
 
+  // Text buttons sit a size down, so a row of them does not shout.
+  static const textButton = TextStyle(
+      fontFamily: _num, fontFamilyFallback: _fb, fontSize: 18, height: 20 / 18, fontWeight: FontWeight.w800, letterSpacing: .5);
+
   // Numerals — a parallel display ramp. Tabular, so a live value never jitters
   // its own layout as digits change.
   static const n48 = TextStyle(
@@ -517,7 +521,7 @@ ThemeData buildTheme(Brightness b) {
     appBarTheme: AppBarTheme(titleTextStyle: F.title.copyWith(color: p.ink)),
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(textStyle: F.button)),
     outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(textStyle: F.button)),
-    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(textStyle: F.button)),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(textStyle: F.textButton, foregroundColor: p.ink)),
     splashFactory: NoSplash.splashFactory,
     highlightColor: const Color(0x00000000),
     pageTransitionsTheme: PageTransitionsTheme(builders: {
