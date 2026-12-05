@@ -188,6 +188,8 @@ class ActivityStore {
     final out = <ActivitySuggestion>[];
     final still = <String>{};
     for (final s in created) {
+      // [_settle] may just have retired it.
+      if ((await get(s.id))?.status != ActivityReviewStatus.pending) continue;
       _waiting(s, now) ? still.add(s.id) : out.add(s);
     }
     for (final id in held) {
