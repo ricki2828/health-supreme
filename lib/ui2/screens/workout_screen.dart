@@ -21,7 +21,9 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/activity_store.dart';
 import '../../data/db.dart';
+import '../../hs/detection_gate.dart';
 import '../../gps/gps_source.dart';
 import '../../gps/ghost_math.dart' show ghostUnusableReason;
 import '../../gps/route_math.dart' show totalDistanceMeters;
@@ -2321,6 +2323,37 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     } catch (_) {
       // Nothing imported is the normal state, and an unreadable table must not
       // take the band's own history down with it.
+    }
+
+    // Health Supreme: what Run and Gym sent to the server, so a detection they
+    // explain is replaced by the session itself. Read-only rows (no id), and
+    // none where a row already covers that time.
+    if (ActivityStore.gate != null) {
+      final since = end.subtract(Motion.tick * 86400 * 31);
+      for (final s in await ActivityStore.gate!.sessions()) {
+        final at = DateTime.fromMillisecondsSinceEpoch(s.start * 1000);
+        if (at.isBefore(since) ||
+            hsAlreadyListed(s.start, s.end, [
+              for (final w in past)
+                (
+                  start: w.start.millisecondsSinceEpoch ~/ 1000,
+                  end: w.start.add(w.duration).millisecondsSinceEpoch ~/ 1000,
+                ),
+            ])) {
+          continue;
+        }
+        final run = s.app == 'run';
+        final title = run ? 'Run' : 'Gym session';
+        past.add(_PastWorkout(
+          '',
+          activityByName(title) ??
+              Activity(title, LucideIcons.activity, C.purple, Track.duration, 5.0),
+          at,
+          Motion.tick * (s.end - s.start),
+          importedFrom: run ? 'Run Supreme' : 'Gym Supreme',
+          importedTitle: title,
+        ));
+      }
     }
 
     past.sort((a, b) => b.start.compareTo(a.start));
