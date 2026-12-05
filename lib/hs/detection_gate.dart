@@ -65,8 +65,13 @@ int _shared(int start, int end, List<HsSpan> known) {
 Future<Set<String>> hsKeptDoubles() async =>
     {...?(await SharedPreferences.getInstance()).getStringList(kHsKeptPref)};
 
-Future<void> hsKeepBoth(String id) async => (await SharedPreferences.getInstance())
-    .setStringList(kHsKeptPref, [...await hsKeptDoubles(), id]);
+/// [listed]: the ids still on screen; older choices are dropped with this write.
+Future<void> hsKeepBoth(String id, {Set<String>? listed}) async {
+  final kept = await hsKeptDoubles();
+  if (listed != null) kept.retainAll(listed);
+  await (await SharedPreferences.getInstance())
+      .setStringList(kHsKeptPref, {...kept, id}.toList());
+}
 
 /// Everything cached about Run and Gym: goes with the link and with a reset.
 /// Call after the token is deleted. Never throws.

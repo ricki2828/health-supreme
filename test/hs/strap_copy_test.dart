@@ -58,7 +58,7 @@ void main() {
     await wipe();
   });
 
-  Future<void> remove() => hsRemoveStrapCopy('suggestion:a', start, end, deleteLocal: LocalDb.deleteSession);
+  Future<void> remove() => hsRemoveStrapCopy('suggestion:a', deleteLocal: LocalDb.deleteSession);
 
   test('one delete: the exercise session, over that workout only', () async {
     await remove();

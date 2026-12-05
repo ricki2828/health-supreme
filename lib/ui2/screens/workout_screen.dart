@@ -760,12 +760,13 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
       return [
         HsDoubleCard(
           onRemove: () async {
-            await hsRemoveStrapCopy(copy.id, copy.startSec, copy.endSec,
+            await hsRemoveStrapCopy(copy.id,
                 deleteLocal: context.read<AppState>().deleteWorkout);
             if (mounted) reload();
           },
           onKeep: () async {
-            await hsKeepBoth(copy.id);
+            await hsKeepBoth(copy.id,
+                listed: {for (final w in d.workouts) w.id});
             if (mounted) reload();
           },
         ),
