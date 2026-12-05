@@ -247,6 +247,10 @@ abstract class LocalRepository {
   Future<void> deleteWorkout(String id) =>
       throw UnimplementedError('re-layer: deleteWorkout');
 
+  /// Health Supreme: strain over a window from stored heart rate, saving
+  /// nothing; null when the window is not covered or an anchor is missing.
+  Future<double?> windowStrain(int startTs, int endTs) async => null;
+
   /// Mark a session private, or un-mark it. `getWorkout`/`getWorkouts` return
   /// the flag as `private` (bool).
   Future<void> setWorkoutPrivate(String id, bool private) =>
