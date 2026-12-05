@@ -66,10 +66,10 @@ void main() {
   tearDown(() => ActivityStore.gate = null);
 
   Future<AppLocalizations> history(WidgetTester t, List<Map<String, dynamic>> own,
-      {int seconds = 1800, _Repo? repo, Map<String, Object> prefs = const {}}) async {
+      {int seconds = 1800, _Repo? repo, Map<String, Object> prefs = const {}, double height = 844}) async {
     SharedPreferences.setMockInitialValues({kHsKnownPref: '[[$_start,${_start + seconds},"run"]]', ...prefs});
     await Prefs.ensureLoaded();
-    t.view.physicalSize = const Size(390, 844);
+    t.view.physicalSize = Size(390, height);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final app = AppState.forTesting()..repo = repo ?? _Repo(own);
@@ -117,7 +117,8 @@ void main() {
   const title = 'Looks like a double';
 
   testWidgets('an accepted copy of a recorded run is asked about, both rows listed', (t) async {
-    await history(t, [accepted()]);
+    // Tall: the list only builds what is on screen, and both rows matter here.
+    await history(t, [accepted()], height: 2600);
     for (final text in [title, 'You also saved this as a strap workout.', 'Remove strap copy', 'Keep both']) {
       expect(find.text(text), findsOneWidget);
     }
