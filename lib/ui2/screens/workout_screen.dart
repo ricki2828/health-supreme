@@ -683,7 +683,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
                 p,
                 d.weekLoad == null
                     ? (loc?.workoutNoneLabel ?? 'None')
-                    : d.weekLoad!.round().toString(),
+                    : '${d.weekLoadEstimated ? '~' : ''}${d.weekLoad!.round()}',
                 loc?.workoutWeeklyLoadLabel ?? 'Weekly load')),
       ]),
       // The seam, said where the two numbers sit next to each other. "This
@@ -2071,6 +2071,10 @@ class _PastWorkout {
   /// session's distance is read on open with its route.
   final double? distanceM;
 
+  /// Health Supreme: a Run or Gym session from the server, not a health-store
+  /// import.
+  final bool server;
+
   int get startSec => start.millisecondsSinceEpoch ~/ 1000;
   int get endSec => start.add(duration).millisecondsSinceEpoch ~/ 1000;
 
@@ -2086,7 +2090,8 @@ class _PastWorkout {
       this.private = false,
       this.importedFrom,
       this.importedTitle,
-      this.distanceM});
+      this.distanceM,
+      this.server = false});
 
   String when(AppLocalizations? loc) {
     final days = calendarDaysBetween(start, DateTime.now());
@@ -2157,6 +2162,7 @@ class _WorkoutData {
   /// two sit side by side, rather than left to look like a bug.
   final int weekImported;
   final double? weekLoad;
+  final bool weekLoadEstimated;
   final int? workoutsTracked;
 
   /// The activities this user does most, most-used first — the picker's quick
@@ -2204,6 +2210,7 @@ class _WorkoutData {
     this.weekCount = 0,
     this.weekImported = 0,
     this.weekLoad,
+    this.weekLoadEstimated = false,
     this.workoutsTracked,
     this.mostUsed = const [],
     this.setHistory = const {},
@@ -2380,12 +2387,26 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
       }
     }
 
+    // Health Supreme: the Run and Gym sessions that count in weekly load.
+    var recorded = const <HsRecorded>[];
+
     // Health Supreme: what Run and Gym sent to the server, so a detection they
     // explain is replaced by the session itself. Read-only rows (no id), and
     // none where a row already covers that time.
     if (ActivityStore.gate != null) {
       final since = end.subtract(Motion.tick * 86400 * 31);
-      for (final s in await ActivityStore.gate!.sessions()) {
+      final sessions = await ActivityStore.gate!.sessions();
+      // One of our own scored sessions already stands for its time; a double
+      // or an unscored one does not.
+      final scored = [
+        for (final w in past)
+          if (w.strain != null && !doubles.contains(w.id)) (start: w.startSec, end: w.endSec),
+      ];
+      recorded = [
+        for (final s in sessions)
+          if (s.strain != null && !hsAlreadyListed(s.start, s.end, scored)) s,
+      ];
+      for (final s in sessions) {
         final at = DateTime.fromMillisecondsSinceEpoch(s.start * 1000);
         if (at.isBefore(since) ||
             hsAlreadyListed(s.start, s.end, [
@@ -2405,6 +2426,7 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
           Motion.tick * (s.end - s.start),
           importedFrom: run ? 'Run Supreme' : 'Gym Supreme',
           importedTitle: title,
+          server: true,
         ));
       }
     }
@@ -2453,9 +2475,20 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     // Imported sessions fall out here on their own: they carry no strain,
     // because there is no heart-rate series behind them to score one from.
     // Nothing filters them — there is nothing to add.
-    final weekLoad = thisWeek
-        .where((w) => w.strain != null)
-        .fold<double?>(null, (a, w) => (a ?? 0) + w.strain!);
+    // Health Supreme: a recorded session adds the strain the Activity list
+    // uses, and our copy of it is not added again.
+    final weekRecorded = [
+      for (final s in recorded)
+        if (s.start >= weekStart.millisecondsSinceEpoch ~/ 1000) s,
+    ];
+    final recordedSpans = [for (final s in weekRecorded) (start: s.start, end: s.end)];
+    final weekLoad = [
+      for (final w in thisWeek)
+        if (w.strain != null &&
+            !(doubles.contains(w.id) && hsAlreadyRecorded(w.startSec, w.endSec, recordedSpans)))
+          w.strain!,
+      for (final s in weekRecorded) s.strain!,
+    ].fold<double?>(null, (a, v) => (a ?? 0) + v);
 
     // The picker's quick row: the MOST-USED activities, not the most recent
     // ones — hunting for an unusual activity is what the search and the
@@ -2505,8 +2538,15 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
       // recorded it instead of the band is wrong in a way the user can see.
       weekDays: {for (final w in thisWeek) w.start.weekday - 1},
       weekCount: thisWeek.length,
-      weekImported: thisWeek.where((w) => w.importedFrom != null).length,
+      // Not the Run and Gym rows, nor a health-store copy of a counted one.
+      weekImported: thisWeek
+          .where((w) =>
+              w.importedFrom != null &&
+              !w.server &&
+              !hsAlreadyListed(w.startSec, w.endSec, recordedSpans))
+          .length,
       weekLoad: weekLoad,
+      weekLoadEstimated: weekRecorded.any((s) => s.estimated),
       workoutsTracked: tracked,
       mostUsed: mostUsed,
       setHistory: history,
