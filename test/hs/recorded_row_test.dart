@@ -191,6 +191,12 @@ void main() {
     await t.ensureVisible(find.text('Remove strap copy'));
     await t.pumpAndSettle();
     await t.tap(find.text('Remove strap copy'));
+    // The health calls finish without scheduling a frame, so settling is not
+    // enough: give them real and fake time until the delete arrives.
+    for (var i = 0; i < 50 && deletes.isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
     await t.pumpAndSettle();
     expect(deletes, [
       {'dataTypeKey': 'WORKOUT', 'startTime': _start * 1000, 'endTime': end * 1000},
