@@ -2333,7 +2333,7 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
       for (final s in await ActivityStore.gate!.sessions()) {
         final at = DateTime.fromMillisecondsSinceEpoch(s.start * 1000);
         if (at.isBefore(since) ||
-            hsAlreadyRecorded(s.start, s.end, [
+            hsAlreadyListed(s.start, s.end, [
               for (final w in past)
                 (
                   start: w.start.millisecondsSinceEpoch ~/ 1000,

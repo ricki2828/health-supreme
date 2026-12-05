@@ -18,6 +18,7 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'activities.dart';
 import 'collector.dart';
+import 'detection_gate.dart';
 import 'health_age_tile.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
@@ -490,6 +491,7 @@ class HsOverlayHost extends ChangeNotifier {
         // The rest still goes.
       }
     }
+    await hsForgetKnown();
     notifyListeners();
   }
 }

@@ -39,6 +39,16 @@ const int kHsHoldSec = 30 * 60;
 /// At least half the bout, and five minutes, inside recorded sessions. Measured
 /// against the BOUT: a run followed by a long game stays a question.
 bool hsAlreadyRecorded(int start, int end, List<HsSpan> known) {
+  final shared = _shared(start, end, known);
+  return shared >= 300 && shared * 2 >= end - start;
+}
+
+/// Whether the list already shows this session, however short: no 5-min floor.
+bool hsAlreadyListed(int start, int end, List<HsSpan> rows) =>
+    _shared(start, end, rows) * 2 >= end - start;
+
+/// Seconds of [start]..[end] inside [known], counted once.
+int _shared(int start, int end, List<HsSpan> known) {
   final cut = [
     for (final k in known)
       if (k.start < end && k.end > start) (start: math.max(k.start, start), end: math.min(k.end, end)),
@@ -48,7 +58,19 @@ bool hsAlreadyRecorded(int start, int end, List<HsSpan> known) {
     shared += math.max(0, c.end - math.max(c.start, until));
     until = math.max(until, c.end);
   }
-  return shared >= 300 && shared * 2 >= end - start;
+  return shared;
+}
+
+/// Everything cached about Run and Gym: goes with the link and with a reset.
+/// Call after the token is deleted. Never throws.
+Future<void> hsForgetKnown() async {
+  HsStoredGate._seen = null;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    for (final k in const [kHsKnownPref, kHsKnownAtPref, kHsHeldPref]) {
+      await prefs.remove(k);
+    }
+  } catch (_) {}
 }
 
 abstract class HsDetectionGate {
@@ -80,23 +102,57 @@ class HsStoredGate implements HsDetectionGate {
   static const _packages = ['app.runsolo', 'app.runsupreme', 'app.gymsupreme'];
   static HsTransport? _http;
 
-  @override
-  Future<List<HsSpan>?> known(DatabaseExecutor db, {bool wait = false}) async {
-    String? token;
+  /// The last token read, kept a minute: a badge refresh must not wait on the
+  /// Keystore each time.
+  static ({HsTokenStore store, String token, DateTime at})? _seen;
+
+  /// [failed]: it could not be read, which is not the same as no link.
+  Future<({String? token, bool failed})> _link() async {
+    final seen = _seen;
+    if (seen != null &&
+        identical(seen.store, tokens) &&
+        now().difference(seen.at).abs() < const Duration(minutes: 1)) {
+      return (token: seen.token, failed: false);
+    }
     try {
       // The Keystore can hang on some phones; a list must not.
-      token = await tokens.read().timeout(const Duration(seconds: 3));
-    } catch (_) {}
+      final token = await tokens.read().timeout(const Duration(seconds: 3));
+      _seen = token == null ? null : (store: tokens, token: token, at: now());
+      return (token: token, failed: false);
+    } catch (_) {
+      return (token: null, failed: true);
+    }
+  }
+
+  /// Unreadable (a locked phone), but linked before: the cache stands.
+  Future<bool> _wasLinked() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    return prefs.containsKey(kHsKnownAtPref) || prefs.containsKey(kHsKnownPref);
+  }
+
+  @override
+  Future<List<HsSpan>?> known(DatabaseExecutor db, {bool wait = false}) async {
+    final link = await _link();
     final imported = <HsSpan>[
       for (final r in await db.query('imported_workout', columns: ['start_ts', 'end_ts', 'source']))
         if (_packages.any('${r['source']}'.startsWith)) (start: r['start_ts'] as int, end: r['end_ts'] as int),
     ];
-    if (token == null) return imported.isEmpty ? null : imported;
-    return [...await _server(token, wait), ...imported];
+    final token = link.token;
+    final server = token != null
+        ? await _server(token, wait)
+        : link.failed && await _wasLinked()
+            ? [for (final s in await hsCachedSessions()) (start: s.start, end: s.end)]
+            : null;
+    if (server == null) return imported.isEmpty ? null : imported;
+    return [...server, ...imported];
   }
 
   @override
-  Future<List<HsRecorded>> sessions() => hsCachedSessions();
+  Future<List<HsRecorded>> sessions() async {
+    final link = await _link();
+    return link.token != null || link.failed ? hsCachedSessions() : const [];
+  }
 
   /// Asked at most every two minutes; the last good answer is kept.
   Future<List<HsSpan>> _server(String token, bool wait) async {
@@ -124,7 +180,8 @@ class HsStoredGate implements HsDetectionGate {
           ))
           .timeout(const Duration(seconds: 6));
       final sessions = reply.ok ? hsParseActivities(reply.json) : null;
-      if (sessions == null) return;
+      // Unlinked while it was in flight: nothing is written back.
+      if (sessions == null || await tokens.read() != token) return;
       await prefs.setString(
         kHsKnownPref,
         jsonEncode([

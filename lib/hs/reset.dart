@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'daybook.dart';
+import 'detection_gate.dart';
 import 'watch_route.dart';
 import 'overlay_host.dart';
 import 'overnight_service.dart';
@@ -88,6 +89,7 @@ Future<void> hsForgetOverlay() async {
       await hsTokenStore?.delete();
     }
   } catch (_) {}
+  await hsForgetKnown();
 }
 
 /// Added to the reset dialog only while linked.
