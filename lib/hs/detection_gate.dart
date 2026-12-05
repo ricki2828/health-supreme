@@ -61,6 +61,13 @@ int _shared(int start, int end, List<HsSpan> known) {
   return shared;
 }
 
+/// Accepted copies the user chose to keep beside the recorded session.
+Future<Set<String>> hsKeptDoubles() async =>
+    {...?(await SharedPreferences.getInstance()).getStringList(kHsKeptPref)};
+
+Future<void> hsKeepBoth(String id) async => (await SharedPreferences.getInstance())
+    .setStringList(kHsKeptPref, [...await hsKeptDoubles(), id]);
+
 /// Everything cached about Run and Gym: goes with the link and with a reset.
 /// Call after the token is deleted. Never throws.
 Future<void> hsForgetKnown() async {
