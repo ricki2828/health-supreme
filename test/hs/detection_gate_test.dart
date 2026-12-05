@@ -1,5 +1,7 @@
 // A detected bout that Run or Gym already recorded is not asked about.
 // Synthetic sessions only.
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/activity_store.dart';
 import 'package:openstrap_edge/data/db.dart';
@@ -15,7 +17,7 @@ class _Gate implements HsDetectionGate {
   List<HsSpan>? spans = [];
   Set<String> held = {};
   @override
-  Future<List<HsSpan>?> known(DatabaseExecutor db) async => spans;
+  Future<List<HsSpan>?> known(DatabaseExecutor db, {bool wait = false}) async => spans;
   @override
   Future<Set<String>> heldIds() async => held;
   @override
@@ -36,9 +38,13 @@ class _Tokens implements HsTokenStore {
 class _Server implements OverlayTransport {
   String? body;
   var calls = 0;
+  OverlayRequest? last;
+  Future<void>? delay;
   @override
   Future<OverlayReply> send(OverlayRequest request) async {
     calls++;
+    last = request;
+    await delay;
     if (body == null) throw const OverlayNetworkError();
     return OverlayReply(200, body!);
   }
@@ -146,6 +152,10 @@ void main() {
       var clock = DateTime(2026, 11, 24, 12);
       final stored = HsStoredGate(tokens: _Tokens('t'), transport: server, now: () => clock);
       expect(await stored.known(db), [(start: 1000, end: 1600)]);
+      // The same route the hub's own list reads, over the 31 days it shows.
+      expect(server.last!.method, 'GET');
+      expect(server.last!.path, '/v1/overlay/activities?from=2026-10-24&to=2026-11-24');
+      expect(server.last!.headers['Authorization'], 'Bearer t');
       server.body = null;
       clock = clock.add(const Duration(minutes: 3));
       expect(await stored.known(db), [(start: 1000, end: 1600)]);
@@ -153,6 +163,21 @@ void main() {
       // Not asked again straight away.
       await stored.known(db);
       expect(server.calls, 2);
+    });
+
+    test('a screen is not kept waiting by a slow server', () async {
+      final answer = Completer<void>();
+      final server = _Server()
+        ..body = reply()
+        ..delay = answer.future;
+      final stored = HsStoredGate(tokens: _Tokens('t'), transport: server);
+      final watch = Stopwatch()..start();
+      expect(await stored.known(db), isEmpty);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 4)));
+      // The late answer is there next time.
+      answer.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(await stored.known(db), [(start: 1000, end: 1600)]);
     });
 
     test('imported Gym and Run workouts count, other apps do not', () async {

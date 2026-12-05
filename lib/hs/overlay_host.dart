@@ -25,6 +25,10 @@ import 'workouts.dart';
 
 const String kHsCompanionUrl = 'https://companion.taiaroa.xyz';
 
+/// Sessions for the local days [from]..[to] (the server allows 62 days).
+String hsActivitiesPath(DateTime from, DateTime to) =>
+    '/v1/overlay/activities?from=${hsDay(from)}&to=${hsDay(to)}';
+
 /// The one secret the hub holds.
 abstract class HsTokenStore {
   Future<String?> read();
@@ -421,7 +425,7 @@ class HsOverlayHost extends ChangeNotifier {
 
   /// Sessions for the local days [from]..[to]; null when they cannot be read.
   Future<List<HsSession>?> activities(DateTime from, DateTime to) async {
-    final r = await _authed('GET', '/v1/overlay/activities?from=${hsDay(from)}&to=${hsDay(to)}');
+    final r = await _authed('GET', hsActivitiesPath(from, to));
     return r != null && r.ok ? hsParseActivities(r.json) : null;
   }
 

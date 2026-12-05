@@ -38,7 +38,7 @@ class _Repo extends LocalRepository {
 
 class _Gate implements HsDetectionGate {
   @override
-  Future<List<HsSpan>?> known(DatabaseExecutor db) async => null;
+  Future<List<HsSpan>?> known(DatabaseExecutor db, {bool wait = false}) async => null;
   @override
   Future<Set<String>> heldIds() async => {};
   @override

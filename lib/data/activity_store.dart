@@ -138,9 +138,9 @@ class ActivityStore {
   /// Retires pending workouts Run or Gym already recorded. No linked_id, so a
   /// later re-detection of the same time stays retired. Returns what is known,
   /// or null with no gate. A failure leaves everything as it was.
-  Future<List<HsSpan>?> _settle() async {
+  Future<List<HsSpan>?> _settle({bool wait = false}) async {
     try {
-      final known = await gate?.known(db);
+      final known = await gate?.known(db, wait: wait);
       if (known == null) return null;
       for (final r in await db.query(
         'activity_suggestions',
@@ -169,7 +169,7 @@ class ActivityStore {
     int? nowTs,
   }) async {
     final g = gate;
-    if (g == null || await _settle() == null) return created;
+    if (g == null || await _settle(wait: true) == null) return created;
     try {
       return await _announceable(g, created, nowTs);
     } catch (_) {

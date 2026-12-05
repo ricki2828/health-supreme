@@ -9,7 +9,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
-import 'collector.dart';
 import 'overlay_host.dart';
 import 'timeline.dart';
 import 'token_store.dart';
@@ -54,8 +53,9 @@ bool hsAlreadyRecorded(int start, int end, List<HsSpan> known) {
 
 abstract class HsDetectionGate {
   /// The sessions Run and Gym recorded; null when neither is connected, so
-  /// nothing is held or hidden.
-  Future<List<HsSpan>?> known(DatabaseExecutor db);
+  /// nothing is held or hidden. A screen passes [wait] false and is never
+  /// kept long by the network.
+  Future<List<HsSpan>?> known(DatabaseExecutor db, {bool wait = false});
 
   /// Bouts held back from a notification, to be announced when the hold ends.
   Future<Set<String>> heldIds();
@@ -78,7 +78,7 @@ class HsStoredGate implements HsDetectionGate {
   static HsTransport? _http;
 
   @override
-  Future<List<HsSpan>?> known(DatabaseExecutor db) async {
+  Future<List<HsSpan>?> known(DatabaseExecutor db, {bool wait = false}) async {
     String? token;
     try {
       // The Keystore can hang on some phones; a list must not.
@@ -89,44 +89,51 @@ class HsStoredGate implements HsDetectionGate {
         if (_packages.any('${r['source']}'.startsWith)) (start: r['start_ts'] as int, end: r['end_ts'] as int),
     ];
     if (token == null) return imported.isEmpty ? null : imported;
-    return [...await _server(token), ...imported];
+    return [...await _server(token, wait), ...imported];
   }
 
   /// Asked at most every two minutes; the last good answer is kept.
-  Future<List<HsSpan>> _server(String token) async {
+  Future<List<HsSpan>> _server(String token, bool wait) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final at = prefs.getInt(kHsKnownAtPref) ?? 0, nowMs = now().millisecondsSinceEpoch;
     if (nowMs - at >= 120000 || nowMs < at) {
       await prefs.setInt(kHsKnownAtPref, nowMs);
-      try {
-        final reply = await (transport ?? (_http ??= HsTransport()))
-            .send(OverlayRequest(
-              method: 'GET',
-              path: '/v1/overlay/activities?from=${hsDay(now(), 7)}&to=${hsDay(now())}',
-              headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json'},
-            ))
-            .timeout(const Duration(seconds: 6));
-        final sessions = reply.ok ? hsParseActivities(reply.json) : null;
-        if (sessions != null) {
-          await prefs.setString(
-            kHsKnownPref,
-            jsonEncode([
-              for (final s in sessions)
-                if (s.from == HsFrom.run || s.from == HsFrom.gym)
-                  [
-                    s.start.millisecondsSinceEpoch ~/ 1000,
-                    s.end.millisecondsSinceEpoch ~/ 1000,
-                    s.from == HsFrom.run ? 'run' : 'gym',
-                  ],
-            ]),
-          );
-        }
-      } catch (_) {
-        // Offline: the cache stands.
-      }
+      final fetch = _fetch(token, prefs);
+      // A slow answer still lands in the cache for the next look.
+      await (wait ? fetch : fetch.timeout(const Duration(milliseconds: 1500), onTimeout: () {}));
     }
     return [for (final s in await hsCachedSessions()) (start: s.start, end: s.end)];
+  }
+
+  /// The 31 days the Activity list shows. Never throws.
+  Future<void> _fetch(String token, SharedPreferences prefs) async {
+    try {
+      final today = now();
+      final reply = await (transport ?? (_http ??= HsTransport()))
+          .send(OverlayRequest(
+            method: 'GET',
+            path: hsActivitiesPath(DateTime(today.year, today.month, today.day - 31), today),
+            headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json'},
+          ))
+          .timeout(const Duration(seconds: 6));
+      final sessions = reply.ok ? hsParseActivities(reply.json) : null;
+      if (sessions == null) return;
+      await prefs.setString(
+        kHsKnownPref,
+        jsonEncode([
+          for (final s in sessions)
+            if (s.from == HsFrom.run || s.from == HsFrom.gym)
+              [
+                s.start.millisecondsSinceEpoch ~/ 1000,
+                s.end.millisecondsSinceEpoch ~/ 1000,
+                s.from == HsFrom.run ? 'run' : 'gym',
+              ],
+        ]),
+      );
+    } catch (_) {
+      // Offline: the cache stands.
+    }
   }
 
   @override
