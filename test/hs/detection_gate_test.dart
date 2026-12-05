@@ -223,7 +223,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await hsKeepBoth('suggestion:a');
       await hsKeepBoth('suggestion:a');
-      expect(await hsKeptDoubles(), ['suggestion:a'].toSet());
+      expect(await hsKeptDoubles(), {'suggestion:a'});
       expect((await SharedPreferences.getInstance()).getStringList(kHsKeptPref), hasLength(1));
     });
 
