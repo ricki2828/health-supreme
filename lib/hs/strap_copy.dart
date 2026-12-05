@@ -21,14 +21,9 @@ Future<void> hsRemoveStrapCopy(
 }) async {
   final row = await LocalDb.session(id);
   final start = (row?['start_ts'] as num?)?.toInt();
-  var end = (row?['end_ts'] as num?)?.toInt();
-  // ignore: avoid_print
-  print('DIAG row=${row != null} start=$start end=$end');
+  final end = (row?['end_ts'] as num?)?.toInt();
   await deleteLocal(id);
-  // ignore: avoid_print
-  print('DIAG local delete done');
   if (start == null || end == null) return;
-  end = start + (end - start) ~/ 60 * 60; // MUTATION, reverted next commit
   try {
     // The delete is by time range, so it is skipped where another of our
     // workouts would lose its record with it.
