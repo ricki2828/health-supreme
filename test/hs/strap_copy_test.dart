@@ -91,6 +91,14 @@ void main() {
     expect(deletes, isEmpty);
   });
 
+  test('an unreadable row still gets removed', () async {
+    await (await LocalDb.instance).execute('DROP TABLE sessions');
+    final removed = <String>[];
+    await hsRemoveStrapCopy('suggestion:a', deleteLocal: (id) async => removed.add(id));
+    expect(removed, ['suggestion:a']);
+    expect(deletes, isEmpty);
+  });
+
   test('a failed health delete still removes the workout, quietly', () async {
     fail = true;
     await remove();

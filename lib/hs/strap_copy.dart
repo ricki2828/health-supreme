@@ -19,7 +19,12 @@ Future<void> hsRemoveStrapCopy(
   String id, {
   required Future<void> Function(String id) deleteLocal,
 }) async {
-  final row = await LocalDb.session(id);
+  Map<String, dynamic>? row;
+  try {
+    row = await LocalDb.session(id);
+  } catch (_) {
+    // The removal still happens; only the health record is left.
+  }
   final start = (row?['start_ts'] as num?)?.toInt();
   final end = (row?['end_ts'] as num?)?.toInt();
   await deleteLocal(id);
