@@ -6452,7 +6452,7 @@ class LocalDb {
   }
 
   static Future<List<Map<String, dynamic>>> activeWorkoutSuggestions() async => [
-    for (final s in await ActivityStore(await instance).pending())
+    for (final s in await ActivityStore(await instance).pending(held: true))
       if (s.kind == ActivityKind.workout) {
         ...s.details, 'id': s.id, 'start_ts': s.startTs, 'end_ts': s.endTs,
       },

@@ -17,6 +17,23 @@ import 'token_store.dart';
 /// Epoch seconds.
 typedef HsSpan = ({int start, int end});
 
+/// A session Run or Gym sent to the server; [app] is 'run' or 'gym'.
+typedef HsRecorded = ({int start, int end, String app});
+
+/// The last good server answer, without asking again.
+Future<List<HsRecorded>> hsCachedSessions() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    return [
+      for (final p in jsonDecode(prefs.getString(kHsKnownPref) ?? '[]') as List)
+        (start: (p as List)[0] as int, end: p[1] as int, app: p[2] as String),
+    ];
+  } catch (_) {
+    return const [];
+  }
+}
+
 /// How long a bout waits for Run Supreme to report before it is asked about.
 const int kHsHoldSec = 30 * 60;
 
@@ -58,12 +75,14 @@ class HsStoredGate implements HsDetectionGate {
   final DateTime Function() now;
 
   static const _packages = ['app.runsolo', 'app.runsupreme', 'app.gymsupreme'];
+  static HsTransport? _http;
 
   @override
   Future<List<HsSpan>?> known(DatabaseExecutor db) async {
     String? token;
     try {
-      token = await tokens.read();
+      // The Keystore can hang on some phones; a list must not.
+      token = await tokens.read().timeout(const Duration(seconds: 3));
     } catch (_) {}
     final imported = <HsSpan>[
       for (final r in await db.query('imported_workout', columns: ['start_ts', 'end_ts', 'source']))
@@ -81,7 +100,7 @@ class HsStoredGate implements HsDetectionGate {
     if (nowMs - at >= 120000 || nowMs < at) {
       await prefs.setInt(kHsKnownAtPref, nowMs);
       try {
-        final reply = await (transport ?? HsTransport())
+        final reply = await (transport ?? (_http ??= HsTransport()))
             .send(OverlayRequest(
               method: 'GET',
               path: '/v1/overlay/activities?from=${hsDay(now(), 7)}&to=${hsDay(now())}',
@@ -95,7 +114,11 @@ class HsStoredGate implements HsDetectionGate {
             jsonEncode([
               for (final s in sessions)
                 if (s.from == HsFrom.run || s.from == HsFrom.gym)
-                  [s.start.millisecondsSinceEpoch ~/ 1000, s.end.millisecondsSinceEpoch ~/ 1000],
+                  [
+                    s.start.millisecondsSinceEpoch ~/ 1000,
+                    s.end.millisecondsSinceEpoch ~/ 1000,
+                    s.from == HsFrom.run ? 'run' : 'gym',
+                  ],
             ]),
           );
         }
@@ -103,14 +126,7 @@ class HsStoredGate implements HsDetectionGate {
         // Offline: the cache stands.
       }
     }
-    try {
-      return [
-        for (final p in jsonDecode(prefs.getString(kHsKnownPref) ?? '[]') as List)
-          (start: (p as List)[0] as int, end: p[1] as int),
-      ];
-    } catch (_) {
-      return const [];
-    }
+    return [for (final s in await hsCachedSessions()) (start: s.start, end: s.end)];
   }
 
   @override

@@ -7,6 +7,7 @@ import '../compute/manual_session.dart';
 import '../compute/derivation_engine.dart' show kAlgoVersion;
 import '../compute/nap_edits.dart';
 import '../hs/detection_gate.dart';
+import '../hs_flags.dart';
 import '../models/activity_suggestion.dart';
 import 'day_label.dart';
 
@@ -16,12 +17,8 @@ class ActivityStore {
   ActivityStore(this.db);
   final Database db;
 
-  static HsDetectionGate? gate;
-
-  Future<List<ActivitySuggestion>> toAnnounce(
-    List<ActivitySuggestion> created, {
-    int? nowTs,
-  }) async => created;
+  /// Run and Gym sessions a detected bout is checked against.
+  static HsDetectionGate? gate = kHsDarkOnly ? const HsStoredGate() : null;
 
   static Future<void> create(DatabaseExecutor db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS activity_suggestions (
@@ -117,8 +114,12 @@ class ActivityStore {
       (nowTs ?? DateTime.now().millisecondsSinceEpoch ~/ 1000) -
       pendingShownForSec;
 
+  /// [held] also returns bouts still waiting for Run to report: for tidying up
+  /// after a saved session, never for showing.
   Future<List<ActivitySuggestion>> pending({int? nowTs, bool held = false}) async {
     await migrateLegacy();
+    final known = await _settle();
+    final now = nowTs ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
     return [
       for (final r in await db.query(
         'activity_suggestions',
@@ -126,11 +127,84 @@ class ActivityStore {
         whereArgs: [_pendingFloorTs(nowTs)],
         orderBy: 'start_ts DESC, id ASC',
       ))
-        ActivitySuggestion.fromRow(r),
+        if (held || known == null || !_waiting(ActivitySuggestion.fromRow(r), now))
+          ActivitySuggestion.fromRow(r),
     ];
   }
 
+  static bool _waiting(ActivitySuggestion s, int now) =>
+      s.kind == ActivityKind.workout && now - s.endTs < kHsHoldSec;
+
+  /// Retires pending workouts Run or Gym already recorded. No linked_id, so a
+  /// later re-detection of the same time stays retired. Returns what is known,
+  /// or null with no gate. A failure leaves everything as it was.
+  Future<List<HsSpan>?> _settle() async {
+    try {
+      final known = await gate?.known(db);
+      if (known == null) return null;
+      for (final r in await db.query(
+        'activity_suggestions',
+        columns: ['id', 'start_ts', 'end_ts'],
+        where: "kind = 'workout' AND status = 'pending'",
+      )) {
+        if (!hsAlreadyRecorded(r['start_ts'] as int, r['end_ts'] as int, known)) continue;
+        await db.update(
+          'activity_suggestions',
+          {'status': 'superseded'},
+          where: "id = ? AND status = 'pending'",
+          whereArgs: [r['id']],
+        );
+      }
+      return known;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Which proposals to consider notifying about now: [created] less those
+  /// still inside the hold, plus earlier held ones whose hold has ended and
+  /// that are still unanswered.
+  Future<List<ActivitySuggestion>> toAnnounce(
+    List<ActivitySuggestion> created, {
+    int? nowTs,
+  }) async {
+    final g = gate;
+    if (g == null || await _settle() == null) return created;
+    try {
+      return await _announceable(g, created, nowTs);
+    } catch (_) {
+      // A failed hold must not mark the day partial or lose the prompt.
+      return created;
+    }
+  }
+
+  Future<List<ActivitySuggestion>> _announceable(
+    HsDetectionGate g,
+    List<ActivitySuggestion> created,
+    int? nowTs,
+  ) async {
+    final now = nowTs ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final held = await g.heldIds();
+    final out = <ActivitySuggestion>[];
+    final still = <String>{};
+    for (final s in created) {
+      _waiting(s, now) ? still.add(s.id) : out.add(s);
+    }
+    for (final id in held) {
+      final s = await get(id);
+      if (s == null || s.status != ActivityReviewStatus.pending) continue;
+      if (_waiting(s, now)) {
+        still.add(id);
+      } else if (!out.any((o) => o.id == id)) {
+        out.add(s);
+      }
+    }
+    await g.setHeldIds(still);
+    return out;
+  }
+
   Future<int> pendingCount({int? nowTs}) async {
+    if (gate != null) return (await pending(nowTs: nowTs)).length;
     await migrateLegacy();
     return Sqflite.firstIntValue(
           await db.rawQuery(

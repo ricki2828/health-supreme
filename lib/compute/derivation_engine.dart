@@ -7838,10 +7838,14 @@ class DerivationEngine {
         await LocalDb.setSessionHrr(w.$1, w.$2);
       }
       final activityStore = ActivityStore(await LocalDb.instance);
-      final newSuggestions = [
+      // Less the bouts Run or Gym recorded, and those still waiting for them.
+      final created = [
         ...await activityStore.reconcile(ActivityKind.workout, blocks.suggestionsToPersist),
         ...await activityStore.reconcile(ActivityKind.nap, blocks.napSuggestions),
       ];
+      // An import pass announces nothing, so it must not use up a held bout.
+      final newSuggestions =
+          forceFinalize ? created : await activityStore.toAnnounce(created);
       // Opt-in (#625): a clear, settled nap is logged without asking. Never
       // on an import pass, which has no user at the other end of "just now".
       // Inside its own try, like the prompts below: an optional convenience
