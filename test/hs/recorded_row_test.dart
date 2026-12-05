@@ -66,8 +66,9 @@ void main() {
   tearDown(() => ActivityStore.gate = null);
 
   Future<AppLocalizations> history(WidgetTester t, List<Map<String, dynamic>> own,
-      {int seconds = 1800, _Repo? repo, Map<String, Object> prefs = const {}, double height = 844}) async {
-    SharedPreferences.setMockInitialValues({kHsKnownPref: '[[$_start,${_start + seconds},"run"]]', ...prefs});
+      {int seconds = 1800, _Repo? repo, Map<String, Object> prefs = const {}, double height = 844, String? cache}) async {
+    SharedPreferences.setMockInitialValues(
+        {kHsKnownPref: cache ?? '[[$_start,${_start + seconds},"run"]]', ...prefs});
     await Prefs.ensureLoaded();
     t.view.physicalSize = Size(390, height);
     t.view.devicePixelRatio = 1;
@@ -203,5 +204,71 @@ void main() {
     ]);
     expect(find.textContaining('Run Supreme'), findsNothing);
     await t.pumpWidget(const SizedBox());
+  });
+
+  group('weekly load', () {
+    final now = DateTime.now();
+    // Early on this week's Monday, so every row here is always "this week".
+    final week = DateTime(now.year, now.month, now.day - (now.weekday - 1)).millisecondsSinceEpoch ~/ 1000 + 60;
+    final run = '[[$week,${week + 1800},"run",5.2,true]]';
+    Map<String, dynamic> own(String id, double? strain, {int at = 0}) =>
+        {'id': id, 'type': 'other', 'start_ts': week + at, 'duration_min': 30, 'strain': strain};
+    final note = find.textContaining('not in weekly load');
+
+    Future<void> shows(WidgetTester t, String load,
+        {List<Map<String, dynamic>> rows = const [], String? cache}) async {
+      await history(t, [...rows], cache: cache ?? run, height: 2600);
+      expect(find.text(load), findsOneWidget);
+    }
+
+    testWidgets('a Run row counts, marked as an estimate', (t) async {
+      await shows(t, '~5');
+      expect(note, findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('it adds to our own sessions', (t) async {
+      await shows(t, '~9', rows: [own('own', 4.0, at: 7200)]);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a strap copy of the run is not counted twice', (t) async {
+      await shows(t, '~5', rows: [own('suggestion:a', 4.0)]);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('our own scored session stands for the run', (t) async {
+      await shows(t, '8', rows: [own('own', 8.0)]);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('our own unscored session does not hide it', (t) async {
+      await shows(t, '~5', rows: [own('own', null)]);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('measured strain carries no mark', (t) async {
+      await shows(t, '5', cache: '[[$week,${week + 1800},"gym",5.2,false]]');
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a Health Connect copy of the run does not zero it', (t) async {
+      final db = await LocalDb.instance;
+      addTearDown(() => db.delete('imported_workout'));
+      await t.runAsync(() => LocalDb.putImportedWorkouts([
+            {'uuid': 'hc', 'start_ts': week, 'end_ts': week + 1800, 'kind': 'RUNNING', 'source': 'app.runsupreme'},
+          ]));
+      await shows(t, '~5');
+      expect(note, findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('an old cache with no strain adds nothing, and is not called an import', (t) async {
+      await history(t, const [], cache: '[[$week,${week + 1800},"run"]]', height: 2600);
+      expect(find.textContaining('Run Supreme'), findsOneWidget);
+      expect(find.text('~5'), findsNothing);
+      expect(note, findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
   });
 }
