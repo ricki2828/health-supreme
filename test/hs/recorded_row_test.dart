@@ -1,6 +1,7 @@
 // The Activity tab lists a session Run sent to the server, read-only.
 // Synthetic data.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/activity_store.dart';
 import 'package:openstrap_edge/data/db.dart';
@@ -156,6 +157,54 @@ void main() {
     await t.pumpAndSettle();
     expect(repo.deleted, ['suggestion:a']);
     expect(find.text(title), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  // The list works in whole minutes; the health record was written to the second.
+  testWidgets('Remove clears the health record over the exact saved times', (t) async {
+    const health = MethodChannel('flutter_health');
+    const device = MethodChannel('dev.fluttercommunity.plus/device_info');
+    final messenger = t.binding.defaultBinaryMessenger;
+    final deletes = <Map<Object?, Object?>>[];
+    messenger.setMockMethodCallHandler(health, (call) async {
+      if (call.method == 'delete') deletes.add(call.arguments as Map<Object?, Object?>);
+      return call.method == 'delete' ? true : null;
+    });
+    messenger.setMockMethodCallHandler(device, (call) async => throw PlatformException(code: 'none'));
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(health, null);
+      messenger.setMockMethodCallHandler(device, null);
+    });
+    const id = 'suggestion:a';
+    final end = _start + 1850;
+    await LocalDb.putSession({
+      'id': id,
+      'start_ts': _start,
+      'end_ts': end,
+      'type': 'other',
+      'status': 'done',
+      'source': 'manual',
+      'created_at': _start * 1000,
+    });
+    addTearDown(() => LocalDb.deleteSession(id));
+    await history(t, [accepted()], prefs: {'health_sync': true});
+    await t.ensureVisible(find.text('Remove strap copy'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Remove strap copy'));
+    await t.pumpAndSettle();
+    expect(deletes, [
+      {'dataTypeKey': 'WORKOUT', 'startTime': _start * 1000, 'endTime': end * 1000},
+    ]);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Keep both drops choices about rows no longer listed', (t) async {
+    await history(t, [accepted()], prefs: {kHsKeptPref: ['suggestion:gone']});
+    await t.ensureVisible(find.text('Keep both'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Keep both'));
+    await t.pumpAndSettle();
+    expect((await SharedPreferences.getInstance()).getStringList(kHsKeptPref), ['suggestion:a']);
     await t.pumpWidget(const SizedBox());
   });
 

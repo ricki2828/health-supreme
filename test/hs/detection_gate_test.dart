@@ -219,6 +219,14 @@ void main() {
         .getKeys()
         .intersection({kHsKnownPref, kHsKnownAtPref, kHsHeldPref});
 
+    test('keeping the same copy twice stores it once', () async {
+      SharedPreferences.setMockInitialValues({});
+      await hsKeepBoth('suggestion:a');
+      await hsKeepBoth('suggestion:a');
+      expect(await hsKeptDoubles(), ['suggestion:a'].toSet());
+      expect((await SharedPreferences.getInstance()).getStringList(kHsKeptPref), hasLength(1));
+    });
+
     test('Delete everything forgets which doubles were kept', () async {
       SharedPreferences.setMockInitialValues({kHsKeptPref: ['suggestion:a']});
       hsTokenStore = MemoryTokens('t');
