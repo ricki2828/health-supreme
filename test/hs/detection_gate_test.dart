@@ -224,7 +224,10 @@ void main() {
     test('a token that cannot be read still holds once linked', () async {
       final stored = HsStoredGate(tokens: _Locked(), transport: _Server());
       expect(await stored.known(db), isNull);
+      // An asked-at time alone can outlive an unlink: not proof of a link.
       SharedPreferences.setMockInitialValues({kHsKnownAtPref: 1});
+      expect(await stored.known(db), isNull);
+      SharedPreferences.setMockInitialValues({kHsKnownPref: '[]'});
       expect(await stored.known(db), isEmpty);
       SharedPreferences.setMockInitialValues(cached);
       expect(await stored.known(db), [(start: 1000, end: 1600)]);

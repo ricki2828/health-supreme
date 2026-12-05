@@ -124,11 +124,13 @@ class HsStoredGate implements HsDetectionGate {
     }
   }
 
-  /// Unreadable (a locked phone), but linked before: the cache stands.
+  /// Unreadable (a locked phone), but linked before: the cache stands. Only a
+  /// saved answer counts: it is written after the still-linked check, while the
+  /// asked-at time can land after an unlink.
   Future<bool> _wasLinked() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    return prefs.containsKey(kHsKnownAtPref) || prefs.containsKey(kHsKnownPref);
+    return prefs.containsKey(kHsKnownPref);
   }
 
   @override
