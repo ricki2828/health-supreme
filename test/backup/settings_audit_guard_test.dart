@@ -71,6 +71,8 @@ const _mustTravel = {
 
 const _mustStay = {
   'hs_overnight_force',
+  // Health Supreme: the Run/Gym cache and bouts waiting to be announced.
+  'hs_known_sessions', 'hs_known_at', 'hs_held_bouts',
   'device_alerts.low_armed',
   'install_device_id', 'paired_remote_id', 'paired_serial', 'paired_generation',
   'paired_worn_on', 'ble.ask_add_pending',

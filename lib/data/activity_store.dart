@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 import '../compute/manual_session.dart';
 import '../compute/derivation_engine.dart' show kAlgoVersion;
 import '../compute/nap_edits.dart';
+import '../hs/detection_gate.dart';
 import '../models/activity_suggestion.dart';
 import 'day_label.dart';
 
@@ -14,6 +15,13 @@ import 'day_label.dart';
 class ActivityStore {
   ActivityStore(this.db);
   final Database db;
+
+  static HsDetectionGate? gate;
+
+  Future<List<ActivitySuggestion>> toAnnounce(
+    List<ActivitySuggestion> created, {
+    int? nowTs,
+  }) async => created;
 
   static Future<void> create(DatabaseExecutor db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS activity_suggestions (
@@ -109,7 +117,7 @@ class ActivityStore {
       (nowTs ?? DateTime.now().millisecondsSinceEpoch ~/ 1000) -
       pendingShownForSec;
 
-  Future<List<ActivitySuggestion>> pending({int? nowTs}) async {
+  Future<List<ActivitySuggestion>> pending({int? nowTs, bool held = false}) async {
     await migrateLegacy();
     return [
       for (final r in await db.query(

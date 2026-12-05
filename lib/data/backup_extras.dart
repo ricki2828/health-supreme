@@ -12,6 +12,9 @@ import '../coach/coach_config.dart' show CoachConfig;
 
 const Map<String, String> kPrefsNotBackedUp = {
   'hs_overnight_force': 'a testing switch; never carried to another install',
+  'hs_known_sessions': 'a cache of the server\'s run times; fetched again',
+  'hs_known_at': 'when that cache was last asked for',
+  'hs_held_bouts': 'detections waiting to be announced on this install',
   'install_device_id': 'identifies this install; a restore must not clone it',
   'paired_remote_id': 'BLE address bonded to this phone; pair again',
   'paired_serial': 'identity mirror of the band paired to this phone',

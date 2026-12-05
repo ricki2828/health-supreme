@@ -1,0 +1,126 @@
+// Edge's detector knows only its own sessions. Before it asks about a bout,
+// look at what Run and Gym already recorded.
+library;
+
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:supreme_overlay/supreme_overlay.dart';
+
+import 'collector.dart';
+import 'overlay_host.dart';
+import 'timeline.dart';
+import 'token_store.dart';
+
+/// Epoch seconds.
+typedef HsSpan = ({int start, int end});
+
+/// How long a bout waits for Run Supreme to report before it is asked about.
+const int kHsHoldSec = 30 * 60;
+
+/// At least half the bout, and five minutes, inside recorded sessions. Measured
+/// against the BOUT: a run followed by a long game stays a question.
+bool hsAlreadyRecorded(int start, int end, List<HsSpan> known) {
+  final cut = [
+    for (final k in known)
+      if (k.start < end && k.end > start) (start: math.max(k.start, start), end: math.min(k.end, end)),
+  ]..sort((a, b) => a.start.compareTo(b.start));
+  var shared = 0, until = start;
+  for (final c in cut) {
+    shared += math.max(0, c.end - math.max(c.start, until));
+    until = math.max(until, c.end);
+  }
+  return shared >= 300 && shared * 2 >= end - start;
+}
+
+abstract class HsDetectionGate {
+  /// The sessions Run and Gym recorded; null when neither is connected, so
+  /// nothing is held or hidden.
+  Future<List<HsSpan>?> known(DatabaseExecutor db);
+
+  /// Bouts held back from a notification, to be announced when the hold ends.
+  Future<Set<String>> heldIds();
+  Future<void> setHeldIds(Set<String> ids);
+}
+
+const String kHsKnownPref = 'hs_known_sessions';
+const String kHsKnownAtPref = 'hs_known_at';
+const String kHsHeldPref = 'hs_held_bouts';
+
+/// Server runs (cached, so a background pass and an offline phone still have
+/// them) plus the Run and Gym workouts already imported from Health Connect.
+class HsStoredGate implements HsDetectionGate {
+  const HsStoredGate({this.tokens = const HsSecureTokenStore(), this.transport, this.now = DateTime.now});
+  final HsTokenStore tokens;
+  final OverlayTransport? transport;
+  final DateTime Function() now;
+
+  static const _packages = ['app.runsolo', 'app.runsupreme', 'app.gymsupreme'];
+
+  @override
+  Future<List<HsSpan>?> known(DatabaseExecutor db) async {
+    String? token;
+    try {
+      token = await tokens.read();
+    } catch (_) {}
+    final imported = <HsSpan>[
+      for (final r in await db.query('imported_workout', columns: ['start_ts', 'end_ts', 'source']))
+        if (_packages.any('${r['source']}'.startsWith)) (start: r['start_ts'] as int, end: r['end_ts'] as int),
+    ];
+    if (token == null) return imported.isEmpty ? null : imported;
+    return [...await _server(token), ...imported];
+  }
+
+  /// Asked at most every two minutes; the last good answer is kept.
+  Future<List<HsSpan>> _server(String token) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final at = prefs.getInt(kHsKnownAtPref) ?? 0, nowMs = now().millisecondsSinceEpoch;
+    if (nowMs - at >= 120000 || nowMs < at) {
+      await prefs.setInt(kHsKnownAtPref, nowMs);
+      try {
+        final reply = await (transport ?? HsTransport())
+            .send(OverlayRequest(
+              method: 'GET',
+              path: '/v1/overlay/activities?from=${hsDay(now(), 7)}&to=${hsDay(now())}',
+              headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json'},
+            ))
+            .timeout(const Duration(seconds: 6));
+        final sessions = reply.ok ? hsParseActivities(reply.json) : null;
+        if (sessions != null) {
+          await prefs.setString(
+            kHsKnownPref,
+            jsonEncode([
+              for (final s in sessions)
+                if (s.from == HsFrom.run || s.from == HsFrom.gym)
+                  [s.start.millisecondsSinceEpoch ~/ 1000, s.end.millisecondsSinceEpoch ~/ 1000],
+            ]),
+          );
+        }
+      } catch (_) {
+        // Offline: the cache stands.
+      }
+    }
+    try {
+      return [
+        for (final p in jsonDecode(prefs.getString(kHsKnownPref) ?? '[]') as List)
+          (start: (p as List)[0] as int, end: p[1] as int),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  Future<Set<String>> heldIds() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    return {...?prefs.getStringList(kHsHeldPref)};
+  }
+
+  @override
+  Future<void> setHeldIds(Set<String> ids) async =>
+      (await SharedPreferences.getInstance()).setStringList(kHsHeldPref, ids.toList());
+}
