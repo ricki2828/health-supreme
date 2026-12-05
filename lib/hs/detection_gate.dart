@@ -16,8 +16,9 @@ import 'token_store.dart';
 /// Epoch seconds.
 typedef HsSpan = ({int start, int end});
 
-/// A session Run or Gym sent to the server; [app] is 'run' or 'gym'.
-typedef HsRecorded = ({int start, int end, String app});
+/// A session Run or Gym sent to the server; [app] is 'run' or 'gym'. [strain]
+/// is the server's, the figure the Activity list adds up.
+typedef HsRecorded = ({int start, int end, String app, double? strain, bool estimated});
 
 /// The last good server answer, without asking again.
 Future<List<HsRecorded>> hsCachedSessions() async {
@@ -26,7 +27,13 @@ Future<List<HsRecorded>> hsCachedSessions() async {
     await prefs.reload();
     return [
       for (final p in jsonDecode(prefs.getString(kHsKnownPref) ?? '[]') as List)
-        (start: (p as List)[0] as int, end: p[1] as int, app: p[2] as String),
+        (
+          start: (p as List)[0] as int,
+          end: p[1] as int,
+          app: p[2] as String,
+          strain: p.length > 3 ? (p[3] as num?)?.toDouble() : null,
+          estimated: p.length > 4 && p[4] == true,
+        ),
     ];
   } catch (_) {
     return const [];
@@ -206,6 +213,8 @@ class HsStoredGate implements HsDetectionGate {
                 s.start.millisecondsSinceEpoch ~/ 1000,
                 s.end.millisecondsSinceEpoch ~/ 1000,
                 s.from == HsFrom.run ? 'run' : 'gym',
+                s.strain,
+                s.estimated,
               ],
         ]),
       );
