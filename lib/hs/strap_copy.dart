@@ -1,0 +1,62 @@
+// An accepted detection that Run or Gym had already recorded: ask, and on yes
+// remove the workout and the one health-store record written for it.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../data/db.dart';
+import '../health/health_export.dart';
+import '../ui2/ui2.dart';
+
+/// Deletes the local workout, then its exercise session in the health store.
+/// On Android that is the only record written per workout; heart rate, steps
+/// and energy are the day's own and are left alone. The store only lets an app
+/// delete what it wrote, and does nothing while Health sync is off.
+///
+/// The window is the saved row's own to the second, as the record was written;
+/// the list rounds to whole minutes.
+Future<void> hsRemoveStrapCopy(
+  String id, {
+  required Future<void> Function(String id) deleteLocal,
+}) async {
+  final row = await LocalDb.session(id);
+  final start = (row?['start_ts'] as num?)?.toInt();
+  final end = (row?['end_ts'] as num?)?.toInt();
+  await deleteLocal(id);
+  if (start == null || end == null) return;
+  try {
+    // The delete is by time range, so it is skipped where another of our
+    // workouts would lose its record with it.
+    final others = await (await LocalDb.instance).query(
+      'sessions',
+      columns: ['id'],
+      where: 'id != ? AND start_ts < ? AND (end_ts IS NULL OR end_ts > ?)',
+      whereArgs: [id, end, start],
+      limit: 1,
+    );
+    if (others.isEmpty) await HealthExporter.deleteWorkoutWindow(start, end);
+  } catch (_) {
+    // The workout is gone; a leftover health record is not worth an alarm.
+  }
+}
+
+class HsDoubleCard extends StatelessWidget {
+  const HsDoubleCard({super.key, required this.onRemove, required this.onKeep});
+  final VoidCallback onRemove, onKeep;
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    return Surface(
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Looks like a double', style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w600)),
+        const SizedBox(height: S.x1),
+        Text('You also saved this as a strap workout.', style: F.cap.copyWith(color: p.ink3, height: 1.5)),
+        const SizedBox(height: S.x3),
+        BigButton('Remove strap copy', soft: true, onTap: onRemove),
+        const SizedBox(height: S.x2),
+        BigButton('Keep both', soft: true, onTap: onKeep),
+      ]),
+    );
+  }
+}

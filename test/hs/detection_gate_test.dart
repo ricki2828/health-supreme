@@ -133,6 +133,26 @@ void main() {
     expect(await store.pending(), isEmpty);
   });
 
+  // Removing the strap copy leaves a confirmed suggestion behind.
+  test('removing an accepted copy does not bring the question back', () async {
+    final bout = await detect(old);
+    gate.spans = [];
+    await store.confirm(bout, startTs: old.start, endTs: old.end, session: {
+      'id': 'suggestion:${bout.id}',
+      'start_ts': old.start,
+      'end_ts': old.end,
+      'type': 'other',
+      'status': 'done',
+      'source': 'manual',
+      'created_at': old.start * 1000,
+    });
+    await LocalDb.deleteSession('suggestion:${bout.id}');
+    gate.spans = [old];
+    final again = await store.reconcile(ActivityKind.workout, [{'start': old.start, 'end': old.end}]);
+    expect(await store.toAnnounce(again), isEmpty);
+    expect(await store.pending(), isEmpty);
+  });
+
   test('a fresh bout waits half an hour, then is asked about once', () async {
     final bout = await detect(fresh);
     expect(await store.toAnnounce([bout]), isEmpty);
@@ -198,6 +218,22 @@ void main() {
     Future<Set<String>> left() async => (await SharedPreferences.getInstance())
         .getKeys()
         .intersection({kHsKnownPref, kHsKnownAtPref, kHsHeldPref});
+
+    test('keeping the same copy twice stores it once', () async {
+      SharedPreferences.setMockInitialValues({});
+      await hsKeepBoth('suggestion:a');
+      await hsKeepBoth('suggestion:a');
+      expect(await hsKeptDoubles(), {'suggestion:a'});
+      expect((await SharedPreferences.getInstance()).getStringList(kHsKeptPref), hasLength(1));
+    });
+
+    test('Delete everything forgets which doubles were kept', () async {
+      SharedPreferences.setMockInitialValues({kHsKeptPref: ['suggestion:a']});
+      hsTokenStore = MemoryTokens('t');
+      addTearDown(() => hsTokenStore = null);
+      await hsForgetOverlay();
+      expect((await SharedPreferences.getInstance()).containsKey(kHsKeptPref), isFalse);
+    });
 
     test('Delete everything forgets what was cached', () async {
       SharedPreferences.setMockInitialValues(cached);

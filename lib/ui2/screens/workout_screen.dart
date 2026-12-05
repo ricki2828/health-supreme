@@ -24,6 +24,7 @@ import 'package:provider/provider.dart';
 import '../../data/activity_store.dart';
 import '../../data/db.dart';
 import '../../hs/detection_gate.dart';
+import '../../hs/strap_copy.dart';
 import '../../gps/gps_source.dart';
 import '../../gps/ghost_math.dart' show ghostUnusableReason;
 import '../../gps/route_math.dart' show totalDistanceMeters;
@@ -707,6 +708,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
       ..._morningAfter(c, p, d),
       const SizedBox(height: S.x5),
       for (final w in d.workouts) ...[
+        ..._doubleCard(d, w),
         _HistoryRow(w,
             weightKg: d.weightKg,
             onChanged: () {
@@ -746,6 +748,32 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
       const SizedBox(height: S.x3),
       _logPastCard(c),
     ];
+  }
+
+  /// Above the first row of a doubled pair: the question about the strap copy.
+  List<Widget> _doubleCard(_WorkoutData d, _PastWorkout row) {
+    for (final copy in d.workouts) {
+      if (!d.askDoubles.contains(copy.id)) continue;
+      final first = d.workouts.firstWhere(
+          (w) => w.startSec < copy.endSec && w.endSec > copy.startSec);
+      if (!identical(first, row)) continue;
+      return [
+        HsDoubleCard(
+          onRemove: () async {
+            await hsRemoveStrapCopy(copy.id,
+                deleteLocal: context.read<AppState>().deleteWorkout);
+            if (mounted) reload();
+          },
+          onKeep: () async {
+            await hsKeepBoth(copy.id,
+                listed: {for (final w in d.workouts) w.id});
+            if (mounted) reload();
+          },
+        ),
+        const SizedBox(height: S.x3),
+      ];
+    }
+    return const [];
   }
 
   /// Delete one session — recorded or imported. For an IMPORTED session the
@@ -2043,6 +2071,9 @@ class _PastWorkout {
   /// session's distance is read on open with its route.
   final double? distanceM;
 
+  int get startSec => start.millisecondsSinceEpoch ~/ 1000;
+  int get endSec => start.add(duration).millisecondsSinceEpoch ~/ 1000;
+
   const _PastWorkout(this.id, this.activity, this.start, this.duration,
       {this.strain,
       this.calories,
@@ -2152,6 +2183,9 @@ class _WorkoutData {
   /// dropped `recovery` channel, no notification ever did.
   final List<Suggestion> suggestions;
 
+  /// Health Supreme: accepted copies still to be asked about.
+  final Set<String> askDoubles;
+
   /// When the phone's health store last handed us a workout, or null for
   /// never. It is the whole difference between an Import button and a Refresh
   /// one — see health_import_state.dart for why the store cannot be asked.
@@ -2176,6 +2210,7 @@ class _WorkoutData {
     this.overreach,
     this.morningAfter = const [],
     this.suggestions = const [],
+    this.askDoubles = const {},
     this.importedLast,
   });
 
@@ -2325,6 +2360,26 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
       // take the band's own history down with it.
     }
 
+    // Health Supreme: accepted detections that Run or Gym had also recorded.
+    final doubles = <String>{};
+    var kept = <String>{};
+    if (ActivityStore.gate != null) {
+      try {
+        final known = await ActivityStore.gate!.known(await LocalDb.instance);
+        for (final w in past) {
+          if (known != null &&
+              w.importedFrom == null &&
+              w.id.startsWith('suggestion:') &&
+              hsAlreadyRecorded(w.startSec, w.endSec, known)) {
+            doubles.add(w.id);
+          }
+        }
+        if (doubles.isNotEmpty) kept = await hsKeptDoubles();
+      } catch (_) {
+        // No question is better than no screen.
+      }
+    }
+
     // Health Supreme: what Run and Gym sent to the server, so a detection they
     // explain is replaced by the session itself. Read-only rows (no id), and
     // none where a row already covers that time.
@@ -2334,11 +2389,9 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
         final at = DateTime.fromMillisecondsSinceEpoch(s.start * 1000);
         if (at.isBefore(since) ||
             hsAlreadyListed(s.start, s.end, [
+              // A double does not stand in for the real session.
               for (final w in past)
-                (
-                  start: w.start.millisecondsSinceEpoch ~/ 1000,
-                  end: w.start.add(w.duration).millisecondsSinceEpoch ~/ 1000,
-                ),
+                if (!doubles.contains(w.id)) (start: w.startSec, end: w.endSec),
             ])) {
           continue;
         }
@@ -2460,6 +2513,7 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
       overreach: overreach,
       morningAfter: morningAfter,
       suggestions: await activeSuggestions(repo),
+      askDoubles: doubles.difference(kept),
       importedLast: await lastImportAt(HealthImport.workouts),
     );
 }

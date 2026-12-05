@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'daybook.dart';
 import 'detection_gate.dart';
@@ -90,6 +91,10 @@ Future<void> hsForgetOverlay() async {
     }
   } catch (_) {}
   await hsForgetKnown();
+  // A choice about the user's own workouts: survives an unlink, not a reset.
+  try {
+    await (await SharedPreferences.getInstance()).remove(kHsKeptPref);
+  } catch (_) {}
 }
 
 /// Added to the reset dialog only while linked.

@@ -61,6 +61,18 @@ int _shared(int start, int end, List<HsSpan> known) {
   return shared;
 }
 
+/// Accepted copies the user chose to keep beside the recorded session.
+Future<Set<String>> hsKeptDoubles() async =>
+    {...?(await SharedPreferences.getInstance()).getStringList(kHsKeptPref)};
+
+/// [listed]: the ids still on screen; older choices are dropped with this write.
+Future<void> hsKeepBoth(String id, {Set<String>? listed}) async {
+  final kept = await hsKeptDoubles();
+  if (listed != null) kept.retainAll(listed);
+  await (await SharedPreferences.getInstance())
+      .setStringList(kHsKeptPref, {...kept, id}.toList());
+}
+
 /// Everything cached about Run and Gym: goes with the link and with a reset.
 /// Call after the token is deleted. Never throws.
 Future<void> hsForgetKnown() async {
@@ -90,6 +102,7 @@ abstract class HsDetectionGate {
 const String kHsKnownPref = 'hs_known_sessions';
 const String kHsKnownAtPref = 'hs_known_at';
 const String kHsHeldPref = 'hs_held_bouts';
+const String kHsKeptPref = 'hs_kept_doubles';
 
 /// Server runs (cached, so a background pass and an offline phone still have
 /// them) plus the Run and Gym workouts already imported from Health Connect.
