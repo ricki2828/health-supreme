@@ -25,6 +25,12 @@ final _start = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 86400;
 class _Repo extends LocalRepository {
   _Repo(this.workouts);
   final List<Map<String, dynamic>> workouts;
+  final deleted = <String>[];
+  @override
+  Future<void> deleteWorkout(String id) async {
+    deleted.add(id);
+    workouts.removeWhere((w) => w['id'] == id);
+  }
   @override
   Future<Map<String, dynamic>> getProfile() async => {'weight_kg': 70.0};
   @override
@@ -59,13 +65,14 @@ void main() {
   setUp(() => ActivityStore.gate = _gate('t'));
   tearDown(() => ActivityStore.gate = null);
 
-  Future<AppLocalizations> history(WidgetTester t, List<Map<String, dynamic>> own, {int seconds = 1800}) async {
-    SharedPreferences.setMockInitialValues({kHsKnownPref: '[[$_start,${_start + seconds},"run"]]'});
+  Future<AppLocalizations> history(WidgetTester t, List<Map<String, dynamic>> own,
+      {int seconds = 1800, _Repo? repo, Map<String, Object> prefs = const {}}) async {
+    SharedPreferences.setMockInitialValues({kHsKnownPref: '[[$_start,${_start + seconds},"run"]]', ...prefs});
     await Prefs.ensureLoaded();
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    final app = AppState.forTesting()..repo = _Repo(own);
+    final app = AppState.forTesting()..repo = repo ?? _Repo(own);
     addTearDown(app.dispose);
     final l = lookupAppLocalizations(const Locale('en'));
     await t.pumpWidget(MultiProvider(
@@ -102,6 +109,65 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(WorkoutScreen), findsOneWidget);
     expect(row, findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  Map<String, dynamic> accepted([String id = 'suggestion:a']) =>
+      {'id': id, 'type': 'other', 'start_ts': _start, 'duration_min': 30, 'strain': 4.0};
+  const title = 'Looks like a double';
+
+  testWidgets('an accepted copy of a recorded run is asked about, both rows listed', (t) async {
+    await history(t, [accepted()]);
+    for (final text in [title, 'You also saved this as a strap workout.', 'Remove strap copy', 'Keep both']) {
+      expect(find.text(text), findsOneWidget);
+    }
+    expect(find.textContaining('Run Supreme'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Keep both is remembered', (t) async {
+    final repo = _Repo([accepted()]);
+    await history(t, const [], repo: repo);
+    await t.ensureVisible(find.text('Keep both'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Keep both'));
+    await t.pumpAndSettle();
+    expect(find.text(title), findsNothing);
+    expect(repo.deleted, isEmpty);
+    expect((await SharedPreferences.getInstance()).getStringList(kHsKeptPref), ['suggestion:a']);
+    expect(find.textContaining('Run Supreme'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('already kept: not asked again', (t) async {
+    await history(t, [accepted()], prefs: {kHsKeptPref: ['suggestion:a']});
+    expect(find.text(title), findsNothing);
+    expect(find.textContaining('Run Supreme'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Remove strap copy deletes that workout', (t) async {
+    final repo = _Repo([accepted()]);
+    await history(t, const [], repo: repo);
+    await t.ensureVisible(find.text('Remove strap copy'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Remove strap copy'));
+    await t.pumpAndSettle();
+    expect(repo.deleted, ['suggestion:a']);
+    expect(find.text(title), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('only accepted detections are asked about', (t) async {
+    await history(t, [accepted('manual:a')]);
+    expect(find.text(title), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('no link, no question', (t) async {
+    ActivityStore.gate = _gate(null);
+    await history(t, [accepted()]);
+    expect(find.text(title), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 

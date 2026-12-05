@@ -90,6 +90,7 @@ abstract class HsDetectionGate {
 const String kHsKnownPref = 'hs_known_sessions';
 const String kHsKnownAtPref = 'hs_known_at';
 const String kHsHeldPref = 'hs_held_bouts';
+const String kHsKeptPref = 'hs_kept_doubles';
 
 /// Server runs (cached, so a background pass and an offline phone still have
 /// them) plus the Run and Gym workouts already imported from Health Connect.
