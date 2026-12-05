@@ -41,6 +41,7 @@ void main() {
         home: HsActivityScreen(model: model),
       ));
       await t.pumpAndSettle();
+      expect(find.text('LOAD, LAST 7 DAYS'), findsOneWidget);
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/activity$suffix.png'));
     });
   }

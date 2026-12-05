@@ -52,6 +52,12 @@ class _Offline implements OverlayTransport {
 
 HsStoredGate _gate(String? token) => HsStoredGate(tokens: MemoryTokens(token), transport: _Offline());
 
+class _Broken extends HsStoredGate {
+  _Broken() : super(tokens: MemoryTokens('t'), transport: _Offline());
+  @override
+  Future<List<HsSpan>?> known(DatabaseExecutor db, {bool wait = false}) async => throw StateError('no table');
+}
+
 void main() {
   setUpAll(() async {
     sqfliteFfiInit();
@@ -124,6 +130,13 @@ void main() {
       expect(find.text(text), findsOneWidget);
     }
     expect(find.textContaining('Run Supreme'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('still asked when the lookup fails: the server rows will do', (t) async {
+    ActivityStore.gate = _Broken();
+    await history(t, [accepted()], height: 2600);
+    expect(find.text(title), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -223,6 +236,7 @@ void main() {
 
     testWidgets('a Run row counts, marked as an estimate', (t) async {
       await shows(t, '~5');
+      expect(find.text('Week load'), findsOneWidget);
       expect(note, findsNothing);
       await t.pumpWidget(const SizedBox());
     });
