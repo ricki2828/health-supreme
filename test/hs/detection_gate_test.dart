@@ -7,17 +7,22 @@ import 'package:openstrap_edge/data/activity_store.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/hs/detection_gate.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
+import 'package:openstrap_edge/hs/reset.dart';
 import 'package:openstrap_edge/models/activity_suggestion.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import 'hs_fakes.dart';
+
 class _Gate implements HsDetectionGate {
   List<HsSpan>? spans = [];
   Set<String> held = {};
   @override
   Future<List<HsSpan>?> known(DatabaseExecutor db, {bool wait = false}) async => spans;
+  @override
+  Future<List<HsRecorded>> sessions() async => const [];
   @override
   Future<Set<String>> heldIds() async => held;
   @override
@@ -29,6 +34,15 @@ class _Tokens implements HsTokenStore {
   final String? token;
   @override
   Future<String?> read() async => token;
+  @override
+  Future<void> write(String token) async {}
+  @override
+  Future<void> delete() async {}
+}
+
+class _Locked implements HsTokenStore {
+  @override
+  Future<String?> read() async => throw StateError('keystore');
   @override
   Future<void> write(String token) async {}
   @override
@@ -178,6 +192,43 @@ void main() {
       answer.complete();
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(await stored.known(db), [(start: 1000, end: 1600)]);
+    });
+
+    const cached = {kHsKnownPref: '[[1000,1600,"run"]]', kHsKnownAtPref: 1, kHsHeldPref: ['b']};
+    Future<Set<String>> left() async => (await SharedPreferences.getInstance())
+        .getKeys()
+        .intersection({kHsKnownPref, kHsKnownAtPref, kHsHeldPref});
+
+    test('Delete everything forgets what was cached', () async {
+      SharedPreferences.setMockInitialValues(cached);
+      hsTokenStore = MemoryTokens('t');
+      addTearDown(() => hsTokenStore = null);
+      await hsForgetOverlay();
+      expect(await left(), isEmpty);
+    });
+
+    test('so does unlinking', () async {
+      SharedPreferences.setMockInitialValues(cached);
+      final host = hostFor(FakeServer(), MemoryTokens('t'));
+      await host.load();
+      await host.forget();
+      expect(await left(), isEmpty);
+    });
+
+    test('no link, nothing from the server to list', () async {
+      SharedPreferences.setMockInitialValues(cached);
+      expect(await HsStoredGate(tokens: _Tokens(null), transport: _Server()).sessions(), isEmpty);
+      expect(await HsStoredGate(tokens: _Tokens('t'), transport: _Server()).sessions(), hasLength(1));
+    });
+
+    test('a token that cannot be read still holds once linked', () async {
+      final stored = HsStoredGate(tokens: _Locked(), transport: _Server());
+      expect(await stored.known(db), isNull);
+      SharedPreferences.setMockInitialValues({kHsKnownAtPref: 1});
+      expect(await stored.known(db), isEmpty);
+      SharedPreferences.setMockInitialValues(cached);
+      expect(await stored.known(db), [(start: 1000, end: 1600)]);
+      expect(await stored.sessions(), hasLength(1));
     });
 
     test('imported Gym and Run workouts count, other apps do not', () async {

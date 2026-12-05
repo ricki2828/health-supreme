@@ -16,6 +16,9 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:supreme_overlay/supreme_overlay.dart';
+
+import 'hs_fakes.dart';
 
 final _start = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 86400;
 
@@ -36,14 +39,12 @@ class _Repo extends LocalRepository {
   Future<Map<String, dynamic>> getWorkouts({String range = 'month'}) async => {'workouts': workouts};
 }
 
-class _Gate implements HsDetectionGate {
+class _Offline implements OverlayTransport {
   @override
-  Future<List<HsSpan>?> known(DatabaseExecutor db, {bool wait = false}) async => null;
-  @override
-  Future<Set<String>> heldIds() async => {};
-  @override
-  Future<void> setHeldIds(Set<String> ids) async {}
+  Future<OverlayReply> send(OverlayRequest request) async => throw const OverlayNetworkError();
 }
+
+HsStoredGate _gate(String? token) => HsStoredGate(tokens: MemoryTokens(token), transport: _Offline());
 
 void main() {
   setUpAll(() async {
@@ -55,11 +56,11 @@ void main() {
     await LocalDb.instance;
   });
   tearDownAll(() async => LocalDb.close());
-  setUp(() => ActivityStore.gate = _Gate());
+  setUp(() => ActivityStore.gate = _gate('t'));
   tearDown(() => ActivityStore.gate = null);
 
-  Future<AppLocalizations> history(WidgetTester t, List<Map<String, dynamic>> own) async {
-    SharedPreferences.setMockInitialValues({kHsKnownPref: '[[$_start,${_start + 1800},"run"]]'});
+  Future<AppLocalizations> history(WidgetTester t, List<Map<String, dynamic>> own, {int seconds = 1800}) async {
+    SharedPreferences.setMockInitialValues({kHsKnownPref: '[[$_start,${_start + seconds},"run"]]'});
     await Prefs.ensureLoaded();
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
@@ -101,6 +102,21 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(WorkoutScreen), findsOneWidget);
     expect(row, findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('no row once the link is gone', (t) async {
+    ActivityStore.gate = _gate(null);
+    await history(t, const []);
+    expect(find.textContaining('Run Supreme'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('nor a second row for a run under five minutes', (t) async {
+    await history(t, [
+      {'id': 'own', 'type': 'running', 'start_ts': _start, 'duration_min': 4, 'strain': 2.0},
+    ], seconds: 240);
+    expect(find.textContaining('Run Supreme'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 

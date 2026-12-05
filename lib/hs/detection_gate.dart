@@ -57,6 +57,9 @@ abstract class HsDetectionGate {
   /// kept long by the network.
   Future<List<HsSpan>?> known(DatabaseExecutor db, {bool wait = false});
 
+  /// Server sessions the Activity list may show.
+  Future<List<HsRecorded>> sessions();
+
   /// Bouts held back from a notification, to be announced when the hold ends.
   Future<Set<String>> heldIds();
   Future<void> setHeldIds(Set<String> ids);
@@ -91,6 +94,9 @@ class HsStoredGate implements HsDetectionGate {
     if (token == null) return imported.isEmpty ? null : imported;
     return [...await _server(token, wait), ...imported];
   }
+
+  @override
+  Future<List<HsRecorded>> sessions() => hsCachedSessions();
 
   /// Asked at most every two minutes; the last good answer is kept.
   Future<List<HsSpan>> _server(String token, bool wait) async {

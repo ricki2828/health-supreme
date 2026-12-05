@@ -2330,7 +2330,7 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     // none where a row already covers that time.
     if (ActivityStore.gate != null) {
       final since = end.subtract(Motion.tick * 86400 * 31);
-      for (final s in await hsCachedSessions()) {
+      for (final s in await ActivityStore.gate!.sessions()) {
         final at = DateTime.fromMillisecondsSinceEpoch(s.start * 1000);
         if (at.isBefore(since) ||
             hsAlreadyRecorded(s.start, s.end, [
