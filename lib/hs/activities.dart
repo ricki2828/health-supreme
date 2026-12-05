@@ -9,6 +9,7 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../data/db.dart';
 import 'overlay_host.dart';
+import 'run_strain.dart';
 import 'timeline.dart';
 
 const int kHsActivityBackDays = 35;
@@ -27,12 +28,15 @@ class HsLocalSessions implements HsSessionSource {
 }
 
 class HsActivities extends ChangeNotifier {
-  HsActivities({required this.host, required this.strap, this.watch, DateTime Function()? now})
+  HsActivities({required this.host, required this.strap, this.watch, this.score, DateTime Function()? now})
       : now = now ?? DateTime.now;
 
   /// Null before the overlay has started; the strap sessions still show.
   final HsOverlayHost? host;
   final HsSessionSource strap;
+
+  /// Scores a Run window from the strap's heart rate; null keeps the estimate.
+  final HsWindowScorer? score;
 
   /// Rows of Edge's `imported_workout`.
   final Future<List<Map<String, dynamic>>> Function()? watch;
@@ -135,7 +139,7 @@ class HsActivities extends ChangeNotifier {
         server = rows;
       }
     }
-    sessions = hsMergeTimeline(
+    final merged = hsMergeTimeline(
       server: server,
       pending: [
         if (linked)
@@ -144,6 +148,7 @@ class HsActivities extends ChangeNotifier {
       strap: local,
       watch: imported,
     );
+    sessions = await hsMeasuredTimeline(merged, score);
     if (host?.uploads.refused case final why?) {
       host!.uploads.refused = null;
       problem = switch (why) {

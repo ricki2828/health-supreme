@@ -90,6 +90,11 @@ void main() {
       expect((await hsMeasuredRecorded([run], none)).single.strain, 9.0);
     });
 
+    test('scored once: a later figure does not replace it', () async {
+      await hsMeasuredRecorded([run], nine);
+      expect((await hsMeasuredRecorded([run], (a, b) async => 12.0)).single.strain, 9.0);
+    });
+
     test('a scorer that throws costs nothing', () async {
       expect(await hsMeasuredRecorded([run], (a, b) => throw StateError('no table')), [run]);
     });

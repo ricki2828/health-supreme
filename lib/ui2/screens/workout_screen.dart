@@ -24,6 +24,7 @@ import 'package:provider/provider.dart';
 import '../../data/activity_store.dart';
 import '../../data/db.dart';
 import '../../hs/detection_gate.dart';
+import '../../hs/run_strain.dart';
 import '../../hs/strap_copy.dart';
 import '../../gps/gps_source.dart';
 import '../../gps/ghost_math.dart' show ghostUnusableReason;
@@ -2407,7 +2408,8 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     // none where a row already covers that time.
     if (ActivityStore.gate != null) {
       final since = end.subtract(Motion.tick * 86400 * 31);
-      final sessions = await ActivityStore.gate!.sessions();
+      final sessions = await hsMeasuredRecorded(
+          await ActivityStore.gate!.sessions(), repo.windowStrain);
       // One of our own scored sessions already stands for its time; a double
       // or an unscored one does not.
       final scored = [

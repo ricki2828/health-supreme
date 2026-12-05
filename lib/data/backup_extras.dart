@@ -15,6 +15,7 @@ const Map<String, String> kPrefsNotBackedUp = {
   'hs_known_sessions': 'a cache of the server\'s run times; fetched again',
   'hs_known_at': 'when that cache was last asked for',
   'hs_held_bouts': 'detections waiting to be announced on this install',
+  'hs_run_strain': 'strain of Run sessions worked out from this phone\'s strap data',
   'hs_kept_doubles': 'accepted copies kept beside a recorded session; asked again after a restore',
   'install_device_id': 'identifies this install; a restore must not clone it',
   'paired_remote_id': 'BLE address bonded to this phone; pair again',

@@ -51,7 +51,11 @@ class HsActivityScreen extends StatefulWidget {
 
 class _HsActivityScreenState extends State<HsActivityScreen> {
   late final HsActivities _m = widget.model ??
-      HsActivities(host: HsOverlayHost.instance.value, strap: const HsLocalSessions(), watch: hsImportedWorkouts);
+      HsActivities(
+          host: HsOverlayHost.instance.value,
+          strap: const HsLocalSessions(),
+          watch: hsImportedWorkouts,
+          score: context.read<AppState>().repo?.windowStrain);
 
   @override
   void initState() {

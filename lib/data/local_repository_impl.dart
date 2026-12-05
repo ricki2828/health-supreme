@@ -3221,6 +3221,35 @@ class LocalRepositoryImpl extends LocalRepository {
         for (final r in rows) kHrCadenceSec[r['source']] ?? 1,
       ];
 
+  /// Health Supreme: the same scoring a saved window gets, with nothing saved.
+  /// Four fifths of the window must have heart rate.
+  @override
+  Future<double?> windowStrain(int startTs, int endTs) async {
+    final rows = await LocalDb.hrSamplesInRange(startTs, endTs);
+    if (rows.isEmpty || endTs <= startTs) return null;
+    final ts = [for (final e in rows) (e['rec_ts'] as num).toInt()];
+    final cadences = _cadencesOf(rows);
+    final covered = sampleSpansSec(ts, capsSec: cadences, endSec: endTs)
+        .fold<int>(0, (a, b) => a + b);
+    if (covered * 5 < (endTs - startTs) * 4) return null;
+    final profile = Profile.fromMap(getProfileMap());
+    final family = await _windowDeviceFamily(startTs, endTs);
+    final quiet = await personalQuietLevelBefore(
+        dayLabelOf(DateTime.fromMillisecondsSinceEpoch(startTs * 1000)));
+    return computeManualSessionStats(
+      hrTs: ts,
+      hrBpm: [for (final e in rows) (e['hr'] as num).toInt()],
+      hrCadenceSec: cadences,
+      endSec: endTs,
+      profile: profile,
+      hrMax: _profileMaxHr(family)?.toDouble(),
+      restingHr:
+          await _recentRestingHr() ?? profile.restingHrManual?.toDouble(),
+      quietHrr: quiet.value?.hrr,
+      quietSettled: quiet.value?.settled ?? true,
+    ).strain;
+  }
+
   Future<Map<String, dynamic>> _writeManualSession({
     required int startTs,
     required int endTs,
