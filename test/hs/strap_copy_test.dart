@@ -14,7 +14,8 @@ void main() {
   final deletes = <Map<Object?, Object?>>[];
   final others = <String>[];
   var fail = false;
-  const start = 100000, end = 101800;
+  // Not a whole number of minutes: the health record is cleared to the second.
+  const start = 100000, end = 101850;
 
   setUpAll(() {
     sqfliteFfiInit();

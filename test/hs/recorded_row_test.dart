@@ -188,7 +188,8 @@ void main() {
       'created_at': _start * 1000,
     });
     addTearDown(() => LocalDb.deleteSession(id));
-    await history(t, [accepted()], prefs: {'health_sync': true});
+    final repo = _Repo([accepted()]);
+    await history(t, const [], repo: repo, prefs: {'health_sync': true});
     // Run the button's work on the real event loop: the database and health
     // calls behind it do not all finish under the test's fake clock.
     final card = t.widget<HsDoubleCard>(find.byType(HsDoubleCard));
@@ -199,6 +200,9 @@ void main() {
       }
     });
     await t.pumpAndSettle();
+    // ignore: avoid_print
+    print('DIAG deleted=${repo.deleted} sync=${(await SharedPreferences.getInstance()).getBool('health_sync')} '
+        'deletes=$deletes');
     expect(deletes, [
       {'dataTypeKey': 'WORKOUT', 'startTime': _start * 1000, 'endTime': end * 1000},
     ]);
