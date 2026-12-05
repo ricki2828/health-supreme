@@ -164,7 +164,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
       padding: const EdgeInsets.all(S.x4),
       decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('WEEKLY LOAD', style: t.label),
+        Text('LOAD, LAST 7 DAYS', style: t.label),
         Text(hsLength(total), style: t.number.copyWith(color: t.ink, fontSize: 64)),
         Text('${rough ? '~' : ''}${strain.toStringAsFixed(1)} total strain${rough ? ' (partly estimated)' : ''}',
             style: t.label),

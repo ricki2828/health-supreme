@@ -684,7 +684,10 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
                 d.weekLoad == null
                     ? (loc?.workoutNoneLabel ?? 'None')
                     : '${d.weekLoadEstimated ? '~' : ''}${d.weekLoad!.round()}',
-                loc?.workoutWeeklyLoadLabel ?? 'Weekly load')),
+                // Health Supreme: the Activity list totals the last 7 days.
+                ActivityStore.gate != null
+                    ? 'Load this week'
+                    : loc?.workoutWeeklyLoadLabel ?? 'Weekly load')),
       ]),
       // The seam, said where the two numbers sit next to each other. "This
       // week" counts every session you did; "Weekly load" counts only the ones
@@ -2372,7 +2375,16 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     var kept = <String>{};
     if (ActivityStore.gate != null) {
       try {
-        final known = await ActivityStore.gate!.known(await LocalDb.instance);
+        List<HsSpan>? known;
+        try {
+          known = await ActivityStore.gate!.known(await LocalDb.instance);
+        } catch (_) {
+          // The server sessions alone still say which copies are doubles.
+          known = [
+            for (final s in await ActivityStore.gate!.sessions())
+              (start: s.start, end: s.end),
+          ];
+        }
         for (final w in past) {
           if (known != null &&
               w.importedFrom == null &&
