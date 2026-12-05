@@ -101,8 +101,8 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text(l.workoutTabHistory));
       await t.pumpAndSettle();
-      final label = find.text('Load this week');
-      await t.ensureVisible(label);
+      final label = find.text('Week load');
+      await Scrollable.ensureVisible(t.element(label), alignment: 0.5);
       await t.pumpAndSettle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/weekly_load$suffix.png'));
       // One line, like its neighbour, and the figure is whole.

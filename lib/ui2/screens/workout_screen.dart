@@ -686,7 +686,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
                     : '${d.weekLoadEstimated ? '~' : ''}${d.weekLoad!.round()}',
                 // Health Supreme: the Activity list totals the last 7 days.
                 ActivityStore.gate != null
-                    ? 'Load this week'
+                    ? 'Week load'
                     : loc?.workoutWeeklyLoadLabel ?? 'Weekly load')),
       ]),
       // The seam, said where the two numbers sit next to each other. "This

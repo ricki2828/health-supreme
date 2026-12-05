@@ -236,7 +236,7 @@ void main() {
 
     testWidgets('a Run row counts, marked as an estimate', (t) async {
       await shows(t, '~5');
-      expect(find.text('Load this week'), findsOneWidget);
+      expect(find.text('Week load'), findsOneWidget);
       expect(note, findsNothing);
       await t.pumpWidget(const SizedBox());
     });
