@@ -309,6 +309,8 @@ class HsOverlayHost extends ChangeNotifier {
       collector?.stop();
       workouts?.stop();
       await uploads.clear(keepWithdraw: true);
+      // The withdrawal works with the overlay off: it need not wait.
+      await uploads.flush();
       await collector?.gateOff();
       await workouts?.gateOff();
       return;
