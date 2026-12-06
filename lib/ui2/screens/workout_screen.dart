@@ -2409,7 +2409,7 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     if (ActivityStore.gate != null) {
       final since = end.subtract(Motion.tick * 86400 * 31);
       final sessions = await hsMeasuredRecorded(
-          await ActivityStore.gate!.sessions(), repo.windowStrain);
+          await ActivityStore.gate!.sessions(), repo.windowScore);
       // One of our own scored sessions already stands for its time; a double
       // or an unscored one does not.
       final scored = [

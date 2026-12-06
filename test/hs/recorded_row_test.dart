@@ -2,6 +2,7 @@
 // Synthetic data.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/run_strain.dart';
 import 'package:openstrap_edge/data/activity_store.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
@@ -27,7 +28,8 @@ class _Repo extends LocalRepository {
   final List<Map<String, dynamic>> workouts;
   final double? measured;
   @override
-  Future<double?> windowStrain(int startTs, int endTs) async => measured;
+  Future<HsWindowScore?> windowScore(int startTs, int endTs) async =>
+      measured == null ? null : (strain: measured, covered: 1.0, after: true);
   final deleted = <String>[];
   @override
   Future<void> deleteWorkout(String id) async {

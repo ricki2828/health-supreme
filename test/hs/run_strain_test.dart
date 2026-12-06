@@ -1,5 +1,7 @@
 // A Run session the strap also measured is scored from the strap's heart rate.
 // Synthetic data.
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository_impl.dart';
@@ -55,23 +57,54 @@ void main() {
 
     test('covered by heart rate: a strain, and nothing saved', () async {
       await _seedHr(1700000000, 1800);
-      expect(await repo.windowStrain(1700000000, 1700001800), greaterThan(0));
+      final got = (await repo.windowScore(1700000000, 1700001800))!;
+      expect(got.strain, greaterThan(0));
+      expect(got.covered, closeTo(1, 0.01));
       expect(await LocalDb.sessionsInRange(0, 1 << 40), isEmpty);
     });
 
     test('under four fifths covered: no figure', () async {
       await _seedHr(1700100000, 900);
-      expect(await repo.windowStrain(1700100000, 1700101800), isNull);
+      final got = (await repo.windowScore(1700100000, 1700101800))!;
+      expect(got.strain, isNull);
+      expect(got.covered, closeTo(0.5, 0.01));
     });
 
     test('no heart rate: no figure', () async {
-      expect(await repo.windowStrain(1700200000, 1700201800), isNull);
+      expect((await repo.windowScore(1700200000, 1700201800))?.strain, isNull);
+    });
+
+    test('a partly synced run is scored again until heart rate lands after it', () async {
+      final start = now - 20000, end = start + 1800;
+      final row = (start: start, end: end, app: 'run', strain: 4.0, estimated: true);
+      Future<HsRecorded> look() async => (await hsMeasuredRecorded([row], repo.windowScore)).single;
+
+      await _seedHr(start, 1530); // 85%
+      final partial = await look();
+      expect(partial.strain, isNot(4.0));
+      expect(partial.estimated, isTrue); // gaps: still marked
+      await _seedHr(start + 1530, 270);
+      final whole = await look();
+      expect(whole.strain, greaterThan(partial.strain!));
+      expect(whole.estimated, isFalse);
+    });
+
+    test('once heart rate lands after the run the figure is frozen', () async {
+      final start = now - 12000, end = start + 1800;
+      final row = (start: start, end: end, app: 'run', strain: 4.0, estimated: true);
+      Future<HsRecorded> look() async => (await hsMeasuredRecorded([row], repo.windowScore)).single;
+
+      await _seedHr(start, 1530);
+      await _seedHr(end + 60, 10);
+      final first = await look();
+      await _seedHr(start + 1530, 270);
+      expect(await look(), first);
     });
   });
 
   group('on recorded sessions', () {
-    Future<double?> nine(int a, int b) async => 9.0;
-    Future<double?> none(int a, int b) async => null;
+    Future<HsWindowScore?> nine(int a, int b) async => (strain: 9.0, covered: 1.0, after: false);
+    Future<HsWindowScore?> none(int a, int b) async => null;
 
     test('a Run takes the measured figure, a Gym session keeps its own', () async {
       final gym = (start: run.start, end: run.end, app: 'gym', strain: 3.0, estimated: true);
@@ -90,9 +123,28 @@ void main() {
       expect((await hsMeasuredRecorded([run], none)).single.strain, 9.0);
     });
 
-    test('scored once: a later figure does not replace it', () async {
+    test('a fully covered figure is not replaced', () async {
       await hsMeasuredRecorded([run], nine);
-      expect((await hsMeasuredRecorded([run], (a, b) async => 12.0)).single.strain, 9.0);
+      final later = await hsMeasuredRecorded([run], (a, b) async => (strain: 12.0, covered: 1.0, after: true));
+      expect(later.single.strain, 9.0);
+    });
+
+    test('less heart rate than before never replaces a figure', () async {
+      await hsMeasuredRecorded([run], (a, b) async => (strain: 8.0, covered: 0.9, after: false));
+      final pruned = await hsMeasuredRecorded([run], (a, b) async => (strain: null, covered: 0.0, after: true));
+      expect(pruned.single.strain, 8.0);
+    });
+
+    test('no heart rate with later data is remembered, so it is not queried again', () async {
+      var asked = 0;
+      Future<HsWindowScore?> empty(int a, int b) async {
+        asked++;
+        return (strain: null, covered: 0.0, after: true);
+      }
+
+      await hsMeasuredRecorded([run], empty);
+      expect(await hsMeasuredRecorded([run], empty), [run]);
+      expect(asked, 1);
     });
 
     test('a scorer that throws costs nothing', () async {
@@ -100,10 +152,10 @@ void main() {
     });
 
     test('old figures are dropped, and unlinking forgets them all', () async {
-      SharedPreferences.setMockInitialValues({kHsRunStrainPref: '{"1000-2000":5.0}'});
+      SharedPreferences.setMockInitialValues({kHsRunStrainPref: '{"1000-2000":{"s":5.0,"c":1.0,"f":true}}'});
       await hsMeasuredRecorded([run], nine);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(kHsRunStrainPref), '{"$key":9.0}');
+      expect((jsonDecode(prefs.getString(kHsRunStrainPref)!) as Map).keys, [key]);
       await hsForgetKnown();
       expect(prefs.containsKey(kHsRunStrainPref), isFalse);
     });

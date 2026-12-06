@@ -40,6 +40,7 @@ import 'day_label.dart';
 import 'db.dart';
 import 'json_fallback.dart' show crossdayInputFirstDateOf;
 import 'activity_store.dart';
+import '../hs/run_strain.dart';
 import '../models/activity_suggestion.dart';
 import '../health/health_export.dart';
 import '../health/health_nap_export.dart';
@@ -3224,7 +3225,7 @@ class LocalRepositoryImpl extends LocalRepository {
   /// Health Supreme: the same scoring a saved window gets, with nothing saved.
   /// Four fifths of the window must have heart rate.
   @override
-  Future<double?> windowStrain(int startTs, int endTs) async {
+  Future<HsWindowScore?> windowScore(int startTs, int endTs) async {
     final rows = await LocalDb.hrSamplesInRange(startTs, endTs);
     if (rows.isEmpty || endTs <= startTs) return null;
     final ts = [for (final e in rows) (e['rec_ts'] as num).toInt()];
@@ -3236,7 +3237,7 @@ class LocalRepositoryImpl extends LocalRepository {
     final family = await _windowDeviceFamily(startTs, endTs);
     final quiet = await personalQuietLevelBefore(
         dayLabelOf(DateTime.fromMillisecondsSinceEpoch(startTs * 1000)));
-    return computeManualSessionStats(
+    final strain = computeManualSessionStats(
       hrTs: ts,
       hrBpm: [for (final e in rows) (e['hr'] as num).toInt()],
       hrCadenceSec: cadences,
@@ -3248,6 +3249,7 @@ class LocalRepositoryImpl extends LocalRepository {
       quietHrr: quiet.value?.hrr,
       quietSettled: quiet.value?.settled ?? true,
     ).strain;
+    return (strain: strain, covered: 0.0, after: false);
   }
 
   Future<Map<String, dynamic>> _writeManualSession({

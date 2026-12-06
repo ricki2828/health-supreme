@@ -9,8 +9,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'detection_gate.dart';
 import 'timeline.dart';
 
-/// Strain over start..end (epoch seconds) from stored heart rate, or null.
-typedef HsWindowScorer = Future<double?> Function(int start, int end);
+/// What stored heart rate says about a window: its strain (null under 80%
+/// cover), the share of it with heart rate, and whether any lands after it.
+typedef HsWindowScore = ({double? strain, double covered, bool after});
+
+/// Over start..end, epoch seconds.
+typedef HsWindowScorer = Future<HsWindowScore?> Function(int start, int end);
 
 const String kHsRunStrainPref = 'hs_run_strain';
 
@@ -71,7 +75,7 @@ Future<Map<String, double>> _measure(List<HsSpan> runs, HsWindowScorer? score) a
       if (saved.containsKey(key)) continue;
       double? v;
       try {
-        v = await score?.call(r.start, r.end);
+        v = (await score?.call(r.start, r.end))?.strain;
       } catch (_) {}
       if (v != null) {
         saved[key] = v;

@@ -55,7 +55,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
           host: HsOverlayHost.instance.value,
           strap: const HsLocalSessions(),
           watch: hsImportedWorkouts,
-          score: context.read<AppState>().repo?.windowStrain);
+          score: context.read<AppState>().repo?.windowScore);
 
   @override
   void initState() {
