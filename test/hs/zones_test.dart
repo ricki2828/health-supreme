@@ -69,6 +69,23 @@ void main() {
     expect((server.got.single.$1, server.got.single.$2), ('PUT', '/v1/overlay/session-zones'));
   });
 
+  test('before any reply, what carries zones waits', () async {
+    final server = _Server();
+    bool? cap;
+    final q = HsUploadQueue(
+        transport: server, token: () => 't', onUnauthorized: () async {}, zonesAllowed: () => cap);
+    await q.addActivity({'op_id': 'a', 'zone_min': {'z2': 1.0}});
+    await q.addZones('1-2', {'start': 'x'});
+    await q.addActivity({'op_id': 'b'});
+    await q.flush();
+    expect([for (final g in server.got) g.$3['op_id']], ['b']);
+    expect(q.length, 2);
+    cap = true;
+    await q.flush();
+    expect(server.got, hasLength(3));
+    expect(server.got[1].$3['zone_min'], {'z2': 1.0});
+  });
+
   test('a missing zones route does not switch the overlay off', () async {
     var gateOff = false;
     final q = HsUploadQueue(

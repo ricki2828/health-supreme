@@ -177,7 +177,10 @@ class HsActivities extends ChangeNotifier {
     final h = host;
     if (h == null || !h.linked || check(start, end) != null) return false;
     final id = hsUuid4();
+    final zones = await h.zones.fields(
+        start.millisecondsSinceEpoch ~/ 1000, end.millisecondsSinceEpoch ~/ 1000);
     final queued = await h.uploads.addActivity({
+      ...zones,
       'op_id': id,
       'start': start.toUtc().toIso8601String(),
       'end': end.toUtc().toIso8601String(),

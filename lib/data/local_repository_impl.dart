@@ -13,6 +13,7 @@
 // Honesty: a metric whose value is absent stays absent ("—"); we never fabricate.
 // Profile-gated metrics are null when the profile field is missing.
 
+import '../hs/zones.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
@@ -3256,6 +3257,26 @@ class LocalRepositoryImpl extends LocalRepository {
       quietSettled: quiet.value?.settled ?? true,
     ).strain;
     return (strain: strain, covered: share, after: after);
+  }
+
+  @override
+  Future<HsWindowZones?> windowZones(int startTs, int endTs, List<int>? bounds) async {
+    if (endTs <= startTs) return null;
+    final rows = await LocalDb.hrSamplesInRange(startTs, endTs);
+    if (rows.isEmpty) return null;
+    final ts = [for (final e in rows) (e['rec_ts'] as num).toInt()];
+    final spans = sampleSpansSec(ts, capsSec: _cadencesOf(rows), endSec: endTs);
+    final covered = (spans.fold<int>(0, (a, b) => a + b) / (endTs - startTs)).clamp(0.0, 1.0);
+    if (covered < 0.8) return null;
+    final age = Profile.fromMap(getProfileMap()).ageYears;
+    if (bounds == null && age == null) return null;
+    return (
+      zoneMin: hsZoneMinutes([for (final e in rows) (e['hr'] as num).toInt()], spans,
+          bounds ?? hsFallbackBounds(age!)),
+      estimated: bounds == null,
+      covered: covered,
+      after: ((await LocalDb.lastDecodedRecTs()) ?? 0) > endTs,
+    );
   }
 
   Future<Map<String, dynamic>> _writeManualSession({

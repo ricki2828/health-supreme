@@ -3,6 +3,10 @@
 // them. The values are health data: nothing here is logged.
 library;
 
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'detection_gate.dart';
 import 'upload_queue.dart';
 
@@ -18,22 +22,94 @@ HsWindowZoner? hsZoner;
 
 const String kHsZonesSentPref = 'hs_zones_sent';
 
-List<int> hsFallbackBounds(num age) => const [];
+/// Percent of 208 - 0.7 x age: the lower edges of zones 2-5.
+List<int> hsFallbackBounds(num age) {
+  final max = 208 - 0.7 * age;
+  return [for (final p in const [0.6, 0.7, 0.8, 0.9]) (max * p).ceil()];
+}
 
-Map<String, double> hsZoneMinutes(List<int> bpm, List<int> seconds, List<int> bounds) => const {};
+/// [seconds] is what each reading of [bpm] stands for. Rounded down to a tenth
+/// of a minute, so the total never exceeds the session.
+Map<String, double> hsZoneMinutes(List<int> bpm, List<int> seconds, List<int> bounds) {
+  final secs = List<int>.filled(5, 0);
+  for (var i = 0; i < bpm.length && i < seconds.length; i++) {
+    secs[bounds.where((b) => bpm[i] >= b).length] += seconds[i];
+  }
+  return {for (var z = 0; z < 5; z++) 'z${z + 1}': (secs[z] / 6).floor() / 10};
+}
 
 class HsZones {
   HsZones({this.zoner, this.now = DateTime.now});
   final HsWindowZoner? zoner;
   final DateTime Function() now;
 
-  bool allowed = false;
+  /// From the last overlay reply, and never saved: a rolled-back server rejects
+  /// an upload that carries zones. Null until a reply has been seen.
+  bool? cap;
+  bool get allowed => cap == true;
+  List<int>? _bounds;
+  bool _boundsEstimated = true;
 
-  void see(Object? reply) {}
+  void see(Object? reply) {
+    if (reply is! Map || reply['caps'] is! Map) return;
+    cap = (reply['caps'] as Map)['activity_zones'] == true;
+    final scale = reply['zone_scale'];
+    final b = scale is Map ? scale['bounds'] : null;
+    _bounds = b is List && b.length == 4 && b.every((x) => x is int) ? List<int>.from(b) : null;
+    _boundsEstimated = _bounds == null || (scale as Map)['estimated'] == true;
+  }
 
-  void forget() {}
+  void forget() {
+    cap = null;
+    _bounds = null;
+    _boundsEstimated = true;
+  }
 
-  Future<Map<String, Object?>> fields(int start, int end) async => const {};
+  Future<HsWindowZones?> _look(int start, int end) async {
+    if (!allowed) return null;
+    try {
+      return await (zoner ?? hsZoner)?.call(start, end, _bounds);
+    } catch (_) {
+      return null;
+    }
+  }
 
-  Future<void> collectWindows(HsUploadQueue queue, List<HsRecorded> sessions) async {}
+  Map<String, Object?> _wire(HsWindowZones z) =>
+      {'zone_min': z.zoneMin, 'zones_estimated': z.estimated || _boundsEstimated};
+
+  /// The extra keys of an activity upload; empty when there is nothing to say.
+  Future<Map<String, Object?>> fields(int start, int end) async {
+    final z = await _look(start, end);
+    return z == null ? const {} : _wire(z);
+  }
+
+  /// Run / Gym windows the strap measured. A window is sent again while more of
+  /// it is still arriving (the server replaces on the same times).
+  Future<void> collectWindows(HsUploadQueue queue, List<HsRecorded> sessions) async {
+    if (!allowed || sessions.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final sent = <String, Map<String, Object?>>{
+      for (final e in (jsonDecode(prefs.getString(kHsZonesSentPref) ?? '{}') as Map).entries)
+        '${e.key}': Map<String, Object?>.from(e.value as Map),
+    };
+    final nowSec = now().millisecondsSinceEpoch ~/ 1000;
+    String iso(int s) => DateTime.fromMillisecondsSinceEpoch(s * 1000, isUtc: true).toIso8601String();
+    var changed = false;
+    for (final s in sessions) {
+      final key = '${s.start}-${s.end}';
+      final had = sent[key];
+      if (s.end > nowSec - 600 || had?['f'] == true) continue;
+      final z = await _look(s.start, s.end);
+      if (z == null) continue;
+      if (had == null || z.covered > (had['c'] as num)) {
+        if (!await queue.addZones(key, {'start': iso(s.start), 'end': iso(s.end), ..._wire(z)})) break;
+      }
+      sent[key] = {'c': z.covered, 'f': z.after || z.covered >= 0.98};
+      changed = true;
+    }
+    if (!changed) return;
+    sent.removeWhere((k, _) => (int.tryParse(k.split('-').first) ?? 0) < nowSec - 32 * 86400);
+    await prefs.setString(kHsZonesSentPref, jsonEncode(sent));
+  }
 }

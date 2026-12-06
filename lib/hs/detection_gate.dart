@@ -2,6 +2,7 @@
 // look at what Run and Gym already recorded.
 library;
 
+import 'zones.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -87,7 +88,7 @@ Future<void> hsForgetKnown() async {
   HsStoredGate._seen = null;
   try {
     final prefs = await SharedPreferences.getInstance();
-    for (final k in const [kHsKnownPref, kHsKnownAtPref, kHsHeldPref, kHsRunStrainPref]) {
+    for (final k in const [kHsKnownPref, kHsKnownAtPref, kHsHeldPref, kHsRunStrainPref, kHsZonesSentPref]) {
       await prefs.remove(k);
     }
   } catch (_) {}

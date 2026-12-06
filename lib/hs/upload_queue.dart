@@ -71,8 +71,9 @@ class HsUploadQueue {
     this.zonesAllowed,
   });
 
-  /// Whether the server's last reply said it takes zone minutes.
-  final bool Function()? zonesAllowed;
+  /// Whether the server's last reply said it takes zone minutes; null before
+  /// any reply, when whatever carries zones waits.
+  final bool? Function()? zonesAllowed;
 
   final OverlayTransport transport;
   final String? Function() token;
@@ -169,22 +170,43 @@ class HsUploadQueue {
       final item = _items[key];
       final bearer = token();
       if (_stopped || epoch != _epoch || item == null || bearer == null) return;
+      final zones = item.path == _zonesPath;
+      var body = item.body;
+      final allowed = zonesAllowed?.call();
+      if (allowed == null && (zones || body.containsKey('zone_min'))) continue;
+      if (allowed != true) {
+        // Never to a server that did not ask: it would refuse the upload.
+        if (zones) {
+          _items.remove(key);
+          await _persist();
+          continue;
+        }
+        body = {...body}
+          ..remove('zone_min')
+          ..remove('zones_estimated');
+      }
       final OverlayReply reply;
       try {
         reply = await transport.send(OverlayRequest(
-          method: 'POST',
+          method: zones ? 'PUT' : 'POST',
           path: item.path,
           headers: {
             'Authorization': 'Bearer $bearer',
             'Content-Type': 'application/json',
             'Accept': 'application/json',
           },
-          body: jsonEncode(item.body),
+          body: jsonEncode(body),
         ));
       } on OverlayNetworkError {
         return;
       }
       if (epoch != _epoch) return;
+      // A missing zones route (rolled back) is not the gate being off.
+      if (zones && reply.status == 404) {
+        _items.remove(key);
+        await _persist();
+        continue;
+      }
       switch (reply.status) {
         case 200 || 400 || 422:
           if (key.startsWith('activity:')) {

@@ -9,6 +9,7 @@
 // The hub never calls PUT week-plan: Run Supreme owns the week.
 library;
 
+import '../data/activity_store.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -115,7 +116,7 @@ class HsOverlayHost extends ChangeNotifier {
           await collector?.gateOn();
           await workouts?.gateOn();
           await _saveSources(on, sources);
-        }),
+        }, (reply) => zones.see(reply)),
         token: () async => _token,
         onUnauthorized: _unlink,
       ),
@@ -137,7 +138,7 @@ class HsOverlayHost extends ChangeNotifier {
         await workouts?.gateOff();
       },
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
-      zonesAllowed: () => zones.allowed,
+      zonesAllowed: () => zones.cap,
     );
   }
 
@@ -286,6 +287,13 @@ class HsOverlayHost extends ChangeNotifier {
       await workouts?.collect(uploads, _tombstone);
     } catch (_) {
       // Nor an unreadable session.
+    }
+    try {
+      if (zones.allowed) {
+        await zones.collectWindows(uploads, await ActivityStore.gate?.sessions() ?? const []);
+      }
+    } catch (_) {
+      // Nor unreadable zones.
     }
     await uploads.flush();
   }
@@ -484,6 +492,7 @@ class HsOverlayHost extends ChangeNotifier {
   Future<void> _unlink() async {
     _token = null;
     controller.enabled = false;
+    zones.forget();
     // The token first: if a file delete fails, the link must not come back.
     await tokens.delete();
     for (final clear in [
@@ -505,7 +514,10 @@ class HsOverlayHost extends ChangeNotifier {
 }
 
 class _SourceTap implements OverlayTransport {
-  _SourceTap(this.inner, this.token, this.onSources);
+  _SourceTap(this.inner, this.token, this.onSources, this.onReply);
+
+  /// Every accepted reply of this link, for the server's capabilities.
+  final void Function(Object? reply) onReply;
   final OverlayTransport inner;
   final String? Function() token;
   final Future<void> Function(String? computedOn, Map<String, String>) onSources;
@@ -513,6 +525,10 @@ class _SourceTap implements OverlayTransport {
   @override
   Future<OverlayReply> send(OverlayRequest request) async {
     final reply = await inner.send(request);
+    final link = token();
+    if (reply.ok && link != null && request.headers['Authorization'] == 'Bearer $link') {
+      onReply(reply.json);
+    }
     final j = request.method == 'GET' && reply.ok ? reply.json : null;
     // Only a reply the controller will accept, for the link that is still on:
     // one landing after an unlink must not write the file back.
