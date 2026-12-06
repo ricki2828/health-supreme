@@ -201,7 +201,7 @@ void main() {
     expect(await z.fields(0, 1800), isEmpty);
   });
 
-  test('a withdrawal that was waiting survives the overlay being switched off', () async {
+  test('a withdrawal that was waiting is sent even with the overlay switched off', () async {
     final server = _ZonesServer();
     final host = HsOverlayHost(
         transport: server,
@@ -216,12 +216,10 @@ void main() {
     await host.setSendWorkouts(false);
     server.gateOff = true;
     await host.controller.refresh();
-    await host.collect();
     server
       ..failDelete = false
-      ..gateOff = false
       ..sent.clear();
-    await host.controller.refresh();
+    // The route works with the overlay off: it does not wait for it to return.
     await host.collect();
     expect(server.sent.where((r) => r.method == 'DELETE' && r.path.endsWith('session-zones')), hasLength(1));
   });
