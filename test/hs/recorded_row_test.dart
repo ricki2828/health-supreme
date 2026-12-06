@@ -2,6 +2,7 @@
 // Synthetic data.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/run_strain.dart';
 import 'package:openstrap_edge/data/activity_store.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
@@ -23,8 +24,12 @@ import 'hs_fakes.dart';
 final _start = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 86400;
 
 class _Repo extends LocalRepository {
-  _Repo(this.workouts);
+  _Repo(this.workouts, {this.measured});
   final List<Map<String, dynamic>> workouts;
+  final double? measured;
+  @override
+  Future<HsWindowScore?> windowScore(int startTs, int endTs) async =>
+      measured == null ? null : (strain: measured, covered: 1.0, after: true);
   final deleted = <String>[];
   @override
   Future<void> deleteWorkout(String id) async {
@@ -238,6 +243,13 @@ void main() {
       await shows(t, '~5');
       expect(find.text('Week load'), findsOneWidget);
       expect(note, findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a Run the strap also measured counts that, unmarked', (t) async {
+      await history(t, const [], repo: _Repo([], measured: 9.0), cache: run, height: 2600);
+      expect(find.text('9'), findsOneWidget);
+      expect(find.text('~5'), findsNothing);
       await t.pumpWidget(const SizedBox());
     });
 

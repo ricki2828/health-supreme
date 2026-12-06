@@ -12,6 +12,7 @@
 // run server-side. The screen DATA layer is therefore a clean, localized seam:
 // nothing above this file references HTTP, JWT, or a backend URL anymore.
 
+import '../hs/run_strain.dart';
 import '../models/activity_suggestion.dart';
 import '../compute/manual_session.dart' show SessionSpan;
 import '../gps/route_models.dart';
@@ -246,6 +247,10 @@ abstract class LocalRepository {
       throw UnimplementedError('re-layer: getWorkout');
   Future<void> deleteWorkout(String id) =>
       throw UnimplementedError('re-layer: deleteWorkout');
+
+  /// Health Supreme: strain over a window from stored heart rate, saving
+  /// nothing; null when the window is not covered or an anchor is missing.
+  Future<HsWindowScore?> windowScore(int startTs, int endTs) async => null;
 
   /// Mark a session private, or un-mark it. `getWorkout`/`getWorkouts` return
   /// the flag as `private` (bool).
