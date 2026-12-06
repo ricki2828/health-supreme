@@ -187,6 +187,9 @@ class HsUploadQueue {
           continue;
         }
       } else if (key.startsWith('activity:') && zoneFields != null) {
+        // Before any reply it is not known whether zones are wanted: wait for
+        // the overlay fetch rather than send without them for good.
+        if (zonesAllowed?.call() == null) continue;
         final start = DateTime.tryParse('${body['start']}'), end = DateTime.tryParse('${body['end']}');
         if (start != null && end != null) {
           body = {

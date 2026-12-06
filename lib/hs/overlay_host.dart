@@ -174,8 +174,6 @@ class HsOverlayHost extends ChangeNotifier {
   /// Edge has scored something new.
   Future<void> collect() async {
     if (!loaded || !linked) return;
-    // A background pass may come before any reply: learn what the server takes.
-    if (zones.cap == null) await controller.resume();
     await _sendUploads();
     notifyListeners();
   }

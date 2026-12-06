@@ -51,8 +51,10 @@ class HsZones {
   bool _boundsEstimated = true;
 
   void see(Object? reply) {
-    if (reply is! Map || reply['caps'] is! Map) return;
-    cap = (reply['caps'] as Map)['activity_zones'] == true;
+    // An overlay reply with no caps is a server from before them.
+    if (reply is! Map || reply['v'] != 1) return;
+    final caps = reply['caps'];
+    cap = caps is Map && caps['activity_zones'] == true;
     final scale = reply['zone_scale'];
     final b = scale is Map ? scale['bounds'] : null;
     _bounds = b is List && b.length == 4 && b.every((x) => x is int) ? List<int>.from(b) : null;

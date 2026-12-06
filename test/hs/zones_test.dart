@@ -39,6 +39,7 @@ class _ZonesServer extends FakeServer {
 
 const _bounds = [115, 134, 153, 172];
 const Map<String, Object?> _on = {
+  'v': 1,
   'caps': {'activity_zones': true},
   'zone_scale': {'bounds': _bounds, 'estimated': false},
 };
@@ -56,11 +57,11 @@ void main() {
 
   test('nothing is sent unless the server says it takes zones', () async {
     final z = HsZones(zoner: (a, b, c) async => _whole);
-    z.see({'caps': {'plan_ownership': true}});
+    z.see({'v': 1, 'caps': {'plan_ownership': true}});
     expect(await z.fields(0, 1800), isEmpty);
     z.see(_on);
     expect(await z.fields(0, 1800), {'zone_min': {'z3': 30.0}, 'zones_estimated': false});
-    z.see({'caps': {'activity_zones': true}, 'zone_scale': null});
+    z.see({'v': 1, 'caps': {'activity_zones': true}, 'zone_scale': null});
     expect((await z.fields(0, 1800))['zones_estimated'], true);
     z.forget();
     expect(await z.fields(0, 1800), isEmpty);
@@ -68,33 +69,32 @@ void main() {
 
   test('zones join an activity as it is sent; a window waits, then obeys', () async {
     final server = _Server();
-    bool? cap;
     final z = HsZones(zoner: (a, b, c) async => _whole);
     final q = HsUploadQueue(
         transport: server,
         token: () => 't',
         onUnauthorized: () async {},
-        zonesAllowed: () => cap,
+        zonesAllowed: () => z.cap,
         zoneFields: z.fields);
     Map<String, Object?> activity(String op) =>
         {'op_id': op, 'start': '2023-11-14T22:00:00Z', 'end': '2023-11-14T22:30:00Z'};
     await q.addZones('1-2', {'start': 'x'});
     await q.addActivity(activity('a'));
     await q.flush();
-    expect(server.got.single.$3.containsKey('zone_min'), isFalse);
-    expect(q.length, 1);
-    cap = true;
+    expect(server.got, isEmpty);
+    expect(q.length, 2);
     z.see(_on);
-    server.got.clear();
-    await q.addActivity(activity('b'));
     await q.flush();
     expect((server.got.first.$1, server.got.first.$2), ('PUT', '/v1/overlay/session-zones'));
     expect(server.got.last.$3['zone_min'], {'z3': 30.0});
-    cap = false;
+    z.see({'v': 1, 'caps': {'plan_ownership': true}});
     server.got.clear();
     await q.addZones('1-2', {'start': 'x'});
+    await q.addActivity(activity('b'));
     await q.flush();
-    expect((server.got, q.length), (isEmpty, 0));
+    expect(server.got.map((g) => g.$2), ['/v1/overlay/activities']);
+    expect(server.got.single.$3.containsKey('zone_min'), isFalse);
+    expect(q.length, 0);
   });
 
   test('a missing zones route does not switch the overlay off', () async {
