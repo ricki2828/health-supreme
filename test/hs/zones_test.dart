@@ -38,8 +38,18 @@ class _Server implements OverlayTransport {
 /// A server that takes zones.
 class _ZonesServer extends FakeServer {
   bool revoked = false;
+
+  /// The overlay answers 404 (switched off for this runner).
+  bool gateOff = false;
+
+  /// The withdrawal does not get through.
+  bool failDelete = false;
   @override
   Future<OverlayReply> send(OverlayRequest r) async {
+    if (failDelete && r.method == 'DELETE' && r.path.endsWith('session-zones')) {
+      throw const OverlayNetworkError();
+    }
+    if (gateOff && r.method == 'GET') return const OverlayReply(404);
     final reply = await super.send(r);
     if (revoked) return const OverlayReply(401);
     if (r.method != 'GET') return reply;
@@ -154,6 +164,66 @@ void main() {
     await host.collect();
     expect(sent('DELETE'), isEmpty);
     expect(sent('PUT'), hasLength(1));
+  });
+
+  test('Send workouts off: a queued window is dropped, an activity goes without waiting', () async {
+    var on = true;
+    final server = _Server();
+    final z = HsZones(zoner: (a, b, c) async => _whole, sending: () => on);
+    final q = HsUploadQueue(
+        transport: server,
+        token: () => 't',
+        onUnauthorized: () async {},
+        zonesAllowed: () => z.usable,
+        zoneFields: z.fields);
+    on = false;
+    await q.addZones('1-2', {'start': 'x'});
+    await q.addActivity({'op_id': 'a', 'start': '2023-11-14T22:00:00Z', 'end': '2023-11-14T22:30:00Z'});
+    await q.flush();
+    expect(server.got.map((g) => g.$2), ['/v1/overlay/activities']);
+    expect(server.got.single.$3.containsKey('zone_min'), isFalse);
+    expect(q.length, 0);
+  });
+
+  test('the switch going off while the zones are being worked out: nothing is queued', () async {
+    var on = true;
+    final z = HsZones(zoner: (a, b, c) async {
+      on = false;
+      return _whole;
+    }, sending: () => on)
+      ..see(_on);
+    final q = HsUploadQueue(
+        transport: _Server(), token: () => 't', onUnauthorized: () async {}, zonesAllowed: () => true);
+    await z.collectWindows(q, [(start: 1000, end: 2800, app: 'run', strain: 4.0, estimated: true)]);
+    expect(q.length, 0);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(kHsZonesSentPref), isNull);
+    expect(await z.fields(0, 1800), isEmpty);
+  });
+
+  test('a withdrawal that was waiting survives the overlay being switched off', () async {
+    final server = _ZonesServer();
+    final host = HsOverlayHost(
+        transport: server,
+        tokens: MemoryTokens('tok'),
+        dataDir: null,
+        stateStore: MemoryOverlayStateStore(),
+        sessions: _NoSessions(),
+        zoner: (a, b, c) async => _whole,
+        recorded: () async => const []);
+    await host.load();
+    server.failDelete = true;
+    await host.setSendWorkouts(false);
+    server.gateOff = true;
+    await host.controller.refresh();
+    await host.collect();
+    server
+      ..failDelete = false
+      ..gateOff = false
+      ..sent.clear();
+    await host.controller.refresh();
+    await host.collect();
+    expect(server.sent.where((r) => r.method == 'DELETE' && r.path.endsWith('session-zones')), hasLength(1));
   });
 
   test('cap known but no zoner yet: the activity waits, then goes with its zones', () async {
