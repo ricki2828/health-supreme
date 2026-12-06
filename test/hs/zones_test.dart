@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository_impl.dart';
 import 'package:openstrap_edge/data/models.dart';
+import 'package:openstrap_edge/hs/activities.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
 import 'package:openstrap_edge/hs/upload_queue.dart';
 import 'package:openstrap_edge/hs/workouts.dart';
