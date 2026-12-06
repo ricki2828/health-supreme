@@ -157,7 +157,17 @@ class HsOverlayHost extends ChangeNotifier {
   /// Null where there is no database to read.
   late final HsWorkouts? workouts;
 
-  Future<void> setSendWorkouts(bool on) async {
+  /// One at a time, in the order asked: two quick taps must end on the last.
+  Future<void> setSendWorkouts(bool on) {
+    final next = (_switching ?? Future<void>.value())
+        .catchError((_) {})
+        .then((_) => _setSendWorkouts(on));
+    return _switching = next;
+  }
+
+  Future<void>? _switching;
+
+  Future<void> _setSendWorkouts(bool on) async {
     await workouts?.setEnabled(on, uploads);
     // One switch for everything the strap measured: the windows go back too.
     if (on) {
@@ -298,7 +308,7 @@ class HsOverlayHost extends ChangeNotifier {
     if (controller.serverOff) {
       collector?.stop();
       workouts?.stop();
-      await uploads.clear();
+      await uploads.clear(keepWithdraw: true);
       await collector?.gateOff();
       await workouts?.gateOff();
       return;

@@ -54,7 +54,9 @@ class HsZones {
 
   /// What the queue asks: null (wait) until the overlay has answered and the
   /// repository that bins heart rate exists.
-  bool? get usable => cap == false || (zoner ?? hsZoner) != null ? cap : null;
+  bool? get usable => sending?.call() == false
+      ? false
+      : (cap == false || (zoner ?? hsZoner) != null ? cap : null);
 
   Future<void> clearLedger() async {
     final prefs = await SharedPreferences.getInstance();
@@ -93,7 +95,9 @@ class HsZones {
   Future<HsWindowZones?> _look(int start, int end) async {
     if (!allowed || sending?.call() == false) return null;
     try {
-      return await (zoner ?? hsZoner)?.call(start, end, _bounds);
+      final got = await (zoner ?? hsZoner)?.call(start, end, _bounds);
+      // The switch may have gone off while the heart rate was being read.
+      return sending?.call() == false ? null : got;
     } catch (_) {
       return null;
     }

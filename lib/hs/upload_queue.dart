@@ -258,7 +258,7 @@ class HsUploadQueue {
           // The gate is off. The queued health data goes first; saving that
           // fact comes second, so a failed write cannot leave data queued.
           onGateStop?.call();
-          await clear();
+          await clear(keepWithdraw: true);
           try {
             await onGateOff?.call();
           } on FileSystemException {
@@ -290,9 +290,13 @@ class HsUploadQueue {
 
   void start() => _stopped = false;
 
-  Future<void> clear() async {
+  /// [keepWithdraw]: the overlay going off must not lose a withdrawal that has
+  /// not been answered; the route works with it off.
+  Future<void> clear({bool keepWithdraw = false}) async {
     _epoch++;
+    final withdraw = keepWithdraw ? _items[_withdrawKey] : null;
     _items.clear();
+    if (withdraw != null) _items[_withdrawKey] = withdraw;
     await _persist();
   }
 }
