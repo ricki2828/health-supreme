@@ -3226,13 +3226,19 @@ class LocalRepositoryImpl extends LocalRepository {
   /// Four fifths of the window must have heart rate.
   @override
   Future<HsWindowScore?> windowScore(int startTs, int endTs) async {
+    if (endTs <= startTs) return null;
     final rows = await LocalDb.hrSamplesInRange(startTs, endTs);
-    if (rows.isEmpty || endTs <= startTs) return null;
+    // The strap syncs in order: a later record means the window is complete.
+    final after = ((await LocalDb.lastDecodedRecTs()) ?? 0) > endTs;
+    if (rows.isEmpty) return (strain: null, covered: 0.0, after: after);
     final ts = [for (final e in rows) (e['rec_ts'] as num).toInt()];
     final cadences = _cadencesOf(rows);
     final covered = sampleSpansSec(ts, capsSec: cadences, endSec: endTs)
         .fold<int>(0, (a, b) => a + b);
-    if (covered * 5 < (endTs - startTs) * 4) return null;
+    final share = (covered / (endTs - startTs)).clamp(0.0, 1.0);
+    if (covered * 5 < (endTs - startTs) * 4) {
+      return (strain: null, covered: share, after: after);
+    }
     final profile = Profile.fromMap(getProfileMap());
     final family = await _windowDeviceFamily(startTs, endTs);
     final quiet = await personalQuietLevelBefore(
@@ -3249,7 +3255,7 @@ class LocalRepositoryImpl extends LocalRepository {
       quietHrr: quiet.value?.hrr,
       quietSettled: quiet.value?.settled ?? true,
     ).strain;
-    return (strain: strain, covered: 0.0, after: false);
+    return (strain: strain, covered: share, after: after);
   }
 
   Future<Map<String, dynamic>> _writeManualSession({

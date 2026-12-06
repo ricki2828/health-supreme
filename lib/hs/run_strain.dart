@@ -18,6 +18,12 @@ typedef HsWindowScorer = Future<HsWindowScore?> Function(int start, int end);
 
 const String kHsRunStrainPref = 'hs_run_strain';
 
+/// Cover from which a figure is final even before later heart rate lands.
+const double _kWhole = 0.98;
+
+/// Below this cover a measured figure keeps its `~`.
+const double _kUnmarked = 0.95;
+
 Future<List<HsRecorded>> hsMeasuredRecorded(List<HsRecorded> sessions, HsWindowScorer? score) async {
   final measured = await _measure([
     for (final s in sessions)
@@ -26,7 +32,13 @@ Future<List<HsRecorded>> hsMeasuredRecorded(List<HsRecorded> sessions, HsWindowS
   return [
     for (final s in sessions)
       if (s.app == 'run' && measured['${s.start}-${s.end}'] != null)
-        (start: s.start, end: s.end, app: s.app, strain: measured['${s.start}-${s.end}'], estimated: false)
+        (
+          start: s.start,
+          end: s.end,
+          app: s.app,
+          strain: measured['${s.start}-${s.end}']!.strain,
+          estimated: measured['${s.start}-${s.end}']!.estimated,
+        )
       else
         s,
   ];
@@ -34,6 +46,7 @@ Future<List<HsRecorded>> hsMeasuredRecorded(List<HsRecorded> sessions, HsWindowS
 
 Future<List<HsSession>> hsMeasuredTimeline(List<HsSession> sessions, HsWindowScorer? score) async {
   int sec(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
+  String key(HsSession s) => '${sec(s.start)}-${sec(s.end)}';
   bool isRun(HsSession s) => s.from == HsFrom.run;
   final measured = await _measure([
     for (final s in sessions)
@@ -41,13 +54,14 @@ Future<List<HsSession>> hsMeasuredTimeline(List<HsSession> sessions, HsWindowSco
   ], score);
   return [
     for (final s in sessions)
-      if (isRun(s) && measured['${sec(s.start)}-${sec(s.end)}'] != null)
+      if (isRun(s) && measured[key(s)] != null)
         HsSession(
           start: s.start,
           end: s.end,
           kind: s.kind,
           from: s.from,
-          strain: measured['${sec(s.start)}-${sec(s.end)}'],
+          strain: measured[key(s)]!.strain,
+          estimated: measured[key(s)]!.estimated,
           avgHr: s.avgHr,
           opId: s.opId,
           slotId: s.slotId,
@@ -58,29 +72,43 @@ Future<List<HsSession>> hsMeasuredTimeline(List<HsSession> sessions, HsWindowSco
   ];
 }
 
-/// Window to strain, kept: the raw heart rate is pruned after a few days.
-Future<Map<String, double>> _measure(List<HsSpan> runs, HsWindowScorer? score) async {
+typedef _Measured = ({double strain, bool estimated});
+
+/// Window to strain. Kept as `{s: strain or null, c: cover, f: final}`: the raw
+/// heart rate is pruned after a few days. A figure is scored again while the
+/// strap may still be syncing the window (under 98% cover and nothing later).
+Future<Map<String, _Measured>> _measure(List<HsSpan> runs, HsWindowScorer? score) async {
   if (runs.isEmpty) return const {};
   try {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    final saved = <String, double>{
+    final saved = <String, Map<String, Object?>>{
       for (final e in (jsonDecode(prefs.getString(kHsRunStrainPref) ?? '{}') as Map).entries)
-        '${e.key}': (e.value as num).toDouble(),
+        if (e.value is Map) '${e.key}': Map<String, Object?>.from(e.value as Map),
     };
     var changed = false;
     for (final r in runs) {
       final key = '${r.start}-${r.end}';
-      // Scored once, as a saved session is: resting HR moves nightly.
-      if (saved.containsKey(key)) continue;
-      double? v;
+      final had = saved[key];
+      if (had != null && had['f'] == true) continue;
+      HsWindowScore? v;
       try {
-        v = (await score?.call(r.start, r.end))?.strain;
+        v = await score?.call(r.start, r.end);
       } catch (_) {}
-      if (v != null) {
-        saved[key] = v;
-        changed = true;
+      if (v == null) continue;
+      final done = v.after || v.covered >= _kWhole;
+      final before = had == null ? null : (had['c'] as num).toDouble();
+      if (v.strain != null && (before == null || v.covered >= before)) {
+        saved[key] = {'s': v.strain, 'c': v.covered, 'f': done};
+      } else if (had != null) {
+        // Less heart rate than last time (pruned): the figure stands.
+        had['f'] = done;
+      } else if (v.after && v.covered < 0.8) {
+        saved[key] = {'s': null, 'c': v.covered, 'f': true};
+      } else {
+        continue;
       }
+      changed = true;
     }
     if (changed) {
       // The lists look back 31 days.
@@ -88,7 +116,14 @@ Future<Map<String, double>> _measure(List<HsSpan> runs, HsWindowScorer? score) a
       saved.removeWhere((k, _) => (int.tryParse(k.split('-').first) ?? 0) < oldest);
       await prefs.setString(kHsRunStrainPref, jsonEncode(saved));
     }
-    return saved;
+    return {
+      for (final e in saved.entries)
+        if (e.value['s'] != null)
+          e.key: (
+            strain: (e.value['s'] as num).toDouble(),
+            estimated: (e.value['c'] as num) < _kUnmarked,
+          ),
+    };
   } catch (_) {
     return const {};
   }
