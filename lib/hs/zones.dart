@@ -77,10 +77,9 @@ class HsZones {
     _bounds = b is List && b.length == 4 && b.every((x) => x is int && x >= 60 && x <= 230)
         ? List<int>.from(b)
         : null;
-    if (_bounds != null) {
-      for (var i = 1; i < 4; i++) {
-        if (_bounds![i] <= _bounds![i - 1]) _bounds = null;
-      }
+    final edges = _bounds;
+    if (edges != null && [for (var i = 1; i < 4; i++) edges[i] <= edges[i - 1]].contains(true)) {
+      _bounds = null;
     }
     _boundsEstimated = _bounds == null || (scale as Map)['estimated'] == true;
   }

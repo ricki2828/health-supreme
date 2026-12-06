@@ -152,7 +152,8 @@ void main() {
     server.sent.clear();
     await host.setSendWorkouts(true);
     await host.collect();
-    expect((sent('DELETE'), sent('PUT').length), (isEmpty, 1));
+    expect(sent('DELETE'), isEmpty);
+    expect(sent('PUT'), hasLength(1));
   });
 
   test('cap known but no zoner yet: the activity waits, then goes with its zones', () async {
@@ -166,7 +167,8 @@ void main() {
         zoneFields: z.fields);
     await q.addActivity({'op_id': 'a', 'start': '2023-11-14T22:00:00Z', 'end': '2023-11-14T22:30:00Z'});
     await q.flush();
-    expect((server.got, q.length), (isEmpty, 1));
+    expect(server.got, isEmpty);
+    expect(q.length, 1);
     hsZoner = (a, b, c) async => _whole;
     await q.flush();
     expect(server.got.single.$3['zone_min'], {'z3': 30.0});
