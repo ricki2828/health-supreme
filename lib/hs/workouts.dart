@@ -31,7 +31,10 @@ String? hsUploadSource(Map<String, dynamic> row) {
 const Duration kHsWorkoutSettle = Duration(minutes: 10);
 
 class HsWorkouts {
-  HsWorkouts({required this.source, required this.now, this.file});
+  HsWorkouts({required this.source, required this.now, this.file, this.zoneFields});
+
+  /// Extra upload keys for a server that takes zone minutes.
+  final Future<Map<String, Object?>> Function(int start, int end)? zoneFields;
 
   final HsSessionSource source;
   final DateTime Function() now;

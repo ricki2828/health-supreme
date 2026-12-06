@@ -23,6 +23,7 @@ import 'health_age_tile.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
 import 'workouts.dart';
+import 'zones.dart';
 
 const String kHsCompanionUrl = 'https://companion.taiaroa.xyz';
 
@@ -89,13 +90,16 @@ class HsOverlayHost extends ChangeNotifier {
     HsDaySource? days,
     HsApproxNight? approx,
     HsSessionSource? sessions,
+    HsWindowZoner? zoner,
   }) {
+    zones = HsZones(zoner: zoner, now: now ?? DateTime.now);
     workouts = sessions == null
         ? null
         : HsWorkouts(
             source: sessions,
             now: now ?? DateTime.now,
             file: dataDir == null ? null : File('${dataDir.path}/workouts.json'),
+            zoneFields: zones.fields,
           );
     collector = days == null
         ? null
@@ -133,8 +137,12 @@ class HsOverlayHost extends ChangeNotifier {
         await workouts?.gateOff();
       },
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
+      zonesAllowed: () => zones.allowed,
     );
   }
+
+  /// Zone minutes for a server that takes them.
+  late final HsZones zones;
 
   /// Null where there is no database to read (most tests).
   late final HsCollector? collector;

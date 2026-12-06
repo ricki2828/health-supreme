@@ -68,7 +68,11 @@ class HsUploadQueue {
     this.onGateStop,
     this.onGateOff,
     this.file,
+    this.zonesAllowed,
   });
+
+  /// Whether the server's last reply said it takes zone minutes.
+  final bool Function()? zonesAllowed;
 
   final OverlayTransport transport;
   final String? Function() token;
@@ -134,6 +138,16 @@ class HsUploadQueue {
   Future<bool> addActivity(Map<String, Object?> body) async {
     if (token() == null || _stopped) return false;
     _items['activity:${body['op_id']}'] = (path: '/v1/overlay/activities', body: body);
+    await _persist();
+    return true;
+  }
+
+  static const String _zonesPath = '/v1/overlay/session-zones';
+
+  /// `PUT /v1/overlay/session-zones`, one per window; the newest wins.
+  Future<bool> addZones(String window, Map<String, Object?> body) async {
+    if (token() == null || _stopped) return false;
+    _items['zones:$window'] = (path: _zonesPath, body: body);
     await _persist();
     return true;
   }
