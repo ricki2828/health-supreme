@@ -69,11 +69,16 @@ class HsUploadQueue {
     this.onGateOff,
     this.file,
     this.zonesAllowed,
+    this.zoneFields,
   });
 
   /// Whether the server's last reply said it takes zone minutes; null before
-  /// any reply, when whatever carries zones waits.
+  /// any reply, when a window upload waits.
   final bool? Function()? zonesAllowed;
+
+  /// Zone keys for an activity, added as it is sent and never saved with it:
+  /// an activity queued offline still gets them, and no other server does.
+  final Future<Map<String, Object?>> Function(int start, int end)? zoneFields;
 
   final OverlayTransport transport;
   final String? Function() token;
@@ -172,18 +177,25 @@ class HsUploadQueue {
       if (_stopped || epoch != _epoch || item == null || bearer == null) return;
       final zones = item.path == _zonesPath;
       var body = item.body;
-      final allowed = zonesAllowed?.call();
-      if (allowed == null && (zones || body.containsKey('zone_min'))) continue;
-      if (allowed != true) {
-        // Never to a server that did not ask: it would refuse the upload.
-        if (zones) {
+      if (zones) {
+        final allowed = zonesAllowed?.call();
+        if (allowed == null) continue;
+        // Never to a server that did not ask.
+        if (!allowed) {
           _items.remove(key);
           await _persist();
           continue;
         }
-        body = {...body}
-          ..remove('zone_min')
-          ..remove('zones_estimated');
+      } else if (key.startsWith('activity:') && zoneFields != null) {
+        final start = DateTime.tryParse('${body['start']}'), end = DateTime.tryParse('${body['end']}');
+        if (start != null && end != null) {
+          body = {
+            ...body,
+            ...await zoneFields!(
+                start.millisecondsSinceEpoch ~/ 1000, end.millisecondsSinceEpoch ~/ 1000),
+          };
+          if (_stopped || epoch != _epoch || token() != bearer) return;
+        }
       }
       final OverlayReply reply;
       try {

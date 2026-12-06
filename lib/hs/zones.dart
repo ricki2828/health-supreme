@@ -95,8 +95,11 @@ class HsZones {
     };
     final nowSec = now().millisecondsSinceEpoch ~/ 1000;
     String iso(int s) => DateTime.fromMillisecondsSinceEpoch(s * 1000, isUtc: true).toIso8601String();
+    final oldest = nowSec - 32 * 86400;
     var changed = false;
     for (final s in sessions) {
+      // Older than the ledger keeps: it would go again on every pass.
+      if (s.start < oldest) continue;
       final key = '${s.start}-${s.end}';
       final had = sent[key];
       if (s.end > nowSec - 600 || had?['f'] == true) continue;
@@ -109,7 +112,7 @@ class HsZones {
       changed = true;
     }
     if (!changed) return;
-    sent.removeWhere((k, _) => (int.tryParse(k.split('-').first) ?? 0) < nowSec - 32 * 86400);
+    sent.removeWhere((k, _) => (int.tryParse(k.split('-').first) ?? 0) < oldest);
     await prefs.setString(kHsZonesSentPref, jsonEncode(sent));
   }
 }

@@ -31,10 +31,7 @@ String? hsUploadSource(Map<String, dynamic> row) {
 const Duration kHsWorkoutSettle = Duration(minutes: 10);
 
 class HsWorkouts {
-  HsWorkouts({required this.source, required this.now, this.file, this.zoneFields});
-
-  /// Extra upload keys for a server that takes zone minutes.
-  final Future<Map<String, Object?>> Function(int start, int end)? zoneFields;
+  HsWorkouts({required this.source, required this.now, this.file});
 
   final HsSessionSource source;
   final DateTime Function() now;
@@ -271,10 +268,7 @@ class HsWorkouts {
       await _persist();
       if (epoch != _epoch || !enabled) return;
       final strain = row['strain'], hr = row['avg_hr'];
-      final zones = await zoneFields?.call(start, end) ?? const <String, Object?>{};
-      if (epoch != _epoch || !enabled) return;
       final queued = await queue.addActivity({
-        ...zones,
         'op_id': op,
         'start': session.start.toUtc().toIso8601String(),
         'end': session.end.toUtc().toIso8601String(),

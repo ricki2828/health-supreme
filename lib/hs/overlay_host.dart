@@ -92,7 +92,9 @@ class HsOverlayHost extends ChangeNotifier {
     HsApproxNight? approx,
     HsSessionSource? sessions,
     HsWindowZoner? zoner,
+    Future<List<HsRecorded>> Function()? recorded,
   }) {
+    _recorded = recorded ?? () async => await ActivityStore.gate?.sessions() ?? const [];
     zones = HsZones(zoner: zoner, now: now ?? DateTime.now);
     workouts = sessions == null
         ? null
@@ -100,7 +102,6 @@ class HsOverlayHost extends ChangeNotifier {
             source: sessions,
             now: now ?? DateTime.now,
             file: dataDir == null ? null : File('${dataDir.path}/workouts.json'),
-            zoneFields: zones.fields,
           );
     collector = days == null
         ? null
@@ -139,11 +140,15 @@ class HsOverlayHost extends ChangeNotifier {
       },
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
       zonesAllowed: () => zones.cap,
+      zoneFields: zones.fields,
     );
   }
 
   /// Zone minutes for a server that takes them.
   late final HsZones zones;
+
+  /// Run and Gym windows on the Activity list.
+  late final Future<List<HsRecorded>> Function() _recorded;
 
   /// Null where there is no database to read (most tests).
   late final HsCollector? collector;
@@ -169,6 +174,8 @@ class HsOverlayHost extends ChangeNotifier {
   /// Edge has scored something new.
   Future<void> collect() async {
     if (!loaded || !linked) return;
+    // A background pass may come before any reply: learn what the server takes.
+    if (zones.cap == null) await controller.resume();
     await _sendUploads();
     notifyListeners();
   }
@@ -290,7 +297,7 @@ class HsOverlayHost extends ChangeNotifier {
     }
     try {
       if (zones.allowed) {
-        await zones.collectWindows(uploads, await ActivityStore.gate?.sessions() ?? const []);
+        await zones.collectWindows(uploads, await _recorded());
       }
     } catch (_) {
       // Nor unreadable zones.

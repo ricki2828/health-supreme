@@ -5,12 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository_impl.dart';
 import 'package:openstrap_edge/data/models.dart';
+import 'package:openstrap_edge/hs/overlay_host.dart';
 import 'package:openstrap_edge/hs/upload_queue.dart';
 import 'package:openstrap_edge/hs/zones.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
+
+import 'hs_fakes.dart';
 
 class _Server implements OverlayTransport {
   int status = 200;
@@ -19,6 +22,18 @@ class _Server implements OverlayTransport {
   Future<OverlayReply> send(OverlayRequest r) async {
     got.add((r.method, r.path, jsonDecode(r.body!) as Map));
     return OverlayReply(status, '{"status":"applied"}');
+  }
+}
+
+/// A server that takes zones.
+class _ZonesServer extends FakeServer {
+  bool revoked = false;
+  @override
+  Future<OverlayReply> send(OverlayRequest r) async {
+    final reply = await super.send(r);
+    if (revoked) return const OverlayReply(401);
+    if (r.method != 'GET') return reply;
+    return OverlayReply(200, jsonEncode({...jsonDecode(reply.body) as Map, ..._on}));
   }
 }
 
@@ -51,39 +66,35 @@ void main() {
     expect(await z.fields(0, 1800), isEmpty);
   });
 
-  test('a queued activity loses its zones if the server stops taking them', () async {
+  test('zones join an activity as it is sent; a window waits, then obeys', () async {
     final server = _Server();
-    var allowed = false;
+    bool? cap;
+    final z = HsZones(zoner: (a, b, c) async => _whole);
     final q = HsUploadQueue(
-        transport: server, token: () => 't', onUnauthorized: () async {}, zonesAllowed: () => allowed);
-    await q.addActivity({'op_id': 'a', 'zone_min': {'z2': 1.0}, 'zones_estimated': false});
+        transport: server,
+        token: () => 't',
+        onUnauthorized: () async {},
+        zonesAllowed: () => cap,
+        zoneFields: z.fields);
+    Map<String, Object?> activity(String op) =>
+        {'op_id': op, 'start': '2023-11-14T22:00:00Z', 'end': '2023-11-14T22:30:00Z'};
     await q.addZones('1-2', {'start': 'x'});
+    await q.addActivity(activity('a'));
     await q.flush();
-    expect(server.got.single.$1, 'POST');
-    expect(server.got.single.$3, {'op_id': 'a'});
-    expect(q.length, 0);
-    allowed = true;
+    expect(server.got.single.$3.containsKey('zone_min'), isFalse);
+    expect(q.length, 1);
+    cap = true;
+    z.see(_on);
+    server.got.clear();
+    await q.addActivity(activity('b'));
+    await q.flush();
+    expect((server.got.first.$1, server.got.first.$2), ('PUT', '/v1/overlay/session-zones'));
+    expect(server.got.last.$3['zone_min'], {'z3': 30.0});
+    cap = false;
     server.got.clear();
     await q.addZones('1-2', {'start': 'x'});
     await q.flush();
-    expect((server.got.single.$1, server.got.single.$2), ('PUT', '/v1/overlay/session-zones'));
-  });
-
-  test('before any reply, what carries zones waits', () async {
-    final server = _Server();
-    bool? cap;
-    final q = HsUploadQueue(
-        transport: server, token: () => 't', onUnauthorized: () async {}, zonesAllowed: () => cap);
-    await q.addActivity({'op_id': 'a', 'zone_min': {'z2': 1.0}});
-    await q.addZones('1-2', {'start': 'x'});
-    await q.addActivity({'op_id': 'b'});
-    await q.flush();
-    expect([for (final g in server.got) g.$3['op_id']], ['b']);
-    expect(q.length, 2);
-    cap = true;
-    await q.flush();
-    expect(server.got, hasLength(3));
-    expect(server.got[1].$3['zone_min'], {'z2': 1.0});
+    expect((server.got, q.length), (isEmpty, 0));
   });
 
   test('a missing zones route does not switch the overlay off', () async {
@@ -120,6 +131,30 @@ void main() {
     await look();
     expect(server.got, hasLength(2));
     expect(server.got.last.$3['zone_min'], {'z3': 30.0});
+  });
+
+  test('the host learns the cap, sends both kinds, and forgets on unlink', () async {
+    final server = _ZonesServer();
+    final start = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 7200;
+    final host = HsOverlayHost(
+        transport: server,
+        tokens: MemoryTokens('tok'),
+        dataDir: null,
+        stateStore: MemoryOverlayStateStore(),
+        zoner: (a, b, c) async => _whole,
+        recorded: () async => [(start: start, end: start + 1800, app: 'run', strain: 4.0, estimated: true)]);
+    await host.load();
+    await host.uploads.addActivity(
+        {'op_id': 'a', 'start': '2023-11-14T22:00:00Z', 'end': '2023-11-14T22:30:00Z'});
+    await host.collect();
+    Map body(String method, String path) => jsonDecode(
+        server.sent.lastWhere((r) => r.method == method && r.path.endsWith(path)).body!) as Map;
+    expect(body('POST', 'overlay/activities')['zone_min'], {'z3': 30.0});
+    expect(body('PUT', 'overlay/session-zones')['zone_min'], {'z3': 30.0});
+    server.revoked = true;
+    await host.controller.refresh();
+    await Future<void>.delayed(Duration.zero);
+    expect(host.zones.cap, isNull);
   });
 
   group('from stored heart rate', () {
