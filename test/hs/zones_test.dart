@@ -8,7 +8,6 @@ import 'package:openstrap_edge/data/models.dart';
 import 'package:openstrap_edge/hs/activities.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
 import 'package:openstrap_edge/hs/upload_queue.dart';
-import 'package:openstrap_edge/hs/workouts.dart';
 import 'package:openstrap_edge/hs/zones.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -260,6 +259,7 @@ void main() {
         tokens: MemoryTokens('tok'),
         dataDir: null,
         stateStore: MemoryOverlayStateStore(),
+        sessions: _NoSessions(),
         zoner: (a, b, c) async => _whole,
         recorded: () async => [(start: start, end: start + 1800, app: 'run', strain: 4.0, estimated: true)]);
     await host.load();

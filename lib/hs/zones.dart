@@ -3,6 +3,7 @@
 // them. The values are health data: nothing here is logged.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -50,9 +51,16 @@ class HsZones {
   /// an upload that carries zones. Null until a reply has been seen.
   bool? cap;
   bool get allowed => cap == true;
-  bool? get usable => cap;
 
-  Future<void> clearLedger() async {}
+  /// What the queue asks: null (wait) until the overlay has answered and the
+  /// repository that bins heart rate exists.
+  bool? get usable => cap == false || (zoner ?? hsZoner) != null ? cap : null;
+
+  Future<void> clearLedger() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(kHsZonesSentPref);
+  }
+
   List<int>? _bounds;
   bool _boundsEstimated = true;
 
@@ -60,10 +68,20 @@ class HsZones {
     // An overlay reply with no caps is a server from before them.
     if (reply is! Map || reply['v'] != 1) return;
     final caps = reply['caps'];
+    final was = cap;
     cap = caps is Map && caps['activity_zones'] == true;
+    // Sent while it did not take them, or dropped: send every window again.
+    if (was == false && cap == true) unawaited(clearLedger().catchError((_) {}));
     final scale = reply['zone_scale'];
     final b = scale is Map ? scale['bounds'] : null;
-    _bounds = b is List && b.length == 4 && b.every((x) => x is int) ? List<int>.from(b) : null;
+    _bounds = b is List && b.length == 4 && b.every((x) => x is int && x >= 60 && x <= 230)
+        ? List<int>.from(b)
+        : null;
+    if (_bounds != null) {
+      for (var i = 1; i < 4; i++) {
+        if (_bounds![i] <= _bounds![i - 1]) _bounds = null;
+      }
+    }
     _boundsEstimated = _bounds == null || (scale as Map)['estimated'] == true;
   }
 
@@ -74,7 +92,7 @@ class HsZones {
   }
 
   Future<HsWindowZones?> _look(int start, int end) async {
-    if (!allowed) return null;
+    if (!allowed || sending?.call() == false) return null;
     try {
       return await (zoner ?? hsZoner)?.call(start, end, _bounds);
     } catch (_) {
@@ -94,7 +112,7 @@ class HsZones {
   /// Run / Gym windows the strap measured. A window is sent again while more of
   /// it is still arriving (the server replaces on the same times).
   Future<void> collectWindows(HsUploadQueue queue, List<HsRecorded> sessions) async {
-    if (!allowed || sessions.isEmpty) return;
+    if (!allowed || sending?.call() == false || sessions.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final sent = <String, Map<String, Object?>>{

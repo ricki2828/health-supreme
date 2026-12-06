@@ -95,7 +95,8 @@ class HsOverlayHost extends ChangeNotifier {
     Future<List<HsRecorded>> Function()? recorded,
   }) {
     _recorded = recorded ?? () async => await ActivityStore.gate?.sessions() ?? const [];
-    zones = HsZones(zoner: zoner, now: now ?? DateTime.now);
+    _now = now ?? DateTime.now;
+    zones = HsZones(zoner: zoner, now: _now, sending: () => workouts?.enabled == true);
     workouts = sessions == null
         ? null
         : HsWorkouts(
@@ -139,7 +140,7 @@ class HsOverlayHost extends ChangeNotifier {
         await workouts?.gateOff();
       },
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
-      zonesAllowed: () => zones.cap,
+      zonesAllowed: () => zones.usable,
       zoneFields: zones.fields,
     );
   }
@@ -158,6 +159,13 @@ class HsOverlayHost extends ChangeNotifier {
 
   Future<void> setSendWorkouts(bool on) async {
     await workouts?.setEnabled(on, uploads);
+    // One switch for everything the strap measured: the windows go back too.
+    if (on) {
+      await uploads.cancelWithdraw();
+    } else {
+      await uploads.withdrawZones();
+    }
+    await zones.clearLedger().catchError((_) {});
     notifyListeners();
     // Off: this sends the tombstones for anything withdrawn.
     await collect();
@@ -274,7 +282,19 @@ class HsOverlayHost extends ChangeNotifier {
     await _sendUploads();
   }
 
+  DateTime? _capAsked;
+  late final DateTime Function() _now;
+
   Future<void> _sendUploads() async {
+    // A process started offline has not heard what the server takes. At most
+    // every two minutes.
+    final asked = _capAsked, at = _now();
+    if (linked && zones.cap == null && (asked == null || at.difference(asked) > const Duration(minutes: 2))) {
+      _capAsked = at;
+      try {
+        await controller.refresh();
+      } catch (_) {}
+    }
     if (controller.serverOff) {
       collector?.stop();
       workouts?.stop();
