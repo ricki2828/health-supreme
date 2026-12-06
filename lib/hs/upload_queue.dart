@@ -150,6 +150,12 @@ class HsUploadQueue {
 
   static const String _zonesPath = '/v1/overlay/session-zones';
 
+  /// "Send workouts" went off: take back every window, once.
+  Future<bool> withdrawZones() async => false;
+
+  /// It went on again before the withdrawal was sent.
+  Future<void> cancelWithdraw() async {}
+
   /// `PUT /v1/overlay/session-zones`, one per window; the newest wins.
   Future<bool> addZones(String window, Map<String, Object?> body) async {
     if (token() == null || _stopped) return false;

@@ -39,7 +39,10 @@ Map<String, double> hsZoneMinutes(List<int> bpm, List<int> seconds, List<int> bo
 }
 
 class HsZones {
-  HsZones({this.zoner, this.now = DateTime.now});
+  HsZones({this.zoner, this.now = DateTime.now, this.sending});
+
+  /// Whether "Send workouts" is on.
+  final bool Function()? sending;
   final HsWindowZoner? zoner;
   final DateTime Function() now;
 
@@ -47,6 +50,9 @@ class HsZones {
   /// an upload that carries zones. Null until a reply has been seen.
   bool? cap;
   bool get allowed => cap == true;
+  bool? get usable => cap;
+
+  Future<void> clearLedger() async {}
   List<int>? _bounds;
   bool _boundsEstimated = true;
 
