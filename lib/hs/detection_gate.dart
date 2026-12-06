@@ -2,7 +2,6 @@
 // look at what Run and Gym already recorded.
 library;
 
-import 'zones.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -11,6 +10,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'overlay_host.dart';
+import 'zones.dart';
 import 'run_strain.dart';
 import 'timeline.dart';
 import 'token_store.dart';

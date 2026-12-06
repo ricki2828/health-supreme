@@ -10,10 +10,10 @@
 //   not paired → Pairing (LOCAL device pref)
 //   else       → main Shell (auto-connect saved band, drain, go live)
 
-import '../hs/zones.dart';
 import '../hs/overnight_radio.dart';
 import '../hs/reset.dart';
 import '../hs/start.dart';
+import '../hs/zones.dart';
 import '../hs_flags.dart';
 import 'dart:async';
 import 'dart:convert';

@@ -13,7 +13,6 @@
 // Honesty: a metric whose value is absent stays absent ("—"); we never fabricate.
 // Profile-gated metrics are null when the profile field is missing.
 
-import '../hs/zones.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
@@ -42,6 +41,7 @@ import 'db.dart';
 import 'json_fallback.dart' show crossdayInputFirstDateOf;
 import 'activity_store.dart';
 import '../hs/run_strain.dart';
+import '../hs/zones.dart';
 import '../models/activity_suggestion.dart';
 import '../health/health_export.dart';
 import '../health/health_nap_export.dart';

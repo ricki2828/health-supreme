@@ -9,7 +9,6 @@
 // The hub never calls PUT week-plan: Run Supreme owns the week.
 library;
 
-import '../data/activity_store.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -17,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import '../data/activity_store.dart';
 import 'activities.dart';
 import 'collector.dart';
 import 'detection_gate.dart';
