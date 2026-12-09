@@ -1,0 +1,93 @@
+// Turns stored daily series into Progress inputs (pure Dart, no I/O).
+//
+// Every series is DENSE: one slot per calendar day, oldest first, ending today,
+// null where nothing was recorded. A missing day is never treated as zero.
+library;
+
+import '../ui2/trend.dart' show UsualRange;
+import 'progress_score.dart';
+
+/// Daily series the hub already stores, plus your own usual ranges.
+class HsProgressSeries {
+  const HsProgressSeries({
+    this.recovery = const [],
+    this.strain = const [],
+    this.rhr = const [],
+    this.hrv = const [],
+    this.sleepMin = const [],
+    this.rhrBand,
+    this.hrvBand,
+  });
+
+  /// Recovery 0-100, day strain 0-21, resting HR bpm, HRV ms, time asleep min.
+  final List<double?> recovery, strain, rhr, hrv, sleepMin;
+  final UsualRange? rhrBand, hrvBand;
+}
+
+/// Present values in the [days] slots ending [back] days before the newest.
+List<double> hsWindow(List<double?> s, int back, int days) {
+  final end = s.length - 1 - back;
+  if (end < 0) return const [];
+  final out = <double>[];
+  for (var i = end; i > end - days && i >= 0; i--) {
+    final v = s[i];
+    if (v != null && v.isFinite) out.add(v);
+  }
+  return out;
+}
+
+double _mean(List<double> v) => v.reduce((a, b) => a + b) / v.length;
+
+/// Fewest days of the last 7 that count as "this week" for Load, and for a
+/// health reading.
+const int kProgressMinWeekDays = 4, kProgressMinReadingDays = 3;
+
+/// 7 days of strain per week, from the days that have a value (a day with no
+/// strap is not a zero-strain day): the mean of the present days times 7.
+/// Null under [kProgressMinWeekDays] present days.
+double? hsWeeklyStrain(List<double?> strain, int back) {
+  final w = hsWindow(strain, back, 7);
+  return w.length < kProgressMinWeekDays ? null : _mean(w) * 7;
+}
+
+/// Your own usual weekly strain from the last 28 days. Null under
+/// [kProgressLoadMinDays] present days.
+double? hsUsualWeeklyStrain(List<double?> strain, int back) {
+  final w = hsWindow(strain, back, 28);
+  return w.length < kProgressLoadMinDays ? null : _mean(w) * 7;
+}
+
+/// Progress as it stood [back] days ago (0 = today). Today's band is used for
+/// the past too, since the stored bands are not dated.
+HsProgress hsProgressAt(
+  HsProgressSeries s,
+  int back, {
+  HsProgressWeights weights = const HsProgressWeights(),
+}) {
+  final rec = back < s.recovery.length
+      ? s.recovery[s.recovery.length - 1 - back]
+      : null;
+  final usual = hsUsualWeeklyStrain(s.strain, back);
+  final presentDays = hsWindow(s.strain, back, 28).length;
+  final load = hsLoadPart(hsWeeklyStrain(s.strain, back), usual, presentDays);
+
+  HsBandReading? reading(List<double?> v, UsualRange? band) {
+    final w = hsWindow(v, back, 7);
+    if (band == null || w.length < kProgressMinReadingDays) return null;
+    return (value: _mean(w), lo: band.lo, hi: band.hi);
+  }
+
+  final sleep = hsWindow(s.sleepMin, back, 7);
+  final health = hsHealthPart(
+    restingHr: reading(s.rhr, s.rhrBand),
+    hrv: reading(s.hrv, s.hrvBand),
+    sleepHours7: sleep.length < kProgressMinWeekDays ? null : _mean(sleep) / 60,
+    // Bedtime is not a stored series yet, so regularity is not scored.
+  );
+  return hsProgress(
+    recovery: hsRecoveryPart(rec),
+    load: load,
+    health: health,
+    weights: weights,
+  );
+}
