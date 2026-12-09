@@ -101,6 +101,7 @@ class StartCard extends StatelessWidget {
       onTap: onTap,
       semanticLabel: label.toLowerCase(),
       child: GuideBox(card: true, child: ClipRect(
+        clipBehavior: flat ? Clip.none : Clip.hardEdge,
         child: Container(
           // A FLOOR, not a fixed height, so the copy can grow.
           constraints: const BoxConstraints(minHeight: 190),
