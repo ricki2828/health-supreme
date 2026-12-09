@@ -17,13 +17,14 @@ import '../ui2/trend.dart' show UsualRange;
 const String kHsMono = 'JetBrains Mono';
 
 TextStyle hsMonoLabel(Color color) => TextStyle(
-    fontFamily: kHsMono,
-    fontFamilyFallback: const ['Schibsted Grotesk', 'Manrope'],
-    fontSize: 10.5,
-    height: 1,
-    fontWeight: FontWeight.w500,
-    letterSpacing: 10.5 * .14,
-    color: color);
+  fontFamily: kHsMono,
+  fontFamilyFallback: const ['Schibsted Grotesk', 'Manrope'],
+  fontSize: 10.5,
+  height: 1,
+  fontWeight: FontWeight.w500,
+  letterSpacing: 10.5 * .14,
+  color: color,
+);
 
 const double _pad = 14, _bottom = 26, _top = 12;
 
@@ -32,7 +33,9 @@ const double _pad = 14, _bottom = 26, _top = 12;
 int? hsSnapSlot(List<double?> slots, double x, double width) {
   if (slots.isEmpty) return null;
   final span = width - 2 * _pad;
-  final raw = slots.length == 1 ? 0 : ((x - _pad) / span * (slots.length - 1)).round();
+  final raw = slots.length == 1
+      ? 0
+      : ((x - _pad) / span * (slots.length - 1)).round();
   final at = raw.clamp(0, slots.length - 1);
   for (var d = 0; d < slots.length; d++) {
     if (at - d >= 0 && slots[at - d] != null) return at - d;
@@ -86,18 +89,24 @@ class HsTrendChart extends StatefulWidget {
 
 class _HsTrendChartState extends State<HsTrendChart>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  late final AnimationController _draw =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1000));
-  late final AnimationController _pulse =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
+  late final AnimationController _draw = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1000),
+  );
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  );
   bool _reduce = false, _started = false, _resumed = true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _resumed = SchedulerBinding.instance.lifecycleState != AppLifecycleState.paused &&
-        SchedulerBinding.instance.lifecycleState != AppLifecycleState.inactive &&
+    _resumed =
+        SchedulerBinding.instance.lifecycleState != AppLifecycleState.paused &&
+        SchedulerBinding.instance.lifecycleState !=
+            AppLifecycleState.inactive &&
         SchedulerBinding.instance.lifecycleState != AppLifecycleState.hidden;
   }
 
@@ -162,43 +171,45 @@ class _HsTrendChartState extends State<HsTrendChart>
   @override
   Widget build(BuildContext context) {
     final p = P.of(context);
-    return LayoutBuilder(builder: (c, box) {
-      final w = box.maxWidth;
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (d) => _pick(d.localPosition, w),
-        onHorizontalDragStart: (d) {
-          _last = widget.selected;
-          _pick(d.localPosition, w);
-        },
-        onHorizontalDragUpdate: (d) => _pick(d.localPosition, w),
-        child: Semantics(
-          label: 'Trend chart. Drag to read each night.',
-          child: SizedBox(
-            width: w,
-            height: widget.height,
-            child: AnimatedBuilder(
-              animation: Listenable.merge([_draw, _pulse]),
-              builder: (c, _) => CustomPaint(
-                painter: _TrendPainter(
-                  slots: widget.slots,
-                  band: widget.band,
-                  color: widget.color,
-                  selected: widget.selected,
-                  draw: Curves.easeOutCubic.transform(_draw.value),
-                  pulse: _pulse.value,
-                  animatePulse: !_reduce && _resumed,
-                  ink: p.ink,
-                  card: p.card,
-                  label: hsMonoLabel(p.ink3),
-                  startLabel: widget.startLabel,
+    return LayoutBuilder(
+      builder: (c, box) {
+        final w = box.maxWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) => _pick(d.localPosition, w),
+          onHorizontalDragStart: (d) {
+            _last = widget.selected;
+            _pick(d.localPosition, w);
+          },
+          onHorizontalDragUpdate: (d) => _pick(d.localPosition, w),
+          child: Semantics(
+            label: 'Trend chart. Drag to read each night.',
+            child: SizedBox(
+              width: w,
+              height: widget.height,
+              child: AnimatedBuilder(
+                animation: Listenable.merge([_draw, _pulse]),
+                builder: (c, _) => CustomPaint(
+                  painter: _TrendPainter(
+                    slots: widget.slots,
+                    band: widget.band,
+                    color: widget.color,
+                    selected: widget.selected,
+                    draw: Curves.easeOutCubic.transform(_draw.value),
+                    pulse: _pulse.value,
+                    animatePulse: !_reduce && _resumed,
+                    ink: p.ink,
+                    card: p.card,
+                    label: hsMonoLabel(p.ink3),
+                    startLabel: widget.startLabel,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 }
 
@@ -228,7 +239,7 @@ class _TrendPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final vals = [for (final v in slots) if (v != null) v];
+    final vals = [for (final v in slots) ?v];
     if (vals.isEmpty) return;
     var lo = vals.reduce(math.min), hi = vals.reduce(math.max);
     final b = band;
@@ -241,15 +252,28 @@ class _TrendPainter extends CustomPainter {
     hi += room;
     final w = size.width, h = size.height;
     final base = h - _bottom;
-    double x(int i) =>
-        slots.length == 1 ? w / 2 : _pad + i * (w - 2 * _pad) / (slots.length - 1);
+    double x(int i) => slots.length == 1
+        ? w / 2
+        : _pad + i * (w - 2 * _pad) / (slots.length - 1);
     double y(double v) => base - (v - lo) / (hi - lo) * (base - _top);
 
     // Your usual range, shaded behind the line.
     if (b != null) {
-      final r = RRect.fromLTRBR(_pad, y(b.hi), w - _pad, y(b.lo), const Radius.circular(8));
+      final r = RRect.fromLTRBR(
+        _pad,
+        y(b.hi),
+        w - _pad,
+        y(b.lo),
+        const Radius.circular(8),
+      );
       canvas.drawRRect(r, Paint()..color = color.withValues(alpha: .16));
-      _text(canvas, 'YOUR USUAL RANGE', Offset(w - _pad - 4, y(b.lo) - 6), right: true, up: true);
+      _text(
+        canvas,
+        'YOUR USUAL RANGE',
+        Offset(w - _pad - 4, y(b.lo) - 6),
+        right: true,
+        up: true,
+      );
     }
 
     // Runs of consecutive readings; gaps are bridged with a dashed line.
@@ -275,7 +299,11 @@ class _TrendPainter extends CustomPainter {
     final solid = Path(), fill = Path();
     for (final r in runs) {
       if (r.length == 1) {
-        canvas.drawCircle(Offset(x(r.first), y(slots[r.first]!)), 2.5, Paint()..color = color);
+        canvas.drawCircle(
+          Offset(x(r.first), y(slots[r.first]!)),
+          2.5,
+          Paint()..color = color,
+        );
         continue;
       }
       final path = Path()..moveTo(x(r.first), y(slots[r.first]!));
@@ -296,19 +324,24 @@ class _TrendPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(0, 0, w * draw, h));
     canvas.drawPath(
-        fill,
-        Paint()
-          ..shader = LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [color.withValues(alpha: .30), color.withValues(alpha: 0)])
-              .createShader(Rect.fromLTWH(0, _top, w, base - _top)));
+      fill,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [color.withValues(alpha: .30), color.withValues(alpha: 0)],
+        ).createShader(Rect.fromLTWH(0, _top, w, base - _top)),
+    );
     for (final PathMetric m in solid.computeMetrics()) {
       canvas.drawPath(m.extractPath(0, m.length), line);
     }
     for (var k = 0; k + 1 < runs.length; k++) {
-      _dashed(canvas, Offset(x(runs[k].last), y(slots[runs[k].last]!)),
-          Offset(x(runs[k + 1].first), y(slots[runs[k + 1].first]!)), dash);
+      _dashed(
+        canvas,
+        Offset(x(runs[k].last), y(slots[runs[k].last]!)),
+        Offset(x(runs[k + 1].first), y(slots[runs[k + 1].first]!)),
+        dash,
+      );
     }
     canvas.restore();
 
@@ -317,33 +350,50 @@ class _TrendPainter extends CustomPainter {
     if (lastI == slots.length - 1) {
       final c = Offset(x(lastI), y(slots[lastI]!));
       final t = animatePulse ? math.sin(pulse * math.pi) : 0.0;
-      canvas.drawCircle(c, 4 + 5 * t, Paint()..color = color.withValues(alpha: 1 - .8 * t));
+      canvas.drawCircle(
+        c,
+        4 + 5 * t,
+        Paint()..color = color.withValues(alpha: 1 - .8 * t),
+      );
       canvas.drawCircle(c, 4, Paint()..color = color);
     }
 
     final s = selected;
     if (s != null && s >= 0 && s < slots.length && slots[s] != null) {
       final cx = x(s);
-      _dashed(canvas, Offset(cx, 10), Offset(cx, base),
-          Paint()
-            ..color = ink.withValues(alpha: .25)
-            ..strokeWidth = 1.5,
-          on: 3, off: 4);
+      _dashed(
+        canvas,
+        Offset(cx, 10),
+        Offset(cx, base),
+        Paint()
+          ..color = ink.withValues(alpha: .25)
+          ..strokeWidth = 1.5,
+        on: 3,
+        off: 4,
+      );
       final c = Offset(cx, y(slots[s]!));
       canvas.drawCircle(c, 6, Paint()..color = card);
       canvas.drawCircle(
-          c,
-          6,
-          Paint()
-            ..color = color
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 3);
+        c,
+        6,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3,
+      );
     }
     _text(canvas, startLabel, Offset(_pad, h - 6), up: true);
     _text(canvas, 'TODAY', Offset(w - _pad, h - 6), right: true, up: true);
   }
 
-  void _dashed(Canvas canvas, Offset a, Offset b, Paint paint, {double on = 4, double off = 4}) {
+  void _dashed(
+    Canvas canvas,
+    Offset a,
+    Offset b,
+    Paint paint, {
+    double on = 4,
+    double off = 4,
+  }) {
     final len = (b - a).distance;
     if (len == 0) return;
     final dir = (b - a) / len;
@@ -352,11 +402,18 @@ class _TrendPainter extends CustomPainter {
     }
   }
 
-  void _text(Canvas canvas, String t, Offset at, {bool right = false, bool up = false}) {
+  void _text(
+    Canvas canvas,
+    String t,
+    Offset at, {
+    bool right = false,
+    bool up = false,
+  }) {
     if (t.isEmpty) return;
     final tp = TextPainter(
-        text: TextSpan(text: t, style: label), textDirection: TextDirection.ltr)
-      ..layout();
+      text: TextSpan(text: t, style: label),
+      textDirection: TextDirection.ltr,
+    )..layout();
     canvas.drawLabel(tp, at, right: right, up: up);
   }
 
@@ -373,6 +430,13 @@ class _TrendPainter extends CustomPainter {
 }
 
 extension on Canvas {
-  void drawLabel(TextPainter tp, Offset at, {required bool right, required bool up}) =>
-      tp.paint(this, Offset(right ? at.dx - tp.width : at.dx, up ? at.dy - tp.height : at.dy));
+  void drawLabel(
+    TextPainter tp,
+    Offset at, {
+    required bool right,
+    required bool up,
+  }) => tp.paint(
+    this,
+    Offset(right ? at.dx - tp.width : at.dx, up ? at.dy - tp.height : at.dy),
+  );
 }
