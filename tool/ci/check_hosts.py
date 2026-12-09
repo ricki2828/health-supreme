@@ -35,6 +35,11 @@ FONT_JUNK = (
     # Two neighbouring records run together in the UTF-16 pass.
     ('www.jetbrains.comhttps',
      'packages/gpt_markdown/lib/fonts/JetBrainsMono-Regular.ttf'),
+    # Mono label face: licence and maker URLs in the name table, run together.
+    ('openfontlicense.orghttps',
+     'assets/fonts/JetBrainsMono/JetBrainsMono-Medium.ttf'),
+    ('www.jetbrains.comthis',
+     'assets/fonts/JetBrainsMono/JetBrainsMono-Medium.ttf'),
     ('schibsted.comhttps',
      'assets/fonts/SchibstedGrotesk/SchibstedGrotesk-Variable.ttf'),
 ) + tuple(

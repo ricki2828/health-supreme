@@ -26,6 +26,7 @@ import '../../l10n/app_localizations.dart';
 import '../../models/metric.dart';
 import '../../models/payloads.dart' show todayHeadlineOf;
 import '../../state/app_state.dart';
+import '../../hs/trend_page.dart' show hsMetricScreen;
 import '../profile/profile.dart' show ProfileAvatar;
 import '../profile/wearable_numbers.dart'
     show WearableCells, kHealthWearableRows;
@@ -765,7 +766,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
           unit: unit,
           series: series,
           rising: rising,
-          onTap: () => go(c, MetricDetail(metricKey))));
+          onTap: () => go(c, hsMetricScreen(metricKey))));
     }
 
     // Five of these rows come off the overnight block, and `getToday` holds
@@ -1129,7 +1130,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
         dayOf: (i) => prettyDay(
             dayLabelOf(DateTime(n.year, n.month, n.day - (win.length - 1 - i))),
             l),
-        onTap: () => go(c, MetricDetail(metricKey)),
+        onTap: () => go(c, hsMetricScreen(metricKey)),
       );
     }
 
@@ -1508,7 +1509,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
                           uiText(c, s.title),
                           '',
                           sub: _rowBlurb(l, r.key, r.blurb),
-                          onTap: () => go(c, MetricDetail(r.key)),
+                          onTap: () => go(c, hsMetricScreen(r.key)),
                         );
                       },
                     ),
