@@ -522,8 +522,9 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost> {
   void initState() {
     super.initState();
     _s = widget.series;
-    if (_s == null)
+    if (_s == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    }
   }
 
   Future<void> _load() async {

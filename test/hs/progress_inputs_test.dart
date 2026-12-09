@@ -70,7 +70,7 @@ void main() {
   });
 
   test('delta is today against seven days ago', () {
-    final rec = <double?>[...flat(32, 60), ...flat(8, 80)];
+    final rec = <double?>[...flat(33, 60), ...flat(7, 80)];
     final s = HsProgressSeries(
       recovery: rec,
       strain: flat(40, 10),
