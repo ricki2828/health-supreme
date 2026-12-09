@@ -87,7 +87,7 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
         const SizedBox(height: S.x3),
         Container(
           padding: const EdgeInsets.all(S.x4),
-          decoration: const BoxDecoration(color: _lilac, borderRadius: R.rLg),
+          decoration: const BoxDecoration(color: _lilac, borderRadius: R.rLg, boxShadow: kLedgerShadowCard),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -243,7 +243,7 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
 
   Widget _card(OverlayTheme t, List<Widget> children) => Container(
         padding: const EdgeInsets.all(S.x4),
-        decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg),
+        decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg, boxShadow: kLedgerShadowCard),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
       );
 

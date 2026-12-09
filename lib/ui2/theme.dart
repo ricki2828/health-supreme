@@ -128,6 +128,13 @@ class C {
   ];
 }
 
+/// Ledger light `shadowCard` (spec v2 section 1): 0 1 3 rgba(20,22,27,.08),
+/// 0 6 16 rgba(20,22,27,.04). White on `bg` is only 1.09:1, so cards and heroes need it.
+const List<BoxShadow> kLedgerShadowCard = [
+  BoxShadow(color: Color(0x1414161B), blurRadius: 3, offset: Offset(0, 1)),
+  BoxShadow(color: Color(0x0A14161B), blurRadius: 16, offset: Offset(0, 6)),
+];
+
 /// ── SURFACES + LEGIBLE INK ────────────────────────────────────────────────
 ///
 /// Brightness-resolved. `P.of(context)` in every build method.
@@ -204,13 +211,7 @@ class P {
       ];
     }
     // Ledger light: shadowCard at every level (white on bg is only 1.09:1).
-    if (kHsDarkOnly) {
-      const ink = Color(0xFF14161B);
-      return [
-        BoxShadow(color: ink.withValues(alpha: .08), blurRadius: 3, offset: const Offset(0, 1)),
-        BoxShadow(color: ink.withValues(alpha: .04), blurRadius: 16, offset: const Offset(0, 6)),
-      ];
-    }
+    if (kHsDarkOnly) return kLedgerShadowCard;
     return [
       BoxShadow(
         color: C.n900.withValues(alpha: .04 + level * .015),

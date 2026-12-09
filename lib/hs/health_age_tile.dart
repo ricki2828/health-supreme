@@ -5,11 +5,11 @@ library;
 import 'package:flutter/material.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
-import '../ui2/theme.dart' show P;
+import '../ui2/theme.dart' show P, kLedgerShadowCard;
 
 const _ink = Color(0xFF13101D), _lilac = Color(0xFFDFD6FA);
-const _cyan = Color(0xFF19E6FF), _amber = Color(0xFFF5B041);
-const _self = Color(0xFFBFA8F0), _slate = Color(0xFF565C6B);
+const _cyan = Color(0xFF12799F), _amber = Color(0xFFBE8500);
+const _self = Color(0xFF7A5FD6), _slate = Color(0xFF565C6B);
 
 TextStyle _text(double size, [FontWeight w = FontWeight.w500, Color c = _ink]) =>
     TextStyle(fontSize: size, fontWeight: w, color: c, height: 1.3);
@@ -98,7 +98,7 @@ class HsHealthAgeTile extends StatelessWidget {
             width: double.infinity,
             padding: framed ? const EdgeInsets.all(22) : EdgeInsets.zero,
             decoration: framed
-                ? BoxDecoration(color: _lilac, borderRadius: BorderRadius.circular(24))
+                ? BoxDecoration(color: _lilac, borderRadius: BorderRadius.circular(24), boxShadow: kLedgerShadowCard)
                 : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

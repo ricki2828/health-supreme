@@ -141,7 +141,7 @@ class _HsTodayHeroState extends State<HsTodayHero> with WidgetsBindingObserver {
           child: Container(
             width: double.infinity,
             padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(color: kHsHero, borderRadius: BorderRadius.circular(24)),
+            decoration: BoxDecoration(color: kHsHero, borderRadius: BorderRadius.circular(24), boxShadow: kLedgerShadowCard),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
