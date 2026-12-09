@@ -45,12 +45,17 @@ class HealthProfileSnapshot {
   final String? sex;
 
   bool get isEmpty =>
-      weightKg == null && heightCm == null && ageYears == null && sex == null;
+      weightKg == null &&
+      heightCm == null &&
+      ageYears == null &&
+      sex == null &&
+      bodyFatPct == null;
 
   /// Field names that were found, for a "read your weight and height" message
   /// that says what actually happened.
   List<String> get found => [
     if (weightKg != null) 'weight',
+    if (bodyFatPct != null) 'body fat',
     if (heightCm != null) 'height',
     if (ageYears != null) 'age',
     if (sex != null) 'sex',
@@ -75,6 +80,9 @@ Map<String, dynamic> mergeHealthProfile(
   final out = Map<String, dynamic>.from(existing ?? const {});
   if (snap.weightKg != null) out['weight_kg'] = snap.weightKg;
   if (snap.heightCm != null) out['height_cm'] = snap.heightCm;
+  // Body fat drifts like weight, so the store wins; no reading keeps whatever
+  // the user typed. Never zero-filled.
+  if (snap.bodyFatPct != null) out['body_fat_pct'] = snap.bodyFatPct;
   if (snap.ageYears != null && out['age'] == null) out['age'] = snap.ageYears;
   if (snap.sex != null && out['sex'] == null) out['sex'] = snap.sex;
   return out;
@@ -91,6 +99,7 @@ List<String> healthProfileChanges(
   final after = mergeHealthProfile(existing, snap);
   const labels = {
     'weight_kg': 'weight',
+    'body_fat_pct': 'body fat',
     'height_cm': 'height',
     'age': 'age',
     'sex': 'sex',
@@ -114,6 +123,7 @@ class HealthProfileImporter {
   List<HealthDataType> get types => [
     HealthDataType.WEIGHT,
     HealthDataType.HEIGHT,
+    HealthDataType.BODY_FAT_PERCENTAGE,
     if (_isApple) ...[HealthDataType.GENDER, HealthDataType.BIRTH_DATE],
   ];
 
@@ -237,7 +247,16 @@ class HealthProfileImporter {
       if (raw == 2) sex = 'm';
     }
 
+    // The plugin reports BODY_FAT_PERCENTAGE as a percent on both platforms
+    // (Health Connect BodyFatRecord.percentage; HealthKit percent unit). A
+    // fraction such as 0.2 would fall under the floor and be dropped, not
+    // scaled: guessing the unit is how a 20% reading becomes 0.2%.
+    final fat = numeric(HealthDataType.BODY_FAT_PERCENTAGE);
+
     return HealthProfileSnapshot(
+      bodyFatPct: (fat != null && fat.isFinite && fat >= 2 && fat <= 70)
+          ? fat
+          : null,
       // Bounds are a sanity floor on a value being adopted without review, not
       // a claim about human bodies: a zero or a wildly out-of-range reading is
       // a bad record, and it would land straight in the calorie formula.
