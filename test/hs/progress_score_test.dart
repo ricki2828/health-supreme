@@ -117,7 +117,8 @@ void main() {
       const rhr = (value: 52.0, lo: 50.0, hi: 60.0);
       expect(hsBandScore(rhr, HsGood.lower), 100);
       expect(hsBandScore((value: 40.0, lo: 50.0, hi: 60.0), HsGood.lower), 100);
-      expect(hsBandScore((value: 65.0, lo: 50.0, hi: 60.0), HsGood.lower), 0);
+      expect(hsBandScore((value: 65.0, lo: 50.0, hi: 60.0), HsGood.lower), 50);
+      expect(hsBandScore((value: 70.0, lo: 50.0, hi: 60.0), HsGood.lower), 0);
       expect(
         hsBandScore((value: 1.0, lo: 5.0, hi: 5.0), HsGood.higher),
         isNull,

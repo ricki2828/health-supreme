@@ -46,10 +46,11 @@ class HsLoadCurve {
   double score(double ratio) {
     if (!ratio.isFinite || ratio < 0) return double.nan;
     if (ratio >= lo && ratio <= hi) return 100;
-    if (ratio < lo)
+    if (ratio < lo) {
       return (100 * (ratio - zeroBelow) / (lo - zeroBelow))
           .clamp(0, 100)
           .toDouble();
+    }
     return (100 * (zeroAbove - ratio) / (zeroAbove - hi))
         .clamp(0, 100)
         .toDouble();
@@ -67,7 +68,7 @@ double? _clean(double? v) => (v == null || !v.isFinite) ? null : v;
 /// Recovery is already 0-100.
 double? hsRecoveryPart(double? recovery) {
   final r = _clean(recovery);
-  return r == null ? null : r.clamp(0, 100).toDouble();
+  return r?.clamp(0, 100).toDouble();
 }
 
 /// Load: [acute7] is the last 7 days of strain, [usualWeekly] your own 28-day
@@ -84,8 +85,9 @@ double? hsLoadPart(
       u == null ||
       u <= 0 ||
       a < 0 ||
-      historyDays < kProgressLoadMinDays)
+      historyDays < kProgressLoadMinDays) {
     return null;
+  }
   final s = curve.score(a / u);
   return s.isNaN ? null : s;
 }
