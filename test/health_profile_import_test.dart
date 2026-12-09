@@ -89,10 +89,7 @@ void main() {
       // nothing still exercises the window calculation.
       return importer.read(now: DateTime(2026, 8, 9)).then((_) {
         expect(windows, hasLength(1));
-        expect(
-          windows.single.$2.difference(windows.single.$1).inDays,
-          30,
-        );
+        expect(windows.single.$2.difference(windows.single.$1).inDays, 30);
       });
     });
 
@@ -222,10 +219,10 @@ void main() {
     });
 
     test('weight and height are overwritten — that is the point', () {
-      final out = mergeHealthProfile(
-        {'weight_kg': 80.0, 'height_cm': 175.0},
-        snap,
-      );
+      final out = mergeHealthProfile({
+        'weight_kg': 80.0,
+        'height_cm': 175.0,
+      }, snap);
       expect(out['weight_kg'], 74);
       expect(out['height_cm'], 178);
     });
@@ -239,10 +236,10 @@ void main() {
     });
 
     test('an absent field never clears an existing one', () {
-      final out = mergeHealthProfile(
-        {'weight_kg': 80.0, 'age': 40},
-        const HealthProfileSnapshot(heightCm: 178),
-      );
+      final out = mergeHealthProfile({
+        'weight_kg': 80.0,
+        'age': 40,
+      }, const HealthProfileSnapshot(heightCm: 178));
       expect(out['weight_kg'], 80.0);
       expect(out['age'], 40);
       expect(out['height_cm'], 178);
@@ -278,24 +275,21 @@ void main() {
     test('is empty when the profile already matches', () {
       // Otherwise the UI would report an import that did nothing.
       expect(
-        healthProfileChanges(
-          {'weight_kg': 74.0},
-          const HealthProfileSnapshot(weightKg: 74),
-        ),
+        healthProfileChanges({
+          'weight_kg': 74.0,
+        }, const HealthProfileSnapshot(weightKg: 74)),
         isEmpty,
       );
     });
   });
-
 
   test('Android declares the read permissions the import needs', () {
     // Health Connect silently returns NOTHING for an undeclared permission
     // rather than failing, so a missing line here is indistinguishable from an
     // empty health store — the import would just never work on Android and
     // nobody would know why.
-    final manifest = File(
-      'android/app/src/main/AndroidManifest.xml',
-    ).readAsStringSync();
+    final manifest = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
     for (final perm in ['READ_WEIGHT', 'READ_HEIGHT']) {
       expect(
         manifest,
@@ -308,5 +302,75 @@ void main() {
     // here is never exported (that source is `observation`, not the profile).
     expect(manifest, isNot(contains('android.permission.health.WRITE_HEIGHT')));
     expect(manifest, contains('android.permission.health.WRITE_WEIGHT'));
+  });
+
+  group('body fat (read, with a manual fallback)', () {
+    final now = DateTime(2026, 12, 9, 12);
+    HealthProfileSnapshot snap(List<HealthDataPoint> pts) =>
+        HealthProfileImporter(isApple: false).snapshotFrom(pts, now: now);
+
+    test('both platforms request BODY_FAT_PERCENTAGE', () {
+      for (final apple in [true, false]) {
+        expect(
+          HealthProfileImporter(isApple: apple).types,
+          contains(HealthDataType.BODY_FAT_PERCENTAGE),
+        );
+      }
+    });
+
+    test('newest reading wins and is kept as a percentage', () {
+      final s = snap([
+        _point(HealthDataType.BODY_FAT_PERCENTAGE, 21.0, DateTime(2026, 12, 1)),
+        _point(HealthDataType.BODY_FAT_PERCENTAGE, 19.5, DateTime(2026, 12, 8)),
+      ]);
+      expect(s.bodyFatPct, 19.5);
+      expect(s.found, contains('body fat'));
+    });
+
+    test('implausible values are dropped, never clamped', () {
+      for (final v in [0, 1.5, 0.2, 80, 100, double.nan]) {
+        expect(
+          snap([
+            _point(
+              HealthDataType.BODY_FAT_PERCENTAGE,
+              v,
+              DateTime(2026, 12, 8),
+            ),
+          ]).bodyFatPct,
+          isNull,
+          reason: '$v',
+        );
+      }
+    });
+
+    test('a fraction (0.2) is not read as a percentage', () {
+      expect(
+        snap([
+          _point(
+            HealthDataType.BODY_FAT_PERCENTAGE,
+            0.2,
+            DateTime(2026, 12, 8),
+          ),
+        ]).bodyFatPct,
+        isNull,
+      );
+    });
+
+    test('merge: store wins; absent reading keeps the manual value', () {
+      final withStore = mergeHealthProfile({
+        'body_fat_pct': 25.0,
+      }, const HealthProfileSnapshot(bodyFatPct: 19.5));
+      expect(withStore['body_fat_pct'], 19.5);
+      final without = mergeHealthProfile({
+        'body_fat_pct': 25.0,
+      }, const HealthProfileSnapshot());
+      expect(without['body_fat_pct'], 25.0);
+      expect(
+        healthProfileChanges({
+          'body_fat_pct': 19.5,
+        }, const HealthProfileSnapshot(bodyFatPct: 19.5)),
+        isEmpty,
+      );
+    });
   });
 }

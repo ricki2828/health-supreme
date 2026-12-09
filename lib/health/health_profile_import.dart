@@ -28,7 +28,11 @@ class HealthProfileSnapshot {
     this.heightCm,
     this.ageYears,
     this.sex,
+    this.bodyFatPct,
   });
+
+  /// Body fat as a percentage of body mass (0-100), as the store recorded it.
+  final double? bodyFatPct;
 
   final double? weightKg;
   final double? heightCm;
