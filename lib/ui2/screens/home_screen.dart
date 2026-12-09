@@ -1,3 +1,4 @@
+import '../../hs/today_progress.dart' show HsTodayProgressHost;
 import '../../hs/caps_text.dart';
 import '../../l10n/date_text.dart';
 // HOME — decision-oriented. "What matters today?"
@@ -2629,6 +2630,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // diagnostic used to go nowhere but a Firebase breadcrumb. It belongs
         // one tap away, on the Readiness screen: a wall of per-input
         // diagnostics on Home makes the app read as broken.
+        if (kHsDarkOnly && isToday) const HsTodayProgressHost(),
         HsTodayHero(
           healthAge: isToday,
           figures: kHsDarkOnly ? _heroFigures(c, d, isToday: isToday) : const [],
