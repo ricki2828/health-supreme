@@ -88,8 +88,11 @@ void main() {
       final g = await t.startGesture(
         t.getTopLeft(find.byType(HsTrendChart)) + const Offset(20, 100),
       );
-      await g.moveBy(const Offset(200, 0));
-      await t.pump(const Duration(milliseconds: 50));
+      // The first pick has nothing before it, so it never ticks; later moves do.
+      for (var k = 0; k < 3; k++) {
+        await g.moveBy(const Offset(60, 0));
+        await t.pump(const Duration(milliseconds: 50));
+      }
       await g.up();
       expect(sel, isNotNull);
       expect(sel!, greaterThan(5), reason: 'the cursor followed the finger');
