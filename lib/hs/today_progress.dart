@@ -142,7 +142,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                           fontSize: 104,
                           height: .92,
                           fontWeight: FontWeight.w800,
-                          color: p.ink,
+                          color: shown == null ? p.ink3 : p.ink,
                         ),
                       ),
                     ),
@@ -222,17 +222,11 @@ class _HsTodayProgressState extends State<HsTodayProgress>
         children: [
           for (final s in v.sentence) ...[
             if (s.dot != null)
-              WidgetSpan(
-                alignment: PlaceholderAlignment.middle,
-                child: Container(
-                  width: 20,
-                  height: 20,
-                  margin: const EdgeInsets.only(right: 5),
-                  decoration: BoxDecoration(
-                    color: Color(s.dot!),
-                    shape: BoxShape.circle,
-                  ),
-                ),
+              // A glyph, not a widget: a WidgetSpan can be left at the end of a line,
+              // away from its words. The no-break space keeps dot and word together.
+              TextSpan(
+                text: '\u25CF\u00A0',
+                style: base.copyWith(color: Color(s.dot!), fontSize: 20),
               ),
             TextSpan(
               text: s.text,
@@ -307,12 +301,17 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                           children: [
                             SizedBox(
                               width: labelW,
-                              child: Text(
-                                r.label,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  r.label,
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ),

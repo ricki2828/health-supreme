@@ -16,6 +16,7 @@ List<double?> wave(
   double mid,
   double amp, {
   Set<int> gaps = const {},
+  bool nullLast = false,
   double? last,
 }) => [
   for (var i = 0; i < n; i++)
@@ -23,11 +24,18 @@ List<double?> wave(
       null
     else
       mid + amp * math.sin(i / 3.0) + ((i * 7) % 5 - 2),
-]..[n - 1] = last ?? mid;
+]..[n - 1] = nullLast ? null : (last ?? mid);
 
 HsProgressSeries series({int n = 40, bool recoveryToday = true}) =>
     HsProgressSeries(
-      recovery: wave(n, 66, 8, gaps: {3, 12}, last: recoveryToday ? 68 : null),
+      recovery: wave(
+        n,
+        66,
+        8,
+        gaps: {3, 12},
+        last: 68,
+        nullLast: !recoveryToday,
+      ),
       strain: wave(n, 10, 3, gaps: {1, 5}),
       rhr: wave(n, 55, 2),
       hrv: wave(n, 60, 6),
