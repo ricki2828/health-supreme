@@ -120,7 +120,7 @@ class _HsTrendPageState extends State<HsTrendPage> {
       ranges.length - 1,
     );
     final days = ranges[ri].days == 0 ? span : ranges[ri].days;
-    final slots = denseDays(d.series, days);
+    final slots = _slotsFor(d, days);
     final band = usualRangeFor(
       widget.metricKey,
       valuesOf(d.series),
@@ -244,6 +244,21 @@ class _HsTrendPageState extends State<HsTrendPage> {
         ),
       ],
     );
+  }
+
+  // The same list object until the range or the data changes: the chart
+  // redraws on a new list, so rebuilding one per scrub would replay draw-on.
+  List<double?>? _memo;
+  MetricData? _memoData;
+  int _memoDays = -1;
+
+  List<double?> _slotsFor(MetricData d, int days) {
+    if (_memo == null || !identical(_memoData, d) || _memoDays != days) {
+      _memo = denseDays(d.series, days);
+      _memoData = d;
+      _memoDays = days;
+    }
+    return _memo!;
   }
 
   int _defaultRange(List<HsRange> r) {
