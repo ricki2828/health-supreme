@@ -129,7 +129,10 @@ class _HsTrendChartState extends State<HsTrendChart>
   void didUpdateWidget(HsTrendChart old) {
     super.didUpdateWidget(old);
     // A new range draws on again; moving the cursor does not.
-    if (!identical(old.slots, widget.slots) && !_reduce) _draw.forward(from: 0);
+    if (!identical(old.slots, widget.slots)) {
+      _last = null; // a new range: the old cursor slot means nothing
+      if (!_reduce) _draw.forward(from: 0);
+    }
   }
 
   @override
@@ -177,10 +180,7 @@ class _HsTrendChartState extends State<HsTrendChart>
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (d) => _pick(d.localPosition, w),
-          onHorizontalDragStart: (d) {
-            _last = widget.selected;
-            _pick(d.localPosition, w);
-          },
+          onHorizontalDragStart: (d) => _pick(d.localPosition, w),
           onHorizontalDragUpdate: (d) => _pick(d.localPosition, w),
           child: Semantics(
             label: 'Trend chart. Drag to read each night.',
