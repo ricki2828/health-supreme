@@ -65,7 +65,7 @@ class ThemeController extends ChangeNotifier {
 
   /// The brightness actually being rendered.
   Brightness get effective => switch (_choice) {
-        _ when kHsDarkOnly => Brightness.dark,
+        _ when kHsDarkOnly => Brightness.light,
         AppThemeChoice.light => Brightness.light,
         AppThemeChoice.dark => Brightness.dark,
         AppThemeChoice.system => _platform,
@@ -126,7 +126,7 @@ class ThemeController extends ChangeNotifier {
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-      systemNavigationBarColor: AppColors.bg,
+      systemNavigationBarColor: kHsDarkOnly ? const Color(0xFFF6F5F1) : AppColors.bg,
       systemNavigationBarIconBrightness:
           isDark ? Brightness.light : Brightness.dark,
     ));

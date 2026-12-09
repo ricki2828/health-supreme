@@ -5,9 +5,11 @@ library;
 import 'package:flutter/material.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import '../ui2/theme.dart' show P, kLedgerShadowCard;
+
 const _ink = Color(0xFF13101D), _lilac = Color(0xFFDFD6FA);
-const _cyan = Color(0xFF19E6FF), _amber = Color(0xFFF5B041);
-const _self = Color(0xFFBFA8F0), _slate = Color(0xFF565C6B);
+const _cyan = Color(0xFF12799F), _amber = Color(0xFFBE8500);
+const _self = Color(0xFF7A5FD6), _slate = Color(0xFF565C6B);
 
 TextStyle _text(double size, [FontWeight w = FontWeight.w500, Color c = _ink]) =>
     TextStyle(fontSize: size, fontWeight: w, color: c, height: 1.3);
@@ -96,7 +98,7 @@ class HsHealthAgeTile extends StatelessWidget {
             width: double.infinity,
             padding: framed ? const EdgeInsets.all(22) : EdgeInsets.zero,
             decoration: framed
-                ? BoxDecoration(color: _lilac, borderRadius: BorderRadius.circular(24))
+                ? BoxDecoration(color: _lilac, borderRadius: BorderRadius.circular(24), boxShadow: kLedgerShadowCard)
                 : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -184,7 +186,7 @@ class HsHealthAgeTile extends StatelessWidget {
 }
 
 Future<void> showHsWhy(BuildContext context, HealthAge h, Map<String, String> sources) {
-  const surface = Color(0xFF111318), ink = Color(0xFFF1F5F9);
+  final p = P.of(context), surface = p.card2, ink = p.ink;
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -210,7 +212,7 @@ Future<void> showHsWhy(BuildContext context, HealthAge h, Map<String, String> so
                           Text(factorName(f.key), style: _text(15, FontWeight.w500, ink)),
                           if (f.key == 'vo2' && f.status != FactorStatus.missing)
                             if (hsVo2From(sources[kHsVo2AsOf], h.computedOn) case final from?)
-                              Text(from, style: _text(12, FontWeight.w500, const Color(0xFF9AA1AD))),
+                              Text(from, style: _text(12, FontWeight.w500, p.ink3)),
                         ],
                       ),
                     ),
@@ -243,12 +245,12 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: 104,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(color: const Color(0xFF181C24), borderRadius: BorderRadius.circular(10)),
+        decoration: BoxDecoration(color: P.of(context).card, borderRadius: BorderRadius.circular(10)),
         child: Row(
           children: [
             Container(width: 7, height: 7, decoration: BoxDecoration(color: chip.dot, shape: BoxShape.circle)),
             const SizedBox(width: 6),
-            Text(chip.label, style: _text(12, FontWeight.w600, const Color(0xFFF1F5F9))),
+            Text(chip.label, style: _text(12, FontWeight.w600, P.of(context).ink)),
           ],
         ),
       );

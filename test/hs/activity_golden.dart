@@ -33,7 +33,7 @@ void main() {
       final model = HsActivities(host: null, strap: _Rows(), now: () => DateTime(2026, 11, 24, 20));
       await t.pumpWidget(MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: buildTheme(Brightness.dark),
+        theme: buildTheme(Brightness.light),
         builder: (c, child) => MediaQuery(
           data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)),
           child: child!,

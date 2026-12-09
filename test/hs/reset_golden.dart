@@ -32,7 +32,7 @@ void main() {
       addTearDown(() => HsOverlayHost.instance.value = null);
       await t.pumpWidget(MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: buildTheme(Brightness.dark),
+        theme: buildTheme(Brightness.light),
         builder: (c, child) => MediaQuery(
           data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)),
           child: child!,

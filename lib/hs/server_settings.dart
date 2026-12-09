@@ -170,7 +170,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
   Widget _card(OverlayTheme t, Widget child) => Container(
         width: double.infinity,
         padding: const EdgeInsets.all(S.x4),
-        decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg),
+        decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg, boxShadow: kLedgerShadowCard),
         child: Material(type: MaterialType.transparency, child: child),
       );
 

@@ -101,12 +101,13 @@ class StartCard extends StatelessWidget {
       onTap: onTap,
       semanticLabel: label.toLowerCase(),
       child: GuideBox(card: true, child: ClipRect(
+        clipBehavior: flat ? Clip.none : Clip.hardEdge,
         child: Container(
           // A FLOOR, not a fixed height, so the copy can grow.
           constraints: const BoxConstraints(minHeight: 190),
           margin: flat ? const EdgeInsets.symmetric(horizontal: S.x4) : null,
           decoration: flat
-              ? BoxDecoration(color: p.card, borderRadius: R.rLg)
+              ? BoxDecoration(color: p.card, borderRadius: R.rLg, boxShadow: p.el(1))
               : BoxDecoration(
             gradient: LinearGradient(
                 begin: Alignment.topLeft,
@@ -137,19 +138,19 @@ class StartCard extends StatelessWidget {
                       children: [
                         Text(label,
                             style: F.over.copyWith(
-                                color: C.white.withValues(alpha: .75))),
+                                color: flat ? p.ink2 : C.white.withValues(alpha: .75))),
                         // No Spacer here: in the tabs' ListView this Column's height
                         // is unbounded, and a Spacer there asserts in debug ("non-zero
                         // flex but unbounded height") while release lays it out as 0.
                         // Removing it keeps the shipped layout exactly.
                         Text('$count $noun',
-                            style: F.t2.copyWith(color: C.white),
+                            style: F.t2.copyWith(color: flat ? p.ink : C.white),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis),
                         const SizedBox(height: S.x1),
                         Text(subText,
                             style: F.cap.copyWith(
-                                color: C.white.withValues(alpha: .8)),
+                                color: flat ? p.ink2 : C.white.withValues(alpha: .8)),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis),
                         const SizedBox(height: S.x3),

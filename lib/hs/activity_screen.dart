@@ -156,7 +156,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
 
   Widget _card(OverlayTheme t, Widget child) => Container(
         padding: const EdgeInsets.all(S.x4),
-        decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg),
+        decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg, boxShadow: kLedgerShadowCard),
         child: child,
       );
 
@@ -166,7 +166,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
     final rough = week.any((s) => s.estimated);
     return Container(
       padding: const EdgeInsets.all(S.x4),
-      decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg),
+      decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg, boxShadow: kLedgerShadowCard),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('LOAD, LAST 7 DAYS', style: t.label),
         Text(hsLength(total), style: t.number.copyWith(color: t.ink, fontSize: 64)),

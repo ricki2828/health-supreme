@@ -128,6 +128,13 @@ class C {
   ];
 }
 
+/// Ledger light `shadowCard` (spec v2 section 1): 0 1 3 rgba(20,22,27,.08),
+/// 0 6 16 rgba(20,22,27,.04). White on `bg` is only 1.09:1, so cards and heroes need it.
+const List<BoxShadow> kLedgerShadowCard = [
+  BoxShadow(color: Color(0x1414161B), blurRadius: 3, offset: Offset(0, 1)),
+  BoxShadow(color: Color(0x0A14161B), blurRadius: 16, offset: Offset(0, 6)),
+];
+
 /// ── SURFACES + LEGIBLE INK ────────────────────────────────────────────────
 ///
 /// Brightness-resolved. `P.of(context)` in every build method.
@@ -137,24 +144,26 @@ class P {
 
   static P of(BuildContext c) => P(Theme.of(c).brightness == Brightness.dark);
 
-  Color get bg => dark ? const Color(0xFF0D0F13) : C.n50;
+  // Ledger light (docs/design/ledger-spec.md v2): gated like the other Ledger
+  // cuts so upstream's light tests keep the slate palette they were written for.
+  Color get bg => dark ? const Color(0xFF0D0F13) : kHsDarkOnly ? const Color(0xFFF6F5F1) : C.n50;
   Color get card => dark ? const Color(0xFF161921) : C.white;
-  Color get card2 => dark ? const Color(0xFF1E222D) : C.n100;
-  Color get line => dark ? const Color(0xFF2A2F3B) : C.n200;
-  Color get track => dark ? const Color(0xFF2A2F3B) : C.n200;
+  Color get card2 => dark ? const Color(0xFF1E222D) : kHsDarkOnly ? const Color(0xFFECEDF1) : C.n100;
+  Color get line => dark ? const Color(0xFF2A2F3B) : kHsDarkOnly ? const Color(0xFFE1E3E8) : C.n200;
+  Color get track => dark ? const Color(0xFF2A2F3B) : kHsDarkOnly ? const Color(0xFFE1E3E8) : C.n200;
 
   /// The colour an elevated surface casts. Black in the dark theme: a navy
   /// shadow is lighter than the dark page and reads as a glow, not a shadow.
   Color get shadow => dark ? const Color(0xFF000000) : C.n900;
 
-  Color get ink => dark ? const Color(0xFFF3F5F8) : C.n900;
-  Color get ink2 => dark ? const Color(0xFFB4BAC7) : C.n600;
+  Color get ink => dark ? const Color(0xFFF3F5F8) : kHsDarkOnly ? const Color(0xFF14161B) : C.n900;
+  Color get ink2 => dark ? const Color(0xFFB4BAC7) : kHsDarkOnly ? const Color(0xFF4A4F5C) : C.n600;
 
   /// The muted caption ink. Hand-solved to clear 4.5:1 on [card2], the darkest
   /// (light theme) / lightest (dark theme) surface it can sit on — so it is
   /// legible on every surface, not just the one it was eyeballed against.
   /// The values it replaces measured 4.34:1 and 3.21:1 respectively.
-  Color get ink3 => dark ? const Color(0xFF8C93A4) : const Color(0xFF627188);
+  Color get ink3 => dark ? const Color(0xFF8C93A4) : kHsDarkOnly ? const Color(0xFF626878) : const Color(0xFF627188);
 
   /// The ink that goes on top of a [fill]. White by construction — [fill]
   /// darkens the accent until white clears AA on it.
@@ -201,6 +210,8 @@ class P {
         ),
       ];
     }
+    // Ledger light: shadowCard at every level (white on bg is only 1.09:1).
+    if (kHsDarkOnly) return kLedgerShadowCard;
     return [
       BoxShadow(
         color: C.n900.withValues(alpha: .04 + level * .015),

@@ -44,7 +44,7 @@ void main() {
       addTearDown(t.view.reset);
       await t.pumpWidget(MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: buildTheme(Brightness.dark),
+        theme: buildTheme(Brightness.light),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: hsSupportedLocales,
         localeListResolutionCallback: hsResolveLocale,

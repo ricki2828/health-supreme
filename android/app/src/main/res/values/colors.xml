@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The window's colour until Flutter's first frame: P.bg, so the handoff
-         does not change. The app is dark only, so night/ carries the same value. -->
-    <color name="launch_background">#0D0F13</color>
+         does not change. The app is light only, so night/ carries the same value. -->
+    <color name="launch_background">#F6F5F1</color>
 </resources>
