@@ -19,7 +19,7 @@ import 'sleep_model.dart';
 OverlayTheme hsOverlayTheme(BuildContext c) {
   final p = P.of(c);
   final base = OverlayTheme.fallback(Theme.of(c));
-  const cyan = Color(0xFF19E6FF), vermillion = Color(0xFFFF4D3D), lilac = Color(0xFFDFD6FA);
+  const cyan = Color(0xFF12799F), vermillion = Color(0xFFFF4D3D), lilac = Color(0xFFDFD6FA);
   return base.copyWith(
     ink: p.ink,
     inkSecondary: p.ink2,
@@ -30,7 +30,7 @@ OverlayTheme hsOverlayTheme(BuildContext c) {
     accent: lilac,
     onAccent: const Color(0xFF0B0D11),
     habitGood: cyan,
-    habitMid: const Color(0xFFF5B041),
+    habitMid: const Color(0xFFBE8500),
     habitBad: vermillion,
     number: base.number.copyWith(fontFamily: 'Saira Extra Condensed'),
   );

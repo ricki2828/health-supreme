@@ -1,4 +1,4 @@
-// Contact sheet for the dark theme. Run by the CI "goldens" job (no _test
+// Contact sheet for the light theme. Run by the CI "goldens" job (no _test
 // suffix). All figures are made up.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -99,13 +99,13 @@ void main() {
           providers: [
             ChangeNotifierProvider<AppState>.value(value: app),
             ChangeNotifierProvider<ThemeController>.value(
-                value: ThemeController.seed(AppThemeChoice.dark, Brightness.dark)),
+                value: ThemeController.seed(AppThemeChoice.light, Brightness.light)),
             ChangeNotifierProvider<ClockFormatController>.value(
                 value: ClockFormatController.seed(ClockFormat.h24)),
           ],
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            theme: buildTheme(Brightness.dark),
+            theme: buildTheme(Brightness.light),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             builder: (c, child) => MediaQuery(

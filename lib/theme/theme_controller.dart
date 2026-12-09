@@ -65,7 +65,7 @@ class ThemeController extends ChangeNotifier {
 
   /// The brightness actually being rendered.
   Brightness get effective => switch (_choice) {
-        _ when kHsDarkOnly => Brightness.dark,
+        _ when kHsDarkOnly => Brightness.light,
         AppThemeChoice.light => Brightness.light,
         AppThemeChoice.dark => Brightness.dark,
         AppThemeChoice.system => _platform,

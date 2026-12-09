@@ -106,7 +106,7 @@ class StartCard extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 190),
           margin: flat ? const EdgeInsets.symmetric(horizontal: S.x4) : null,
           decoration: flat
-              ? BoxDecoration(color: p.card, borderRadius: R.rLg)
+              ? BoxDecoration(color: p.card, borderRadius: R.rLg, boxShadow: p.el(1))
               : BoxDecoration(
             gradient: LinearGradient(
                 begin: Alignment.topLeft,

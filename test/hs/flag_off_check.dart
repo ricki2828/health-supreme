@@ -26,9 +26,9 @@ void main() {
     expect(kOpenRouterBaseUrl, isEmpty);
     expect(kDiscordUrl, isEmpty);
     expect(kOffSite, isEmpty);
-    // One theme: a stored "light" choice still paints dark.
-    expect(ThemeController.seed(AppThemeChoice.light, Brightness.light).isDark,
-        isTrue);
+    // One theme (light): a stored "dark" choice still paints light.
+    expect(ThemeController.seed(AppThemeChoice.dark, Brightness.dark).isDark,
+        isFalse);
   });
 
   // The suites run with the flag on, so the dark-only capitals are seen here.

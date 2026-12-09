@@ -50,7 +50,7 @@ void main() {
         addTearDown(t.view.reset);
         await t.pumpWidget(MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: buildTheme(Brightness.dark),
+          theme: buildTheme(Brightness.light),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           builder: (c, child) => MediaQuery(
@@ -78,7 +78,7 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.dark),
+      theme: buildTheme(Brightness.light),
       locale: const Locale('en', 'NZ'),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: hsSupportedLocales,
@@ -103,7 +103,7 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.dark),
+      theme: buildTheme(Brightness.light),
       locale: const Locale('en', 'NZ'),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: hsSupportedLocales,
@@ -134,7 +134,7 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.dark),
+      theme: buildTheme(Brightness.light),
       locale: const Locale('en', 'GB'),
       localizationsDelegates: const [
         ClockMaterialLocalizationsDelegate(twelveHour: true),
@@ -165,7 +165,7 @@ void main() {
       addTearDown(t.view.reset);
       await t.pumpWidget(MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: buildTheme(Brightness.dark),
+        theme: buildTheme(Brightness.light),
         locale: const Locale('en', 'NZ'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: hsSupportedLocales,
