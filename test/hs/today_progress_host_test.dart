@@ -43,10 +43,10 @@ void main() {
     final app = _App();
     await t.pumpWidget(tree(app));
     await t.pumpAndSettle();
-    expect(find.text('Recovery is good today'), findsNothing);
+    expect(find.textContaining('1 of 3 parts'), findsNothing);
     app.insightsRevision.value++;
     await t.pumpAndSettle();
-    expect(find.text('Recovery is good today'), findsOneWidget);
+    expect(find.textContaining('1 of 3 parts'), findsOneWidget);
   });
 
   testWidgets('coming back to the app re-reads', (t) async {
@@ -55,7 +55,7 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await t.pumpAndSettle();
-    expect(find.text('Recovery is good today'), findsOneWidget);
+    expect(find.textContaining('1 of 3 parts'), findsOneWidget);
   });
 
   testWidgets('a new day re-reads instead of relabelling old data', (t) async {
