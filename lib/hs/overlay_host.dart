@@ -21,7 +21,6 @@ import 'collector.dart';
 import 'detection_gate.dart';
 import 'health_age_tile.dart';
 import 'progress_inputs.dart';
-import 'progress_score.dart';
 import 'progress_upload.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
