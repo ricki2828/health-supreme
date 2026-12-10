@@ -22,6 +22,7 @@ class _Hub extends FakeServer {
   _Hub({super.overlayStatus});
   int progressStatus = 200;
   bool down = false;
+  String answer = 'applied';
   final List<OverlayRequest> puts = [];
 
   List<Map<String, Object?>> get bodies => [
@@ -37,7 +38,7 @@ class _Hub extends FakeServer {
     puts.add(r);
     return OverlayReply(
       progressStatus,
-      progressStatus == 200 ? '{"status":"applied"}' : '{}',
+      progressStatus == 200 ? '{"status":"$answer"}' : '{}',
     );
   }
 }
@@ -223,6 +224,49 @@ void main() {
     expect(hub.puts, hasLength(1));
     expect(host.scores.length, 0);
   });
+
+  test('a day the server rejects is kept and sent again', () async {
+    final hub = _Hub()..answer = 'rejected';
+    final host = hostFor(
+      hub,
+      MemoryTokens('tok'),
+      progress: () async => scored(),
+    );
+    await host.load();
+    expect(hub.puts, hasLength(1));
+    expect(host.scores.length, 1);
+    hub.answer = 'applied';
+    await host.collect();
+    expect(hub.bodies.map((b) => b['score']), [89, 89]);
+    expect(host.scores.length, 0);
+  });
+
+  test(
+    'a cleared queue stays cleared when its file cannot be deleted',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('hs_progress');
+      addTearDown(() {
+        Process.runSync('chmod', ['700', dir.path]);
+        dir.deleteSync(recursive: true);
+      });
+      final hub = _Hub()..down = true;
+      HsProgressQueue queue() => HsProgressQueue(
+        transport: hub,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+        file: File('${dir.path}/progress_queue.json'),
+      );
+      final first = queue();
+      await first.add(hsDay(kNow), hsProgressAt(scored(), 0), kNow);
+      // No delete in a read-only folder; the file itself can still be written.
+      Process.runSync('chmod', ['500', dir.path]);
+      await first.clear();
+      final second = queue();
+      await second.load();
+      expect(second.length, 0);
+    },
+    testOn: 'linux',
+  );
 
   test('a 401 unlinks and drops the score', () async {
     final hub = _Hub()..progressStatus = 401;
