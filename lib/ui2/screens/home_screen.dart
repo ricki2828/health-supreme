@@ -2249,6 +2249,8 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
   @override
   void reload() => _load();
 
+  final _progressKey = GlobalKey();
+
   Future<void> _load() async {
     final repo = repoOf(context);
     if (repo == null) {
@@ -2601,6 +2603,10 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
 
       if (kHsCloudFeatures) const TelemetryNotice(),
 
+      // On today whether or not the day has data: an old number beats none.
+      // Keyed so it keeps its read when the day stops being bare.
+      if (kHsDarkOnly && isToday) HsTodayProgressHost(key: _progressKey),
+
       if (bare) ...[
         // A live workout holds derivation, so a bare day with a session open
         // is the hold at work, not a sync problem — see [workoutHoldCard].
@@ -2630,7 +2636,6 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // diagnostic used to go nowhere but a Firebase breadcrumb. It belongs
         // one tap away, on the Readiness screen: a wall of per-input
         // diagnostics on Home makes the app read as broken.
-        if (kHsDarkOnly && isToday) const HsTodayProgressHost(),
         HsTodayHero(
           healthAge: isToday,
           figures: kHsDarkOnly ? _heroFigures(c, d, isToday: isToday) : const [],

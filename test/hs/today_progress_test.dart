@@ -116,8 +116,10 @@ void main() {
     );
     expect(find.text('88'), findsOneWidget);
     expect(find.text('5 DAYS AGO · 3 OF 3 PARTS'), findsOneWidget);
-    expect(find.bySemanticsLabel('Progress 88 out of 100, 5 days ago'),
-        findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Progress 88 out of 100, 5 days ago'),
+      findsOneWidget,
+    );
     // Never as today's: no delta, and today's parts stay empty.
     expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsNothing);
     expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsNothing);
