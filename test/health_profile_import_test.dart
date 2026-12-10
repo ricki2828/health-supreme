@@ -343,7 +343,29 @@ void main() {
       }
     });
 
-    test('a fraction (0.2) is not read as a percentage', () {
+    test('Apple Health sends a fraction: 0.195 is 19.5%', () {
+      HealthProfileSnapshot apple(double v) =>
+          HealthProfileImporter(isApple: true).snapshotFrom([
+            _point(HealthDataType.BODY_FAT_PERCENTAGE, v, DateTime(2026, 12, 8)),
+          ], now: now);
+      expect(apple(0.195).bodyFatPct, 19.5);
+      expect(apple(0.01).bodyFatPct, isNull, reason: '1% is under the floor');
+    });
+
+    test('an imported value keeps one decimal', () {
+      expect(
+        snap([
+          _point(
+            HealthDataType.BODY_FAT_PERCENTAGE,
+            21.700000762939453,
+            DateTime(2026, 12, 8),
+          ),
+        ]).bodyFatPct,
+        21.7,
+      );
+    });
+
+    test('Health Connect is already a percentage: 0.2 is dropped', () {
       expect(
         snap([
           _point(
