@@ -2,12 +2,43 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/data/db.dart';
+import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/hs/recap_screen.dart';
+import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
+import 'package:path/path.dart' as p;
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'recap_fixtures.dart';
 
+class _Repo extends LocalRepository {
+  @override
+  Future<Map<String, dynamic>> getProfile() async => {};
+  @override
+  Future<Map<String, dynamic>> getChart(
+    String metric, {
+    int? from,
+    int? to,
+    Set<String> signals = const {},
+  }) async => {'points': []};
+}
+
 void main() {
+  setUpAll(() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfiNoIsolate;
+    await LocalDb.close();
+    LocalDb.dbName = 'hs_recap_screen.db';
+    await databaseFactory.deleteDatabase(
+      p.join(await databaseFactory.getDatabasesPath(), LocalDb.dbName),
+    );
+    await LocalDb.instance;
+  });
+  tearDownAll(LocalDb.close);
+
   Future<List<MethodCall>> open(
     WidgetTester t, {
     int page = 0,
@@ -46,6 +77,44 @@ void main() {
 
   String number(WidgetTester t, int i) =>
       t.widget<Text>(find.byKey(ValueKey('recap-number-$i'))).data!;
+
+  testWidgets('the real loader reads the phone\'s own rows', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final start = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 3600;
+    await t.runAsync(
+      () => LocalDb.putImportedWorkouts([
+        {
+          'uuid': 'recap-run',
+          'start_ts': start,
+          'end_ts': start + 1800,
+          'kind': 'RUNNING',
+          'distance_m': 5000.0,
+          'source': 'app.runsupreme',
+        },
+      ]),
+    );
+    final app = AppState.forTesting()..repo = _Repo();
+    addTearDown(app.dispose);
+    await t.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: app,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: const HsRecapScreen(),
+        ),
+      ),
+    );
+    final first = find.byKey(const ValueKey('recap-number-0'));
+    for (var i = 0; i < 40 && first.evaluate().isEmpty; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await t.pump();
+    }
+    await t.pumpAndSettle();
+    expect(number(t, 0), '5.0');
+    await t.pumpWidget(const SizedBox());
+  });
 
   testWidgets('one haptic a chapter, none on opening', (t) async {
     final haptics = await open(t);

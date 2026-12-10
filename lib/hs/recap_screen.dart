@@ -197,11 +197,13 @@ class _HsRecapScreenState extends State<HsRecapScreen>
               _end(p, r, box.maxHeight),
             ],
           ),
-          Positioned(
-            right: 12,
-            top: box.maxHeight * .34,
-            child: ExcludeSemantics(child: _dots(p)),
-          ),
+          // An open card reaches up under the dots.
+          if (!(_at == _pages - 1 && _open))
+            Positioned(
+              right: 12,
+              top: box.maxHeight * .34,
+              child: ExcludeSemantics(child: _dots(p)),
+            ),
         ],
       ),
     );
