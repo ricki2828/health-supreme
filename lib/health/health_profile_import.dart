@@ -247,14 +247,16 @@ class HealthProfileImporter {
       if (raw == 2) sex = 'm';
     }
 
-    // The plugin reports BODY_FAT_PERCENTAGE as a percent on both platforms
-    // (Health Connect BodyFatRecord.percentage; HealthKit percent unit). A
-    // fraction such as 0.2 would fall under the floor and be dropped, not
-    // scaled: guessing the unit is how a 20% reading becomes 0.2%.
-    final fat = numeric(HealthDataType.BODY_FAT_PERCENTAGE);
+    // The unit is fixed per platform (health 12.2.1): Health Connect gives
+    // BodyFatRecord.percentage (0-100), HealthKit's percent unit gives a
+    // fraction (0-1). Scaled by platform, never guessed from the value.
+    final raw = numeric(HealthDataType.BODY_FAT_PERCENTAGE);
+    final fat = raw == null || !raw.isFinite
+        ? null
+        : ((_isApple ? raw * 100 : raw) * 10).round() / 10;
 
     return HealthProfileSnapshot(
-      bodyFatPct: (fat != null && fat.isFinite && fat >= 2 && fat <= 70)
+      bodyFatPct: (fat != null && fat >= 2 && fat <= 70)
           ? fat
           : null,
       // Bounds are a sanity floor on a value being adopted without review, not
