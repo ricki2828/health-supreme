@@ -112,4 +112,29 @@ void main() {
       still: true,
     ),
   );
+  HsProgressSeries stale() {
+    List<double?> cut(List<double?>? v) => [
+      ...v!.take(35),
+      ...List<double?>.filled(5, null),
+    ];
+    final s = series();
+    return HsProgressSeries(
+      recovery: cut(s.recovery),
+      strain: cut(s.strain),
+      rhr: cut(s.rhr),
+      hrv: cut(s.hrv),
+      sleepMin: cut(s.sleepMin),
+      rhrBand: s.rhrBand,
+      hrvBand: s.hrvBand,
+    );
+  }
+
+  testWidgets(
+    'today progress last',
+    (t) => shot(t, 'today_progress_last', stale(), still: true),
+  );
+  testWidgets(
+    'today progress last x13',
+    (t) => shot(t, 'today_progress_last_x13', stale(), scale: 1.3, still: true),
+  );
 }
