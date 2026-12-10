@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
+import '../data/local_repository.dart';
 import '../ui2/screens/home_screen.dart' show denseDays, repoOf, valuesOf;
 import '../ui2/revision.dart';
 import '../ui2/screens/metric_detail.dart' show MetricData;
@@ -507,7 +508,11 @@ class _Spark extends CustomPainter {
 /// The stored series behind Progress; null without a repository.
 Future<HsProgressSeries?> hsReadProgressSeries(BuildContext context) async {
   final repo = repoOf(context);
-  if (repo == null) return null;
+  return repo == null ? null : hsProgressSeriesOf(repo);
+}
+
+/// The same read without a screen, for the score sent to the server.
+Future<HsProgressSeries> hsProgressSeriesOf(LocalRepository repo) async {
   final failed = <String>{};
   Future<(List<double?>, MetricData?)> one(String key) async {
     try {

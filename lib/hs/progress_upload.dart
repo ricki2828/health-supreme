@@ -1,11 +1,19 @@
-// The daily Progress score on its way to the server (stub).
+// The daily Progress score on its way to the server (`PUT /v1/overlay/progress`).
+// Its own queue, one entry per day, newest wins: `uploads` reads a 404 as "the
+// gate is off" and wipes itself, and a server without this route also answers
+// 404. Only the score and how much it was made of ever go; never a part value.
+// Nothing here is logged.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'progress_score.dart';
+
+/// The server takes days this far back.
+const int _kKeepDays = 35;
 
 class HsProgressQueue {
   HsProgressQueue({
@@ -18,11 +26,150 @@ class HsProgressQueue {
   final OverlayTransport transport;
   final String? Function() token;
   final Future<void> Function() onUnauthorized;
+
+  /// Null keeps the queue in memory (tests).
   final File? file;
 
-  int get length => 0;
+  /// Day to the body waiting to go.
+  final Map<String, Map<String, Object?>> _pending = {};
 
-  Future<void> load() async {}
-  Future<void> add(String day, HsProgress p, DateTime computedAt) async {}
-  Future<void> flush() async {}
+  /// Day to what the server last took, so an unchanged score is not sent again.
+  final Map<String, String> _sent = {};
+
+  Future<void>? _flushing;
+  bool _stopped = false;
+  int _epoch = 0;
+
+  int get length => _pending.length;
+
+  Future<void> load() async {
+    try {
+      final f = file;
+      if (f == null || !await f.exists()) return;
+      final j = jsonDecode(await f.readAsString()) as Map;
+      for (final e in (j['pending'] as Map).entries) {
+        _pending['${e.key}'] = Map<String, Object?>.from(e.value as Map);
+      }
+      _sent.addAll(Map<String, String>.from(j['sent'] as Map));
+    } catch (_) {
+      // A damaged file is dropped: today is scored again at the next collect.
+      _pending.clear();
+      _sent.clear();
+    }
+  }
+
+  Future<void> _persist() async {
+    final f = file;
+    if (f == null) return;
+    try {
+      if (_pending.isEmpty && _sent.isEmpty) {
+        if (await f.exists()) await f.delete();
+      } else {
+        await f.writeAsString(jsonEncode({'pending': _pending, 'sent': _sent}));
+      }
+    } on FileSystemException {
+      // Still right in memory.
+    }
+  }
+
+  static String _signature(Map<String, Object?> body) =>
+      jsonEncode({...body}..remove('computed_at'));
+
+  /// [day] is `yyyy-mm-dd`. Queued only while linked.
+  Future<void> add(String day, HsProgress p, DateTime computedAt) async {
+    if (token() == null || _stopped) return;
+    final body = <String, Object?>{
+      'day': day,
+      // Sent even when null: the server then shows a dash for the day.
+      'score': p.score,
+      'parts': p.parts,
+      'of': p.of,
+      'formula_v': kHsProgressFormulaV,
+      'computed_at': computedAt.toUtc().toIso8601String(),
+    };
+    final waiting = DateTime.tryParse('${_pending[day]?['computed_at']}');
+    if (waiting != null && waiting.isAfter(computedAt)) return;
+    final oldest = DateTime.parse(day)
+        .subtract(const Duration(days: _kKeepDays))
+        .toIso8601String()
+        .substring(0, 10);
+    _pending.removeWhere((d, _) => d.compareTo(oldest) < 0);
+    _sent.removeWhere((d, _) => d.compareTo(oldest) < 0);
+    if (_sent[day] == _signature(body)) {
+      _pending.remove(day);
+    } else {
+      _pending[day] = body;
+    }
+    await _persist();
+  }
+
+  Future<void> flush() =>
+      _flushing ??= _flush().whenComplete(() => _flushing = null);
+
+  Future<void> _flush() async {
+    final epoch = _epoch;
+    for (final day in _pending.keys.toList()) {
+      // Again if a newer value arrived while the last one was in the air.
+      while (true) {
+        final body = _pending[day];
+        final bearer = token();
+        if (_stopped || epoch != _epoch || bearer == null) return;
+        if (body == null) break;
+        // Unknown until the server answers: the reply can be lost.
+        _sent.remove(day);
+        final OverlayReply reply;
+        try {
+          reply = await transport.send(
+            OverlayRequest(
+              method: 'PUT',
+              path: '/v1/overlay/progress',
+              headers: {
+                'Authorization': 'Bearer $bearer',
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+              },
+              body: jsonEncode(body),
+            ),
+          );
+        } on OverlayNetworkError {
+          return;
+        }
+        if (epoch != _epoch) return;
+        switch (reply.status) {
+          case 401:
+            await onUnauthorized();
+            return;
+          // A server from before this route, or the gate off (which the
+          // overlay read notices, and clears this queue). Keep it, say nothing.
+          case 404 || 405 || 408 || 425 || 429:
+            return;
+          case 200:
+            _sent[day] = _signature(body);
+          case >= 400 && < 500:
+            break; // Never acceptable.
+          default:
+            return;
+        }
+        if (identical(_pending[day], body)) _pending.remove(day);
+        await _persist();
+      }
+    }
+  }
+
+  /// No new sends, and none still in the air when this returns.
+  Future<void> stop() async {
+    _stopped = true;
+    try {
+      await _flushing;
+    } catch (_) {}
+  }
+
+  void start() => _stopped = false;
+
+  Future<void> clear() async {
+    _epoch++;
+    _pending.clear();
+    _sent.clear();
+    await _persist();
+  }
 }

@@ -25,7 +25,10 @@ Linking goes through Telegram. Once linked, the app sends to the server:
   sessions are not sent. Deleting one on the phone, or marking it private,
   deletes it on the server. The server takes changes only for the last 35 days;
 - activities you add, and hockey sessions you confirm;
-- your daily check-in answers.
+- your daily check-in answers;
+- today's Progress score (0 to 100, or none yet), how many of its parts it was
+  made from, the formula's version and when it was worked out. Not the parts'
+  values.
 
 Nights from before you linked are sent only if you say yes when asked (at most
 35); workouts from before you linked are never sent. The app reads back your
