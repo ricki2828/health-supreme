@@ -114,6 +114,7 @@ class HsActivities extends ChangeNotifier {
     ];
   }
 
+  /// [takeRefused] false leaves a refused upload for the screen that reports it.
   Future<void> load({bool takeRefused = true}) async {
     problem = null;
     loadFailed = false;
@@ -160,7 +161,7 @@ class HsActivities extends ChangeNotifier {
       watch: imported,
     );
     sessions = await hsMeasuredTimeline(merged, score);
-    if (host?.uploads.refused case final why?) {
+    if (host?.uploads.refused case final why? when takeRefused) {
       host!.uploads.refused = null;
       problem = switch (why) {
         'slot' => 'Your server did not accept that confirmation (already confirmed, or another day).',

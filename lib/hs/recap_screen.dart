@@ -51,7 +51,7 @@ Future<HsRecapData> hsLoadRecap(BuildContext context) async {
         const HsProgressSeries(
           failed: {'readiness', 'strain', 'resting_hr', 'hrv', 'sleep'},
         );
-    await model.load();
+    await model.load(takeRefused: false);
     final sessions = [
       for (final s in model.sessions) hsRecapSession(s, model.localRow(s), model.watchRows),
     ];
@@ -72,16 +72,33 @@ Future<HsRecapData> hsLoadRecap(BuildContext context) async {
   }
 }
 
-/// The server has no kind for runs and lifts: the phone's own row does.
+/// The server has no kind for runs and lifts: the phone's own row does. A
+/// strap session can have none either, and it hides the imported workout it
+/// covers (see hsMergeTimeline), so that row names it.
 HsSession hsRecapSession(
   HsSession s,
   Map<String, dynamic>? row,
   List<Map<String, dynamic>> imported,
 ) {
-  final mine = s.kind == 'other' && row != null ? hsStrapSession(row) : null;
-  return mine == null
-      ? s
-      : HsSession(start: s.start, end: s.end, kind: mine.kind, from: s.from);
+  if (s.kind != 'other') return s;
+  HsSession as(String kind) =>
+      HsSession(start: s.start, end: s.end, kind: kind, from: s.from);
+  final own = row == null ? null : hsStrapSession(row)?.kind;
+  if (own != null && own != 'other') return as(own);
+  String? kind;
+  var most = Duration.zero;
+  for (final r in imported) {
+    final w = hsWatchSession(r);
+    if (w == null || w.kind == 'other' || !w.overlaps(s)) continue;
+    final shared = (w.end.isBefore(s.end) ? w.end : s.end).difference(
+      w.start.isAfter(s.start) ? w.start : s.start,
+    );
+    if (shared > most && shared * 2 >= s.length && shared * 2 >= w.length) {
+      most = shared;
+      kind = w.kind;
+    }
+  }
+  return kind == null ? s : as(kind);
 }
 
 class HsRecapScreen extends StatefulWidget {
