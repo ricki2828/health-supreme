@@ -26,7 +26,8 @@ HrOnlyNight night(DateTime onset, double coverage) => HrOnlyNight(
     );
 
 class _Week extends HsSleepModel {
-  _Week() : super(days: _NoDays(), hrNight: (_) async => null) {
+  _Week()
+      : super(days: _NoDays(), hrNight: (_) async => null, now: DateTime.now) {
     nights = const [
       HsNight('2026-11-21', coveragePct: 95, midMin: 170),
       HsNight('2026-11-22', coveragePct: 91, midMin: 232),
