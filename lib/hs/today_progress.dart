@@ -553,6 +553,8 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
   }
 
   Future<void> _load() async {
+    // A queued frame callback can land after the card has gone.
+    if (!mounted) return;
     final token = beginRead(#progress);
     _askedAt = clock.now();
     final at = _askedAt;
