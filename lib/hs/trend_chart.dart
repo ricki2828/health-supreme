@@ -18,7 +18,7 @@ const String kHsMono = 'JetBrains Mono';
 
 TextStyle hsMonoLabel(Color color) => TextStyle(
   fontFamily: kHsMono,
-  fontFamilyFallback: const ['Schibsted Grotesk', 'Manrope'],
+  fontFamilyFallback: const ['Plus Jakarta Sans', 'Manrope'],
   fontSize: 10.5,
   height: 1,
   fontWeight: FontWeight.w500,

@@ -766,17 +766,10 @@ flutter:
   # SIL Open Font License (OFL.txt alongside the .ttf files, from
   # https://github.com/google/fonts).
   fonts:
-    - family: Saira Extra Condensed
+    # Body face. SIL OFL 1.1, text beside the .ttf, from github.com/google/fonts.
+    - family: Plus Jakarta Sans
       fonts:
-        - asset: assets/fonts/SairaExtraCondensed/SairaExtraCondensed-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/SairaExtraCondensed/SairaExtraCondensed-Bold.ttf
-          weight: 700
-        - asset: assets/fonts/SairaExtraCondensed/SairaExtraCondensed-ExtraBold.ttf
-          weight: 800
-    - family: Schibsted Grotesk
-      fonts:
-        - asset: assets/fonts/SchibstedGrotesk/SchibstedGrotesk-Variable.ttf
+        - asset: assets/fonts/PlusJakartaSans/PlusJakartaSans-Variable.ttf
     # Mono label face for kickers and small labels (spec v2.1 section 10).
     # SIL OFL 1.1, text beside the .ttf, from github.com/JetBrains/JetBrainsMono.
     - family: JetBrains Mono

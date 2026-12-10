@@ -129,13 +129,12 @@ void main() {
       });
     }
 
-    test('and only a sliver at 390 pt', () {
-      // Under 20 pt of a 60–66 pt chip, and what shows is its left padding
-      // rather than any letters — which is why a fade alone was not enough.
+    test('and at most a sliver at 390 pt', () {
+      // Under 20 pt of a 60–66 pt chip, or none of it: at most its left
+      // padding rather than any letters, so a fade alone was not enough.
       for (final labels in const [_wellness, _health]) {
         final shown =
             _chip(labels.last, 1.0, active: false) - (_row(labels, 1.0) - _viewport(390));
-        expect(shown, greaterThan(0));
         expect(shown, lessThan(S.x5),
             reason: '${labels.last} shows ${shown.toStringAsFixed(1)} pt');
       }

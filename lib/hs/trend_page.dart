@@ -264,7 +264,7 @@ class _HsTrendPageState extends State<HsTrendPage> {
     }
     final key = TextStyle(
       fontFamily: '.SF Pro Text',
-      fontFamilyFallback: const ['Schibsted Grotesk', 'Manrope'],
+      fontFamilyFallback: const ['Plus Jakarta Sans', 'Manrope'],
       fontSize: 19,
       height: 1.3,
       fontWeight: FontWeight.w600,

@@ -61,7 +61,7 @@ TextStyle _manrope({
   double? letterSpacing,
   Color? color,
 }) => TextStyle(
-  fontFamily: 'Schibsted Grotesk',
+  fontFamily: 'Plus Jakarta Sans',
   fontFamilyFallback: const ['Manrope'],
   fontSize: fontSize,
   fontWeight: fontWeight,
@@ -86,8 +86,8 @@ class AppText {
     required double height,
     required double letterSpacing,
   }) => TextStyle(
-    fontFamily: 'Saira Extra Condensed',
-    fontFamilyFallback: const ['Barlow Condensed'],
+    fontFamily: 'Barlow Condensed',
+    fontFamilyFallback: const ['Plus Jakarta Sans'],
     fontSize: fontSize,
     fontWeight: fontWeight,
     height: height,
@@ -116,7 +116,7 @@ class AppText {
   );
   static TextStyle get metricSm => _barlow(
     fontSize: 23,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w800,
     height: 1.0,
     letterSpacing: 0,
   );
@@ -211,7 +211,7 @@ ThemeData buildOpenStrapTheme(Palette p) {
             ? Typography.material2021().white
             : Typography.material2021().black)
         .apply(
-      fontFamily: 'Schibsted Grotesk',
+      fontFamily: 'Plus Jakarta Sans',
       fontFamilyFallback: const ['Manrope'],
       bodyColor: p.ink,
       displayColor: p.ink,
