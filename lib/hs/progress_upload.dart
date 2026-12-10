@@ -62,11 +62,10 @@ class HsProgressQueue {
     final f = file;
     if (f == null) return;
     try {
-      if (_pending.isEmpty && _sent.isEmpty) {
-        if (await f.exists()) await f.delete();
-      } else {
-        await f.writeAsString(jsonEncode({'pending': _pending, 'sent': _sent}));
-      }
+      // Written empty, not deleted: a delete that fails would bring a cleared
+      // queue back after a restart.
+      if (_pending.isEmpty && _sent.isEmpty && !await f.exists()) return;
+      await f.writeAsString(jsonEncode({'pending': _pending, 'sent': _sent}));
     } on FileSystemException {
       // Still right in memory.
     }
@@ -115,6 +114,7 @@ class HsProgressQueue {
         final bearer = token();
         if (_stopped || epoch != _epoch || bearer == null) return;
         if (body == null) break;
+        var kept = false;
         // Unknown until the server answers: the reply can be lost.
         _sent.remove(day);
         final OverlayReply reply;
@@ -144,14 +144,23 @@ class HsProgressQueue {
           case 404 || 405 || 408 || 425 || 429:
             return;
           case 200:
-            _sent[day] = _signature(body);
+            // A day the server will not take yet (this phone's date is ahead of
+            // the account's zone): kept, and tried again at the next collect.
+            final answer = reply.json;
+            if (answer is Map && answer['status'] == 'rejected') {
+              kept = true;
+            } else {
+              _sent[day] = _signature(body);
+            }
           case >= 400 && < 500:
             break; // Never acceptable.
           default:
             return;
         }
-        if (identical(_pending[day], body)) _pending.remove(day);
+        if (!kept && identical(_pending[day], body)) _pending.remove(day);
         await _persist();
+        // On to the next day: this one would only be refused again now.
+        if (kept) break;
       }
     }
   }
