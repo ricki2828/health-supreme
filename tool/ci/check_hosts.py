@@ -40,13 +40,9 @@ FONT_JUNK = (
      'assets/fonts/JetBrainsMono/JetBrainsMono-Medium.ttf'),
     ('www.jetbrains.comthis',
      'assets/fonts/JetBrainsMono/JetBrainsMono-Medium.ttf'),
-    ('schibsted.comhttps',
-     'assets/fonts/SchibstedGrotesk/SchibstedGrotesk-Variable.ttf'),
-) + tuple(
-    ('www.omnibus-type.com',
-     f'assets/fonts/SairaExtraCondensed/SairaExtraCondensed-{w}.ttf')
-    for w in ('Medium', 'Bold', 'ExtraBold'))
-
+    ('www.tokotype.comthis',
+     'assets/fonts/PlusJakartaSans/PlusJakartaSans-Variable.ttf'),
+)
 
 def is_font_junk(host, name):
     return any(host == h and name.endswith(f) for h, f in FONT_JUNK)

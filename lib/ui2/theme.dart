@@ -275,8 +275,8 @@ class P {
 class F {
   static const _f = '.SF Pro Text';
   // Numerals and the like: the Ledger display face.
-  static const _num = 'Saira Extra Condensed';
-  static const _fb = ['Schibsted Grotesk', 'Manrope'];
+  static const _num = 'Barlow Condensed';
+  static const _fb = ['Plus Jakarta Sans', 'Manrope'];
   static const _tab = [FontFeature.tabularFigures()];
 
   // The 7 steps.
@@ -341,7 +341,7 @@ class F {
       fontFamilyFallback: _fb,
       fontSize: 48,
       height: 1,
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w800,
       letterSpacing: 0,
       fontFeatures: _tab);
   static const n34 = TextStyle(
@@ -349,7 +349,7 @@ class F {
       fontFamilyFallback: _fb,
       fontSize: 34,
       height: 1,
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w800,
       letterSpacing: 0,
       fontFeatures: _tab);
   static const n24 = TextStyle(
@@ -357,7 +357,7 @@ class F {
       fontFamilyFallback: _fb,
       fontSize: 24,
       height: 1,
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w800,
       letterSpacing: 0,
       fontFeatures: _tab);
   static const n17 = TextStyle(
@@ -365,7 +365,7 @@ class F {
       fontFamilyFallback: _fb,
       fontSize: 17,
       height: 1,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w800,
       letterSpacing: 0,
       fontFeatures: _tab);
 }
@@ -539,7 +539,7 @@ ThemeData buildTheme(Brightness b) {
     colorScheme:
         ColorScheme.fromSeed(seedColor: C.green, brightness: b, surface: p.card),
     fontFamily: '.SF Pro Text',
-    fontFamilyFallback: const ['Schibsted Grotesk', 'Manrope'],
+    fontFamilyFallback: const ['Plus Jakarta Sans', 'Manrope'],
     appBarTheme: AppBarTheme(titleTextStyle: F.title.copyWith(color: p.ink)),
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(textStyle: F.button)),
     outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(textStyle: F.button)),

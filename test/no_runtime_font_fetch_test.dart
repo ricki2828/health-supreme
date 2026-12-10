@@ -32,7 +32,7 @@ void main() {
         (f as Map)['family'] as String
     };
     expect(families, containsAll(<String>[
-      'Manrope', 'Barlow Condensed', 'Schibsted Grotesk', 'Saira Extra Condensed']));
+      'Manrope', 'Barlow Condensed', 'Plus Jakarta Sans']));
 
     for (final f in (pubspec['flutter']['fonts'] as YamlList)) {
       for (final a in ((f as Map)['fonts'] as YamlList)) {
