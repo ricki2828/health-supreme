@@ -30,7 +30,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
     vsync: this,
     duration: const Duration(milliseconds: 900),
   );
-  bool _started = false;
+  bool _started = false, _open = false;
 
   @override
   void didChangeDependencies() {
@@ -102,7 +102,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                   ),
                 ),
               ),
-              if (d != null) ...[const SizedBox(width: 10), _chip(d)],
+              if (d != null && d != 0) ...[const SizedBox(width: 10), _chip(d)],
             ],
           ),
           const SizedBox(height: S.x3),
@@ -115,10 +115,66 @@ class _HsTodayProgressState extends State<HsTodayProgress>
               color: p.ink,
             ),
           ),
+          const SizedBox(height: S.x2),
+          Semantics(
+            button: true,
+            expanded: _open,
+            child: GestureDetector(
+              key: const ValueKey('hs-progress-parts'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _open = !_open),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Load and Health',
+                        style: F.cap.copyWith(color: p.ink2),
+                      ),
+                    ),
+                    Icon(
+                      _open ? Icons.expand_less : Icons.expand_more,
+                      color: p.ink2,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (_open) ...[
+            _part(p, 'LOAD', v.progress.load, v.loadSub),
+            _part(p, 'HEALTH', v.progress.health, v.healthSub),
+          ],
         ],
       ),
     );
   }
+
+  Widget _part(P p, String label, double? score, String sub) => Padding(
+    padding: const EdgeInsets.only(top: S.x2),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 86,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: hsMonoLabel(p.ink2)),
+              Text(
+                score == null ? '—' : '${score.round()}',
+                style: F.n34.copyWith(fontSize: 30, color: p.ink),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Text(sub, style: F.cap.copyWith(color: p.ink2)),
+        ),
+      ],
+    ),
+  );
 
   String _dateLine(DateTime d) {
     const wd = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
@@ -156,7 +212,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
           color: SupremeColors.ink900,
         ),
         Text(
-          d == 0 ? '0' : (d > 0 ? '+$d' : '–${d.abs()}'),
+          d > 0 ? '+$d' : '–${d.abs()}',
           style: F.n24.copyWith(fontSize: 17, color: SupremeColors.ink900),
         ),
       ],

@@ -147,9 +147,14 @@ void main() {
     addTearDown(t.view.reset);
     HsSleepModel.instance.value = _Nights();
     addTearDown(() => HsSleepModel.instance.value = null);
-    await t.pumpWidget(MaterialApp(
-      theme: buildTheme(Brightness.light),
-      home: const Scaffold(body: SleepTab()),
+    final app = AppState.forTesting();
+    addTearDown(app.dispose);
+    await t.pumpWidget(ChangeNotifierProvider<AppState>.value(
+      value: app,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: const Scaffold(body: SleepTab()),
+      ),
     ));
     await t.pump();
     await t.pump(const Duration(seconds: 1));

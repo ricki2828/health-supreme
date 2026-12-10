@@ -4,6 +4,7 @@
 library;
 
 import '../compute/findings.dart' show kReadinessEasyBelow, kReadinessGoodFrom;
+import '../ui2/trend.dart' show Side, UsualRange;
 import 'progress_inputs.dart';
 import 'progress_score.dart';
 
@@ -13,6 +14,7 @@ class HsProgressView {
     required this.delta,
     required this.line,
     required this.loadSub,
+    required this.healthSub,
     required this.today,
   });
   final HsProgress progress;
@@ -23,6 +25,10 @@ class HsProgressView {
 
   /// Load against your usual week, or what Load still needs.
   final String loadSub;
+
+  /// HRV and resting HR against your range and the 7-day sleep average, or
+  /// what Health still needs.
+  final String healthSub;
   final DateTime today;
 }
 
@@ -56,9 +62,33 @@ HsProgressView hsProgressViewOf(
   final loadSub = ratio == null
       ? loadNeeds
       : '${(ratio * 100).round()}% of your usual week';
-  final healthNeeds = s.hrvBand == null && s.rhrBand == null
-      ? 'a usual range (14 nights)'
-      : 'more readings from the last 7 days';
+  String healthSub() {
+    String? side(List<double?> v, UsualRange? band, String name) {
+      final w = hsWindow(v, 0, 7);
+      if (band == null || w.length < kProgressMinReadingDays) return null;
+      final m = w.reduce((a, b) => a + b) / w.length;
+      return switch (band.side(m)) {
+        Side.inside => '$name inside your range',
+        Side.below => '$name below your range',
+        Side.above => '$name above your range',
+      };
+    }
+
+    final bits = [
+      side(s.hrv, s.hrvBand, 'HRV'),
+      side(s.rhr, s.rhrBand, 'resting HR'),
+    ].whereType<String>().toList();
+    final sleep = hsWindow(s.sleepMin, 0, 7);
+    if (sleep.length >= kProgressMinWeekDays) {
+      bits.add(
+        '${(sleep.reduce((a, b) => a + b) / sleep.length / 60).toStringAsFixed(1)} h sleep',
+      );
+    }
+    if (bits.isNotEmpty) return bits.join(' · ');
+    return s.hrvBand == null && s.rhrBand == null
+        ? 'Needs a usual range (14 nights)'
+        : 'Not enough readings in the last 7 days';
+  }
 
   final loadLine = ratio == null
       ? 'Load n${loadNeeds.substring(1)}.'
@@ -70,12 +100,11 @@ HsProgressView hsProgressViewOf(
 
   final String line;
   if (p.score == null) {
-    // The first missing part says what the number is waiting for.
+    // The first missing part says what the number is waiting for. Any two
+    // parts make a number, so here Recovery or Load is always missing.
     final waiting = p.recovery == null
         ? recoveryLine
-        : p.load == null
-        ? 'Load n${loadNeeds.substring(1)}.'
-        : 'Health needs $healthNeeds.';
+        : 'Load n${loadNeeds.substring(1)}.';
     line = '${p.parts} of ${p.of} parts so far. $waiting';
   } else {
     line = [
@@ -90,6 +119,7 @@ HsProgressView hsProgressViewOf(
     delta: delta,
     line: line,
     loadSub: loadSub,
+    healthSub: healthSub(),
     today: now,
   );
 }

@@ -2718,7 +2718,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // ── today's plan: only what the app can actually stand behind ──
         // Skipped on a past day — "3,000 steps left" or "aim for 11.4
         // strain" about a day already over is an instruction, not a fact.
-        if (isToday)
+        if (isToday && (!kHsDarkOnly || _hasPlan(d)))
           Section(l?.homeTodaysPlan ?? "Today's plan", _plan(c, p, d)),
 
         // ── the way into the whole day ──
@@ -3003,6 +3003,10 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     );
   }
 
+
+  /// Health Supreme's plan rows are the strain target and tonight's sleep.
+  static bool _hasPlan(HomeData d) =>
+      d.strainTarget?['value'] is num || d.sleepNeedMin.value != null;
 
   Widget _plan(BuildContext c, P p, HomeData d) {
     final l = AppLocalizations.of(c);
