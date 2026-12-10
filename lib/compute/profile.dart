@@ -15,6 +15,8 @@ class Profile {
   final double? weightKg;
   final double? heightCm;
   final String? sex; // 'm' | 'f' (lowercase; matches the AppState profile map)
+  final double?
+  bodyFatPct; // percent of body mass, 2-70; from the store or typed
   final int? restingHrManual; // optional user-supplied RHR
   // The zones screen's manual edges. Carried so the day derive (which only
   // sees [toMap]) bands on the same set the zones screen shows.
@@ -25,6 +27,7 @@ class Profile {
     this.weightKg,
     this.heightCm,
     this.sex,
+    this.bodyFatPct,
     this.restingHrManual,
     this.hrZoneBounds,
   });
@@ -36,19 +39,21 @@ class Profile {
       weightKg: (m['weight_kg'] as num?)?.toDouble(),
       heightCm: (m['height_cm'] as num?)?.toDouble(),
       sex: (m['sex'] as String?)?.toLowerCase(),
+      bodyFatPct: (m['body_fat_pct'] as num?)?.toDouble(),
       restingHrManual: (m['resting_hr'] as num?)?.round(),
       hrZoneBounds: manualZoneBoundsFromProfile(m),
     );
   }
 
   Map<String, dynamic> toMap() => {
-        if (ageYears != null) 'age': ageYears,
-        if (weightKg != null) 'weight_kg': weightKg,
-        if (heightCm != null) 'height_cm': heightCm,
-        if (sex != null) 'sex': sex,
-        if (restingHrManual != null) 'resting_hr': restingHrManual,
-        if (hrZoneBounds != null) 'hr_zone_bounds': hrZoneBounds,
-      };
+    if (ageYears != null) 'age': ageYears,
+    if (weightKg != null) 'weight_kg': weightKg,
+    if (heightCm != null) 'height_cm': heightCm,
+    if (sex != null) 'sex': sex,
+    if (bodyFatPct != null) 'body_fat_pct': bodyFatPct,
+    if (restingHrManual != null) 'resting_hr': restingHrManual,
+    if (hrZoneBounds != null) 'hr_zone_bounds': hrZoneBounds,
+  };
 
   // NO `hrMaxTanaka` HERE. It was `208 − 0.7·age` inlined on the profile, which
   // made the HR ceiling a property of the ATHLETE alone — and the app then
@@ -97,11 +102,17 @@ bool plausibleHeightCm(num v) =>
 bool plausibleWeightKg(num v) =>
     v >= kPlausibleWeightKg.min && v <= kPlausibleWeightKg.max;
 
+/// Body fat percent. Same band the store read accepts (2-70), so a typed value
+/// and an imported one are judged alike.
+const kPlausibleBodyFatPct = (min: 2.0, max: 70.0);
+bool plausibleBodyFatPct(num v) =>
+    v >= kPlausibleBodyFatPct.min && v <= kPlausibleBodyFatPct.max;
+
 /// Body mass index (kg/m²) off a weight and a height, or null without both.
 double? bmiOf(num? weightKg, num? heightCm) =>
     weightKg == null || heightCm == null || heightCm <= 0
-        ? null
-        : weightKg / ((heightCm / 100) * (heightCm / 100));
+    ? null
+    : weightKg / ((heightCm / 100) * (heightCm / 100));
 
 /// Normalise every sex spelling the app can persist onto the three names the
 /// analytics coefficient tables key on: 'male' | 'female' | 'nonbinary'.

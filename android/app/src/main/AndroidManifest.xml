@@ -109,6 +109,8 @@
          the weight read above never goes back out. -->
     <uses-permission android:name="android.permission.health.WRITE_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_HEIGHT" />
+    <!-- Body fat is READ only, into the local profile; the app never writes it. -->
+    <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
     <!-- READ only, and there will never be a WRITE counterpart. These come
          from devices CLEARED to take them — a blood-pressure cuff, a CGM, a
          thermometer — and the whole value is that OpenStrap did not measure
