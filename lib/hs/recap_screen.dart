@@ -46,25 +46,26 @@ Future<HsRecapData> hsLoadRecap(BuildContext context) async {
     score: repo?.windowScore,
   );
   try {
-    final series = await stored ?? const HsProgressSeries();
+    final series =
+        await stored ??
+        const HsProgressSeries(
+          failed: {'readiness', 'strain', 'resting_hr', 'hrv', 'sleep'},
+        );
     await model.load();
-    var imported = const <Map<String, dynamic>>[];
-    try {
-      imported = await hsImportedWorkouts();
-    } catch (_) {
-      // The timeline already says so.
-    }
     final sessions = [
       for (final s in model.sessions) _typed(s, model.localRow(s)),
     ];
     return (
       recap: hsRecapOf(
         sessions: sessions,
-        imported: imported,
+        imported: model.watchRows,
         series: series,
         now: clock.now(),
+        sessionsFailed: model.loadFailed,
       ),
-      problem: model.problem,
+      problem:
+          model.problem ??
+          (series.failed.isEmpty ? null : 'Could not load all your numbers.'),
     );
   } finally {
     model.dispose();
@@ -102,6 +103,7 @@ class _HsRecapScreenState extends State<HsRecapScreen>
   late final Future<HsRecapData> _data =
       widget.loader?.call() ?? hsLoadRecap(context);
   late int _at = widget.initialPage;
+  late int _buzzed = widget.initialPage;
   bool _still = false, _open = false;
   int _tab = 0;
 
@@ -184,18 +186,27 @@ class _HsRecapScreenState extends State<HsRecapScreen>
       builder: (c, box) => Stack(
         children: [
           for (var i = 0; i < kHsRecapArt.length; i++) _art(i, box.biggest),
-          PageView(
-            controller: _pageController,
-            scrollDirection: Axis.vertical,
-            onPageChanged: (i) {
-              HapticFeedback.selectionClick();
-              setState(() => _at = i);
+          // Buzz where the swipe lands, not at each crossing of the middle.
+          NotificationListener<ScrollEndNotification>(
+            onNotification: (n) {
+              // Depth 0: the pages, not the end card's own scrolling.
+              final landed = _page.round();
+              if (n.depth == 0 && landed != _buzzed) {
+                _buzzed = landed;
+                HapticFeedback.selectionClick();
+              }
+              return false;
             },
-            children: [
-              for (var i = 0; i < chapters.length; i++)
-                _chapter(p, i, chapters[i], box.maxHeight),
-              _end(p, r, box.maxHeight),
-            ],
+            child: PageView(
+              controller: _pageController,
+              scrollDirection: Axis.vertical,
+              onPageChanged: (i) => setState(() => _at = i),
+              children: [
+                for (var i = 0; i < chapters.length; i++)
+                  _chapter(p, i, chapters[i], box.maxHeight),
+                _end(p, r, box.maxHeight),
+              ],
+            ),
           ),
           // An open card reaches up under the dots.
           if (!(_at == _pages - 1 && _open))

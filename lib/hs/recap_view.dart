@@ -47,6 +47,7 @@ const _long = [
   'Sunday',
 ];
 const _dash = '\u2013';
+const _partial = 'Could not load everything, so some may be missing.';
 
 String _length(Duration d) =>
     d.inMinutes < 60 ? '${d.inMinutes}m' : '${d.inHours}h ${d.inMinutes % 60}m';
@@ -79,12 +80,14 @@ bool _isGym(HsSession s) => s.from == HsFrom.gym || s.kind == 'gym';
 HsRecapChapter _runs(
   List<HsSession> week,
   List<HsSession> before,
-  List<Map<String, dynamic>> imported,
-) {
+  List<Map<String, dynamic>> imported, {
+  required bool failed,
+  required bool compare,
+}) {
   if (week.isEmpty) {
-    return const HsRecapChapter(
+    return HsRecapChapter(
       unit: 'runs',
-      lead: 'No runs recorded',
+      lead: failed ? 'Could not load your runs' : 'No runs recorded',
       rest: 'in the last 7 days.',
     );
   }
@@ -104,8 +107,10 @@ HsRecapChapter _runs(
     return HsRecapChapter(
       value: '$n',
       unit: n == 1 ? 'run' : 'runs',
-      lead: '${_length(time)} in total.',
-      rest: 'Distance is not recorded for every run.',
+      lead: failed
+          ? '${_length(time)} loaded.'
+          : '${_length(time)} in total.',
+      rest: failed ? _partial : 'Distance is not recorded for every run.',
       rows: rows,
     );
   }
@@ -113,6 +118,7 @@ HsRecapChapter _runs(
   final longest = all.reduce(math.max);
   final prior = [for (final s in before) _distance(s, imported)];
   final further =
+      compare &&
       prior.isNotEmpty &&
       !prior.contains(null) &&
       // As shown: 13.4 is not further than 13.4.
@@ -120,8 +126,12 @@ HsRecapChapter _runs(
   return HsRecapChapter(
     value: _km(all.reduce((a, b) => a + b)),
     unit: 'km',
-    lead: n == 1 ? '1 run.' : '$n runs.',
-    rest: further
+    lead: failed
+        ? (n == 1 ? '1 run loaded.' : '$n runs loaded.')
+        : (n == 1 ? '1 run.' : '$n runs.'),
+    rest: failed
+        ? _partial
+        : further
         ? 'Your longest, ${_km(longest)} km, was further than any in the '
               '7 days before.'
         : 'Your longest was ${_km(longest)} km.',
@@ -129,11 +139,13 @@ HsRecapChapter _runs(
   );
 }
 
-HsRecapChapter _gym(List<HsSession> week) {
+HsRecapChapter _gym(List<HsSession> week, {required bool failed}) {
   if (week.isEmpty) {
-    return const HsRecapChapter(
+    return HsRecapChapter(
       unit: 'sessions',
-      lead: 'No gym sessions recorded',
+      lead: failed
+          ? 'Could not load your gym sessions'
+          : 'No gym sessions recorded',
       rest: 'in the last 7 days.',
     );
   }
@@ -144,8 +156,11 @@ HsRecapChapter _gym(List<HsSession> week) {
     value: '$n',
     unit: n == 1 ? 'session' : 'sessions',
     lead:
-        '${_length(week.fold(Duration.zero, (a, s) => a + s.length))} in total.',
-    rest: n == 1
+        '${_length(week.fold(Duration.zero, (a, s) => a + s.length))} '
+        '${failed ? 'loaded' : 'in total'}.',
+    rest: failed
+        ? _partial
+        : n == 1
         ? 'On $day.'
         : 'The longest was ${_length(longest.length)}, on $day.',
     rows: [
@@ -155,7 +170,18 @@ HsRecapChapter _gym(List<HsSession> week) {
   );
 }
 
-HsRecapChapter _sleep(List<double?> series, List<DateTime> days) {
+HsRecapChapter _sleep(
+  List<double?> series,
+  List<DateTime> days, {
+  required bool failed,
+}) {
+  if (failed) {
+    return const HsRecapChapter(
+      unit: 'h a night',
+      lead: 'Could not load your sleep',
+      rest: 'for the last 7 days.',
+    );
+  }
   double? at(int i) {
     final k = series.length - 7 + i;
     final v = k < 0 ? null : series[k];
@@ -195,11 +221,21 @@ HsRecapChapter _sleep(List<double?> series, List<DateTime> days) {
   );
 }
 
-HsRecapChapter _together(HsProgressSeries series) {
+HsRecapChapter _together(HsProgressSeries series, {required bool compare}) {
+  // A score from the parts that did load would not be Today's score.
+  if (series.failed.isNotEmpty) {
+    return const HsRecapChapter(
+      unit: '/100',
+      lead: 'Could not load your score',
+      rest: 'because some numbers are missing.',
+    );
+  }
   // The same figure and the same comparison as Today's Progress card.
   final p = hsProgressAt(series, 0);
   final score = p.score;
-  final delta = hsProgressDelta(p, hsProgressAt(series, 7));
+  final delta = compare
+      ? hsProgressDelta(p, hsProgressAt(series, 7))
+      : null;
   final parts = '${p.parts} of ${p.of} parts scored.';
   final (lead, rest) = score == null
       ? ('No number yet.', parts)
@@ -234,14 +270,22 @@ HsRecap hsRecapOf({
         s,
   ]..sort((a, b) => a.start.compareTo(b.start));
   final week = between(6, 0), before = between(13, 7);
+  // No comparison is claimed while anything is missing.
+  final compare = !sessionsFailed && series.failed.isEmpty;
   return HsRecap(
     run: _runs(
       week.where(_isRun).toList(),
       before.where(_isRun).toList(),
       imported,
+      failed: sessionsFailed,
+      compare: compare,
     ),
-    gym: _gym(week.where(_isGym).toList()),
-    sleep: _sleep(series.sleepMin, [for (var i = 6; i >= 0; i--) back(i)]),
-    together: _together(series),
+    gym: _gym(week.where(_isGym).toList(), failed: sessionsFailed),
+    sleep: _sleep(
+      series.sleepMin,
+      [for (var i = 6; i >= 0; i--) back(i)],
+      failed: series.failed.contains('sleep'),
+    ),
+    together: _together(series, compare: compare),
   );
 }

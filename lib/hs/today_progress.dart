@@ -508,11 +508,13 @@ class _Spark extends CustomPainter {
 Future<HsProgressSeries?> hsReadProgressSeries(BuildContext context) async {
   final repo = repoOf(context);
   if (repo == null) return null;
+  final failed = <String>{};
   Future<(List<double?>, MetricData?)> one(String key) async {
     try {
       final d = await MetricData.load(repo, key);
       return (denseDays(d.series, 40), d);
     } catch (_) {
+      failed.add(key);
       return (const <double?>[], null);
     }
   }
@@ -522,6 +524,7 @@ Future<HsProgressSeries?> hsReadProgressSeries(BuildContext context) async {
       one(k),
   ]);
   return HsProgressSeries(
+    failed: failed,
     recovery: rec.$1,
     strain: strain.$1,
     rhr: rhr.$1,

@@ -116,6 +116,7 @@ class HsActivities extends ChangeNotifier {
 
   Future<void> load() async {
     problem = null;
+    loadFailed = false;
     final from = daysAgo(kHsActivityBackDays - 1);
     var local = <HsSession>[];
     try {
@@ -125,6 +126,7 @@ class HsActivities extends ChangeNotifier {
     } catch (_) {
       _rows = const [];
       problem = 'Could not read the strap sessions.';
+      loadFailed = true;
     }
     var imported = <HsSession>[];
     try {
@@ -136,12 +138,14 @@ class HsActivities extends ChangeNotifier {
     } catch (_) {
       _watchRows = const [];
       problem ??= 'Could not read the imported workouts.';
+      loadFailed = true;
     }
     var server = <HsSession>[];
     if (linked) {
       final rows = await host!.activities(from, daysAgo(0));
       if (rows == null) {
         problem = 'Could not load from your server.';
+        loadFailed = true;
       } else {
         server = rows;
       }
