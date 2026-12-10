@@ -20,6 +20,8 @@ import 'activities.dart';
 import 'collector.dart';
 import 'detection_gate.dart';
 import 'health_age_tile.dart';
+import 'progress_inputs.dart';
+import 'progress_upload.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
 import 'workouts.dart';
@@ -29,6 +31,9 @@ const String kHsCompanionUrl = 'https://companion.taiaroa.xyz';
 /// Sessions for the local days [from]..[to] (the server allows 62 days).
 String hsActivitiesPath(DateTime from, DateTime to) =>
     '/v1/overlay/activities?from=${hsDay(from)}&to=${hsDay(to)}';
+
+/// The stored series today's Progress is scored from; null when unreadable.
+typedef HsProgressSource = Future<HsProgressSeries?> Function();
 
 /// The one secret the hub holds.
 abstract class HsTokenStore {
@@ -89,7 +94,14 @@ class HsOverlayHost extends ChangeNotifier {
     HsDaySource? days,
     HsApproxNight? approx,
     HsSessionSource? sessions,
+    HsProgressSource? progress,
   }) {
+    scores = HsProgressQueue(
+      transport: transport,
+      token: () => _token,
+      onUnauthorized: _unlink,
+      file: dataDir == null ? null : File('${dataDir.path}/progress_queue.json'),
+    );
     workouts = sessions == null
         ? null
         : HsWorkouts(
@@ -217,6 +229,9 @@ class HsOverlayHost extends ChangeNotifier {
   }
   late final OverlayController controller;
   late final HsUploadQueue uploads;
+
+  /// Today's Progress score, on its way to the server.
+  late final HsProgressQueue scores;
 
   String? _token;
   bool loaded = false;
