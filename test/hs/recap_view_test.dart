@@ -1,4 +1,6 @@
 // The weekly recap's claims, on synthetic data.
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/activities.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
@@ -144,10 +146,12 @@ void main() {
     });
 
     test('a read can leave the upload refusal for Activity', () async {
+      final dir = Directory.systemTemp.createTempSync('hs_recap');
+      addTearDown(() => dir.deleteSync(recursive: true));
       final host = HsOverlayHost(
         transport: FakeServer(),
         tokens: MemoryTokens(),
-        dataDir: null,
+        dataDir: dir,
       );
       addTearDown(host.dispose);
       host.uploads.refused = 'slot';
