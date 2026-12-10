@@ -32,11 +32,8 @@ void main() {
   test('view: three parts, computed words, no invented numbers', () {
     final v = hsProgressViewOf(full, DateTime(2026, 12, 9));
     expect(v.progress.parts, 3);
-    expect(v.rows.map((r) => r.id), ['recovery', 'load', 'health']);
-    expect(v.rows[1].sub, '100% of your usual week');
-    expect(v.grid.every((g) => g.count == 7), isTrue);
-    expect(v.weekdays.last, 'W'); // 9 Dec 2026 is a Wednesday
-    expect(v.sentence.first.text, startsWith('Recovery is good'));
+    expect(v.loadSub, '100% of your usual week');
+    expect(v.line, startsWith('Recovery is good'));
   });
 
   test('a new install has a dash, not a zero, and says how many parts', () {
@@ -45,12 +42,10 @@ void main() {
       DateTime(2026, 12, 9),
     );
     expect(v.progress.score, isNull);
-    expect(v.rows[1].score, isNull);
-    expect(v.rows[1].sub, contains('14 days'));
-    expect(v.sentence.map((s) => s.text).join(), contains('1 of 3 parts'));
+    expect(v.line, '1 of 3 parts so far. Load needs 14 days of history.');
   });
 
-  testWidgets('dash shows an en dash and no delta chip', (t) async {
+  testWidgets('dash shows an em dash and no delta chip', (t) async {
     await t.pumpWidget(
       host(
         HsTodayProgress(
@@ -63,9 +58,9 @@ void main() {
       ),
     );
     await t.pump(const Duration(milliseconds: 100));
-    expect(find.text('–'), findsWidgets);
+    expect(find.text('—'), findsOneWidget);
     expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsNothing);
-    expect(find.text('1 OF 3 PARTS'), findsOneWidget);
+    expect(find.textContaining('1 of 3 parts so far.'), findsOneWidget);
   });
 
   testWidgets(
@@ -95,6 +90,64 @@ void main() {
     expect(find.text('${v.progress.score}'), findsWidgets);
   });
 
+  testWidgets('one number and one line: no grid, no part rows', (t) async {
+    await t.pumpWidget(
+      host(
+        HsTodayProgress(view: hsProgressViewOf(full, DateTime(2026, 12, 9))),
+        still: true,
+      ),
+    );
+    expect(
+      find.text('Recovery is good. Load is on track, 100% of your usual week.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('WHAT MAKES'), findsNothing);
+    expect(find.textContaining('PARTS'), findsNothing);
+    expect(find.text('Sleep'), findsNothing);
+  });
+
+  testWidgets('no change over the week draws no delta chip', (t) async {
+    final v = hsProgressViewOf(full, DateTime(2026, 12, 9));
+    expect(v.delta, 0);
+    await t.pumpWidget(host(HsTodayProgress(view: v), still: true));
+    expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsNothing);
+  });
+
+  testWidgets('Load and Health sit behind a tap', (t) async {
+    await t.pumpWidget(
+      host(
+        HsTodayProgress(view: hsProgressViewOf(full, DateTime(2026, 12, 9))),
+        still: true,
+      ),
+    );
+    const health =
+        'HRV inside your range · resting HR inside your range · 8.0 h sleep';
+    expect(find.text(health), findsNothing);
+    await t.tap(find.byKey(const ValueKey('hs-progress-parts')));
+    await t.pumpAndSettle();
+    expect(find.text('LOAD'), findsOneWidget);
+    expect(find.text('HEALTH'), findsOneWidget);
+    expect(find.text('100% of your usual week'), findsOneWidget);
+    expect(find.text(health), findsOneWidget);
+  });
+
+  testWidgets('without a usual range, Health says what it needs', (t) async {
+    await t.pumpWidget(
+      host(
+        HsTodayProgress(
+          view: hsProgressViewOf(
+            HsProgressSeries(recovery: flat(40, 70), strain: flat(40, 10)),
+            DateTime(2026, 12, 9),
+          ),
+        ),
+        still: true,
+      ),
+    );
+    await t.tap(find.byKey(const ValueKey('hs-progress-parts')));
+    await t.pumpAndSettle();
+    expect(find.text('Needs a usual range (14 nights)'), findsOneWidget);
+  });
+
   // A daily score: an earlier day's number is never shown as today's.
   test('no number today is a dash, whatever earlier days had', () {
     List<double?> stale(double v) => [...flat(35, v), ...List.filled(5, null)];
@@ -110,7 +163,7 @@ void main() {
     expect(view.delta, isNull);
   });
 
-  test('after a gap the part rows ask for recent days, not for history', () {
+  test('after a gap Load asks for recent days, not for history', () {
     List<double?> stale(double v) => [...flat(35, v), ...List.filled(5, null)];
     final v = hsProgressViewOf(
       HsProgressSeries(
@@ -122,7 +175,6 @@ void main() {
       ),
       DateTime(2026, 12, 9),
     );
-    expect(v.rows[1].sub, 'Needs 4 days in the last 7');
-    expect(v.rows[2].sub, 'Not enough readings in the last 7 days');
+    expect(v.loadSub, 'Needs 4 days in the last 7');
   });
 }

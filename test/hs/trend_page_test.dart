@@ -49,6 +49,15 @@ void main() {
     expect(find.textContaining('Not enough readings'), findsNothing);
   });
 
+  testWidgets('no stat tiles and no method caption', (t) async {
+    await t.pumpWidget(host(HsTrendPage(data: nights(60))));
+    await t.pump(const Duration(milliseconds: 1300));
+    for (final cut in ['AVG', 'USUAL', 'COVERAGE', 'TRENDS · HRV OVERNIGHT']) {
+      expect(find.text(cut), findsNothing, reason: cut);
+    }
+    expect(find.textContaining('Drag across'), findsNothing);
+  });
+
   testWidgets('a failed load does not read as no data', (t) async {
     await t.pumpWidget(
       host(HsTrendPage(loader: () async => throw StateError('synthetic'))),

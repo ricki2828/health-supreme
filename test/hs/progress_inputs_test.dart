@@ -112,7 +112,7 @@ void main() {
     final s = HsProgressSeries(strain: <double?>[...flat(39, 10), 0.5]);
     expect(hsProgressAt(s, 0).load, 100);
     expect(
-      hsProgressViewOf(s, DateTime(2026, 12, 9)).rows[1].sub,
+      hsProgressViewOf(s, DateTime(2026, 12, 9)).loadSub,
       '100% of your usual week',
     );
   });

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../../hs/sleep_card.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../profile/alarm.dart';
@@ -35,6 +36,8 @@ class SleepTab extends StatelessWidget {
         ),
       ],
       footer: [
+        // Health Supreme's night midpoints; nothing without its sleep model.
+        const HsSleepSection(detail: true),
         Section(
           l?.sleepTabMoreTitle ?? 'Alarm and body clock',
           Column(children: [

@@ -13,20 +13,24 @@ String _clock(int min) => '${(min ~/ 60).toString().padLeft(2, '0')}:${(min % 60
 String _span(int min) => min < 60 ? '${min}m' : '${min ~/ 60}h ${min % 60}m';
 
 class HsSleepSection extends StatelessWidget {
-  const HsSleepSection({super.key});
+  const HsSleepSection({super.key, this.detail = false});
+  final bool detail;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
         valueListenable: HsSleepModel.instance,
         builder: (c, model, _) => model == null
             ? const SizedBox.shrink()
-            : Padding(padding: const EdgeInsets.only(top: S.x3), child: HsSleepCard(model: model)),
+            : Padding(padding: const EdgeInsets.only(top: S.x3), child: HsSleepCard(model: model, detail: detail)),
       );
 }
 
 class HsSleepCard extends StatefulWidget {
-  const HsSleepCard({super.key, required this.model});
+  const HsSleepCard({super.key, required this.model, this.detail = false});
   final HsSleepModel model;
+
+  /// On the Sleep tab: each night's midpoint, with the earliest and latest.
+  final bool detail;
 
   @override
   State<HsSleepCard> createState() => _HsSleepCardState();
@@ -73,23 +77,23 @@ class _HsSleepCardState extends State<HsSleepCard> {
                               : 'Of last night had heart rate',
                       style: t.label,
                     ),
-                    const SizedBox(height: S.x4),
+                    const SizedBox(height: S.x2),
                     Text(
                       spread == null
-                          ? 'Midpoint spread: —'
+                          ? 'Midpoint spread: needs $kHsMinSpreadNights good nights'
                           : 'Midpoint spread: ${_span(spread.spreadMin)}',
                       style: t.label.copyWith(color: t.ink),
                     ),
-                    const SizedBox(height: S.x2),
-                    _strip(t, nights, mids, spread),
-                    const SizedBox(height: S.x2),
-                    Text(
-                      spread == null
-                          ? 'Needs $kHsMinSpreadNights good nights of the last $kHsSleepNights'
-                          : 'Earliest ${_clock(spread.startMin)}, latest '
-                              '${_clock((spread.startMin + spread.spreadMin) % 1440)}',
-                      style: t.label,
-                    ),
+                    if (widget.detail && spread != null) ...[
+                      const SizedBox(height: S.x2),
+                      _strip(t, nights, mids, spread),
+                      const SizedBox(height: S.x2),
+                      Text(
+                        'Earliest ${_clock(spread.startMin)}, latest '
+                        '${_clock((spread.startMin + spread.spreadMin) % 1440)}',
+                        style: t.label,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -100,7 +104,7 @@ class _HsSleepCardState extends State<HsSleepCard> {
 
   /// One column a night; earlier midpoints sit higher.
   Widget _strip(OverlayTheme t, List<HsNight> nights, Map<String, int> mids,
-      ({int spreadMin, int startMin})? spread) {
+      ({int spreadMin, int startMin}) spread) {
     const letters = 'MTWTFSS';
     return Row(
       children: [
@@ -111,10 +115,10 @@ class _HsSleepCardState extends State<HsSleepCard> {
                 SizedBox(
                   height: 56,
                   // No dot for a night that is not compared.
-                  child: spread == null || !mids.containsKey(n.day)
+                  child: !mids.containsKey(n.day)
                       ? null
                       : Align(
-                          alignment: Alignment(0, _y(mids[n.day], spread)),
+                          alignment: Alignment(0, _y(mids[n.day]!, spread)),
                           child: Container(
                             width: 10,
                             height: 10,
@@ -131,8 +135,7 @@ class _HsSleepCardState extends State<HsSleepCard> {
   }
 
   /// Two hours of spread (or the spread itself, if wider) fills the height.
-  static double _y(int? mid, ({int spreadMin, int startMin})? spread) {
-    if (mid == null || spread == null) return 0;
+  static double _y(int mid, ({int spreadMin, int startMin}) spread) {
     final offset = (mid - spread.startMin) % 1440 - spread.spreadMin / 2;
     final half = spread.spreadMin > 120 ? spread.spreadMin / 2 : 60;
     return (offset / half).clamp(-1.0, 1.0);

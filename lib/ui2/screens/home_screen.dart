@@ -2610,7 +2610,6 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       HsTodayHero(
         key: _heroKey,
         healthAge: isToday,
-        figures: kHsDarkOnly ? _heroFigures(c, d, isToday: isToday) : const [],
       ),
 
       if (bare) ...[
@@ -2719,7 +2718,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // ── today's plan: only what the app can actually stand behind ──
         // Skipped on a past day — "3,000 steps left" or "aim for 11.4
         // strain" about a day already over is an instruction, not a fact.
-        if (isToday)
+        if (isToday && (!kHsDarkOnly || _hasPlan(d)))
           Section(l?.homeTodaysPlan ?? "Today's plan", _plan(c, p, d)),
 
         // ── the way into the whole day ──
@@ -2750,7 +2749,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         if (kHsCloudFeatures) coachChip(c),
       ],
       // The Today guide starts on the strain ring, which a bare past day does not draw.
-      if (isToday) const HelpEntry(topic: GuideTopic.today),
+      if (isToday && !kHsDarkOnly) const HelpEntry(topic: GuideTopic.today),
     ]));
   }
 
@@ -2836,40 +2835,6 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     await _load();
   }
 
-  /// Sleep and recovery as hero slides, only when there is a number. The rings
-  /// are the steady glance, so a slide adds the line they do not show: the
-  /// sleep shortfall, or how recovery changed today. Else the ring's own words.
-  List<HsHeroFigure> _heroFigures(BuildContext c, HomeData d, {required bool isToday}) {
-    final l = AppLocalizations.of(c);
-    final day = isToday ? null : _day;
-    final sleep = _ringOf(HomeRingKind.sleep, d, l);
-    final recovery = _ringOf(HomeRingKind.recovery, d, l);
-    final asleep = d.sleepMin.value, need = d.sleepNeedMin.value;
-    final short = asleep != null && need != null && need - asleep >= 1;
-    final update = recoveryUpdatedLine(d.readinessUpdate, l);
-    return [
-      if (sleep.measured)
-        (
-          kicker: sleep.label,
-          value: sleep.value,
-          unit: '',
-          note: _keepDurations([
-            short ? _sleepWhy(d, l) : sleep.sub,
-            if (sleep.provisional) l?.homeRecoveryFinishingUp ?? 'Finishing up',
-          ].join(' · ')),
-          onTap: () => go(c, SleepDetail(day: day)),
-        ),
-      if (recovery.measured)
-        (
-          kicker: recovery.label,
-          value: recovery.value,
-          unit: '/ 100',
-          note: [recovery.sub, ?update].join(' · '),
-          onTap: () => go(c, ReadinessDetail(day: day)),
-        ),
-    ];
-  }
-
   Widget _glance(BuildContext c, HomeData d, {required bool isToday}) {
     final l = AppLocalizations.of(c);
     final cards = <Widget>[];
@@ -2899,29 +2864,36 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     // Sleep is a RING now, duration and all — the card here was the same
     // number twice on one screen, and the ring is the one that says what the
     // duration was measured against.
-    add(
-      d.rhr,
-      () => SignalCard(LucideIcons.heart, C.red, l?.homeHeartRate ?? 'Heart rate',
-          '${d.rhr.value!.round()}',
-          unit: 'bpm',
+    // A daily reading with nothing today is a dash, not a paragraph.
+    if (kHsDarkOnly && d.rhr.isEmpty) {
+      cards.add(SignalCard(LucideIcons.heart, C.red, l?.homeHeartRate ?? 'Heart rate', '—',
           sub: l?.homeRestingSub ?? 'Resting',
-          onTap: () => go(c, detail('resting_hr'))),
-      // "no sleep was recorded" was stated as fact, unconditionally — and it
-      // was rendered directly beside a Sleep card showing that night's
-      // duration. Sleep duration and nocturnal RHR are gated separately: a
-      // night staged from the accelerometer with no clean resting window
-      // produces exactly that pair.
-      // The else-branch used to name the gate — "no stretch of beats clean
-      // enough" — which is one of several reasons a scored night yields no
-      // resting rate, picked by a human writing copy. Only the branch the
-      // screen can actually see is stated; the other defers to the note, or to
-      // saying it does not know.
-      () => StatusCard.forMetric(l?.homeNoRestingHr ?? 'No resting heart rate', d.rhr,
-          why: d.sleepMin.isEmpty
-              ? (l?.homeNoRestingHrWhy ??
-                  'Resting heart rate is read from sleep, and no sleep was recorded.')
-              : ''),
-    );
+          onTap: () => go(c, detail('resting_hr'))));
+    } else {
+      add(
+        d.rhr,
+        () => SignalCard(LucideIcons.heart, C.red, l?.homeHeartRate ?? 'Heart rate',
+            '${d.rhr.value!.round()}',
+            unit: 'bpm',
+            sub: l?.homeRestingSub ?? 'Resting',
+            onTap: () => go(c, detail('resting_hr'))),
+        // "no sleep was recorded" was stated as fact, unconditionally — and it
+        // was rendered directly beside a Sleep card showing that night's
+        // duration. Sleep duration and nocturnal RHR are gated separately: a
+        // night staged from the accelerometer with no clean resting window
+        // produces exactly that pair.
+        // The else-branch used to name the gate — "no stretch of beats clean
+        // enough" — which is one of several reasons a scored night yields no
+        // resting rate, picked by a human writing copy. Only the branch the
+        // screen can actually see is stated; the other defers to the note, or to
+        // saying it does not know.
+        () => StatusCard.forMetric(l?.homeNoRestingHr ?? 'No resting heart rate', d.rhr,
+            why: d.sleepMin.isEmpty
+                ? (l?.homeNoRestingHrWhy ??
+                    'Resting heart rate is read from sleep, and no sleep was recorded.')
+                : ''),
+      );
+    }
     // Steps keeps its tile whether or not a counter reported. Zero steps is a
     // real reading — an unmoved counter — and it renders as 0, not as absence.
     // When nothing counted at all the tile stays and says so in two words,
@@ -2960,21 +2932,24 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
               ),
             ),
     ));
-    add(
-      d.calories,
-      () => SignalCard(LucideIcons.flame, C.orange, l?.homeActiveEnergy ?? 'Active energy',
-          thousands(d.calories.value),
-          unit: 'kcal',
-          sub: d.caloriesTotal.value == null
-              ? (l?.homeCaloriesEstimated ?? 'Estimated')
-              : (l?.homeCaloriesTotal(thousands(d.caloriesTotal.value)) ??
-                  '${thousands(d.caloriesTotal.value)} total'),
-          onTap: () => go(c, detail('calories'))),
-      // No `why:`. It said "Needs your weight and age" — and the measured run
-      // printed that to a profile carrying both, because energy had gone absent
-      // for an entirely different reason that the card never asked for.
-      () => StatusCard.forMetric(l?.homeNoEnergyEstimate ?? 'No energy estimate', d.calories),
-    );
+    // Health Supreme leaves energy to the Health tab.
+    if (!kHsDarkOnly) {
+      add(
+        d.calories,
+        () => SignalCard(LucideIcons.flame, C.orange, l?.homeActiveEnergy ?? 'Active energy',
+            thousands(d.calories.value),
+            unit: 'kcal',
+            sub: d.caloriesTotal.value == null
+                ? (l?.homeCaloriesEstimated ?? 'Estimated')
+                : (l?.homeCaloriesTotal(thousands(d.caloriesTotal.value)) ??
+                    '${thousands(d.caloriesTotal.value)} total'),
+            onTap: () => go(c, detail('calories'))),
+        // No `why:`. It said "Needs your weight and age" — and the measured run
+        // printed that to a profile carrying both, because energy had gone absent
+        // for an entirely different reason that the card never asked for.
+        () => StatusCard.forMetric(l?.homeNoEnergyEstimate ?? 'No energy estimate', d.calories),
+      );
+    }
     // The next alarm is not a reading of the day, so only today carries it —
     // "Tomorrow 07:30" under a day already over would be about a different day.
     if (isToday) {
@@ -3029,11 +3004,16 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
   }
 
 
+  /// Health Supreme's plan rows are the strain target and tonight's sleep.
+  static bool _hasPlan(HomeData d) =>
+      d.strainTarget?['value'] is num || d.sleepNeedMin.value != null;
+
   Widget _plan(BuildContext c, P p, HomeData d) {
     final l = AppLocalizations.of(c);
     final rows = <Widget>[];
 
-    final stepsLeft = d.steps.value == null
+    // Health Supreme: the steps tile already says how far off the goal is.
+    final stepsLeft = kHsDarkOnly || d.steps.value == null
         ? null
         : (d.stepGoal - d.steps.value!).round();
     if (stepsLeft != null && stepsLeft > 0) {

@@ -1,10 +1,13 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/collector.dart';
 import 'package:openstrap_edge/hs/daybook.dart';
 import 'package:openstrap_edge/hs/overnight_nights.dart';
+import 'package:openstrap_edge/hs/sleep_card.dart';
 import 'package:openstrap_edge/hs/sleep_model.dart';
+import 'package:openstrap_edge/ui2/theme.dart';
 
 class _NoDays implements HsDaySource {
   @override
@@ -22,7 +25,40 @@ HrOnlyNight night(DateTime onset, double coverage) => HrOnlyNight(
       hrSec: 7 * 3600,
     );
 
+class _Week extends HsSleepModel {
+  _Week()
+      : super(days: _NoDays(), hrNight: (_) async => null, now: DateTime.now) {
+    nights = const [
+      HsNight('2026-11-21', coveragePct: 95, midMin: 170),
+      HsNight('2026-11-22', coveragePct: 91, midMin: 232),
+      HsNight('2026-11-23', coveragePct: 90, midMin: 190),
+      HsNight('2026-11-24', coveragePct: 87, midMin: 178),
+    ];
+  }
+  @override
+  Future<void> load() async {}
+}
+
 void main() {
+  testWidgets('the sleep card is two numbers, with no night chart', (t) async {
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Scaffold(body: ListView(children: [HsSleepCard(model: _Week())])),
+    ));
+    expect(find.text('87%'), findsOneWidget);
+    expect(find.textContaining('Midpoint spread'), findsOneWidget);
+    expect(find.textContaining('Earliest'), findsNothing);
+  });
+
+  testWidgets('the Sleep tab card adds earliest and latest midpoint', (t) async {
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Scaffold(
+          body: ListView(children: [HsSleepCard(model: _Week(), detail: true)])),
+    ));
+    expect(find.text('Earliest 02:50, latest 03:52'), findsOneWidget);
+  });
+
   test('midpoints either side of midnight are close', () {
     final s = hsClockSpread([23 * 60 + 50, 20, 0]);
     expect(s.spreadMin, 30);
