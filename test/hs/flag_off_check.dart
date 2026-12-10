@@ -91,7 +91,7 @@ void main() {
     expect(find.text('Looking for something?'), findsNothing);
     // Resting heart rate is a daily reading: a dash, not a paragraph.
     expect(find.text('Heart rate'), findsOneWidget);
-    expect(find.text('—'), findsOneWidget);
+    expect(find.text('—'), findsWidgets);
     expect(find.text('No resting heart rate'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });

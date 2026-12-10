@@ -7,6 +7,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../hs_flags.dart';
+import '../theme/supreme_theme.dart';
 import '../ui2/screens/home_screen.dart'
     show ChartPoint, denseDays, daysBehind, repoOf, valuesOf;
 import '../ui2/screens/metric_detail.dart' show MetricData, MetricDetail;
@@ -16,7 +17,7 @@ import 'caps_text.dart';
 import 'trend_chart.dart';
 
 /// The sprint look's violet for the Recovery family (spec section 5 text variant).
-const Color kHsTrendInk = Color(0xFF7A5FD6);
+const Color kHsTrendInk = SupremeColors.health;
 const Color _soft = Color(0xFF9A9EA8);
 
 /// One range button: label and days. ALL has no fixed length (days == 0).
@@ -141,13 +142,10 @@ class _HsTrendPageState extends State<HsTrendPage> {
         : latest;
     final value = sel >= 0 ? slots[sel]! : null;
     final behind = slots.length - 1 - sel;
-    final valid = [for (final v in slots) ?v];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(S.x4, S.x2, S.x4, S.x6),
       children: [
-        Text('TRENDS · HRV OVERNIGHT', style: hsMonoLabel(kHsTrendInk)),
-        const SizedBox(height: S.x2),
         Row(
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
@@ -186,57 +184,15 @@ class _HsTrendPageState extends State<HsTrendPage> {
             borderRadius: R.rLg,
             boxShadow: kLedgerShadowCard,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              HsTrendChart(
-                slots: slots,
-                band: band,
-                color: kHsTrendInk,
-                selected: sel < 0 ? null : sel,
-                startLabel: _startLabel(days),
-                onTick: widget.onTick,
-                onSelect: (i) => setState(() => _pick = i),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                child: Text(
-                  band == null
-                      ? 'Drag across the line to read each night. A usual range appears after $kUsualMinDays nights. Dashed = nights without a reading.'
-                      : 'Drag across the line to read each night. The shaded band is your usual range. Dashed = nights without a reading.',
-                  style: F.cap.copyWith(color: p.ink2),
-                ),
-              ),
-            ],
+          child: HsTrendChart(
+            slots: slots,
+            band: band,
+            color: kHsTrendInk,
+            selected: sel < 0 ? null : sel,
+            startLabel: _startLabel(days),
+            onTick: widget.onTick,
+            onSelect: (i) => setState(() => _pick = i),
           ),
-        ),
-        const SizedBox(height: S.x3),
-        Row(
-          children: [
-            Expanded(
-              child: _tile(
-                p,
-                'AVG',
-                valid.isEmpty
-                    ? '–'
-                    : (valid.reduce((a, b) => a + b) / valid.length)
-                          .round()
-                          .toString(),
-              ),
-            ),
-            const SizedBox(width: S.x2),
-            Expanded(
-              child: _tile(
-                p,
-                'USUAL',
-                band == null ? '–' : '${band.lo.round()}–${band.hi.round()}',
-              ),
-            ),
-            const SizedBox(width: S.x2),
-            Expanded(
-              child: _tile(p, 'COVERAGE', '${valid.length}/${slots.length}'),
-            ),
-          ],
         ),
         const SizedBox(height: S.x4),
         Align(
@@ -247,7 +203,7 @@ class _HsTrendPageState extends State<HsTrendPage> {
                 builder: (_) => MetricDetail(widget.metricKey),
               ),
             ),
-            child: const CapsText('Details and method'),
+            child: const CapsText('Details'),
           ),
         ),
       ],
@@ -389,26 +345,6 @@ class _HsTrendPageState extends State<HsTrendPage> {
     ),
   );
 
-  Widget _tile(P p, String k, String v) => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: p.card,
-      borderRadius: R.rLg,
-      boxShadow: kLedgerShadowCard,
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(k, style: hsMonoLabel(p.ink3)),
-        const SizedBox(height: 6),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(v, style: F.n34.copyWith(color: p.ink)),
-        ),
-      ],
-    ),
-  );
 }
 
 /// The screen a metric row opens: the sprint trend page for HRV in Health

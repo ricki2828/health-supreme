@@ -6,9 +6,10 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import '../theme/supreme_theme.dart';
 import '../ui2/theme.dart' show P, kLedgerShadowCard;
 
-const _ink = Color(0xFF13101D), _lilac = Color(0xFFDFD6FA);
+const _ink = Color(0xFF13101D), _lilac = Color(0xFFEFEAFF);
 const _cyan = Color(0xFF12799F), _amber = Color(0xFFBE8500);
 const _self = Color(0xFF7A5FD6), _slate = Color(0xFF565C6B);
 
@@ -78,20 +79,9 @@ String? hsAsOf(DateTime? computedOn) {
   };
 }
 
-/// What a chip adds when the figure was not measured. Words, not a colour dot:
-/// the why sheet's dots do not read on the lavender.
-String _provenance(FactorStatus status, String? source) => switch (source) {
-      'self' => ' · self',
-      'estimate' => ' · est.',
-      _ => status == FactorStatus.estimated ? ' · est.' : '',
-    };
-
 class HsHealthAgeTile extends StatelessWidget {
-  const HsHealthAgeTile({super.key, required this.controller, this.sources = const {}, this.framed = true});
+  const HsHealthAgeTile({super.key, required this.controller, this.sources = const {}});
   final OverlayController controller;
-
-  /// False inside Today's hero, which draws the surface itself.
-  final bool framed;
 
   /// Factor key to source, from the last server reply.
   final Map<String, String> sources;
@@ -106,10 +96,9 @@ class HsHealthAgeTile extends StatelessWidget {
           return Container(
             key: const ValueKey('hs-health-age-tile'),
             width: double.infinity,
-            padding: framed ? const EdgeInsets.all(22) : EdgeInsets.zero,
-            decoration: framed
-                ? BoxDecoration(color: _lilac, borderRadius: BorderRadius.circular(24), boxShadow: kLedgerShadowCard)
-                : null,
+            padding: const EdgeInsets.all(SupremeShapes.heroPad),
+            decoration: BoxDecoration(
+                color: P.of(context).card, borderRadius: BorderRadius.circular(20), boxShadow: kLedgerShadowCard),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -137,43 +126,18 @@ class HsHealthAgeTile extends StatelessWidget {
 
   List<Widget> _number(BuildContext context, HealthAge h) {
     final value = h.value, offset = h.offsetY, change = h.changeVs28d;
-    final hero = _text(64, FontWeight.w800).copyWith(fontFamily: 'Saira Extra Condensed', height: 1);
-    final String against;
-    final String? range;
-    if (value != null) {
-      against = [
-        if (offset != null) _signed(offset),
-        h.chronoAge == null ? 'vs your age' : 'vs your age ${h.chronoAge}',
-      ].join(' ');
-      range = 'rough range ${(value - h.bandY).round()}-${(value + h.bandY).round()}';
-    } else {
-      against = 'vs your age';
-      range = 'rough range ${_signed(offset! - h.bandY)} to ${_signed(offset + h.bandY)}';
-    }
+    final hero = _text(44, FontWeight.w800).copyWith(fontFamily: 'Saira Extra Condensed', height: 1);
+    final against = value != null
+        ? [
+            if (offset != null) _signed(offset),
+            h.chronoAge == null ? 'vs your age' : 'vs your age ${h.chronoAge}',
+          ].join(' ')
+        : 'vs your age';
     return [
       Text(value != null ? value.toStringAsFixed(1) : _signed(offset!), style: hero),
       const SizedBox(height: 2),
       Text(against, style: _text(15, FontWeight.w700)),
-      Text(range, style: _text(13)),
       if (hsAsOf(h.computedOn) case final asOf?) Text(asOf, style: _text(13)),
-      if (h.factors.any((f) => f.status != FactorStatus.missing)) ...[
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final f in h.factors)
-              if (f.status != FactorStatus.missing)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                      color: _ink.withValues(alpha: .08), borderRadius: BorderRadius.circular(8)),
-                  child: Text('${factorName(f.key)} ${_signed(f.years)}${_provenance(f.status, sources[f.key])}',
-                      style: _text(12, FontWeight.w600)),
-                ),
-          ],
-        ),
-      ],
       const SizedBox(height: 10),
       Row(
         children: [
@@ -196,6 +160,14 @@ class HsHealthAgeTile extends StatelessWidget {
   }
 }
 
+/// How far the figure could be out, shown with the factors behind it.
+String? hsRange(HealthAge h) {
+  final value = h.value, offset = h.offsetY;
+  if (value != null) return 'rough range ${(value - h.bandY).round()}-${(value + h.bandY).round()}';
+  if (offset == null) return null;
+  return 'rough range ${_signed(offset - h.bandY)} to ${_signed(offset + h.bandY)}';
+}
+
 Future<void> showHsWhy(BuildContext context, HealthAge h, Map<String, String> sources) {
   final p = P.of(context), surface = p.card2, ink = p.ink;
   return showModalBottomSheet<void>(
@@ -210,6 +182,7 @@ Future<void> showHsWhy(BuildContext context, HealthAge h, Map<String, String> so
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('Why this number', style: _text(18, FontWeight.w800, ink)),
+            if (hsRange(h) case final range?) Text(range, style: _text(13, FontWeight.w500, ink)),
             const SizedBox(height: 12),
             for (final f in h.factors)
               Padding(

@@ -8,8 +8,6 @@ import '../ui2/theme.dart';
 import 'sleep_model.dart';
 import 'today_section.dart';
 
-String _clock(int min) => '${(min ~/ 60).toString().padLeft(2, '0')}:${(min % 60).toString().padLeft(2, '0')}';
-
 String _span(int min) => min < 60 ? '${min}m' : '${min ~/ 60}h ${min % 60}m';
 
 class HsSleepSection extends StatelessWidget {
@@ -73,22 +71,12 @@ class _HsSleepCardState extends State<HsSleepCard> {
                               : 'Of last night had heart rate',
                       style: t.label,
                     ),
-                    const SizedBox(height: S.x4),
+                    const SizedBox(height: S.x2),
                     Text(
                       spread == null
-                          ? 'Midpoint spread: —'
+                          ? 'Midpoint spread: needs $kHsMinSpreadNights good nights'
                           : 'Midpoint spread: ${_span(spread.spreadMin)}',
                       style: t.label.copyWith(color: t.ink),
-                    ),
-                    const SizedBox(height: S.x2),
-                    _strip(t, nights, mids, spread),
-                    const SizedBox(height: S.x2),
-                    Text(
-                      spread == null
-                          ? 'Needs $kHsMinSpreadNights good nights of the last $kHsSleepNights'
-                          : 'Earliest ${_clock(spread.startMin)}, latest '
-                              '${_clock((spread.startMin + spread.spreadMin) % 1440)}',
-                      style: t.label,
                     ),
                   ],
                 ),
@@ -97,44 +85,4 @@ class _HsSleepCardState extends State<HsSleepCard> {
           );
         },
       );
-
-  /// One column a night; earlier midpoints sit higher.
-  Widget _strip(OverlayTheme t, List<HsNight> nights, Map<String, int> mids,
-      ({int spreadMin, int startMin})? spread) {
-    const letters = 'MTWTFSS';
-    return Row(
-      children: [
-        for (final n in nights)
-          Expanded(
-            child: Column(
-              children: [
-                SizedBox(
-                  height: 56,
-                  // No dot for a night that is not compared.
-                  child: spread == null || !mids.containsKey(n.day)
-                      ? null
-                      : Align(
-                          alignment: Alignment(0, _y(mids[n.day], spread)),
-                          child: Container(
-                            width: 10,
-                            height: 10,
-                            decoration: BoxDecoration(shape: BoxShape.circle, color: t.accent),
-                          ),
-                        ),
-                ),
-                Text(letters[(DateTime.parse(n.day).weekday - 1) % 7], style: t.label),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  /// Two hours of spread (or the spread itself, if wider) fills the height.
-  static double _y(int? mid, ({int spreadMin, int startMin})? spread) {
-    if (mid == null || spread == null) return 0;
-    final offset = (mid - spread.startMin) % 1440 - spread.spreadMin / 2;
-    final half = spread.spreadMin > 120 ? spread.spreadMin / 2 : 60;
-    return (offset / half).clamp(-1.0, 1.0);
-  }
 }

@@ -62,8 +62,6 @@ void main() {
   final screens = <String, Widget Function()>{
     'theme_today': () => shell(HomeScreen(data: _day, hour: 9)),
     'theme_today_lower': () => shell(HomeScreen(data: _day, hour: 9)),
-    'theme_today_sleep': () => shell(HomeScreen(data: _day, hour: 9)),
-    'theme_today_recovery': () => shell(HomeScreen(data: _day, hour: 9)),
     'theme_settings': () => const MoreSettingsView(),
     'theme_gallery': () => const GalleryScreen(),
   };
@@ -77,7 +75,7 @@ void main() {
         final app = AppState.forTesting();
         addTearDown(app.dispose);
         final (scale, still) = v.value;
-        // A linked server, so Today shows all three hero slides.
+        // A linked server, so Today shows Health Age.
         final host = hostFor(
             FakeServer(healthAge: const {
               'value': 43.8, 'chrono_age': 45, 'offset_y': -1.2, 'band_y': 2,
@@ -119,20 +117,6 @@ void main() {
         // Not pumpAndSettle: some gallery components tick.
         for (var i = 0; i < 10; i++) {
           await t.pump(const Duration(milliseconds: 200));
-        }
-        final slide = switch (screen.key) {
-          'theme_today_sleep' => 1,
-          'theme_today_recovery' => 2,
-          _ => 0,
-        };
-        if (slide > 0) {
-          await t.ensureVisible(find.byKey(ValueKey('hs-hero-dot-$slide')));
-          await t.pump();
-          await t.tap(find.byKey(ValueKey('hs-hero-dot-$slide')));
-          await t.pump(const Duration(milliseconds: 300));
-          // Back up so the slide, not just its dots, is in the picture.
-          await t.ensureVisible(find.byKey(const ValueKey('hs-hero')));
-          await t.pump(const Duration(milliseconds: 300));
         }
         if (screen.key == 'theme_today_lower') {
           await t.scrollUntilVisible(find.text('Daybook'), 300,
