@@ -53,8 +53,11 @@ class HsTrendPage extends StatefulWidget {
     super.key,
     this.metricKey = 'hrv',
     this.data,
+    this.loader,
     this.onTick,
   });
+  /// For tests: stands in for the repository read.
+  final Future<MetricData> Function()? loader;
   final String metricKey;
   final MetricData? data;
   final VoidCallback? onTick;
@@ -65,7 +68,7 @@ class HsTrendPage extends StatefulWidget {
 
 class _HsTrendPageState extends State<HsTrendPage> {
   MetricData? _d;
-  bool _loading = true;
+  bool _loading = true, _failed = false;
   int _range = -1; // -1 = the default (30D if offered, else the longest)
   int? _pick;
 
@@ -81,16 +84,19 @@ class _HsTrendPageState extends State<HsTrendPage> {
   }
 
   Future<void> _load() async {
-    final repo = repoOf(context);
-    if (repo == null) {
+    final loader = widget.loader;
+    final repo = loader == null ? repoOf(context) : null;
+    if (loader == null && repo == null) {
       if (mounted) setState(() => _loading = false);
       return;
     }
     try {
-      final d = await MetricData.load(repo, widget.metricKey);
+      final d = loader != null
+          ? await loader()
+          : await MetricData.load(repo!, widget.metricKey);
       if (mounted) setState(() => (_d = d, _loading = false));
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() => (_failed = true, _loading = false));
     }
   }
 
@@ -104,7 +110,9 @@ class _HsTrendPageState extends State<HsTrendPage> {
           : (_d == null || _d!.series.isEmpty)
           ? Center(
               child: Text(
-                'No HRV yet. It appears after your first night.',
+                _failed
+                    ? 'Couldn’t load HRV.'
+                    : 'No HRV yet. It appears after your first night.',
                 style: F.cap.copyWith(color: p.ink2),
               ),
             )
@@ -167,7 +175,7 @@ class _HsTrendPageState extends State<HsTrendPage> {
           ],
         ),
         const SizedBox(height: S.x2),
-        if (value != null) _sentence(p, slots, sel, value, band),
+        if (value != null) _sentence(p, d, span, slots.length, sel, value, band),
         const SizedBox(height: S.x3),
         _segments(p, ranges, ri),
         const SizedBox(height: S.x3),
@@ -272,20 +280,30 @@ class _HsTrendPageState extends State<HsTrendPage> {
     return behind == 1 ? 'ms · 1 night ago' : 'ms · $behind nights ago';
   }
 
-  String _startLabel(int days) => days <= 7 ? '7 NIGHTS AGO' : '$days DAYS AGO';
+  // Slot 0 is days - 1 nights back, the same count the headline gives it.
+  String _startLabel(int days) => '${days - 1} NIGHTS AGO';
 
   /// One sentence of computed claims only: the move against the seven readings
   /// before it, and where it sits against your usual range.
   Widget _sentence(
     P p,
-    List<double?> slots,
+    MetricData d,
+    int span,
+    int shown,
     int sel,
     double value,
     UsualRange? band,
   ) {
+    // Counted over the whole history, so the claim does not change with the
+    // range on screen.
+    final all = denseDays(d.series, span > shown ? span : shown);
     final before = <double>[];
-    for (var i = sel - 1; i >= 0 && before.length < 7; i--) {
-      final v = slots[i];
+    for (
+      var i = all.length - shown + sel - 1;
+      i >= 0 && before.length < 7;
+      i--
+    ) {
+      final v = all[i];
       if (v != null) before.add(v);
     }
     final key = TextStyle(

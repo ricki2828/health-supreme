@@ -12,7 +12,7 @@ void main() {
       'a gap is never selectable: snaps to the nearest night with a value',
       () {
         // Slot 2 and 3 are empty; x for slot 2 (width 360, pad 14) is about 14 + 2 * 66.4.
-        expect(hsSnapSlot(slots, 14 + 2 * 66.4, 360), isNot(anyOf(2, 3)));
+        expect(hsSnapSlot(slots, 14 + 2 * 66.4, 360), 1);
         expect(hsSnapSlot(slots, 0, 360), 0);
         expect(hsSnapSlot(slots, 400, 360), 5);
         expect(hsSnapSlot(const [null, null], 100, 360), isNull);
