@@ -1,10 +1,13 @@
 // The weekly recap's claims, on synthetic data.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/activities.dart';
+import 'package:openstrap_edge/hs/overlay_host.dart';
 import 'package:openstrap_edge/hs/progress_inputs.dart';
 import 'package:openstrap_edge/hs/recap_view.dart';
 import 'package:openstrap_edge/hs/timeline.dart';
 import 'package:openstrap_edge/ui2/trend.dart' show UsualRange;
+
+import 'hs_fakes.dart';
 
 // A Wednesday; the window is Thu 3 .. Wed 9 December 2026.
 final _now = DateTime(2026, 12, 9, 18);
@@ -138,6 +141,21 @@ void main() {
         _of(series: full(), sessionsFailed: true).together.lead,
         'Progress today.',
       );
+    });
+
+    test('a read can leave the upload refusal for Activity', () async {
+      final host = HsOverlayHost(
+        transport: FakeServer(),
+        tokens: MemoryTokens(),
+        dataDir: null,
+      );
+      addTearDown(host.dispose);
+      host.uploads.refused = 'slot';
+      final model = HsActivities(host: host, strap: _Empty());
+      addTearDown(model.dispose);
+      await model.load(takeRefused: false);
+      expect(host.uploads.refused, 'slot');
+      expect(model.problem, isNull);
     });
 
     test('the activities model says a source failed', () async {

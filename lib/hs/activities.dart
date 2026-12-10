@@ -114,7 +114,7 @@ class HsActivities extends ChangeNotifier {
     ];
   }
 
-  Future<void> load() async {
+  Future<void> load({bool takeRefused = true}) async {
     problem = null;
     loadFailed = false;
     final from = daysAgo(kHsActivityBackDays - 1);

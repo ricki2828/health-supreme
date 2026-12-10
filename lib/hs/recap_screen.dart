@@ -53,7 +53,7 @@ Future<HsRecapData> hsLoadRecap(BuildContext context) async {
         );
     await model.load();
     final sessions = [
-      for (final s in model.sessions) _typed(s, model.localRow(s)),
+      for (final s in model.sessions) hsRecapSession(s, model.localRow(s), model.watchRows),
     ];
     return (
       recap: hsRecapOf(
@@ -73,7 +73,11 @@ Future<HsRecapData> hsLoadRecap(BuildContext context) async {
 }
 
 /// The server has no kind for runs and lifts: the phone's own row does.
-HsSession _typed(HsSession s, Map<String, dynamic>? row) {
+HsSession hsRecapSession(
+  HsSession s,
+  Map<String, dynamic>? row,
+  List<Map<String, dynamic>> imported,
+) {
   final mine = s.kind == 'other' && row != null ? hsStrapSession(row) : null;
   return mine == null
       ? s

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/hs/recap_screen.dart';
+import 'package:openstrap_edge/hs/timeline.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 import 'package:path/path.dart' as p;
@@ -120,6 +121,30 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  test('a watch run under a strap session of no kind is still a run', () {
+    // The merge drops the watch row that the strap session covers.
+    final start = DateTime(2026, 12, 8, 7);
+    final end = start.add(const Duration(minutes: 30));
+    final strap = HsSession(
+      start: start,
+      end: end,
+      kind: 'other',
+      from: HsFrom.strap,
+    );
+    Map<String, dynamic> row(String kind, int minutes) => {
+      'start_ts': start.millisecondsSinceEpoch ~/ 1000,
+      'end_ts': start.millisecondsSinceEpoch ~/ 1000 + minutes * 60,
+      'kind': kind,
+    };
+    expect(hsRecapSession(strap, null, [row('RUNNING', 28)]).kind, 'run');
+    expect(
+      hsRecapSession(strap, null, [row('STRENGTH_TRAINING', 30)]).kind,
+      'gym',
+    );
+    // A few minutes inside it do not name the whole session.
+    expect(hsRecapSession(strap, null, [row('RUNNING', 5)]).kind, 'other');
+  });
+
   testWidgets('one haptic a chapter, none on opening', (t) async {
     final haptics = await open(t);
     await t.pumpAndSettle();
@@ -202,5 +227,37 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('55m'), findsNothing);
     semantics.dispose();
+  });
+
+  testWidgets('the real loader says when the sessions fail', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    await t.runAsync(
+      () async =>
+          (await LocalDb.instance).execute('DROP TABLE imported_workout'),
+    );
+    final app = AppState.forTesting()..repo = _Repo();
+    addTearDown(app.dispose);
+    await t.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: app,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: const HsRecapScreen(initialPage: 1),
+        ),
+      ),
+    );
+    final first = find.byKey(const ValueKey('recap-number-1'));
+    for (var i = 0; i < 40 && first.evaluate().isEmpty; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await t.pump();
+    }
+    await t.pumpAndSettle();
+    expect(
+      find.textContaining('Could not load your gym sessions'),
+      findsOneWidget,
+    );
+    await t.pumpWidget(const SizedBox());
   });
 }
