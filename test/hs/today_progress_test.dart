@@ -45,7 +45,7 @@ void main() {
     expect(v.line, '1 of 3 parts so far. Load needs 14 days of history.');
   });
 
-  testWidgets('dash shows an en dash and no delta chip', (t) async {
+  testWidgets('dash shows an em dash and no delta chip', (t) async {
     await t.pumpWidget(
       host(
         HsTodayProgress(
@@ -104,6 +104,48 @@ void main() {
     expect(find.textContaining('WHAT MAKES'), findsNothing);
     expect(find.textContaining('PARTS'), findsNothing);
     expect(find.text('Sleep'), findsNothing);
+  });
+
+  testWidgets('no change over the week draws no delta chip', (t) async {
+    final v = hsProgressViewOf(full, DateTime(2026, 12, 9));
+    expect(v.delta, 0);
+    await t.pumpWidget(host(HsTodayProgress(view: v), still: true));
+    expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsNothing);
+  });
+
+  testWidgets('Load and Health sit behind a tap', (t) async {
+    await t.pumpWidget(
+      host(
+        HsTodayProgress(view: hsProgressViewOf(full, DateTime(2026, 12, 9))),
+        still: true,
+      ),
+    );
+    const health =
+        'HRV inside your range · resting HR inside your range · 8.0 h sleep';
+    expect(find.text(health), findsNothing);
+    await t.tap(find.byKey(const ValueKey('hs-progress-parts')));
+    await t.pumpAndSettle();
+    expect(find.text('LOAD'), findsOneWidget);
+    expect(find.text('HEALTH'), findsOneWidget);
+    expect(find.text('100% of your usual week'), findsOneWidget);
+    expect(find.text(health), findsOneWidget);
+  });
+
+  testWidgets('without a usual range, Health says what it needs', (t) async {
+    await t.pumpWidget(
+      host(
+        HsTodayProgress(
+          view: hsProgressViewOf(
+            HsProgressSeries(recovery: flat(40, 70), strain: flat(40, 10)),
+            DateTime(2026, 12, 9),
+          ),
+        ),
+        still: true,
+      ),
+    );
+    await t.tap(find.byKey(const ValueKey('hs-progress-parts')));
+    await t.pumpAndSettle();
+    expect(find.text('Needs a usual range (14 nights)'), findsOneWidget);
   });
 
   // A daily score: an earlier day's number is never shown as today's.

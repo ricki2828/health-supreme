@@ -50,6 +50,15 @@ void main() {
     expect(find.textContaining('Earliest'), findsNothing);
   });
 
+  testWidgets('the Sleep tab card adds earliest and latest midpoint', (t) async {
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Scaffold(
+          body: ListView(children: [HsSleepCard(model: _Week(), detail: true)])),
+    ));
+    expect(find.text('Earliest 02:50, latest 03:52'), findsOneWidget);
+  });
+
   test('midpoints either side of midnight are close', () {
     final s = hsClockSpread([23 * 60 + 50, 20, 0]);
     expect(s.spreadMin, 30);

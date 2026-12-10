@@ -22,10 +22,31 @@ import 'package:openstrap_edge/integrations/openrouter.dart';
 import 'package:openstrap_edge/l10n/date_text.dart';
 import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'package:openstrap_edge/hs/sleep_model.dart';
+import 'package:openstrap_edge/ui2/screens/sleep_tab.dart';
+
+import 'hs_fakes.dart';
 
 class _NoRows implements HsSessionSource {
   @override
   Future<List<Map<String, dynamic>>> since(DateTime from) async => const [];
+}
+
+class _Nights extends HsSleepModel {
+  _Nights()
+      : super(
+            days: FakeDays(const []),
+            hrNight: (_) async => null,
+            now: DateTime.now) {
+    nights = const [
+      HsNight('2026-11-21', coveragePct: 95, midMin: 170),
+      HsNight('2026-11-22', coveragePct: 91, midMin: 232),
+      HsNight('2026-11-23', coveragePct: 90, midMin: 190),
+      HsNight('2026-11-24', coveragePct: 87, midMin: 178),
+    ];
+  }
+  @override
+  Future<void> load() async {}
 }
 
 void main() {
@@ -93,6 +114,46 @@ void main() {
     expect(find.text('Heart rate'), findsOneWidget);
     expect(find.text('—'), findsWidgets);
     expect(find.text('No resting heart rate'), findsNothing);
+    expect(find.text("Today's plan"), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a plan with no rows draws no heading', (t) async {
+    t.view.physicalSize = const Size(412, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Scaffold(
+        body: HomeScreen(
+          data: HomeData(
+            dayId: todayLabel(),
+            readiness: const Metric(
+                value: 74, confidence: .8, tier: MetricTier.high),
+          ),
+          hour: 9,
+        ),
+      ),
+    ));
+    await t.pump();
+    expect(find.text('At a glance'), findsOneWidget);
+    expect(find.text("Today's plan"), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the Sleep tab holds the night midpoints', (t) async {
+    t.view.physicalSize = const Size(412, 4000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    HsSleepModel.instance.value = _Nights();
+    addTearDown(() => HsSleepModel.instance.value = null);
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: const Scaffold(body: SleepTab()),
+    ));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Earliest'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

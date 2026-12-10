@@ -22,8 +22,11 @@ class HsSleepSection extends StatelessWidget {
 }
 
 class HsSleepCard extends StatefulWidget {
-  const HsSleepCard({super.key, required this.model});
+  const HsSleepCard({super.key, required this.model, this.detail = false});
   final HsSleepModel model;
+
+  /// On the Sleep tab: each night's midpoint, with the earliest and latest.
+  final bool detail;
 
   @override
   State<HsSleepCard> createState() => _HsSleepCardState();

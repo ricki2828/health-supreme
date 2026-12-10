@@ -1,11 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/server_settings.dart';
+import 'package:openstrap_edge/hs/today_hero.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 
 import 'hs_fakes.dart';
 
 void main() {
+  testWidgets('Health Age shows today and not on a past day', (t) async {
+    final host = hostFor(
+      FakeServer(healthAge: {'value': 47.2, 'computed_on': '2026-11-23'}),
+      MemoryTokens('tok'),
+    );
+    await t.runAsync(host.load);
+    for (final today in [true, false]) {
+      await t.pumpWidget(MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: SingleChildScrollView(
+              child: HsTodayHero(host: host, healthAge: today)),
+        ),
+      ));
+      expect(find.text('47.2'), today ? findsOneWidget : findsNothing);
+    }
+  });
+
   testWidgets('the backfill offer shows straight after linking in Settings', (t) async {
     final host = hostFor(FakeServer(), MemoryTokens(), days: FakeDays.nights(12));
     await t.runAsync(host.load);
