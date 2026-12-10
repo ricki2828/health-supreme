@@ -504,6 +504,42 @@ class _Spark extends CustomPainter {
       o.t != t || o.color != color || !identical(o.v, v);
 }
 
+/// The stored series behind Progress; null without a repository.
+Future<HsProgressSeries?> hsReadProgressSeries(BuildContext context) async {
+  final repo = repoOf(context);
+  if (repo == null) return null;
+  Future<(List<double?>, MetricData?)> one(String key) async {
+    try {
+      final d = await MetricData.load(repo, key);
+      return (denseDays(d.series, 40), d);
+    } catch (_) {
+      return (const <double?>[], null);
+    }
+  }
+
+  final [rec, strain, rhr, hrv, sleep] = await Future.wait([
+    for (final k in ['readiness', 'strain', 'resting_hr', 'hrv', 'sleep'])
+      one(k),
+  ]);
+  return HsProgressSeries(
+    recovery: rec.$1,
+    strain: strain.$1,
+    rhr: rhr.$1,
+    hrv: hrv.$1,
+    sleepMin: sleep.$1,
+    rhrBand: rhr.$2 == null
+        ? null
+        : usualRangeFor(
+            'resting_hr',
+            valuesOf(rhr.$2!.series),
+            rhr.$2!.baselines,
+          ),
+    hrvBand: hrv.$2 == null
+        ? null
+        : usualRangeFor('hrv', valuesOf(hrv.$2!.series), hrv.$2!.baselines),
+  );
+}
+
 /// Loads the stored series and shows the card, or nothing while there is
 /// nothing to show. The numbers come only from what the hub already stores.
 class HsTodayProgressHost extends StatefulWidget {
@@ -558,47 +594,12 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
     final token = beginRead(#progress);
     _askedAt = clock.now();
     final at = _askedAt;
-    final s = await (widget.loader ?? _readRepo)();
+    final s = await (widget.loader ?? () => hsReadProgressSeries(context))();
     if (s == null || !stillNewest(#progress, token)) return;
     setState(() {
       _s = s;
       _readAt = at;
     });
-  }
-
-  Future<HsProgressSeries?> _readRepo() async {
-    final repo = repoOf(context);
-    if (repo == null) return null;
-    Future<(List<double?>, MetricData?)> one(String key) async {
-      try {
-        final d = await MetricData.load(repo, key);
-        return (denseDays(d.series, 40), d);
-      } catch (_) {
-        return (const <double?>[], null);
-      }
-    }
-
-    final [rec, strain, rhr, hrv, sleep] = await Future.wait([
-      for (final k in ['readiness', 'strain', 'resting_hr', 'hrv', 'sleep'])
-        one(k),
-    ]);
-    return HsProgressSeries(
-      recovery: rec.$1,
-      strain: strain.$1,
-      rhr: rhr.$1,
-      hrv: hrv.$1,
-      sleepMin: sleep.$1,
-      rhrBand: rhr.$2 == null
-          ? null
-          : usualRangeFor(
-              'resting_hr',
-              valuesOf(rhr.$2!.series),
-              rhr.$2!.baselines,
-            ),
-      hrvBand: hrv.$2 == null
-          ? null
-          : usualRangeFor('hrv', valuesOf(hrv.$2!.series), hrv.$2!.baselines),
-    );
   }
 
   static DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);

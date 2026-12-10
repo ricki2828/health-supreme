@@ -174,6 +174,7 @@ void main() {
       expect(t.unit, '/100');
       expect(t.lead, 'Up 4');
       expect(t.rest, 'on seven days ago.');
+      expect(_of(series: series(80)).together.rest, 'as seven days ago.');
       expect(_of(series: series(80)).together.lead, 'Same');
     });
 

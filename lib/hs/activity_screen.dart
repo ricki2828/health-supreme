@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import '../hs_flags.dart';
 import '../state/app_state.dart';
 import '../ui2/theme.dart';
 import 'caps_text.dart';
@@ -14,6 +15,7 @@ import 'session_screen.dart';
 import 'activities.dart';
 import 'launch.dart';
 import 'overlay_host.dart';
+import 'recap_screen.dart';
 import 'timeline.dart';
 import 'watch_route.dart';
 import 'today_section.dart' show hsOverlayTheme;
@@ -76,6 +78,10 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
     }
   }
 
+  Future<void> _recap() => Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const HsRecapScreen()),
+      );
+
   Future<void> _add({WeekSlot? slot}) => showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -137,6 +143,8 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
                 _button(t, 'Start run', () => _open(kHsRunPackages), icon: LucideIcons.arrowUpRight),
                 _button(t, 'Start workout', () => _open(kHsGymPackages), icon: LucideIcons.arrowUpRight),
                 if (_m.linked) _button(t, '+ Add past', _add),
+                // The one way into the recap: never on a daily screen.
+                if (kHsDarkOnly) _button(t, 'Week recap', _recap),
               ]),
             ],
           );
