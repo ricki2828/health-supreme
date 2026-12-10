@@ -224,6 +224,7 @@ HsRecap hsRecapOf({
   required List<Map<String, dynamic>> imported,
   required HsProgressSeries series,
   required DateTime now,
+  bool sessionsFailed = false,
 }) {
   // Calendar days, not 24 h steps: those skip a day across a clock change.
   DateTime back(int n) => DateTime(now.year, now.month, now.day - n);

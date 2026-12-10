@@ -57,6 +57,13 @@ class HsActivities extends ChangeNotifier {
   String? problem;
   bool _disposed = false;
 
+  /// Set by [load] when a source could not be read, so [sessions] may be short.
+  /// Unlike [problem], a refused upload does not count.
+  bool loadFailed = false;
+
+  /// The imported rows the last [load] read.
+  List<Map<String, dynamic>> get watchRows => _watchRows;
+
   bool get linked => host?.linked ?? false;
 
   List<Map<String, dynamic>> _rows = const [];

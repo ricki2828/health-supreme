@@ -1,5 +1,6 @@
 // The weekly recap's claims, on synthetic data.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/activities.dart';
 import 'package:openstrap_edge/hs/progress_inputs.dart';
 import 'package:openstrap_edge/hs/recap_view.dart';
 import 'package:openstrap_edge/hs/timeline.dart';
@@ -36,14 +37,129 @@ HsRecap _of({
   List<HsSession> sessions = const [],
   List<Map<String, dynamic>> imported = const [],
   HsProgressSeries series = const HsProgressSeries(),
+  bool sessionsFailed = false,
 }) => hsRecapOf(
+  sessionsFailed: sessionsFailed,
   sessions: sessions,
   imported: imported,
   series: series,
   now: _now,
 );
 
+class _Broken implements HsSessionSource {
+  @override
+  Future<List<Map<String, dynamic>>> since(DateTime from) async =>
+      throw StateError('no');
+}
+
+class _Empty implements HsSessionSource {
+  @override
+  Future<List<Map<String, dynamic>>> since(DateTime from) async => const [];
+}
+
 void main() {
+  group('window', () {
+    HsSession at(DateTime start) => HsSession(
+      start: start,
+      end: start.add(const Duration(minutes: 30)),
+      kind: 'run',
+      from: HsFrom.run,
+    );
+
+    test('midnight six days ago is in, a minute before is the week before', () {
+      final inside = at(DateTime(2026, 12, 3));
+      final outside = at(DateTime(2026, 12, 2, 23, 59));
+      final r = _of(
+        sessions: [inside, outside],
+        imported: [_row(inside, 8000), _row(outside, 5000)],
+      ).run;
+      expect(r.value, '8.0');
+      expect(r.lead, '1 run.');
+      expect(r.rest, contains('further than any in the 7 days before'));
+    });
+  });
+
+  group('a failed load is never "nothing happened"', () {
+    HsProgressSeries full({Set<String> failed = const {}}) => HsProgressSeries(
+      recovery: [for (var i = 0; i < 40; i++) i == 32 ? 70 : 80],
+      strain: List.filled(40, 10),
+      rhr: List.filled(40, 55),
+      hrv: List.filled(40, 60),
+      sleepMin: List.filled(40, 450),
+      rhrBand: const UsualRange(50, 60),
+      hrvBand: const UsualRange(52, 70),
+      failed: failed,
+    );
+
+    test('no sessions after a failed read', () {
+      final r = _of(sessionsFailed: true);
+      expect(r.run.value, isNull);
+      expect(r.run.lead, 'Could not load your runs');
+      expect(r.gym.value, isNull);
+      expect(r.gym.lead, 'Could not load your gym sessions');
+    });
+
+    test('some sessions after a failed read: no superlatives', () {
+      final c = _s(8, 74), old = _s(1, 60);
+      final g = _s(7, 65, kind: 'gym', from: HsFrom.gym);
+      final h = _s(5, 40, kind: 'gym', from: HsFrom.gym);
+      final r = _of(
+        sessions: [c, old, g, h],
+        imported: [_row(c, 13400), _row(old, 11000)],
+        sessionsFailed: true,
+      );
+      const short = 'Could not load everything, so some may be missing.';
+      expect(r.run.rest, short);
+      expect(r.run.value, '13.4');
+      expect(r.gym.rest, short);
+      expect(r.gym.value, '2');
+    });
+
+    test('a failed series is said, not counted as no nights or no score', () {
+      final r = _of(series: full(failed: {'sleep'}));
+      expect(r.sleep.value, isNull);
+      expect(r.sleep.lead, 'Could not load your sleep');
+      expect(r.sleep.rows, isEmpty);
+      expect(r.together.value, isNull);
+      expect(r.together.lead, 'Could not load your score');
+    });
+
+    test('any failed source drops the comparisons', () {
+      final c = _s(8, 74), old = _s(1, 60);
+      expect(
+        _of(
+          sessions: [c, old],
+          imported: [_row(c, 13400), _row(old, 11000)],
+          series: full(failed: {'hrv'}),
+        ).run.rest,
+        'Your longest was 13.4 km.',
+      );
+      expect(
+        _of(series: full(), sessionsFailed: true).together.lead,
+        'Progress today.',
+      );
+    });
+
+    test('the activities model says a source failed', () async {
+      final broken = HsActivities(host: null, strap: _Broken());
+      addTearDown(broken.dispose);
+      await broken.load();
+      expect(broken.loadFailed, isTrue);
+      final watch = HsActivities(
+        host: null,
+        strap: _Empty(),
+        watch: () async => throw StateError('no'),
+      );
+      addTearDown(watch.dispose);
+      await watch.load();
+      expect(watch.loadFailed, isTrue);
+      final fine = HsActivities(host: null, strap: _Empty());
+      addTearDown(fine.dispose);
+      await fine.load();
+      expect(fine.loadFailed, isFalse);
+    });
+  });
+
   group('run', () {
     final a = _s(4, 36), b = _s(6, 31), c = _s(8, 74), old = _s(1, 60);
 

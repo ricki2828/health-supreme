@@ -15,6 +15,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'recap_fixtures.dart';
 
 class _Repo extends LocalRepository {
+  _Repo({this.broken = false});
+  final bool broken;
+  @override
+  Future<List<String>> availableDays() async => const [];
   @override
   Future<Map<String, dynamic>> getProfile() async => {};
   @override
@@ -23,7 +27,7 @@ class _Repo extends LocalRepository {
     int? from,
     int? to,
     Set<String> signals = const {},
-  }) async => {'points': []};
+  }) async => broken ? throw StateError('no') : {'points': []};
 }
 
 void main() {
@@ -124,6 +128,47 @@ void main() {
     await t.pumpAndSettle();
     expect(haptics.length, 1);
     expect(number(t, 1), '2');
+  });
+
+  testWidgets('a drag that wobbles over the middle buzzes once', (t) async {
+    final haptics = await open(t);
+    await t.pumpAndSettle();
+    final held = await t.startGesture(const Offset(180, 700));
+    await held.moveBy(const Offset(0, -30));
+    for (final dy in [-500.0, 300.0, -300.0]) {
+      await held.moveBy(Offset(0, dy));
+      await t.pump();
+    }
+    await held.up();
+    await t.pumpAndSettle();
+    expect(haptics.length, 1);
+    expect(number(t, 1), '2');
+  });
+
+  testWidgets('the real loader says when the stored numbers fail', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final app = AppState.forTesting()..repo = _Repo(broken: true);
+    addTearDown(app.dispose);
+    await t.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: app,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: const HsRecapScreen(initialPage: 2),
+        ),
+      ),
+    );
+    final first = find.byKey(const ValueKey('recap-number-2'));
+    for (var i = 0; i < 40 && first.evaluate().isEmpty; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await t.pump();
+    }
+    await t.pumpAndSettle();
+    expect(find.text('Could not load all your numbers.'), findsOneWidget);
+    expect(find.textContaining('Could not load your sleep'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('the first number counts up', (t) async {

@@ -53,13 +53,25 @@ HsRecapData fullWeek() {
   );
 }
 
-/// Two nights of sleep and nothing else.
+/// Two nights of sleep and nothing else, everything read.
+HsRecapData emptyWeek() => (
+  recap: hsRecapOf(
+    sessions: const [],
+    imported: const [],
+    series: const HsProgressSeries(sleepMin: [420, null, null, 390]),
+    now: recapNow,
+  ),
+  problem: null,
+);
+
+/// The same, with the server read failed.
 HsRecapData sparseWeek() => (
   recap: hsRecapOf(
     sessions: const [],
     imported: const [],
     series: const HsProgressSeries(sleepMin: [420, null, null, 390]),
     now: recapNow,
+    sessionsFailed: true,
   ),
   problem: 'Could not load from your server.',
 );

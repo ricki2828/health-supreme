@@ -17,7 +17,11 @@ class HsProgressSeries {
     this.sleepMin = const [],
     this.rhrBand,
     this.hrvBand,
+    this.failed = const {},
   });
+
+  /// Keys whose read failed: empty is not "nothing recorded" for these.
+  final Set<String> failed;
 
   /// Recovery 0-100, day strain 0-21, resting HR bpm, HRV ms, time asleep min.
   final List<double?> recovery, strain, rhr, hrv, sleepMin;

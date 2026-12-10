@@ -103,6 +103,10 @@ void main() {
     ),
   );
   testWidgets(
+    'recap empty run',
+    (t) => shot(t, 'recap_empty_run', week: emptyWeek),
+  );
+  testWidgets(
     'recap sparse run',
     (t) => shot(t, 'recap_sparse_run', week: sparseWeek),
   );
