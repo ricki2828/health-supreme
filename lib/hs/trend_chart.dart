@@ -132,6 +132,7 @@ class _HsTrendChartState extends State<HsTrendChart>
     if (!identical(old.slots, widget.slots)) {
       _last = null; // a new range: the old cursor slot means nothing
       if (!_reduce) _draw.forward(from: 0);
+      _syncPulse();
     }
   }
 
@@ -142,7 +143,11 @@ class _HsTrendChartState extends State<HsTrendChart>
   }
 
   void _syncPulse() {
-    if (_reduce || !_resumed) {
+    // Only the 'now' halo pulses; without a reading today there is none.
+    if (_reduce ||
+        !_resumed ||
+        widget.slots.isEmpty ||
+        widget.slots.last == null) {
       _pulse.stop();
     } else if (!_pulse.isAnimating) {
       _pulse.repeat();
