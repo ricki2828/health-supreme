@@ -68,7 +68,17 @@ class HsUploadQueue {
     this.onGateStop,
     this.onGateOff,
     this.file,
+    this.zonesAllowed,
+    this.zoneFields,
   });
+
+  /// Whether the server's last reply said it takes zone minutes; null before
+  /// any reply, when a window upload waits.
+  final bool? Function()? zonesAllowed;
+
+  /// Zone keys for an activity, added as it is sent and never saved with it:
+  /// an activity queued offline still gets them, and no other server does.
+  final Future<Map<String, Object?>> Function(int start, int end)? zoneFields;
 
   final OverlayTransport transport;
   final String? Function() token;
@@ -138,6 +148,33 @@ class HsUploadQueue {
     return true;
   }
 
+  static const String _zonesPath = '/v1/overlay/session-zones';
+
+  static const String _withdrawKey = 'zones-withdraw';
+
+  /// "Send workouts" went off: drop the windows not yet sent and take back
+  /// those that were, once (kept until the server answers).
+  Future<bool> withdrawZones() async {
+    if (token() == null || _stopped) return false;
+    _items.removeWhere((k, _) => k.startsWith('zones:'));
+    _items[_withdrawKey] = (path: _zonesPath, body: const {});
+    await _persist();
+    return true;
+  }
+
+  /// It went on again before the withdrawal was sent.
+  Future<void> cancelWithdraw() async {
+    if (_items.remove(_withdrawKey) != null) await _persist();
+  }
+
+  /// `PUT /v1/overlay/session-zones`, one per window; the newest wins.
+  Future<bool> addZones(String window, Map<String, Object?> body) async {
+    if (token() == null || _stopped) return false;
+    _items['zones:$window'] = (path: _zonesPath, body: body);
+    await _persist();
+    return true;
+  }
+
   Iterable<Map<String, Object?>> get pendingActivities => [
         for (final e in _items.entries)
           if (e.key.startsWith('activity:')) e.value.body,
@@ -155,22 +192,58 @@ class HsUploadQueue {
       final item = _items[key];
       final bearer = token();
       if (_stopped || epoch != _epoch || item == null || bearer == null) return;
-      final OverlayReply reply;
+      final withdraw = key == _withdrawKey;
+      final zones = item.path == _zonesPath && !withdraw;
+      var body = item.body;
+      if (zones) {
+        final allowed = zonesAllowed?.call();
+        if (allowed == null) continue;
+        // Never to a server that did not ask.
+        if (!allowed) {
+          _items.remove(key);
+          await _persist();
+          continue;
+        }
+      } else if (key.startsWith('activity:') && zoneFields != null) {
+        // Before any reply it is not known whether zones are wanted: wait for
+        // the overlay fetch rather than send without them for good.
+        if (zonesAllowed?.call() == null) continue;
+        final start = DateTime.tryParse('${body['start']}'), end = DateTime.tryParse('${body['end']}');
+        if (start != null && end != null) {
+          final extra = await zoneFields!(
+              start.millisecondsSinceEpoch ~/ 1000, end.millisecondsSinceEpoch ~/ 1000);
+          if (_stopped || epoch != _epoch || token() != bearer) return;
+          if (extra.isNotEmpty) body = {...body, ...extra};
+        }
+      }
+      Future<OverlayReply> send(Map<String, Object?> b) => transport.send(OverlayRequest(
+            method: withdraw ? 'DELETE' : (zones ? 'PUT' : 'POST'),
+            path: item.path,
+            headers: {
+              'Authorization': 'Bearer $bearer',
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: withdraw ? null : jsonEncode(b),
+          ));
+      OverlayReply reply;
       try {
-        reply = await transport.send(OverlayRequest(
-          method: 'POST',
-          path: item.path,
-          headers: {
-            'Authorization': 'Bearer $bearer',
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-          body: jsonEncode(item.body),
-        ));
+        reply = await send(body);
+        // A server that took the cap back between the fetch and this send.
+        if (reply.status == 422 && !identical(body, item.body)) {
+          if (epoch != _epoch) return;
+          reply = await send(item.body);
+        }
       } on OverlayNetworkError {
         return;
       }
       if (epoch != _epoch) return;
+      // A missing zones route (rolled back) is not the gate being off.
+      if ((zones || withdraw) && reply.status == 404) {
+        _items.remove(key);
+        await _persist();
+        continue;
+      }
       switch (reply.status) {
         case 200 || 400 || 422:
           if (key.startsWith('activity:')) {
@@ -185,7 +258,7 @@ class HsUploadQueue {
           // The gate is off. The queued health data goes first; saving that
           // fact comes second, so a failed write cannot leave data queued.
           onGateStop?.call();
-          await clear();
+          await clear(keepWithdraw: true);
           try {
             await onGateOff?.call();
           } on FileSystemException {
@@ -217,9 +290,13 @@ class HsUploadQueue {
 
   void start() => _stopped = false;
 
-  Future<void> clear() async {
+  /// [keepWithdraw]: the overlay going off must not lose a withdrawal that has
+  /// not been answered; the route works with it off.
+  Future<void> clear({bool keepWithdraw = false}) async {
     _epoch++;
+    final withdraw = keepWithdraw ? _items[_withdrawKey] : null;
     _items.clear();
+    if (withdraw != null) _items[_withdrawKey] = withdraw;
     await _persist();
   }
 }

@@ -10,6 +10,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'overlay_host.dart';
+import 'zones.dart';
 import 'run_strain.dart';
 import 'timeline.dart';
 import 'token_store.dart';
@@ -87,7 +88,7 @@ Future<void> hsForgetKnown() async {
   HsStoredGate._seen = null;
   try {
     final prefs = await SharedPreferences.getInstance();
-    for (final k in const [kHsKnownPref, kHsKnownAtPref, kHsHeldPref, kHsRunStrainPref]) {
+    for (final k in const [kHsKnownPref, kHsKnownAtPref, kHsHeldPref, kHsRunStrainPref, kHsZonesSentPref]) {
       await prefs.remove(k);
     }
   } catch (_) {}

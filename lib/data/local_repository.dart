@@ -13,6 +13,7 @@
 // nothing above this file references HTTP, JWT, or a backend URL anymore.
 
 import '../hs/run_strain.dart';
+import '../hs/zones.dart';
 import '../models/activity_suggestion.dart';
 import '../compute/manual_session.dart' show SessionSpan;
 import '../gps/route_models.dart';
@@ -251,6 +252,9 @@ abstract class LocalRepository {
   /// Health Supreme: strain over a window from stored heart rate, saving
   /// nothing; null when the window is not covered or an anchor is missing.
   Future<HsWindowScore?> windowScore(int startTs, int endTs) async => null;
+
+  /// Health Supreme: zone minutes over a window, binned with [bounds].
+  Future<HsWindowZones?> windowZones(int startTs, int endTs, List<int>? bounds) async => null;
 
   /// Mark a session private, or un-mark it. `getWorkout`/`getWorkouts` return
   /// the flag as `private` (bool).

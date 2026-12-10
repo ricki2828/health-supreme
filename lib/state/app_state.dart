@@ -13,6 +13,7 @@
 import '../hs/overnight_radio.dart';
 import '../hs/reset.dart';
 import '../hs/start.dart';
+import '../hs/zones.dart';
 import '../hs_flags.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -2280,6 +2281,7 @@ class AppState extends ChangeNotifier {
       saveProfileFields: updateProfile,
       onActivitiesChanged: refreshActivityReviews,
     );
+    hsZoner = repo!.windowZones;
     // iOS BGProcessing/BGAppRefresh wakes while the FOREGROUND app owns the band
     // skip the headless BLE path (it would fight FBP for the peripheral) — route
     // them to a catch-up pull over the existing live connection instead.

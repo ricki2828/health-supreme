@@ -41,6 +41,7 @@ import 'db.dart';
 import 'json_fallback.dart' show crossdayInputFirstDateOf;
 import 'activity_store.dart';
 import '../hs/run_strain.dart';
+import '../hs/zones.dart';
 import '../models/activity_suggestion.dart';
 import '../health/health_export.dart';
 import '../health/health_nap_export.dart';
@@ -3256,6 +3257,26 @@ class LocalRepositoryImpl extends LocalRepository {
       quietSettled: quiet.value?.settled ?? true,
     ).strain;
     return (strain: strain, covered: share, after: after);
+  }
+
+  @override
+  Future<HsWindowZones?> windowZones(int startTs, int endTs, List<int>? bounds) async {
+    if (endTs <= startTs) return null;
+    final rows = await LocalDb.hrSamplesInRange(startTs, endTs);
+    if (rows.isEmpty) return null;
+    final ts = [for (final e in rows) (e['rec_ts'] as num).toInt()];
+    final spans = sampleSpansSec(ts, capsSec: _cadencesOf(rows), endSec: endTs);
+    final covered = (spans.fold<int>(0, (a, b) => a + b) / (endTs - startTs)).clamp(0.0, 1.0);
+    if (covered < 0.8) return null;
+    final age = Profile.fromMap(getProfileMap()).ageYears;
+    if (bounds == null && age == null) return null;
+    return (
+      zoneMin: hsZoneMinutes([for (final e in rows) (e['hr'] as num).toInt()], spans,
+          bounds ?? hsFallbackBounds(age!)),
+      estimated: bounds == null,
+      covered: covered,
+      after: ((await LocalDb.lastDecodedRecTs()) ?? 0) > endTs,
+    );
   }
 
   Future<Map<String, dynamic>> _writeManualSession({

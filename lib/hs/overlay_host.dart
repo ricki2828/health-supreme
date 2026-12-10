@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import '../data/activity_store.dart';
 import 'activities.dart';
 import 'collector.dart';
 import 'detection_gate.dart';
@@ -23,6 +24,7 @@ import 'health_age_tile.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
 import 'workouts.dart';
+import 'zones.dart';
 
 const String kHsCompanionUrl = 'https://companion.taiaroa.xyz';
 
@@ -89,7 +91,12 @@ class HsOverlayHost extends ChangeNotifier {
     HsDaySource? days,
     HsApproxNight? approx,
     HsSessionSource? sessions,
+    HsWindowZoner? zoner,
+    Future<List<HsRecorded>> Function()? recorded,
   }) {
+    _recorded = recorded ?? () async => await ActivityStore.gate?.sessions() ?? const [];
+    _now = now ?? DateTime.now;
+    zones = HsZones(zoner: zoner, now: _now, sending: () => workouts?.enabled == true);
     workouts = sessions == null
         ? null
         : HsWorkouts(
@@ -111,7 +118,7 @@ class HsOverlayHost extends ChangeNotifier {
           await collector?.gateOn();
           await workouts?.gateOn();
           await _saveSources(on, sources);
-        }),
+        }, (reply) => zones.see(reply)),
         token: () async => _token,
         onUnauthorized: _unlink,
       ),
@@ -133,8 +140,16 @@ class HsOverlayHost extends ChangeNotifier {
         await workouts?.gateOff();
       },
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
+      zonesAllowed: () => zones.usable,
+      zoneFields: zones.fields,
     );
   }
+
+  /// Zone minutes for a server that takes them.
+  late final HsZones zones;
+
+  /// Run and Gym windows on the Activity list.
+  late final Future<List<HsRecorded>> Function() _recorded;
 
   /// Null where there is no database to read (most tests).
   late final HsCollector? collector;
@@ -142,8 +157,25 @@ class HsOverlayHost extends ChangeNotifier {
   /// Null where there is no database to read.
   late final HsWorkouts? workouts;
 
-  Future<void> setSendWorkouts(bool on) async {
+  /// One at a time, in the order asked: two quick taps must end on the last.
+  Future<void> setSendWorkouts(bool on) {
+    final next = (_switching ?? Future<void>.value())
+        .catchError((_) {})
+        .then((_) => _setSendWorkouts(on));
+    return _switching = next;
+  }
+
+  Future<void>? _switching;
+
+  Future<void> _setSendWorkouts(bool on) async {
     await workouts?.setEnabled(on, uploads);
+    // One switch for everything the strap measured: the windows go back too.
+    if (on) {
+      await uploads.cancelWithdraw();
+    } else {
+      await uploads.withdrawZones();
+    }
+    await zones.clearLedger().catchError((_) {});
     notifyListeners();
     // Off: this sends the tombstones for anything withdrawn.
     await collect();
@@ -260,11 +292,25 @@ class HsOverlayHost extends ChangeNotifier {
     await _sendUploads();
   }
 
+  DateTime? _capAsked;
+  late final DateTime Function() _now;
+
   Future<void> _sendUploads() async {
+    // A process started offline has not heard what the server takes. At most
+    // every two minutes.
+    final asked = _capAsked, at = _now();
+    if (linked && zones.cap == null && (asked == null || at.difference(asked) > const Duration(minutes: 2))) {
+      _capAsked = at;
+      try {
+        await controller.refresh();
+      } catch (_) {}
+    }
     if (controller.serverOff) {
       collector?.stop();
       workouts?.stop();
-      await uploads.clear();
+      await uploads.clear(keepWithdraw: true);
+      // The withdrawal works with the overlay off: it need not wait.
+      await uploads.flush();
       await collector?.gateOff();
       await workouts?.gateOff();
       return;
@@ -278,6 +324,13 @@ class HsOverlayHost extends ChangeNotifier {
       await workouts?.collect(uploads, _tombstone);
     } catch (_) {
       // Nor an unreadable session.
+    }
+    try {
+      if (zones.allowed) {
+        await zones.collectWindows(uploads, await _recorded());
+      }
+    } catch (_) {
+      // Nor unreadable zones.
     }
     await uploads.flush();
   }
@@ -476,6 +529,7 @@ class HsOverlayHost extends ChangeNotifier {
   Future<void> _unlink() async {
     _token = null;
     controller.enabled = false;
+    zones.forget();
     // The token first: if a file delete fails, the link must not come back.
     await tokens.delete();
     for (final clear in [
@@ -497,7 +551,10 @@ class HsOverlayHost extends ChangeNotifier {
 }
 
 class _SourceTap implements OverlayTransport {
-  _SourceTap(this.inner, this.token, this.onSources);
+  _SourceTap(this.inner, this.token, this.onSources, this.onReply);
+
+  /// Every accepted reply of this link, for the server's capabilities.
+  final void Function(Object? reply) onReply;
   final OverlayTransport inner;
   final String? Function() token;
   final Future<void> Function(String? computedOn, Map<String, String>) onSources;
@@ -505,6 +562,10 @@ class _SourceTap implements OverlayTransport {
   @override
   Future<OverlayReply> send(OverlayRequest request) async {
     final reply = await inner.send(request);
+    final link = token();
+    if (reply.ok && link != null && request.headers['Authorization'] == 'Bearer $link') {
+      onReply(reply.json);
+    }
     final j = request.method == 'GET' && reply.ok ? reply.json : null;
     // Only a reply the controller will accept, for the link that is still on:
     // one landing after an unlink must not write the file back.
