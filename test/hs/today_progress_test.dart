@@ -63,9 +63,9 @@ void main() {
       ),
     );
     await t.pump(const Duration(milliseconds: 100));
-    expect(find.text('–'), findsWidgets);
+    expect(find.text('—'), findsOneWidget);
     expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsNothing);
-    expect(find.text('1 OF 3 PARTS'), findsOneWidget);
+    expect(find.textContaining('1 of 3 parts so far.'), findsOneWidget);
   });
 
   testWidgets(
@@ -93,6 +93,22 @@ void main() {
     await t.pump(const Duration(milliseconds: 100));
     await t.pump(const Duration(milliseconds: 1600));
     expect(find.text('${v.progress.score}'), findsWidgets);
+  });
+
+  testWidgets('one number and one line: no grid, no part rows', (t) async {
+    await t.pumpWidget(
+      host(
+        HsTodayProgress(view: hsProgressViewOf(full, DateTime(2026, 12, 9))),
+        still: true,
+      ),
+    );
+    expect(
+      find.text('Recovery is good. Load is on track, 100% of your usual week.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('WHAT MAKES'), findsNothing);
+    expect(find.textContaining('PARTS'), findsNothing);
+    expect(find.text('Sleep'), findsNothing);
   });
 
   // A daily score: an earlier day's number is never shown as today's.

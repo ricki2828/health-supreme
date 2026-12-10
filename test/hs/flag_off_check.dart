@@ -20,6 +20,7 @@ import 'package:openstrap_edge/hs/locales.dart';
 import 'package:openstrap_edge/hs_flags.dart';
 import 'package:openstrap_edge/integrations/openrouter.dart';
 import 'package:openstrap_edge/l10n/date_text.dart';
+import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
 class _NoRows implements HsSessionSource {
@@ -61,6 +62,38 @@ void main() {
     await t.pump();
     expect(find.byType(HsTodayProgressHost), findsOneWidget);
     expect(find.byType(HsTodayHero), findsOneWidget);
+  });
+
+  testWidgets('Today says each thing once', (t) async {
+    t.view.physicalSize = const Size(412, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Metric m(num v) => Metric(value: v, confidence: .8, tier: MetricTier.high);
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Scaffold(
+        body: HomeScreen(
+          data: HomeData(
+            dayId: todayLabel(),
+            readiness: m(74),
+            sleepMin: m(438),
+            sleepNeedMin: m(480),
+            calories: m(640),
+          ),
+          hour: 9,
+        ),
+      ),
+    ));
+    await t.pump();
+    // Sleep and Recovery are the rings; the hero does not repeat them.
+    expect(find.byKey(const ValueKey('hs-hero-dot-0')), findsNothing);
+    expect(find.text('Active energy'), findsNothing);
+    expect(find.text('Looking for something?'), findsNothing);
+    // Resting heart rate is a daily reading: a dash, not a paragraph.
+    expect(find.text('Heart rate'), findsOneWidget);
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('No resting heart rate'), findsNothing);
+    await t.pumpWidget(const SizedBox());
   });
 
   test('cut features are shut in the shipped configuration', () {

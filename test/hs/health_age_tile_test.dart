@@ -28,6 +28,32 @@ void main() {
     expect(find.text('as of 23 Nov'), findsOneWidget);
   });
 
+  testWidgets('factors and range live behind Why this number', (t) async {
+    final host = hostFor(
+      FakeServer(healthAge: {
+        'value': 47.2,
+        'band_y': 3,
+        'factors': [
+          {'key': 'rhr', 'years': -0.8, 'status': 'ok'},
+        ],
+      }),
+      MemoryTokens('tok'),
+    );
+    await t.runAsync(host.load);
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+            child: HsHealthAgeTile(controller: host.controller)),
+      ),
+    ));
+    expect(find.textContaining('Resting heart rate'), findsNothing);
+    expect(find.textContaining('rough range'), findsNothing);
+    await t.tap(find.byKey(const ValueKey('hs-why-button')));
+    await t.pumpAndSettle();
+    expect(find.text('Resting heart rate'), findsOneWidget);
+    expect(find.text('rough range 44-50'), findsOneWidget);
+  });
+
   test('chips say measured, estimated, self or missing; unknown has none', () {
     expect(factorChip(FactorStatus.ok, 'measured')?.label, 'measured');
     expect(factorChip(FactorStatus.ok, 'self')?.label, 'self');
