@@ -96,8 +96,9 @@ HsProgressView hsProgressViewOf(
   final p = hsProgressAt(s, 0, weights: weights);
   final delta = hsProgressDelta(p, hsProgressAt(s, 7, weights: weights));
 
-  final usual = hsUsualWeeklyStrain(s.strain, 0);
-  final week = hsWeeklyStrain(s.strain, 0);
+  // Complete days only, as in hsProgressAt.
+  final usual = hsUsualWeeklyStrain(s.strain, 1);
+  final week = hsWeeklyStrain(s.strain, 1);
   final ratio = (usual != null && week != null && usual > 0)
       ? week / usual
       : null;
@@ -190,7 +191,10 @@ HsProgressView hsProgressViewOf(
     }
   }
 
-  final days = [for (var i = 6; i >= 0; i--) now.subtract(Duration(days: i))];
+  // Calendar days, not 24 h steps: those skip a day across a clock change.
+  final days = [
+    for (var i = 6; i >= 0; i--) DateTime(now.year, now.month, now.day - i),
+  ];
   return HsProgressView(
     progress: p,
     delta: delta,

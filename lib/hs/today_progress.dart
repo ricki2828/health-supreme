@@ -6,9 +6,11 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
 import '../ui2/screens/home_screen.dart' show denseDays, repoOf, valuesOf;
+import '../ui2/revision.dart';
 import '../ui2/screens/metric_detail.dart' show MetricData;
 import '../ui2/theme.dart';
 import '../ui2/trend.dart' show usualRangeFor;
@@ -517,27 +519,54 @@ class HsTodayProgressHost extends StatefulWidget {
   State<HsTodayProgressHost> createState() => _HsTodayProgressHostState();
 }
 
-class _HsTodayProgressHostState extends State<HsTodayProgressHost> {
+class _HsTodayProgressHostState extends State<HsTodayProgressHost>
+    with RevisionReload {
   HsProgressSeries? _s;
+
+  /// When the shown series was read, and when the newest read was asked for.
+  late DateTime _readAt, _askedAt;
+  late final AppLifecycleListener _life;
 
   @override
   void initState() {
     super.initState();
     _s = widget.series;
+    _readAt = _askedAt = clock.now();
+    _life = AppLifecycleListener(onResume: reload);
     if (_s == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _load());
     }
   }
 
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
+  @override
+  bool get revisionReloads => widget.series == null;
+
+  @override
+  void reload() {
+    if (widget.series == null) _load();
+  }
+
   Future<void> _load() async {
-    final loader = widget.loader;
-    if (loader != null) {
-      final s = await loader();
-      if (mounted && s != null) setState(() => _s = s);
-      return;
-    }
+    final token = beginRead(#progress);
+    _askedAt = clock.now();
+    final at = _askedAt;
+    final s = await (widget.loader ?? _readRepo)();
+    if (s == null || !stillNewest(#progress, token)) return;
+    setState(() {
+      _s = s;
+      _readAt = at;
+    });
+  }
+
+  Future<HsProgressSeries?> _readRepo() async {
     final repo = repoOf(context);
-    if (repo == null) return;
+    if (repo == null) return null;
     Future<(List<double?>, MetricData?)> one(String key) async {
       try {
         final d = await MetricData.load(repo, key);
@@ -547,39 +576,44 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost> {
       }
     }
 
-    final rec = await one('readiness'), strain = await one('strain');
-    final rhr = await one('resting_hr'),
-        hrv = await one('hrv'),
-        sleep = await one('sleep');
-    if (!mounted) return;
-    setState(
-      () => _s = HsProgressSeries(
-        recovery: rec.$1,
-        strain: strain.$1,
-        rhr: rhr.$1,
-        hrv: hrv.$1,
-        sleepMin: sleep.$1,
-        rhrBand: rhr.$2 == null
-            ? null
-            : usualRangeFor(
-                'resting_hr',
-                valuesOf(rhr.$2!.series),
-                rhr.$2!.baselines,
-              ),
-        hrvBand: hrv.$2 == null
-            ? null
-            : usualRangeFor('hrv', valuesOf(hrv.$2!.series), hrv.$2!.baselines),
-      ),
+    final [rec, strain, rhr, hrv, sleep] = await Future.wait([
+      for (final k in ['readiness', 'strain', 'resting_hr', 'hrv', 'sleep'])
+        one(k),
+    ]);
+    return HsProgressSeries(
+      recovery: rec.$1,
+      strain: strain.$1,
+      rhr: rhr.$1,
+      hrv: hrv.$1,
+      sleepMin: sleep.$1,
+      rhrBand: rhr.$2 == null
+          ? null
+          : usualRangeFor(
+              'resting_hr',
+              valuesOf(rhr.$2!.series),
+              rhr.$2!.baselines,
+            ),
+      hrvBand: hrv.$2 == null
+          ? null
+          : usualRangeFor('hrv', valuesOf(hrv.$2!.series), hrv.$2!.baselines),
     );
   }
+
+  static DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);
 
   @override
   Widget build(BuildContext context) {
     final s = _s;
     if (s == null) return const SizedBox.shrink();
+    // The slots are dated from the read, so a new day needs a new read.
+    final now = clock.now();
+    if (widget.series == null && _day(now) != _day(_askedAt)) {
+      _askedAt = now;
+      WidgetsBinding.instance.addPostFrameCallback((_) => reload());
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: S.x3),
-      child: HsTodayProgress(view: hsProgressViewOf(s, DateTime.now())),
+      child: HsTodayProgress(view: hsProgressViewOf(s, _readAt)),
     );
   }
 }

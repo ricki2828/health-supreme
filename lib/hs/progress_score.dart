@@ -1,5 +1,5 @@
-// PROGRESS: one 0-100 number from three parts (draft definition, brief
-// b_55d121114f43, awaiting sign-off). Pure Dart, no Flutter, no I/O.
+// PROGRESS: one 0-100 number from three parts (definition approved 9-Dec,
+// brief b_55d121114f43). Pure Dart, no Flutter, no I/O.
 //
 //   PROGRESS = 40% Recovery + 35% Load + 25% Health   (weights are parameters)
 //
@@ -135,7 +135,7 @@ double? hsHealthPart({
     ?hsSleepDurationScore(sleepHours7),
     ?hsSleepRegularityScore(bedtimeSpreadMinutes7),
   ];
-  if (subs.length < minSub) return null;
+  if (subs.isEmpty || subs.length < minSub) return null;
   return subs.reduce((a, b) => a + b) / subs.length;
 }
 
@@ -197,8 +197,13 @@ HsProgress hsProgress({
   );
 }
 
-/// The delta chip: now against seven days ago. Null if either has no number.
+/// The delta chip: now against seven days ago. Null if either has no number,
+/// or if they were scored from different parts (that move would not be real).
 int? hsProgressDelta(HsProgress now, HsProgress weekAgo) =>
-    (now.score == null || weekAgo.score == null)
+    (now.score == null ||
+        weekAgo.score == null ||
+        (now.recovery == null) != (weekAgo.recovery == null) ||
+        (now.load == null) != (weekAgo.load == null) ||
+        (now.health == null) != (weekAgo.health == null))
     ? null
     : now.score! - weekAgo.score!;

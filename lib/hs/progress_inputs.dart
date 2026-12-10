@@ -67,9 +67,14 @@ HsProgress hsProgressAt(
   final rec = back < s.recovery.length
       ? s.recovery[s.recovery.length - 1 - back]
       : null;
-  final usual = hsUsualWeeklyStrain(s.strain, back);
-  final presentDays = hsWindow(s.strain, back, 28).length;
-  final load = hsLoadPart(hsWeeklyStrain(s.strain, back), usual, presentDays);
+  // Strain builds up through a day, so Load reads the days before that one.
+  final usual = hsUsualWeeklyStrain(s.strain, back + 1);
+  final presentDays = hsWindow(s.strain, back + 1, 28).length;
+  final load = hsLoadPart(
+    hsWeeklyStrain(s.strain, back + 1),
+    usual,
+    presentDays,
+  );
 
   HsBandReading? reading(List<double?> v, UsualRange? band) {
     final w = hsWindow(v, back, 7);
