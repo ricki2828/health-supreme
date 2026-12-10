@@ -95,34 +95,18 @@ void main() {
     expect(find.text('${v.progress.score}'), findsWidgets);
   });
 
-  // Nothing recorded for the last five days: no number for today, one before.
-  List<double?> stale(double v) => [...flat(35, v), ...List.filled(5, null)];
-  final old = HsProgressSeries(
-    recovery: stale(70),
-    strain: stale(10),
-    rhr: stale(55),
-    hrv: stale(60),
-    sleepMin: stale(480),
-    rhrBand: const UsualRange(50, 60),
-    hrvBand: const UsualRange(50, 70),
-  );
-
-  testWidgets('no number today: the last real one, with its age', (t) async {
-    await t.pumpWidget(
-      host(
-        HsTodayProgress(view: hsProgressViewOf(old, DateTime(2026, 12, 9))),
-        still: true,
+  // A daily score: an earlier day's number is never shown as today's.
+  test('no number today is a dash, whatever earlier days had', () {
+    List<double?> stale(double v) => [...flat(35, v), ...List.filled(5, null)];
+    final view = hsProgressViewOf(
+      HsProgressSeries(
+        recovery: stale(70),
+        strain: stale(10),
+        sleepMin: stale(480),
       ),
+      DateTime(2026, 12, 9),
     );
-    expect(find.text('88'), findsOneWidget);
-    expect(find.text('5 DAYS AGO · 3 OF 3 PARTS'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel(RegExp('Progress 88 out of 100, 5 days ago')),
-      findsOneWidget,
-    );
-    // Never as today's: no delta, and today's parts stay empty.
-    expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsNothing);
-    expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsNothing);
-    expect(find.text('WHAT MAKES THE –'), findsOneWidget);
+    expect(view.progress.score, isNull);
+    expect(view.delta, isNull);
   });
 }

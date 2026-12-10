@@ -8,6 +8,7 @@ import 'package:openstrap_edge/coach/coach_chatgpt.dart';
 import 'package:openstrap_edge/coach/coach_config.dart';
 import 'package:openstrap_edge/data/day_label.dart' show todayLabel;
 import 'package:openstrap_edge/data/off_lookup.dart';
+import 'package:openstrap_edge/hs/today_hero.dart';
 import 'package:openstrap_edge/hs/today_progress.dart';
 import 'package:openstrap_edge/ui2/screens/home_screen.dart';
 import 'package:openstrap_edge/hs/activities.dart';
@@ -50,7 +51,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a bare today still carries the Progress card', (t) async {
+  testWidgets('a bare today still carries Progress and Health Age', (t) async {
     await t.pumpWidget(MaterialApp(
       theme: buildTheme(Brightness.light),
       home: Scaffold(
@@ -59,6 +60,7 @@ void main() {
     ));
     await t.pump();
     expect(find.byType(HsTodayProgressHost), findsOneWidget);
+    expect(find.byType(HsTodayHero), findsOneWidget);
   });
 
   test('cut features are shut in the shipped configuration', () {

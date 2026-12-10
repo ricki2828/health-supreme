@@ -109,13 +109,9 @@ class _HsTodayProgressState extends State<HsTodayProgress>
   );
 
   Widget _hero(P p, HsProgressView v) {
-    // Today's number, else the last real one: muted, aged, never with a delta.
-    final old = v.progress.score == null ? v.last : null;
-    final of = old ?? v.progress;
-    final score = of.score;
+    final score = v.progress.score;
     final shown = score == null ? null : (score * _t(0, .6)).round();
-    final age = old == null ? null : _age(v.lastDaysAgo!);
-    final d = old == null ? v.delta : null;
+    final d = v.delta;
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
       decoration: _card(p),
@@ -140,8 +136,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                   child: Semantics(
                     label: score == null
                         ? 'Progress, no number yet'
-                        : 'Progress $score out of 100'
-                              '${age == null ? '' : ', $age'}',
+                        : 'Progress $score out of 100',
                     child: ExcludeSemantics(
                       child: Text(
                         shown?.toString() ?? '–',
@@ -149,7 +144,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                           fontSize: 104,
                           height: .92,
                           fontWeight: FontWeight.w800,
-                          color: shown == null || old != null ? p.ink3 : p.ink,
+                          color: shown == null ? p.ink3 : p.ink,
                         ),
                       ),
                     ),
@@ -161,8 +156,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
           ),
           const SizedBox(height: 6),
           Text(
-            '${age == null ? '' : '${age.toUpperCase()} · '}'
-            '${of.parts} OF ${of.of} PARTS',
+            '${v.progress.parts} OF ${v.progress.of} PARTS',
             style: hsMonoLabel(p.ink3),
           ),
           const SizedBox(height: S.x3),
@@ -173,8 +167,6 @@ class _HsTodayProgressState extends State<HsTodayProgress>
       ),
     );
   }
-
-  String _age(int days) => days == 1 ? 'yesterday' : '$days days ago';
 
   String _dateLine(DateTime d) {
     const wd = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
@@ -520,8 +512,7 @@ Future<HsProgressSeries?> hsReadProgressSeries(BuildContext context) async {
   Future<(List<double?>, MetricData?)> one(String key) async {
     try {
       final d = await MetricData.load(repo, key);
-      // Far back, so "the last real number" is not cut off at a few weeks.
-      return (denseDays(d.series, 400), d);
+      return (denseDays(d.series, 40), d);
     } catch (_) {
       failed.add(key);
       return (const <double?>[], null);

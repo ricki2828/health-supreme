@@ -61,15 +61,8 @@ class HsProgressView {
     required this.sentence,
     required this.weekdays,
     required this.today,
-    this.last,
-    this.lastDaysAgo,
   });
   final HsProgress progress;
-
-  /// The newest earlier day that had a reading and a number, only when today
-  /// has none. [lastDaysAgo] is its age in calendar days.
-  final HsProgress? last;
-  final int? lastDaysAgo;
   final int? delta;
   final List<HsPartRow> rows;
   final List<HsGridRow> grid;
@@ -102,23 +95,6 @@ HsProgressView hsProgressViewOf(
 }) {
   final p = hsProgressAt(s, 0, weights: weights);
   final delta = hsProgressDelta(p, hsProgressAt(s, 7, weights: weights));
-
-  // No number today: an old one beats none. Only a day that recorded
-  // something counts, so a trailing window is never dated as newer than it is.
-  HsProgress? last;
-  int? lastDaysAgo;
-  if (p.score == null) {
-    final all = [s.recovery, s.strain, s.rhr, s.hrv, s.sleepMin];
-    final len = all.fold(0, (n, v) => v.length > n ? v.length : n);
-    for (var back = 1; back < len; back++) {
-      if (!all.any((v) => hsWindow(v, back, 1).isNotEmpty)) continue;
-      final was = hsProgressAt(s, back, weights: weights);
-      if (was.score == null) continue;
-      last = was;
-      lastDaysAgo = back;
-      break;
-    }
-  }
 
   // Complete days only, as in hsProgressAt.
   final usual = hsUsualWeeklyStrain(s.strain, 1);
@@ -190,12 +166,7 @@ HsProgressView hsProgressViewOf(
   final spans = <HsSpan>[];
   if (p.score == null) {
     spans.add(
-      HsSpan(
-        last == null
-            ? 'Not enough data yet for a Progress number. '
-            : 'No Progress number for today yet. ',
-        key: true,
-      ),
+      const HsSpan('Not enough data yet for a Progress number. ', key: true),
     );
     spans.add(HsSpan('${p.parts} of ${p.of} parts so far.'));
   } else {
@@ -232,7 +203,5 @@ HsProgressView hsProgressViewOf(
     sentence: spans,
     weekdays: [for (final d in days) _letters[d.weekday - 1]],
     today: now,
-    last: last,
-    lastDaysAgo: lastDaysAgo,
   );
 }
