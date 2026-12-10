@@ -7,13 +7,46 @@ import 'package:openstrap_edge/app.dart';
 import 'package:openstrap_edge/coach/coach_chatgpt.dart';
 import 'package:openstrap_edge/coach/coach_config.dart';
 import 'package:openstrap_edge/data/off_lookup.dart';
+import 'package:openstrap_edge/hs/activities.dart';
+import 'package:openstrap_edge/hs/activity_screen.dart';
+import 'package:openstrap_edge/hs/recap_screen.dart';
+import 'package:openstrap_edge/state/app_state.dart';
+import 'package:provider/provider.dart';
 import 'package:openstrap_edge/hs/locales.dart';
 import 'package:openstrap_edge/hs_flags.dart';
 import 'package:openstrap_edge/integrations/openrouter.dart';
 import 'package:openstrap_edge/l10n/date_text.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+class _NoRows implements HsSessionSource {
+  @override
+  Future<List<Map<String, dynamic>>> since(DateTime from) async => const [];
+}
+
 void main() {
+  testWidgets('Activity opens the week recap', (t) async {
+    t.view.physicalSize = const Size(412, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final app = AppState.forTesting();
+    addTearDown(app.dispose);
+    final model = HsActivities(host: null, strap: _NoRows());
+    addTearDown(model.dispose);
+    await t.pumpWidget(ChangeNotifierProvider<AppState>.value(
+      value: app,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: HsActivityScreen(model: model),
+      ),
+    ));
+    await t.pumpAndSettle();
+    await t.tap(find.text('WEEK RECAP'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(HsRecapScreen), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   test('cut features are shut in the shipped configuration', () {
     expect(kHsCloudFeatures, isFalse);
     expect(screenForRoute('/ai/morning'), isNull);

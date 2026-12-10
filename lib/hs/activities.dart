@@ -57,6 +57,13 @@ class HsActivities extends ChangeNotifier {
   String? problem;
   bool _disposed = false;
 
+  /// Set by [load] when a source could not be read, so [sessions] may be short.
+  /// Unlike [problem], a refused upload does not count.
+  bool loadFailed = false;
+
+  /// The imported rows the last [load] read.
+  List<Map<String, dynamic>> get watchRows => _watchRows;
+
   bool get linked => host?.linked ?? false;
 
   List<Map<String, dynamic>> _rows = const [];
@@ -107,8 +114,10 @@ class HsActivities extends ChangeNotifier {
     ];
   }
 
-  Future<void> load() async {
+  /// [takeRefused] false leaves a refused upload for the screen that reports it.
+  Future<void> load({bool takeRefused = true}) async {
     problem = null;
+    loadFailed = false;
     final from = daysAgo(kHsActivityBackDays - 1);
     var local = <HsSession>[];
     try {
@@ -118,6 +127,7 @@ class HsActivities extends ChangeNotifier {
     } catch (_) {
       _rows = const [];
       problem = 'Could not read the strap sessions.';
+      loadFailed = true;
     }
     var imported = <HsSession>[];
     try {
@@ -129,12 +139,14 @@ class HsActivities extends ChangeNotifier {
     } catch (_) {
       _watchRows = const [];
       problem ??= 'Could not read the imported workouts.';
+      loadFailed = true;
     }
     var server = <HsSession>[];
     if (linked) {
       final rows = await host!.activities(from, daysAgo(0));
       if (rows == null) {
         problem = 'Could not load from your server.';
+        loadFailed = true;
       } else {
         server = rows;
       }
@@ -149,7 +161,7 @@ class HsActivities extends ChangeNotifier {
       watch: imported,
     );
     sessions = await hsMeasuredTimeline(merged, score);
-    if (host?.uploads.refused case final why?) {
+    if (host?.uploads.refused case final why? when takeRefused) {
       host!.uploads.refused = null;
       problem = switch (why) {
         'slot' => 'Your server did not accept that confirmation (already confirmed, or another day).',
