@@ -109,4 +109,20 @@ void main() {
     expect(view.progress.score, isNull);
     expect(view.delta, isNull);
   });
+
+  test('after a gap the part rows ask for recent days, not for history', () {
+    List<double?> stale(double v) => [...flat(35, v), ...List.filled(5, null)];
+    final v = hsProgressViewOf(
+      HsProgressSeries(
+        strain: stale(10),
+        rhr: stale(55),
+        hrv: stale(60),
+        rhrBand: const UsualRange(50, 60),
+        hrvBand: const UsualRange(50, 70),
+      ),
+      DateTime(2026, 12, 9),
+    );
+    expect(v.rows[1].sub, 'Needs 4 days in the last 7');
+    expect(v.rows[2].sub, 'Not enough readings in the last 7 days');
+  });
 }
