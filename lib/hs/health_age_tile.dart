@@ -2,6 +2,7 @@
 // controller. The vendored tile is left alone so Run Supreme does not change.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
@@ -54,6 +55,15 @@ String? hsVo2From(String? asOf, DateTime? computedOn) {
   if (d == null) return null;
   final year = computedOn != null && computedOn.year != d.year ? ' ${d.year}' : '';
   return 'from ${d.day} ${_months[d.month - 1]}$year';
+}
+
+/// 'as of 23 Nov', with the year when it is not this year. The number outlives
+/// the day it was computed on, so it says which day that was.
+String? hsAsOf(DateTime? computedOn) {
+  if (computedOn == null) return null;
+  final d = computedOn.isUtc ? computedOn.toLocal() : computedOn;
+  final year = clock.now().year != d.year ? ' ${d.year}' : '';
+  return 'as of ${d.day} ${_months[d.month - 1]}$year';
 }
 
 /// Where a factor's value came from. [source] is the server's
@@ -145,6 +155,7 @@ class HsHealthAgeTile extends StatelessWidget {
       const SizedBox(height: 2),
       Text(against, style: _text(15, FontWeight.w700)),
       Text(range, style: _text(13)),
+      if (hsAsOf(h.computedOn) case final asOf?) Text(asOf, style: _text(13)),
       if (h.factors.any((f) => f.status != FactorStatus.missing)) ...[
         const SizedBox(height: 10),
         Wrap(

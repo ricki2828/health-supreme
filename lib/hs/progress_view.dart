@@ -103,6 +103,14 @@ HsProgressView hsProgressViewOf(
       ? week / usual
       : null;
 
+  // After a gap there is history, just not enough of it lately.
+  final past = hsWindow(s.strain, 1, s.strain.length).length;
+  final loadNeeds = past < kProgressLoadMinDays
+      ? 'Needs $kProgressLoadMinDays days of history'
+      : week == null
+      ? 'Needs $kProgressMinWeekDays days in the last 7'
+      : 'Needs $kProgressLoadMinDays days in the last 28';
+
   String healthSub() {
     String? side(List<double?> v, UsualRange? band, String name) {
       final w = hsWindow(v, 0, 7);
@@ -125,7 +133,10 @@ HsProgressView hsProgressViewOf(
         '${(sleep.reduce((a, b) => a + b) / sleep.length / 60).toStringAsFixed(1)} h sleep',
       );
     }
-    return bits.isEmpty ? 'Needs a usual range (14 nights)' : bits.join(' · ');
+    if (bits.isNotEmpty) return bits.join(' · ');
+    return s.hrvBand == null && s.rhrBand == null
+        ? 'Needs a usual range (14 nights)'
+        : 'Not enough readings in the last 7 days';
   }
 
   final rows = [
@@ -143,7 +154,7 @@ HsProgressView hsProgressViewOf(
       label: 'Load',
       score: p.load,
       sub: ratio == null
-          ? 'Needs $kProgressLoadMinDays days of history'
+          ? loadNeeds
           : '${(ratio * 100).round()}% of your usual week',
       spark: _tail(s.strain, 7),
     ),
@@ -185,9 +196,7 @@ HsProgressView hsProgressViewOf(
       spans.add(HsSpan('Load is $w', key: true, dot: kLoadFill));
       spans.add(HsSpan(', ${(ratio * 100).round()}% of your usual week.'));
     } else {
-      spans.add(
-        const HsSpan('Load needs $kProgressLoadMinDays days of history.'),
-      );
+      spans.add(HsSpan('Load n${loadNeeds.substring(1)}.'));
     }
   }
 

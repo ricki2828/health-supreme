@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:clock/clock.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/health_age_tile.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
@@ -8,6 +10,24 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 import 'hs_fakes.dart';
 
 void main() {
+  testWidgets('the number carries the day it was computed', (t) async {
+    final host = hostFor(
+      FakeServer(healthAge: {'value': 47.2, 'computed_on': '2026-11-23'}),
+      MemoryTokens('tok'),
+    );
+    await t.runAsync(host.load);
+    await withClock(Clock.fixed(kNow), () async {
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+              child: HsHealthAgeTile(controller: host.controller)),
+        ),
+      ));
+    });
+    expect(find.text('47.2'), findsOneWidget);
+    expect(find.text('as of 23 Nov'), findsOneWidget);
+  });
+
   test('chips say measured, estimated, self or missing; unknown has none', () {
     expect(factorChip(FactorStatus.ok, 'measured')?.label, 'measured');
     expect(factorChip(FactorStatus.ok, 'self')?.label, 'self');

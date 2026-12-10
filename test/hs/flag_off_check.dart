@@ -6,7 +6,11 @@ import 'package:openstrap_edge/theme/theme_controller.dart';
 import 'package:openstrap_edge/app.dart';
 import 'package:openstrap_edge/coach/coach_chatgpt.dart';
 import 'package:openstrap_edge/coach/coach_config.dart';
+import 'package:openstrap_edge/data/day_label.dart' show todayLabel;
 import 'package:openstrap_edge/data/off_lookup.dart';
+import 'package:openstrap_edge/hs/today_hero.dart';
+import 'package:openstrap_edge/hs/today_progress.dart';
+import 'package:openstrap_edge/ui2/screens/home_screen.dart';
 import 'package:openstrap_edge/hs/activities.dart';
 import 'package:openstrap_edge/hs/activity_screen.dart';
 import 'package:openstrap_edge/hs/recap_screen.dart';
@@ -45,6 +49,18 @@ void main() {
     await t.pump(const Duration(seconds: 1));
     expect(find.byType(HsRecapScreen), findsOneWidget);
     await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a bare today still carries Progress and Health Age', (t) async {
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Scaffold(
+        body: HomeScreen(data: HomeData(dayId: todayLabel()), hour: 9),
+      ),
+    ));
+    await t.pump();
+    expect(find.byType(HsTodayProgressHost), findsOneWidget);
+    expect(find.byType(HsTodayHero), findsOneWidget);
   });
 
   test('cut features are shut in the shipped configuration', () {
