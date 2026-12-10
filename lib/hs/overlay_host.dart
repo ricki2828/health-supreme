@@ -20,6 +20,8 @@ import 'activities.dart';
 import 'collector.dart';
 import 'detection_gate.dart';
 import 'health_age_tile.dart';
+import 'progress_inputs.dart';
+import 'progress_upload.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
 import 'workouts.dart';
@@ -29,6 +31,9 @@ const String kHsCompanionUrl = 'https://companion.taiaroa.xyz';
 /// Sessions for the local days [from]..[to] (the server allows 62 days).
 String hsActivitiesPath(DateTime from, DateTime to) =>
     '/v1/overlay/activities?from=${hsDay(from)}&to=${hsDay(to)}';
+
+/// The stored series today's Progress is scored from; null when unreadable.
+typedef HsProgressSource = Future<HsProgressSeries?> Function();
 
 /// The one secret the hub holds.
 abstract class HsTokenStore {
@@ -89,7 +94,15 @@ class HsOverlayHost extends ChangeNotifier {
     HsDaySource? days,
     HsApproxNight? approx,
     HsSessionSource? sessions,
-  }) {
+    HsProgressSource? progress,
+  }) : _progress = progress,
+       _now = now ?? DateTime.now {
+    scores = HsProgressQueue(
+      transport: transport,
+      token: () => _token,
+      onUnauthorized: _unlink,
+      file: dataDir == null ? null : File('${dataDir.path}/progress_queue.json'),
+    );
     workouts = sessions == null
         ? null
         : HsWorkouts(
@@ -131,6 +144,7 @@ class HsOverlayHost extends ChangeNotifier {
       onGateOff: () async {
         await collector?.gateOff();
         await workouts?.gateOff();
+        await scores.clear();
       },
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
     );
@@ -218,6 +232,11 @@ class HsOverlayHost extends ChangeNotifier {
   late final OverlayController controller;
   late final HsUploadQueue uploads;
 
+  /// Today's Progress score, on its way to the server.
+  late final HsProgressQueue scores;
+  final HsProgressSource? _progress;
+  final DateTime Function() _now;
+
   String? _token;
   bool loaded = false;
   bool busy = false;
@@ -235,6 +254,7 @@ class HsOverlayHost extends ChangeNotifier {
     loaded = true;
     controller.enabled = linked;
     await uploads.load();
+    await scores.load();
     await collector?.load();
     await workouts?.load();
     if (uploads.damaged) {
@@ -265,6 +285,7 @@ class HsOverlayHost extends ChangeNotifier {
       collector?.stop();
       workouts?.stop();
       await uploads.clear();
+      await scores.clear();
       await collector?.gateOff();
       await workouts?.gateOff();
       return;
@@ -280,6 +301,25 @@ class HsOverlayHost extends ChangeNotifier {
       // Nor an unreadable session.
     }
     await uploads.flush();
+    await _sendProgress();
+  }
+
+  /// Today's score, as Today works it out, and anything still waiting.
+  Future<void> _sendProgress() async {
+    final read = _progress;
+    if (read == null || !linked) return;
+    try {
+      final at = _now();
+      final series = await read();
+      // A failed read would send a null over a good number. A read across
+      // midnight would file the new day's numbers under yesterday.
+      if (series != null && series.failed.isEmpty && hsDay(at) == hsDay(_now())) {
+        await scores.add(hsDay(at), hsProgressAt(series, 0), at);
+      }
+    } catch (_) {
+      // Unreadable now; the next collect tries again.
+    }
+    await scores.flush();
   }
 
   Future<OverlayReply?> _post(String path, Map<String, Object?> body) async {
@@ -367,6 +407,7 @@ class HsOverlayHost extends ChangeNotifier {
           case HsServerDelete.done:
             await _unlink();
             uploads.start();
+            scores.start();
           case HsServerDelete.unauthorized:
             await _unlink();
             problem = 'Unlinked, but what this app sent may still be on the server. '
@@ -382,8 +423,12 @@ class HsOverlayHost extends ChangeNotifier {
     // An upload still in the air could land after the delete. They stay
     // stopped after a "done", until the caller has unlinked.
     await uploads.stop();
+    await scores.stop();
     final result = await _delete();
-    if (result != HsServerDelete.done) uploads.start();
+    if (result != HsServerDelete.done) {
+      uploads.start();
+      scores.start();
+    }
     return result;
   }
 
@@ -459,8 +504,10 @@ class HsOverlayHost extends ChangeNotifier {
     enrolment = null;
     problem = null;
     await uploads.stop();
+    await scores.stop();
     await _unlink();
     uploads.start();
+    scores.start();
   }
 
   Future<void> _turnOn() async {
@@ -481,6 +528,7 @@ class HsOverlayHost extends ChangeNotifier {
     for (final clear in [
       controller.clearLocal,
       uploads.clear,
+      scores.clear,
       () async => collector?.reset(),
       () async => workouts?.reset(),
       _clearSources,

@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../data/local_repository.dart';
+
 import 'activities.dart';
 import 'collector.dart';
 import 'daybook.dart';
@@ -11,10 +13,20 @@ import 'overlay_host.dart';
 import 'overnight_hook.dart';
 import 'overnight_nights.dart';
 import 'overnight_service.dart';
+import 'progress_inputs.dart';
 import 'sleep_model.dart';
 import 'session_detail.dart';
+import 'today_progress.dart';
 import 'token_store.dart';
 import 'watch_route.dart';
+
+/// AppState's repository, which the Progress score is read from.
+LocalRepository? hsRepository;
+
+Future<HsProgressSeries?> _progressSeries() async {
+  final repo = hsRepository;
+  return repo == null ? null : hsProgressSeriesOf(repo);
+}
 
 /// Edge finished deriving something. Cheap when nothing changed.
 void hsOnDayComputed() {
@@ -45,6 +57,7 @@ Future<void> _start() async {
       days: const HsLocalDays(),
       sessions: const HsLocalSessions(),
       approx: hsHrOnlyNight,
+      progress: _progressSeries,
     );
     HsOverlayHost.instance.value = host;
     await host.load();

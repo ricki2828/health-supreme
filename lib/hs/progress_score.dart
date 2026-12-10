@@ -12,6 +12,10 @@ library;
 
 import 'dart:math' as math;
 
+/// The formula's version, sent with the score so the server only compares like
+/// with like. Bump it when a weight, curve or cut-off below changes.
+const int kHsProgressFormulaV = 1;
+
 /// How much each part counts. Only the ratios matter; they need not sum to 1.
 class HsProgressWeights {
   const HsProgressWeights({
