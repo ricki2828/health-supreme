@@ -505,10 +505,13 @@ class _Spark extends CustomPainter {
 /// Loads the stored series and shows the card, or nothing while there is
 /// nothing to show. The numbers come only from what the hub already stores.
 class HsTodayProgressHost extends StatefulWidget {
-  const HsTodayProgressHost({super.key, this.series});
+  const HsTodayProgressHost({super.key, this.series, this.loader});
 
   /// For tests and goldens.
   final HsProgressSeries? series;
+
+  /// For tests: stands in for the repository read.
+  final Future<HsProgressSeries?> Function()? loader;
 
   @override
   State<HsTodayProgressHost> createState() => _HsTodayProgressHostState();
@@ -527,6 +530,12 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost> {
   }
 
   Future<void> _load() async {
+    final loader = widget.loader;
+    if (loader != null) {
+      final s = await loader();
+      if (mounted && s != null) setState(() => _s = s);
+      return;
+    }
     final repo = repoOf(context);
     if (repo == null) return;
     Future<(List<double?>, MetricData?)> one(String key) async {

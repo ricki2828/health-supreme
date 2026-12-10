@@ -39,7 +39,7 @@ void main() {
     test('exactly 60% still scores (load + health)', () {
       final p = hsProgress(load: 50, health: 70);
       expect(p.coverage, closeTo(.60, 1e-9));
-      expect(p.score, isNotNull);
+      expect(p.score, 58);
     });
     test('weights are parameters', () {
       final eq = hsProgress(
@@ -58,7 +58,16 @@ void main() {
       expect(recOnly.score, 90);
     });
     test('NaN and infinity are missing, not zero', () {
-      expect(hsProgress(recovery: double.nan, load: 50, health: 50).parts, 2);
+      final nan = hsProgress(recovery: double.nan, load: 50, health: 50);
+      expect((nan.parts, nan.score), (2, 50));
+      expect(
+        hsProgress(
+          recovery: double.negativeInfinity,
+          load: 50,
+          health: 50,
+        ).score,
+        50,
+      );
       expect(
         hsProgress(recovery: double.infinity, load: 50, health: 50).parts,
         2,
@@ -67,6 +76,12 @@ void main() {
     test('out-of-range parts clamp to 0-100', () {
       expect(hsProgress(recovery: 140, load: 100, health: 100).score, 100);
       expect(hsProgress(recovery: -5, load: 0, health: 0).score, 0);
+    });
+    test('each part clamps before it is weighted', () {
+      expect(hsProgress(recovery: 140, load: 0, health: 0).score, 40);
+      expect(hsRecoveryPart(140), 100);
+      expect(hsRecoveryPart(-5), 0);
+      expect(hsRecoveryPart(double.nan), isNull);
     });
     test('delta chip needs both numbers', () {
       final a = hsProgress(recovery: 80, load: 80, health: 80);

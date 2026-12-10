@@ -2,6 +2,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/progress_inputs.dart';
 import 'package:openstrap_edge/hs/progress_score.dart';
+import 'package:openstrap_edge/hs/progress_view.dart';
 import 'package:openstrap_edge/ui2/trend.dart' show UsualRange;
 
 List<double?> flat(int n, double v) => List<double?>.filled(n, v);
@@ -92,5 +93,31 @@ void main() {
       sleepMin: flat(40, 480),
     );
     expect(hsProgressAt(s, 0).health, isNull);
+  });
+
+  test('no delta when the two days were scored from different parts', () {
+    final s = HsProgressSeries(
+      recovery: <double?>[...flat(39, 40), null],
+      strain: flat(40, 10),
+      rhr: flat(40, 55),
+      hrv: flat(40, 60),
+      sleepMin: flat(40, 480),
+      rhrBand: const UsualRange(50, 60),
+      hrvBand: const UsualRange(50, 70),
+    );
+    expect(hsProgressDelta(hsProgressAt(s, 0), hsProgressAt(s, 7)), isNull);
+  });
+
+  test("today's part-day strain does not lower Load", () {
+    final s = HsProgressSeries(strain: <double?>[...flat(39, 10), 0.5]);
+    expect(hsProgressAt(s, 0).load, 100);
+    expect(
+      hsProgressViewOf(s, DateTime(2026, 12, 9)).rows[1].sub,
+      '100% of your usual week',
+    );
+  });
+
+  test('no usable health inputs is no part, whatever the minimum', () {
+    expect(hsHealthPart(minSub: 0), isNull);
   });
 }
