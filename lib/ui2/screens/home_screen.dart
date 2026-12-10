@@ -2249,7 +2249,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
   @override
   void reload() => _load();
 
-  final _progressKey = GlobalKey();
+  final _progressKey = GlobalKey(), _heroKey = GlobalKey();
 
   Future<void> _load() async {
     final repo = repoOf(context);
@@ -2603,9 +2603,15 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
 
       if (kHsCloudFeatures) const TelemetryNotice(),
 
-      // On today whether or not the day has data: an old number beats none.
-      // Keyed so it keeps its read when the day stops being bare.
+      // Both stand whether or not the day has data. Progress is today's own
+      // (a dash until it scores); the hero's Health Age is long-lived and keeps
+      // its last value. Keyed so neither restarts when the day stops being bare.
       if (kHsDarkOnly && isToday) HsTodayProgressHost(key: _progressKey),
+      HsTodayHero(
+        key: _heroKey,
+        healthAge: isToday,
+        figures: kHsDarkOnly ? _heroFigures(c, d, isToday: isToday) : const [],
+      ),
 
       if (bare) ...[
         // A live workout holds derivation, so a bare day with a session open
@@ -2636,10 +2642,6 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // diagnostic used to go nowhere but a Firebase breadcrumb. It belongs
         // one tap away, on the Readiness screen: a wall of per-input
         // diagnostics on Home makes the app read as broken.
-        HsTodayHero(
-          healthAge: isToday,
-          figures: kHsDarkOnly ? _heroFigures(c, d, isToday: isToday) : const [],
-        ),
         if (RingTrio.has(d))
           RingTrio(
             d: d,
