@@ -53,8 +53,11 @@ class HsTrendPage extends StatefulWidget {
     super.key,
     this.metricKey = 'hrv',
     this.data,
+    this.loader,
     this.onTick,
   });
+  /// For tests: stands in for the repository read.
+  final Future<MetricData> Function()? loader;
   final String metricKey;
   final MetricData? data;
   final VoidCallback? onTick;
@@ -81,13 +84,16 @@ class _HsTrendPageState extends State<HsTrendPage> {
   }
 
   Future<void> _load() async {
-    final repo = repoOf(context);
-    if (repo == null) {
+    final loader = widget.loader;
+    final repo = loader == null ? repoOf(context) : null;
+    if (loader == null && repo == null) {
       if (mounted) setState(() => _loading = false);
       return;
     }
     try {
-      final d = await MetricData.load(repo, widget.metricKey);
+      final d = loader != null
+          ? await loader()
+          : await MetricData.load(repo!, widget.metricKey);
       if (mounted) setState(() => (_d = d, _loading = false));
     } catch (_) {
       if (mounted) setState(() => _loading = false);
