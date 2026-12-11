@@ -1895,8 +1895,11 @@ class _LiveStrengthState extends State<LiveStrength> {
                   ]),
                 ),
                 const SizedBox(width: S.x3),
-                Text('·', style: F.cap.copyWith(color: p.ink3)),
-                const SizedBox(width: S.x3),
+                // At large text the row wraps, and the dot would dangle.
+                if (MediaQuery.textScalerOf(c).scale(1) <= 1.15) ...[
+                  Text('·', style: F.cap.copyWith(color: p.ink3)),
+                  const SizedBox(width: S.x3),
+                ],
               ]),
             Pressable(
               onTap: () => setState(() => bodyweight = !bodyweight),
@@ -2680,8 +2683,11 @@ class _LiveFlowState extends State<LiveFlow>
                 ),
               ),
               const SizedBox(height: S.x1),
-              Text(_poseLabel(ctx, poses[pose]),
-                  style: F.t2.copyWith(color: p.ink)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(_poseLabel(ctx, poses[pose]),
+                    maxLines: 1, style: F.t2.copyWith(color: p.ink)),
+              ),
               const SizedBox(height: S.x1),
               Text(l?.activityLiveHoldTime(clock(hold)) ??
                   'Hold · ${clock(hold)}',
