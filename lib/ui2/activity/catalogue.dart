@@ -330,6 +330,17 @@ String zonesWhy(String? source, num? maxHr, [AppLocalizations? l]) => source ==
     : maxHr == null
     ? zonesWhyFootnote(l)
     : switch (source) {
+        // Run's zones (11-Dec-2026).
+        'typed' => l?.activityZonesAnchorTyped(maxHr.round()) ??
+            'From the max heart rate you typed (${maxHr.round()} bpm): zones '
+                'start at 50, 60, 70, 80 and 90 % of it.',
+        'fallback' => l?.activityZonesAnchorFallback(maxHr.round()) ??
+            'There is no age or max heart rate on file, so the zones use '
+                '${maxHr.round()} bpm. Add your age or type your max.',
+        'reserve' => l?.dayStrainZoneFootnoteReserve(maxHr.round()) ??
+            'Zone edges span the gap between your resting heart rate and your '
+                'max (${maxHr.round()} bpm).',
+        'custom' => l?.activityZonesAnchorCustom ?? 'Set by you.',
         'karvonen' =>
           l?.dayStrainZoneFootnoteKarvonen(maxHr.round()) ??
               'Zone edges span the gap between your measured resting heart rate '

@@ -2000,7 +2000,17 @@ import 'vendor_sleep.dart';
 // next midnight belongs to the next day only. Band days move through
 // active minutes when their floor was first frozen out of order; stored day
 // output only.
-const int kAlgoVersion = 141;
+// 141 → 142 (no analytics change): heart-rate zones are Run Supreme's
+// (hr_max.dart `trainingZones`): max HR = max(typed ?? 220 − age ?? 190,
+// guarded observed ceiling), default % of max (Z1 50, Z2 60, Z3 70, Z4 80,
+// Z5 90 %), reserve and custom as Run. Was Tanaka 208 − 0.7·age, switching
+// itself to 50/60/70/80/90 % of reserve off the 28-night median. Moves
+// `zones`, `zone_timeline`, `zone_source`, `zone_max_hr` and
+// `zone_lower_bpm` (now Run's rounded-up edges) on re-derived days. Days
+// whose raw is pruned keep their stored zones; sessions rebin on open and in
+// `rescoreRecentSessions`, except frozen-trace splits. Strain, TRIMP and
+// calories still use the Tanaka estimate and do not move. Edge-only.
+const int kAlgoVersion = 142;
 /// The sibling SHAs this version was derived against, asserted against
 /// pubspec.yaml in test/db_serve_version_and_reads_test.dart.
 ///

@@ -10,13 +10,15 @@ Start it from **Profile** > **Help**, under **Today**. See [Live guides](Guides.
 
 1. On the **Today** tab, tap the **Strain** ring.
 2. Scroll down to **Time in zones** and tap **How these are set** on the right.
-3. This is the **Heart-rate zones** screen. To enter your own, tap **Set your own zones**. Once you have saved your own, the link reads **Edit your own zones**.
+3. This is the **Heart-rate zones** screen. Type your max heart rate under **Max heart rate** and pick a **Zone method**: **% of max HR** (the default), **Heart rate reserve** (add your resting heart rate) or **Custom**. To enter your own zones, tap **Set your own zones**. Once you have saved your own, the link reads **Edit your own zones**.
+
+The zones are the same as Run Supreme's. With no max typed, the max is 220 minus your age, or 190 with no age on file. A higher heart rate the band has held can raise it.
 
 ## Don't see it?
 
 The guide's **Don't see it?** link opens this note, titled "Don't see "Time in zones"?".
 
-> It appears once the band has recorded heart rate for the day and your zones can be worked out. If it still doesn't show after you've worn the band for a while, add your age in your profile.
+> It appears once the band has recorded heart rate for the day.
 
 ## On the last card
 

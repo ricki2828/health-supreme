@@ -1472,7 +1472,7 @@ LiveFeed _feedOf(AppState app) {
     zoneMaxHr: w?.zoneSet?.maxHr,
     zoneLowerBpm: w?.zoneSet == null
         ? null
-        : [for (final z in w!.zoneSet!.zones) z.lower.round()],
+        : [for (final z in w!.zoneSet!.zones) z.lower.ceil()],
     // DENSE, not the hole-free variant: this feeds the summary's chart, whose
     // x axis is the session clock. `perMinuteHr()` is for statistics.
     hrCurve: _curveOverSession(w),

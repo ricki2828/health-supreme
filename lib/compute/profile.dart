@@ -8,7 +8,9 @@
 // (never a fabricated default). The engine therefore passes nullable getters and
 // only computes profile-gated metrics when the input is present.
 
-import 'hr_max.dart' show manualZoneBoundsFromProfile;
+import 'hr_max.dart'
+    show HrZoneSettings, hrZoneMethodFromKey, hrZoneMethodKey,
+        manualZoneBoundsFromProfile;
 
 class Profile {
   final int? ageYears;
@@ -21,6 +23,11 @@ class Profile {
   // The zones screen's manual edges. Carried so the day derive (which only
   // sees [toMap]) bands on the same set the zones screen shows.
   final List<int>? hrZoneBounds;
+  // Typed max HR and the zone method (Run's settings). Carried for the same
+  // reason as [hrZoneBounds]: the day derive only sees [toMap].
+  final int? maxHrTyped;
+  final String? hrZoneMethod;
+  final int? zoneRestingHr;
 
   const Profile({
     this.ageYears,
@@ -30,6 +37,9 @@ class Profile {
     this.bodyFatPct,
     this.restingHrManual,
     this.hrZoneBounds,
+    this.maxHrTyped,
+    this.hrZoneMethod,
+    this.zoneRestingHr,
   });
 
   static Profile fromMap(Map<String, dynamic>? m) {
@@ -42,6 +52,11 @@ class Profile {
       bodyFatPct: (m['body_fat_pct'] as num?)?.toDouble(),
       restingHrManual: (m['resting_hr'] as num?)?.round(),
       hrZoneBounds: manualZoneBoundsFromProfile(m),
+      maxHrTyped: HrZoneSettings.fromProfile(m).typedMaxHr,
+      hrZoneMethod: hrZoneMethodFromKey(m['hr_zone_method']) == null
+          ? null
+          : hrZoneMethodKey(hrZoneMethodFromKey(m['hr_zone_method'])!),
+      zoneRestingHr: (m['zone_resting_hr'] as num?)?.round(),
     );
   }
 
@@ -53,6 +68,9 @@ class Profile {
     if (bodyFatPct != null) 'body_fat_pct': bodyFatPct,
     if (restingHrManual != null) 'resting_hr': restingHrManual,
     if (hrZoneBounds != null) 'hr_zone_bounds': hrZoneBounds,
+    if (maxHrTyped != null) 'max_hr': maxHrTyped,
+    if (hrZoneMethod != null) 'hr_zone_method': hrZoneMethod,
+    if (zoneRestingHr != null) 'zone_resting_hr': zoneRestingHr,
   };
 
   // NO `hrMaxTanaka` HERE. It was `208 − 0.7·age` inlined on the profile, which

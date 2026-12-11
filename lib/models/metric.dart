@@ -229,6 +229,10 @@ const _inputWhy = {
           'anchor to plot a distribution against.',
   'sessions':
       'Too few recorded sessions to describe a pattern rather than noise.',
+  'max_hr':
+      'Your zones come off an estimated maximum heart rate, so the bars would '
+          'show the estimate, not your training. Type your max heart rate above '
+          'to see them.',
 };
 
 /// THE REASON THE DATA GAVE, as a sentence — or null when nothing said why.

@@ -253,7 +253,7 @@ void main() {
       expect(estimatedMaxHr(30, null), closeTo(187.0, 0.001));
       expect(estimatedMaxHr(30, ''), closeTo(187.0, 0.001));
       expect(estimatedMaxHr(30, 'polar-h10'), closeTo(187.0, 0.001));
-      expect(trainingZones(age: 30)?.source, 'tanaka');
+      expect(trainingZones(age: 30)?.source, 'age'); // zones: Run's 220 − age
     });
 
     test('no age, no ceiling', () {

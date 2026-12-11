@@ -189,6 +189,28 @@ void main() {
     });
   });
 
+  group('the zones\' resting HR', () {
+    test('its own key wins and reaches the day derive', () {
+      final m = Profile.fromMap({
+        'age': 40,
+        'max_hr': 188,
+        'resting_hr': 60,
+        'zone_resting_hr': 54,
+        'hr_zone_method': 'reserve',
+      }).toMap();
+      expect(m['zone_resting_hr'], 54);
+      // Strain's resting HR is left alone.
+      expect(m['resting_hr'], 60);
+      expect(_lowers(trainingZones(age: 40, profile: m)!), [
+        108,
+        134,
+        148,
+        161,
+        175,
+      ]);
+    });
+  });
+
   group('ranges print as Run prints them', () {
     // Max 188: bottoms 94, 112.8, 131.6, 150.4, 169.2. Run shows
     // 94–112, 113–131, 132–150, 151–169: each bottom rounded UP, because

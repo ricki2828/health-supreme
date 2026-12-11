@@ -33,124 +33,70 @@ import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository_impl.dart';
 
 void main() {
-  // ── TS-04 — one zone definition, and it says which anchors it used ─────────
+  // ── one zone definition (Run's, 11-Dec-2026), and it says where its max came
+  // from. Run's own vectors are in hr_zones_match_run_test.dart.
   group('trainingZones', () {
     final rhr28 = List<double>.filled(28, 50);
 
-    test('no observed ceiling ⇒ the age estimate, and it says so', () {
+    test('nothing typed, no observed ceiling ⇒ 220 − age, and it says so', () {
       final z = trainingZones(age: 30, deviceFamily: 'gen4')!;
-      expect(z.source, 'tanaka');
-      expect(z.maxHr, closeTo(187, 0.01)); // 208 − 0.7·30
-      // %HRmax, unchanged from before TS-03: nobody's zones move until the
-      // band has actually measured a ceiling on them.
-      expect(z.zones.first.lower, closeTo(93.5, 0.01));
+      expect(z.source, 'age');
+      expect(z.maxHr, 190); // 220 − 30, as Run
+      expect(z.zones.first.lower, closeTo(95, 0.01));
+      expect(z.zones[1].lower, closeTo(114, 0.01));
       expect(zonesAreMeasured(z.source), isFalse);
     });
 
-    test('observed ceiling + 28 nights of resting HR ⇒ Karvonen %HRR', () {
+    test('an observed ceiling above the age line, inside the guard, is the max',
+        () {
       final z = trainingZones(
         age: 30,
         deviceFamily: 'gen4',
         observedCeilingBpm: 196,
         restingHrHistory: rhr28,
       )!;
-      expect(z.source, 'karvonen');
+      // Resting history no longer switches the method by itself: % of max
+      // stays the default, as in Run.
+      expect(z.source, 'observed');
       expect(z.maxHr, 196);
-      // 50 + 0.50·(196−50) = 123, not 0.50·196 = 98.
-      expect(z.zones.first.lower, closeTo(123, 0.01));
+      expect(z.zones.first.lower, closeTo(98, 0.01));
       expect(zonesAreMeasured(z.source), isTrue);
     });
 
-    test('a very low resting HR widens zone 1 — arithmetic, not a bug', () {
-      final z = trainingZones(
-        observedCeilingBpm: 184,
-        restingHrHistory: List<double>.filled(28, 40),
-      )!;
-      // Z1 STARTS at 112 instead of the 92 a %HRmax set would give, and every
-      // band above it moves with it. This is the case the screen writes for.
-      expect(z.zones.first.lower, closeTo(112, 0.01));
-      expect(z.zones.first.upper - z.zones.first.lower, closeTo(14.4, 0.01));
-    });
-
-    test('measured ceiling but short resting history ⇒ %HRmax off the ceiling,'
-        ' never Karvonen off a guess', () {
-      final z = trainingZones(
-        age: 30,
-        deviceFamily: 'gen4',
-        observedCeilingBpm: 196,
-        restingHrHistory: List<double>.filled(
-          ana.HeartRateZones.reserveMinDays - 1,
-          50,
-        ),
-      )!;
-      expect(z.source, 'observed');
-      expect(z.zones.first.lower, closeTo(98, 0.01));
-      // NOT measured for TS-05's purposes: only one of the two anchors is.
-      expect(zonesAreMeasured(z.source), isFalse);
-    });
-
-    // ── the reported bug: 13 of 16 minutes of a steady run in "Max effort" ──
-    //
-    // 25 y/o, WHOOP 4.0, 16 min run, avg 148 / max 166. The band had never held
-    // anything above ~166, so the ceiling WAS this session's own peak and Z5
-    // started at 0.9·166 ≈ 149 — below the run's average. Every hard session
-    // re-armed the ceiling it was then graded against.
-    test('an observed ceiling far below the age line does not anchor zones',
-        () {
+    // The reported bug from TS-03 still holds: a ceiling the band happened to
+    // see (166) never lowers anyone's max.
+    test('an observed ceiling below the age line does not move the zones', () {
       final z = trainingZones(
         age: 25,
         deviceFamily: 'gen4',
         observedCeilingBpm: 166,
         restingHrHistory: rhr28,
       )!;
-      // The estimate, LABELLED as the estimate — not Karvonen off 166.
-      expect(z.source, 'tanaka');
-      expect(z.maxHr, closeTo(190.5, 0.01)); // 208 − 0.7·25
-      expect(zonesAreMeasured(z.source), isFalse);
-      // Z5 is 171.45, so the 166 bpm peak is the top of Z4 and the 148 bpm
-      // average is Z3. Before the fix both were Z5.
-      expect(z.zones.last.lower, closeTo(171.45, 0.01));
+      expect(z.source, 'age');
+      expect(z.maxHr, 195);
+      expect(z.zones.last.lower, closeTo(175.5, 0.01));
       expect(z.zoneNumber(166), 4);
       expect(z.zoneNumber(148), 3);
     });
 
-    test('the ceiling is max(observed, estimate) — no tolerance band', () {
-      // 208 − 0.7·30 = 187. The switch is AT the estimate, and being at the
-      // estimate is the whole rule: a threshold BELOW it would move every edge
-      // by k bpm on a 0.1 bpm change in a ceiling that creeps up over months.
-      set(double bpm) => trainingZones(
-            age: 30,
-            deviceFamily: 'gen4',
-            observedCeilingBpm: bpm,
-            restingHrHistory: rhr28,
-          )!;
-      expect(set(187).source, 'karvonen'); // reaches the line ⇒ it is a ceiling
-      expect(set(186.9).source, 'tanaka'); // …does not ⇒ only a lower bound
-      // CONTINUOUS ACROSS THE SWITCH: 0.2 bpm of ceiling either side of the
-      // line may move the LABEL, but it must not move the edges.
-      expect(set(186.9).maxHr, closeTo(set(187.1).maxHr, 0.11));
-      // ABOVE the line is the case the observed ceiling exists for: real
-      // information about a top the age line underestimates, and it wins.
-      expect(set(196).source, 'karvonen');
-      expect(set(196).maxHr, 196);
+    test('an observed ceiling past Run\'s guard is not applied', () {
+      // 190 + 10 = 200 is the most an untyped max takes without asking.
+      final z = trainingZones(age: 30, observedCeilingBpm: 205)!;
+      expect(z.source, 'age');
+      expect(z.maxHr, 190);
     });
 
-    test('with no age there is no line to hold the ceiling to', () {
-      // The comparison needs both numbers. No age ⇒ the measured ceiling is
-      // the only anchor there is, and it still stands on its own.
-      expect(trainingZones(observedCeilingBpm: 166)?.source, 'observed');
-      expect(trainingZones(observedCeilingBpm: 166)?.maxHr, 166);
+    test('no age and nothing typed ⇒ Run\'s 190, labelled as the default', () {
+      final z = trainingZones(age: null, deviceFamily: 'gen4')!;
+      expect(z.source, 'fallback');
+      expect(z.maxHr, 190);
+      expect(zonesAreMeasured(z.source), isFalse);
+      // A measured ceiling above 190 stands on its own, inside the guard.
+      expect(trainingZones(observedCeilingBpm: 196)?.source, 'observed');
     });
 
-    test('no AGE refuses; an unknown strap does not', () {
-      // Tanaka is a population regression on age, not a calibration constant —
-      // an unstamped strap gets the estimate, labelled as the estimate.
-      expect(trainingZones(age: 30, deviceFamily: null)?.source, 'tanaka');
-      // No age, no ceiling at all: nothing is substituted.
-      expect(trainingZones(age: null, deviceFamily: 'gen4'), isNull);
-      // …but a measured ceiling stands on its own: it did not come from a
-      // per-family formula, so it does not need a calibrated family.
-      expect(trainingZones(observedCeilingBpm: 184)?.source, 'observed');
+    test('the strap does not matter', () {
+      expect(trainingZones(age: 30, deviceFamily: null)?.source, 'age');
     });
   });
 
@@ -165,7 +111,7 @@ void main() {
         restingHrHistory: List<double>.filled(28, 50),
         manualZoneLowerBpm: [100, 120, 140, 160, 180],
       )!;
-      expect(z.source, 'manual');
+      expect(z.source, 'custom');
       expect(z.zones.map((zone) => zone.lower), [100, 120, 140, 160, 180]);
       expect(z.zones[0].upper, 120);
       // Z5 is open-ended for classification (zoneNumber never consults its
@@ -187,12 +133,12 @@ void main() {
     test('works with no age and no ceiling at all — the point of an override',
         () {
       final z = trainingZones(manualZoneLowerBpm: [90, 110, 130, 150, 170])!;
-      expect(z.source, 'manual');
+      expect(z.source, 'custom');
     });
 
     test('null override falls through to the computed set', () {
       final z = trainingZones(age: 30, deviceFamily: 'gen4')!;
-      expect(z.source, 'tanaka');
+      expect(z.source, 'age');
     });
 
     test('wrong length falls through rather than half-applying', () {
@@ -201,7 +147,7 @@ void main() {
         deviceFamily: 'gen4',
         manualZoneLowerBpm: [100, 120, 140],
       )!;
-      expect(z.source, 'tanaka');
+      expect(z.source, 'age');
     });
 
     group('manualZoneBoundsFromProfile', () {
@@ -314,6 +260,16 @@ void main() {
       expect(zonesWhy('manual', 220), isNot(kZonesWhy));
       expect(zonesWhy('manual', 220), contains('Set by you'));
       expect(zonesWhy('manual', null), contains('Set by you'));
+      expect(zonesWhy('custom', 188), contains('Set by you'));
+    });
+
+    test("Run's sources say where the max came from", () {
+      expect(zonesWhy('typed', 188), contains('188 bpm'));
+      expect(zonesWhy('typed', 188), contains('you typed'));
+      expect(zonesWhy('reserve', 188), contains('188 bpm'));
+      expect(zonesWhy('fallback', 190), contains('no age'));
+      // 220 − age is still an age estimate.
+      expect(zonesWhy('age', 190), kZonesWhy);
     });
   });
 
@@ -338,14 +294,15 @@ void main() {
       },
     );
 
-    test('a Karvonen set rebins the same heartbeats', () {
+    test('a reserve set rebins the same heartbeats', () {
       final z = zoneMinutesFor(
         hr,
         187,
-        zoneSet: trainingZones(
-          observedCeilingBpm: 184,
-          restingHrHistory: List<double>.filled(28, 50),
-        ),
+        zoneSet: trainingZones(profile: {
+          'max_hr': 184,
+          'resting_hr': 50,
+          'hr_zone_method': 'reserve',
+        }),
       );
       expect(z[0], closeTo(120, 0.1)); // Z1 now
       expect(z[1], 0);
@@ -373,11 +330,15 @@ void main() {
 
   // ── compute — the day's zones are binned on what they were handed ─────────
   group('deriveDayBundle zone anchors', () {
-    // A flat 6 h day at 128 bpm. Under the age estimate (187) that is 68% of
-    // HRmax = Z2; under Karvonen off 196 with a 50 bpm rest it is 53% of
-    // reserve = Z1. The SAME heartbeats, and the bundle has to say which
+    // A flat 6 h day at 128 bpm. On % of max off 220 − 30 = 190 that is 67%
+    // = Z2; on heart-rate reserve with max 196 and rest 50 it is below Z2's
+    // 138 = Z1. The SAME heartbeats, and the bundle has to say which
     // convention binned them.
-    Map<String, dynamic> bundle({double? ceiling, int rhrDays = 28}) {
+    Map<String, dynamic> bundle({
+      double? ceiling,
+      int rhrDays = 28,
+      Map<String, dynamic> zoneSettings = const {},
+    }) {
       const t0 = 1780000000;
       const n = 6 * 3600;
       return deriveDayBundle(
@@ -400,6 +361,7 @@ void main() {
             'weight_kg': 75,
             'height_cm': 178,
             'resting_hr': 50,
+            ...zoneSettings,
           },
           rhrHistory: List<double>.filled(rhrDays, 50),
           deviceFamily: 'gen4',
@@ -408,30 +370,34 @@ void main() {
       );
     }
 
-    test('no observed ceiling ⇒ tanaka, and the minutes land in Z2', () {
+    const reserve = {'max_hr': 196, 'hr_zone_method': 'reserve'};
+
+    test('no observed ceiling ⇒ 220 − age, and the minutes land in Z2', () {
       final b = bundle();
-      expect(b['zone_source'], 'tanaka');
-      expect(b['zone_max_hr'], 187);
+      expect(b['zone_source'], 'age');
+      expect(b['zone_max_hr'], 190);
+      // Run's display edges: bottoms rounded up.
+      expect(b['zone_lower_bpm'], [95, 114, 133, 152, 171]);
       expect((b['zones'] as Map)['z2'], greaterThan(300));
       expect((b['zones'] as Map)['z1'], 0);
     });
 
-    test('an observed ceiling + resting history rebins the same day on %HRR', () {
-      final b = bundle(ceiling: 196);
-      expect(b['zone_source'], 'karvonen');
+    test('the reserve method rebins the same day', () {
+      final b = bundle(zoneSettings: reserve);
+      expect(b['zone_source'], 'reserve');
       expect(b['zone_max_hr'], 196);
-      // 128 bpm is now Z1 (53% of reserve), not Z2.
+      // 128 bpm is now Z1 (Z2 starts at 50 + 0.6 × 146 = 138), not Z2.
       expect((b['zones'] as Map)['z1'], greaterThan(300));
       expect((b['zones'] as Map)['z2'], 0);
-      // `max_hr_used` is DELIBERATELY untouched: TRIMP/calories are not moved
-      // onto the observed ceiling here, because that re-scores every strain the
-      // user has ever seen. The two ceilings on one screen are named, not
-      // silently merged.
+      // `max_hr_used` is DELIBERATELY untouched: TRIMP/calories stay on the
+      // Tanaka estimate, because moving them re-scores every strain the user
+      // has ever seen. The two maxima on one screen are named, not merged.
       expect(b['max_hr_used'], closeTo(187, 0.01));
     });
 
     test('the zone timeline is binned by the same set as the zone minutes', () {
-      final tl = (bundle(ceiling: 196)['series'] as Map)['zone_timeline'];
+      final tl =
+          (bundle(zoneSettings: reserve)['series'] as Map)['zone_timeline'];
       expect((tl as List), isNotEmpty);
       expect(tl.every((e) => (e as Map)['z'] == 1), isTrue);
     });
@@ -486,11 +452,9 @@ void main() {
         final z = await repo.getZones();
         // Provenance is still honestly unknown and still not claimed as gen4…
         expect(z['device_family'], isNull);
-        // …but the bands are Tanaka on age, which no strap can move. This
-        // screen used to be two paragraphs of copy and nothing else on every
-        // real export, including a 287-day history.
-        expect(z['source'], 'tanaka');
-        expect(z['max_hr'], 187);
+        // …but the bands are 220 − age, which no strap can move.
+        expect(z['source'], 'age');
+        expect(z['max_hr'], 190);
         expect(z['zones'], isNotEmpty);
         // The DISTRIBUTION still refuses: it needs measured anchors.
         expect(z['distribution'], isNull);
@@ -504,8 +468,9 @@ void main() {
         await seedStampedDay();
         final z = await repo.getZones();
         expect(z['ceiling'], isNull);
-        expect(z['source'], 'tanaka');
-        expect(z['max_hr'], 187);
+        expect(z['source'], 'age');
+        expect(z['max_source'], 'age');
+        expect(z['max_hr'], 190);
         // THE GATE. Not a chart with a caveat — nothing at all.
         expect(z['distribution'], isNull);
         // …and no resting anchor is claimed either, because these edges are not
@@ -550,11 +515,14 @@ void main() {
       expect(c['date'], '2026-08-03');
       expect(c['session_type'], 'Running');
       expect(c['held_seconds'], 22);
-      // Both anchors measured ⇒ Karvonen, and the screen can print both.
-      expect(z['source'], 'karvonen');
+      // Above 220 − 30 and inside Run's guard ⇒ the max; % of max stays the
+      // method, so no resting anchor is claimed.
+      expect(z['source'], 'observed');
       expect(z['max_hr'], 196);
-      expect(z['resting_hr'], 50);
-      expect((z['zones'] as List).first, containsPair('lo', 123));
+      expect(z['resting_hr'], isNull);
+      // …but the nights are offered for the reserve method.
+      expect(z['resting_suggestion'], 50);
+      expect((z['zones'] as List).first, containsPair('lo', 98));
     });
 
     test(
@@ -590,7 +558,7 @@ void main() {
       await seedRhr(28);
       await LocalDb.putMetricSeriesValue('2026-08-03', 'hr_ceiling_bpm', 196);
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      // 10 sessions: 40 easy minutes at 128 bpm (Z1 on %HRR off 50/196) and
+      // 10 sessions: 40 easy minutes at 128 bpm (Z2 on % of 196) and
       // 10 hard minutes at 185 bpm (Z5) each — polarised by construction.
       for (var i = 0; i < 10; i++) {
         await LocalDb.putSession({
@@ -615,7 +583,7 @@ void main() {
       expect(d['moderate_min'], 0);
       expect(d['hard_min'], 100);
       expect(d['shape'], 'polarised');
-      expect((d['minutes'] as List)[0], 400);
+      expect((d['minutes'] as List)[1], 400);
     });
 
     test('a session outside the 28-day window is not counted', () async {
@@ -650,32 +618,60 @@ void main() {
             {'age': 30, 'hr_zone_bounds': [200, 205, 210, 215, 225]},
       );
       final z = await manualRepo.getZones();
-      expect(z['source'], 'manual');
+      expect(z['source'], 'custom');
       expect(z['zones'], hasLength(5));
       expect((z['zones'] as List).last['zone'], 5);
       expect((z['zones'] as List).last['hi'], greaterThan(225));
-      expect(z['max_hr'], greaterThan(225));
+      // The max is still the resolved one (220 − 30), as in Run.
+      expect(z['max_hr'], 190);
     });
 
     test(
-      'manual zones with a FULL resting-HR history still name the manual '
-      'override, never a fabricated reserve-nights shortfall',
+      'custom zones are the user\'s own numbers: the distribution waits only '
+      'for sessions, never for resting-HR nights',
       () async {
-        // 28 nights on file — well above reserveMinDays — so a regression
-        // back to the generic !measured branch would print "have 28, need
-        // 14", contradicting its own sentence.
         await seedRhr(28);
         final manualRepo = LocalRepositoryImpl(
           getProfileMap: () =>
               {'age': 30, 'hr_zone_bounds': [100, 120, 140, 160, 180]},
         );
         final z = await manualRepo.getZones();
-        expect(z['source'], 'manual');
+        expect(z['source'], 'custom');
+        expect(z['method'], 'custom');
         expect(z['distribution'], isNull);
         final note = (z['absent'] as Map)['distribution']['note'] as String;
-        expect(note, 'need_input:name=manual_zones');
-        expect(note, isNot(contains('resting_hr_days')));
+        expect(note, startsWith('need_input:name=sessions'));
       },
     );
+
+    test('an age-line max gives no distribution, and says to type a max',
+        () async {
+      await seedRhr(28);
+      final z = await repo.getZones();
+      expect(z['distribution'], isNull);
+      expect((z['absent'] as Map)['distribution']['note'],
+          'need_input:name=max_hr');
+    });
+
+    test('a typed max and the reserve method reach the screen payload',
+        () async {
+      final typedRepo = LocalRepositoryImpl(
+        getProfileMap: () => {
+          'age': 40,
+          'max_hr': 188,
+          'resting_hr': 54,
+          'hr_zone_method': 'reserve',
+        },
+      );
+      final z = await typedRepo.getZones();
+      expect(z['source'], 'reserve');
+      expect(z['max_source'], 'typed');
+      expect(z['max_hr'], 188);
+      expect(z['resting_hr'], 54);
+      expect(z['typed_max_hr'], 188);
+      expect([for (final r in z['zones'] as List) r['lo']],
+          [108, 134, 148, 161, 175]);
+      expect((z['zones'] as List).last['hi'], 188);
+    });
   });
 }

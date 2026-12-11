@@ -2826,8 +2826,9 @@ class LocalRepositoryImpl extends LocalRepository {
         {
           'zone': z + 1,
           'name': zoneNames[z],
-          'lo': set.zones[z].lower.round(),
-          'hi': set.zones[z].upper.round(),
+          // Run's ranges: bottoms rounded up (see getZones).
+          'lo': set.zones[z].lower.ceil(),
+          'hi': set.zones[z].upper.ceil(),
           'min': double.parse((secs[z] / 60).toStringAsFixed(1)),
           'pct': total == 0 ? 0 : (secs[z] / total * 100).round(),
           'source': set.source,
@@ -2843,7 +2844,7 @@ class LocalRepositoryImpl extends LocalRepository {
         deviceFamily: deviceFamily,
         observedCeilingBpm: a.observedCeilingBpm,
         restingHrHistory: a.restingHrHistory,
-        manualZoneLowerBpm: manualZoneBoundsFromProfile(getProfileMap()),
+        profile: getProfileMap(),
       );
 
   /// The two anchors [trainingZones] needs, read once per call chain.
@@ -4765,98 +4766,75 @@ class LocalRepositoryImpl extends LocalRepository {
             ana.calibrationFor(ana.hrCeilingMotionGateG, family) == null
         ? ana.unknownFamilyNote(family)
         : null;
-    final manualZoneBpm = manualZoneBoundsFromProfile(getProfileMap());
-    final set = trainingZones(
+    final profile = getProfileMap();
+    final settings = HrZoneSettings.fromProfile(profile);
+    // THE zone set (Run's zones, see hr_max.dart). Never null: with nothing
+    // typed and no age the max is 190, as in Run, and the screen says so.
+    final set = trainingZoneSet(
+      settings: settings,
       age: _profileAge(),
-      deviceFamily: family,
       observedCeilingBpm: ceiling?.bpm,
-      restingHrHistory: rhrHistory,
-      manualZoneLowerBpm: manualZoneBpm,
     );
-    final measured = zonesAreMeasured(set?.source);
-    // WHY there are no edges. This screen printed "Without your age or a strap
-    // we have calibrated a ceiling for, there is no ceiling" and offered "Add
-    // your age in Profile" — on a profile whose age IS set, because the only
-    // thing actually missing was the strap stamp. Name the one that is missing.
+    final measured = zonesAreMeasuredSet(set);
     final age = _profileAge();
-    final zonesNote = set != null
-        ? null
-        // A pre-validation age (a birth year, 0) has no ceiling estimate
-        // either; the fix is the age, not the strap.
-        : age == null || !plausibleAgeYears(age)
-        ? needInputNote('age')
-        : ana.unknownFamilyNote(family);
-    // TS-05 — the 28-day distribution is ABSENT, not captioned, until BOTH zone
-    // anchors were measured on this user; a three-bar "you live in the grey
-    // middle" read off `208 − 0.7·age` bands is manufactured and no footnote
-    // repairs it. So it has three distinct causes and they are not the same
-    // fix: no edges at all, edges off the age estimate, or edges off a measured
-    // ceiling whose reserve anchor is still short. Name the one that applies.
-    final distribution = measured ? _intensity28d(set!, recent) : null;
+    // TS-05 — the 28-day distribution is ABSENT, not captioned, while the
+    // zones' 100 % is the age line or the 190 fallback: bars read off an
+    // estimate are a picture of the estimate. A typed or observed max, or
+    // custom zones, are the user's own numbers.
+    final distribution = measured ? _intensity28d(set, recent) : null;
     final distributionNote = distribution != null
         ? null
-        : zonesNote ??
-              (set!.source == 'tanaka'
-                  // The ceiling's OWN reason outranks "no hard session yet" —
-                  // on all three real databases it refused for an unstamped
-                  // strap, which a hard session cannot fix.
-                  ? ceilingNote ??
-                        // A ceiling that EXISTS and was rejected as an anchor
-                        // ([kCeilingCredibleGapBpm]) is not a missing one, and
-                        // this card shows it two rows up with its date. Asking
-                        // for the number already on screen is the false reason
-                        // the note grammar exists to prevent.
-                        needInputNote(
-                          ceiling != null ? 'maximal_effort' : 'observed_ceiling',
-                        )
-                  // A manual override has no measured anchor at all, ever —
-                  // regardless of how many resting-HR nights are on file.
-                  // Falling into the generic !measured branch below would
-                  // print "not enough nights" with a have/need pair that
-                  // contradicts itself the moment the user has a full history.
-                  : set.source == 'manual'
-                  ? needInputNote('manual_zones')
-                  : !measured
-                  ? needInputNote(
-                      'resting_hr_days',
-                      have: rhrHistory.length,
-                      need: ana.HeartRateZones.reserveMinDays,
-                    )
-                  : needInputNote(
-                      'sessions',
-                      have: recent.length,
-                      need: _minDistributionSessions,
-                    ));
+        : !measured
+        ? needInputNote('max_hr')
+        : needInputNote(
+            'sessions',
+            have: recent.length,
+            need: _minDistributionSessions,
+          );
+    final rhrMedian = _median(rhrHistory)?.round();
     return {
       'ceiling': ?ceiling?.toJson(),
       // Why there is no ceiling, when there is none. Never set alongside one.
       'ceiling_note': ceilingNote,
       'age': age,
       'device_family': family,
-      'source': set?.source,
-      'max_hr': set?.maxHr.round(),
-      // The reserve anchor, and how many nights it is a median of — printed,
-      // because "your easy zone got wider" is only answerable if the two
-      // numbers it was built from are on the screen.
-      'resting_hr': measured ? _median(rhrHistory)?.round() : null,
-      // Why there are no edges, at the top level: with no zones the screen IS
-      // this one card. Same string as `absent.zones`.
-      'note': zonesNote,
+      'source': set.source,
+      'max_hr': set.max.maxHr,
+      'max_source': set.max.source.name,
+      // An observed ceiling above the max that Run's guard did not apply.
+      'observed_held_back': set.max.observedHeldBack,
+      'method': hrZoneMethodKey(settings.method),
+      'applied_method': hrZoneMethodKey(set.method),
+      'typed_max_hr': settings.typedMaxHr,
+      'typed_resting_hr': settings.restingHr,
+      // The resting HR the reserve zones used (typed, as in Run).
+      'resting_hr': set.restingHr,
+      // The median of the last nights' resting HR, offered as a one-tap
+      // value for the reserve method (never applied on its own, as Run's
+      // "Use N from your runs").
+      'resting_suggestion': rhrHistory.length >=
+              ana.HeartRateZones.reserveMinDays
+          ? rhrMedian
+          : null,
       'resting_days': rhrHistory.length,
       'resting_min_days': ana.HeartRateZones.reserveMinDays,
-      'zones': set == null
-          ? const []
-          : [
-              for (var i = 0; i < 5; i++)
-                {
-                  'zone': i + 1,
-                  'name': zoneNames[i],
-                  'lo': set.zones[i].lower.round(),
-                  'hi': set.zones[i].upper.round(),
-                  'lo_pct': (set.zones[i].lowerPct * 100).round(),
-                  'hi_pct': (set.zones[i].upperPct * 100).round(),
-                },
-            ],
+      'custom_bounds': settings.customBottoms,
+      'note': null,
+      // Run's ranges: each bottom rounded UP (150 bpm is below 150.4, so
+      // still the zone under it); a zone's top is the next bottom minus one.
+      'zones': [
+        for (var i = 0; i < 5; i++)
+          {
+            'zone': i + 1,
+            'name': zoneNames[i],
+            'lo': set.zones[i].lower.ceil(),
+            // Z5's upper edge is the max (or one above a custom Z5 that
+            // starts at or over it).
+            'hi': set.zones[i].upper.ceil(),
+            'lo_pct': (set.zones[i].lowerPct * 100).round(),
+            'hi_pct': (set.zones[i].upperPct * 100).round(),
+          },
+      ],
       // TS-05 — ABSENT, not captioned, while the ceiling is the age formula.
       // A three-bar "you live in the grey middle" read off 220−age bands is
       // manufactured, and no footnote repairs it, so the gate is the absence.
@@ -4864,8 +4842,6 @@ class LocalRepositoryImpl extends LocalRepository {
       // Per-figure reasons, same shape and same contract as `getDayStrain`'s.
       // Present only for what is actually absent.
       'absent': <String, Map<String, dynamic>>{
-        'zones': ?_absentMetric(zonesNote, 'ESTIMATE'),
-        'max_hr': ?_absentMetric(zonesNote, 'ESTIMATE'),
         'distribution': ?_absentMetric(distributionNote, 'ESTIMATE'),
       },
     };
