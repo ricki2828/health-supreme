@@ -671,11 +671,14 @@ class LiveShellState extends State<LiveShell> {
     final p = P.of(c);
     final l = AppLocalizations.of(c);
     final a = widget.a;
-    // The dialogs opened over a live screen keep their underlined fields:
-    // Supreme's filled ones inset the figure and move it.
+    // The dialogs opened over a live screen keep their underlined fields and
+    // 40 high text buttons: Supreme's move the figure and grow the buttons.
     return Theme(
-      data: Theme.of(c)
-          .copyWith(inputDecorationTheme: const InputDecorationTheme()),
+      data: Theme.of(c).copyWith(
+          inputDecorationTheme: const InputDecorationTheme(),
+          textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                  textStyle: F.textButton, foregroundColor: p.ink))),
       child: Builder(builder: (c) => _shell(c, p, l, a)),
     );
   }
