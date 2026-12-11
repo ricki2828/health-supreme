@@ -2729,7 +2729,7 @@ class BigButton extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
-    final accent = dataColor ? color : p.control(color);
+    final accent = p.control(color);
     final ink = soft ? p.on(accent) : p.inkOnFill;
     return Pressable(
       onTap: onTap,
@@ -2738,7 +2738,7 @@ class BigButton extends StatelessWidget {
         // A minimum, never a fixed height — at accessibility text sizes the
         // label is taller than 52 and a fixed box would clip it.
         constraints: BoxConstraints(
-            minHeight: minHeight ?? (p.supreme ? 56 : 52)),
+            minHeight: p.supreme ? 56 : 52),
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: S.x4, vertical: S.x3),
         alignment: Alignment.center,
