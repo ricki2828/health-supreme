@@ -10,6 +10,7 @@ import '../../l10n/date_text.dart';
 import '../../hs/caps_text.dart';
 import '../../hs_flags.dart';
 import '../../l10n/display_text.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -186,10 +187,14 @@ class _EcgHomeScreenState extends State<EcgHomeScreen> {
             onTap: canTake ? () => _take(c, app) : null,
           ),
           const SizedBox(height: S.x4),
-if (_loaded && _readings.isEmpty && P.of(c).supreme)
-  Center(
-      child: Image.asset('assets/art/health_cloud_rest.webp',
-          height: S.x12 * 2, excludeFromSemantics: true)),
+          if (_loaded && _readings.isEmpty && P.of(c).supreme)
+            Center(
+              child: Image.asset(
+                'assets/art/health_cloud_rest.webp',
+                height: S.x12 * 2,
+                excludeFromSemantics: true,
+              ),
+            ),
           if (_loaded && _readings.isEmpty)
             StatusCard(
               l?.ecgHistoryEmpty ?? 'No readings yet.',
@@ -760,9 +765,9 @@ class EcgDetailData {
     final row = await LocalDb.ecgReading(id);
     final reading = row == null ? null : EcgReading.fromRow(row);
     if (reading == null) return null;
-    final packets = (await LocalDb.ecgReadingPackets(
-      id,
-    )).map(EcgPacketCodec.fromRow).toList();
+    final packets = (await LocalDb.ecgReadingPackets(id))
+        .map(EcgPacketCodec.fromRow)
+        .toList();
     return EcgDetailData(reading: reading, packets: packets);
   }
 }
@@ -792,9 +797,8 @@ class _EcgDetailScreenState extends State<EcgDetailScreen> {
     final l = AppLocalizations.of(c);
     final id = widget.data.reading.id;
     if (!coachReadyNow(c)) {
-      await Navigator.of(
-        c,
-      ).push(themedRoute((_) => const CoachSetup(), name: 'CoachSetup'));
+      await Navigator.of(c)
+          .push(themedRoute((_) => const CoachSetup(), name: 'CoachSetup'));
       if (!c.mounted || !coachReadyNow(c)) return;
     }
     final cfg = c.read<CoachConfig>();
@@ -863,7 +867,10 @@ class _EcgDetailScreenState extends State<EcgDetailScreen> {
     );
     return Scaffold(
       backgroundColor: p.bg,
-      appBar: AppBar(backgroundColor: p.bg, title: CapsText(l?.ecgTitle ?? 'ECG')),
+      appBar: AppBar(
+        backgroundColor: p.bg,
+        title: CapsText(l?.ecgTitle ?? 'ECG'),
+      ),
       body: ListView(
         padding: pad,
         children: [
@@ -891,8 +898,7 @@ class _EcgDetailScreenState extends State<EcgDetailScreen> {
                 ],
                 const SizedBox(height: S.x3),
                 Text(
-                  l?.ecgNotDiagnosis ??
-                      'The category comes from the band. This is not a diagnosis.',
+                  l?.ecgNotDiagnosis ?? 'The category comes from the band. This is not a diagnosis.',
                   style: F.cap.copyWith(color: p.ink3),
                 ),
               ],
@@ -1012,14 +1018,14 @@ class _EcgDetailScreenState extends State<EcgDetailScreen> {
           ),
           const SizedBox(height: S.x4),
           if (kHsCloudFeatures)
-          ActionCard(
-            l?.ecgAnalyzeNow ?? 'Analyze now',
-            l?.ecgBandReported ?? 'Band-reported result',
-            l?.ecgAnalyzeNow ?? 'Analyze now',
-            LucideIcons.sparkles,
-            kCoachAccent,
-            onTap: () => _analyze(c),
-          ),
+            ActionCard(
+              l?.ecgAnalyzeNow ?? 'Analyze now',
+              l?.ecgBandReported ?? 'Band-reported result',
+              l?.ecgAnalyzeNow ?? 'Analyze now',
+              LucideIcons.sparkles,
+              kCoachAccent,
+              onTap: () => _analyze(c),
+            ),
           const SizedBox(height: S.x4),
           Pressable(
             semanticLabel: l?.ecgDelete ?? 'Delete reading',
