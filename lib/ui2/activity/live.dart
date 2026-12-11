@@ -1514,9 +1514,10 @@ class _LiveStrengthState extends State<LiveStrength> {
     _seedFromHistory();
   }
 
-  Future<void> addExercise() async {
+  /// [from] is under the shell, so the sheet gets the live screen's fields.
+  Future<void> addExercise(BuildContext from) async {
     final picked = await showExercisePicker(
-      context,
+      from,
       mode: plan.isEmpty ? ExercisePickMode.choose : ExercisePickMode.add,
       selectedKeys: plan.toSet(),
       recentKeys: _recentKeys,
@@ -1534,12 +1535,12 @@ class _LiveStrengthState extends State<LiveStrength> {
 
   /// Replace an empty slot; once it has sets, switch/add instead so logged
   /// sets keep their exercise.
-  Future<void> changeExercise() async {
-    if (plan.isEmpty) return addExercise();
+  Future<void> changeExercise(BuildContext from) async {
+    if (plan.isEmpty) return addExercise(from);
     final oldIndex = index;
     final mayReplace = setsHere.isEmpty;
     final picked = await showExercisePicker(
-      context,
+      from,
       mode: ExercisePickMode.change,
       selectedKeys: plan.toSet(),
       recentKeys: _recentKeys,
@@ -1608,7 +1609,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                   'Choose exercise',
               icon: LucideIcons.search,
               color: _action(P.of(ctx), C.purple),
-              onTap: addExercise,
+              onTap: () => addExercise(ctx),
             )
           : restLeft.value > 0
           ? Row(children: [
@@ -1707,7 +1708,7 @@ class _LiveStrengthState extends State<LiveStrength> {
           child: Pressable(
             semanticLabel:
                 l?.activityLiveChangeExercise ?? 'Change exercise',
-            onTap: changeExercise,
+            onTap: () => changeExercise(c),
             child: Column(children: [
               Text(
                   l?.activityLiveExerciseOf(index + 1, plan.length) ??
@@ -1738,7 +1739,7 @@ class _LiveStrengthState extends State<LiveStrength> {
         ),
       ]),
       Pressable(
-        onTap: addExercise,
+        onTap: () => addExercise(c),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(LucideIcons.plus, size: 15, color: p.on(_action(p, C.purple))),
           const SizedBox(width: S.x1),
