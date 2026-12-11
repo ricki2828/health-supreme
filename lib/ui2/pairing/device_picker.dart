@@ -742,7 +742,7 @@ class DevicePickerView extends StatelessWidget {
                 Surface(
                   color: p.card2,
                   child: Row(children: [
-                    Icon(LucideIcons.shieldCheck, size: 18, color: p.on(C.blue)),
+                    Icon(LucideIcons.shieldCheck, size: 18, color: p.on(p.chrome(C.blue))),
                     const SizedBox(width: S.x3),
                     Expanded(
                       child: Text(
@@ -798,7 +798,7 @@ class _SearchField extends StatelessWidget {
             child: TextField(
               controller: controller,
               style: F.body.copyWith(color: p.ink),
-              cursorColor: p.on(C.blue),
+              cursorColor: p.on(p.chrome(C.blue)),
               decoration: InputDecoration.collapsed(
                 hintText: l?.devicePickerSearchHint ?? 'Search devices or types',
                 hintStyle: F.body.copyWith(color: p.ink3),
@@ -847,7 +847,7 @@ class _NearbySection extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: S.x3),
               child: Row(children: [
-                Icon(LucideIcons.bluetoothSearching, size: 18, color: p.on(C.blue)),
+                Icon(LucideIcons.bluetoothSearching, size: 18, color: p.on(p.chrome(C.blue))),
                 const SizedBox(width: S.x3),
                 Expanded(
                   child: Text(

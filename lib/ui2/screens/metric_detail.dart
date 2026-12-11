@@ -1286,6 +1286,7 @@ class _MetricDetailState extends State<MetricDetail> {
     final diff = band == null ? 0.0 : latest - band.usual;
 
     return Surface(
+      hero: true,
       child: Column(children: [
         Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,

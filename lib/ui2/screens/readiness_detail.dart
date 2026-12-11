@@ -285,6 +285,7 @@ class _ReadinessDetailState extends State<ReadinessDetail> {
           }),
         ] else
           Surface(
+            hero: true,
             child: Column(children: [
               SizedBox(
                 width: 150,

@@ -68,7 +68,7 @@ class SetRow extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
-    final accent = danger ? C.red : color;
+    final accent = danger ? C.red : p.chrome(color);
     return Pressable(
       onTap: onTap,
       semanticLabel: sub.isEmpty ? title : '$title. $sub',
@@ -177,7 +177,7 @@ class ProfileAvatar extends StatelessWidget {
         width: 40,
         height: 40,
         alignment: Alignment.center,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: p.fill(accent)),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: p.fill(p.supreme ? C.health : accent)),
         child: initial.isEmpty
             ? Icon(LucideIcons.user, size: 18, color: p.inkOnFill)
             : ExcludeSemantics(
@@ -230,7 +230,7 @@ Future<void> _pickLanguage(BuildContext c) async {
               ListTile(
                 title: Text(_languageLabel(sheet, code), style: F.body.copyWith(color: p.ink)),
                 trailing: ctrl.code == code
-                    ? Icon(LucideIcons.check, size: 18, color: p.on(C.blue))
+                    ? Icon(LucideIcons.check, size: 18, color: p.on(p.chrome(C.blue)))
                     : null,
                 onTap: () async {
                   await ctrl.setCode(code);

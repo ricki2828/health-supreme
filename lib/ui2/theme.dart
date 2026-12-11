@@ -185,6 +185,14 @@ class P {
   Color get heroFill => const Color(0xFFEFEAFF);
   Color get heroEdge => C.health.withValues(alpha: .18);
 
+  /// Controls and links drawn in the old generic accents (blue, indigo, the
+  /// default green) take Health lavender under Supreme. Data colours do not
+  /// pass through here.
+  Color chrome(Color accent) =>
+      supreme && (accent == C.blue || accent == C.indigo || accent == C.green)
+          ? C.health
+          : accent;
+
   /// [accent] rendered as TEXT on one of this brightness' surfaces, nudged
   /// toward the page ink until it clears [_aa] against the worst legal
   /// surface ([card2]). `C.green` on white measures 2.28:1 raw; `on(C.green)`

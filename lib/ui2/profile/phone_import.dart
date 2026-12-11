@@ -216,7 +216,7 @@ class _PhoneImportState extends State<PhoneImport> {
                   if (_busy) ...[
                     const SizedBox(height: S.x3),
                     Center(
-                      child: CircularProgressIndicator(color: p.on(C.blue)),
+                      child: CircularProgressIndicator(color: p.on(p.chrome(C.blue))),
                     ),
                   ],
                   if (_note != null && _note!.isNotEmpty) ...[
