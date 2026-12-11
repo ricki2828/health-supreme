@@ -185,13 +185,14 @@ class P {
   Color get heroFill => const Color(0xFFEFEAFF);
   Color get heroEdge => C.health.withValues(alpha: .18);
 
-  /// Controls and links drawn in the old generic accents (blue, indigo, the
-  /// default green) take Health lavender under Supreme. Data colours do not
-  /// pass through here.
+  /// Links and row icons drawn in the old generic accents (blue, indigo) take
+  /// Health lavender under Supreme. Data colours do not pass through here.
   Color chrome(Color accent) =>
-      supreme && (accent == C.blue || accent == C.indigo || accent == C.green)
-          ? C.health
-          : accent;
+      supreme && (accent == C.blue || accent == C.indigo) ? C.health : accent;
+
+  /// [chrome] for buttons and sub-tabs, whose default accent is green.
+  Color control(Color accent) =>
+      supreme && accent == C.green ? C.health : chrome(accent);
 
   /// [accent] rendered as TEXT on one of this brightness' surfaces, nudged
   /// toward the page ink until it clears [_aa] against the worst legal

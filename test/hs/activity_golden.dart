@@ -15,21 +15,15 @@ class _None implements HsSessionSource {
 class _Rows implements HsSessionSource {
   @override
   Future<List<Map<String, dynamic>>> since(DateTime from) async => [
-    for (final (days, type, strain) in [
-      (1, 'hockey', 16.4),
-      (3, 'walking', 4.2),
-    ])
-      {
-        'status': 'done',
-        'start_ts':
-            DateTime(2026, 11, 24 - days, 11).millisecondsSinceEpoch ~/ 1000,
-        'end_ts':
-            DateTime(2026, 11, 24 - days, 12, 18).millisecondsSinceEpoch ~/
-            1000,
-        'type': type,
-        'strain': strain,
-      },
-  ];
+        for (final (days, type, strain) in [(1, 'hockey', 16.4), (3, 'walking', 4.2)])
+          {
+            'status': 'done',
+            'start_ts': DateTime(2026, 11, 24 - days, 11).millisecondsSinceEpoch ~/ 1000,
+            'end_ts': DateTime(2026, 11, 24 - days, 12, 18).millisecondsSinceEpoch ~/ 1000,
+            'type': type,
+            'strain': strain,
+          },
+      ];
 }
 
 void main() {
@@ -44,35 +38,21 @@ void main() {
       t.view.physicalSize = size * 2;
       t.view.devicePixelRatio = 2;
       addTearDown(t.view.reset);
-      final model = HsActivities(
-        host: null,
-        strap: _None(),
-        now: () => DateTime(2026, 11, 24, 20),
-      );
-      await t.pumpWidget(
-        MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: buildTheme(Brightness.light),
-          builder: (c, child) => MediaQuery(
-            data: MediaQuery.of(c)
-                .copyWith(textScaler: TextScaler.linear(scale)),
-            child: child!,
-          ),
-          home: HsActivityScreen(model: model),
+      final model = HsActivities(host: null, strap: _None(), now: () => DateTime(2026, 11, 24, 20));
+      await t.pumpWidget(MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Brightness.light),
+        builder: (c, child) => MediaQuery(
+          data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
         ),
-      );
+        home: HsActivityScreen(model: model),
+      ));
       await t.pumpAndSettle();
-      await t.runAsync(
-        () => precacheImage(
-          const AssetImage('assets/art/health_cloud_rest.webp'),
-          t.element(find.byType(Scaffold)),
-        ),
-      );
+      await t.runAsync(() => precacheImage(
+          const AssetImage('assets/art/health_cloud_rest.webp'), t.element(find.byType(Scaffold))));
       await t.pumpAndSettle();
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('goldens/$name.png'),
-      );
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
     });
   }
 
@@ -82,29 +62,19 @@ void main() {
       t.view.physicalSize = const Size(412 * 2, 915 * 2);
       t.view.devicePixelRatio = 2;
       addTearDown(t.view.reset);
-      final model = HsActivities(
-        host: null,
-        strap: _Rows(),
-        now: () => DateTime(2026, 11, 24, 20),
-      );
-      await t.pumpWidget(
-        MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: buildTheme(Brightness.light),
-          builder: (c, child) => MediaQuery(
-            data: MediaQuery.of(c)
-                .copyWith(textScaler: TextScaler.linear(scale)),
-            child: child!,
-          ),
-          home: HsActivityScreen(model: model),
+      final model = HsActivities(host: null, strap: _Rows(), now: () => DateTime(2026, 11, 24, 20));
+      await t.pumpWidget(MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Brightness.light),
+        builder: (c, child) => MediaQuery(
+          data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
         ),
-      );
+        home: HsActivityScreen(model: model),
+      ));
       await t.pumpAndSettle();
       expect(find.text('LOAD, LAST 7 DAYS'), findsOneWidget);
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('goldens/activity$suffix.png'),
-      );
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/activity$suffix.png'));
     });
   }
 }

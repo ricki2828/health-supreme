@@ -2542,7 +2542,7 @@ class _SubTabsState extends State<SubTabs> {
     final items = widget.items;
     final index = widget.index;
     final disabled = widget.disabled;
-    final color = p.chrome(widget.color);
+    final color = p.control(widget.color);
     return SizedBox(
       height: MediaQuery.textScalerOf(c).scale(S.tap),
       // Five tabs overflow a 360 pt phone, and above 1.0x text every set
@@ -2710,7 +2710,7 @@ class BigButton extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
-    final accent = p.chrome(color);
+    final accent = p.control(color);
     final ink = soft ? p.on(accent) : p.inkOnFill;
     return Pressable(
       onTap: onTap,

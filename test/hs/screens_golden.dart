@@ -2,8 +2,10 @@
 // under the app theme. All figures are made up.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/models/metric.dart';
+import 'package:openstrap_edge/state/alarm_schedule.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/ui2/profile/alarm.dart';
 import 'package:openstrap_edge/ui2/profile/devices.dart';
@@ -13,8 +15,13 @@ import 'package:provider/provider.dart';
 
 import '../support/bundled_fonts.dart';
 
+/// Relative to today, so the Today range has a reading.
 int _noon(int daysAgo) =>
-    DateTime(2026, 11, 24 - daysAgo, 12).millisecondsSinceEpoch ~/ 1000;
+    DateTime.now()
+        .copyWith(hour: 12, minute: 0)
+        .subtract(Duration(days: daysAgo))
+        .millisecondsSinceEpoch ~/
+    1000;
 
 void main() {
   setUpAll(loadFonts);
@@ -54,11 +61,33 @@ void main() {
         readiness: Metric(value: 74, confidence: .8, tier: MetricTier.high),
       ),
     ),
-    'devices_none': () =>
-        const Scaffold(body: SafeArea(child: MyDevicesView())),
+    'devices_none': () => const Scaffold(body: SafeArea(child: MyDevicesView())),
+    'devices_band': () => Scaffold(
+        body: SafeArea(
+            child: MyDevicesView(
+                sources: const [
+                  HealthSource(
+                      name: 'Sample band',
+                      kind: 'Band',
+                      tier: SourceTier.beatToBeat,
+                      icon: LucideIcons.watch,
+                      connected: true,
+                      batteryPct: 64,
+                      isBand: true),
+                ],
+                onPair: () {},
+                onAddSensor: () {}))),
     'alarm': () => Scaffold(
-      body: SafeArea(child: AlarmScreenView(now: DateTime(2026, 11, 24, 20))),
-    ),
+        body: SafeArea(child: AlarmScreenView(now: DateTime(2026, 11, 24, 20)))),
+    'alarm_set': () => Scaffold(
+        body: SafeArea(
+            child: AlarmScreenView(
+                now: DateTime(2026, 11, 24, 20),
+                connected: true,
+                armedAt: DateTime(2026, 11, 25, 7),
+                schedule: fillDefaultAlarmSchedule(const [
+                  AlarmScheduleEntry(weekday: 2, hour: 7, minute: 0, enabled: true),
+                ])))),
   };
 
   for (final screen in screens.entries) {
