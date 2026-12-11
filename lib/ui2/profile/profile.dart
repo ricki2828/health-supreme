@@ -177,7 +177,7 @@ class ProfileAvatar extends StatelessWidget {
         width: 40,
         height: 40,
         alignment: Alignment.center,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: p.fill(p.supreme ? C.health : p.chrome(accent))),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: p.fill(p.chrome(accent))),
         child: initial.isEmpty
             ? Icon(LucideIcons.user, size: 18, color: p.inkOnFill)
             : ExcludeSemantics(

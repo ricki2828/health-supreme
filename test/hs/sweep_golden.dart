@@ -8,6 +8,7 @@ import 'package:openstrap_edge/ui2/activity/catalogue.dart';
 import 'package:openstrap_edge/ui2/activity/exercise_picker.dart';
 import 'package:openstrap_edge/ui2/activity/summary.dart';
 import 'package:openstrap_edge/ui2/profile/devices.dart' show RenameBandDialog;
+import 'package:openstrap_edge/ui2/profile/profile.dart' show ProfileAvatar;
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -93,6 +94,62 @@ void main() {
       'go',
     ),
   };
+
+  // These run in the goldens job, where the Supreme theme is on (the sharded
+  // suite builds with the cloud flag, which turns it off).
+  test('dialog titles use the app heading type', () {
+    final d = buildTheme(Brightness.light).dialogTheme;
+    expect(d.titleTextStyle?.fontFamily, F.head.fontFamily);
+    expect(d.titleTextStyle?.fontSize, F.head.fontSize);
+  });
+
+  testWidgets('the profile button is Health lavender on every tab', (t) async {
+    for (final accent in [C.domHome, C.domSleep, C.domHealth, C.domMove]) {
+      await t.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: Scaffold(body: Center(child: ProfileAvatar(accent: accent))),
+        ),
+      );
+      await t.pumpAndSettle();
+      final box = t.widget<Container>(
+        find
+            .descendant(
+              of: find.byType(ProfileAvatar),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      final p = P.of(t.element(find.byType(ProfileAvatar)));
+      expect((box.decoration! as BoxDecoration).color, p.fill(C.health));
+    }
+  });
+
+  testWidgets('set numbers on the Splits tab are lavender', (t) async {
+    t.view.physicalSize = const Size(360 * 2, 800 * 2);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final app = AppState.forTesting();
+    addTearDown(app.dispose);
+    await t.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: app,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: summary(Arch.strength),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Splits'));
+    await t.pumpAndSettle();
+    final p = P.of(t.element(find.byType(ActivitySummary)));
+    expect(t.widget<Text>(find.text('1').first).style?.color, p.on(C.health));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 30));
+  });
 
   for (final screen in screens.entries) {
     for (final scale in [1.0, 1.3]) {
