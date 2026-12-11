@@ -4196,5 +4196,5 @@
       }
     }
   },
-  "dayStrainInputsZoneSettingsNote": "区间条按你的心率区间设置计算。负荷不按这个计算,所以你已看到的负荷分数保持不变。"
+  "dayStrainInputsZoneSettingsNote": "区间条按你的心率区间设置计算;应力值不按此计算,所以你已看到的应力分数保持不变。"
 }

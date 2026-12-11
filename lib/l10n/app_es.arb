@@ -4196,5 +4196,5 @@
       }
     }
   },
-  "dayStrainInputsZoneSettingsNote": "La barra de zonas sigue tus ajustes de zonas de frecuencia cardiaca. La carga no, así que las puntuaciones que ya viste no cambian."
+  "dayStrainInputsZoneSettingsNote": "La barra de zonas sigue tus ajustes de zonas de frecuencia cardiaca. El esfuerzo no, así que las puntuaciones de esfuerzo que ya has visto no cambian."
 }

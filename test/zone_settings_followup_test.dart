@@ -7,6 +7,7 @@
 // - the strain inputs only say "measured maximum" when it was measured.
 // Synthetic numbers only.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -31,10 +32,14 @@ class _Spy extends AppState {
   final zoneSaves = <Map<String, dynamic>>[];
   bool record = false;
 
+  Completer<bool>? hold;
+  bool fail = false;
+
   @override
   Future<bool> rederiveDays(Set<String> days) async {
     rederived.add(days);
-    return true;
+    if (fail) throw StateError('derive failed');
+    return hold?.future ?? true;
   }
 
   @override
@@ -89,11 +94,34 @@ void main() {
       final app = _Spy()..user = {'age': 40};
       await app.updateZoneSettings({'max_hr': 188});
       expect(app.user!['max_hr'], 188);
+      await app.zoneRederive;
       expect(app.rederived, [
         {'2026-12-10', '2026-12-11'},
       ]);
     },
   );
+
+  test('the save returns without waiting on the re-derive, and a failed '
+      're-derive does not escape', () async {
+    final held = _Spy()
+      ..user = {'age': 40}
+      ..hold = Completer<bool>();
+    // Completes although the re-derive never does.
+    await held
+        .updateZoneSettings({'max_hr': 190})
+        .timeout(const Duration(seconds: 5));
+    expect(held.user!['max_hr'], 190);
+    held.hold!.complete(true);
+    await held.zoneRederive;
+
+    final failing = _Spy()
+      ..user = {'age': 40}
+      ..fail = true;
+    await failing.updateZoneSettings({'max_hr': 192});
+    await failing.zoneRederive; // logged, not thrown
+    expect(failing.user!['max_hr'], 192);
+    expect(failing.rederived, hasLength(1));
+  });
 
   test('a cleared zones resting HR stays cleared', () {
     expect(

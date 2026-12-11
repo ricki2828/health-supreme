@@ -4196,5 +4196,5 @@
       }
     }
   },
-  "dayStrainInputsZoneSettingsNote": "Die Zonenleiste folgt deinen Einstellungen für Herzfrequenzzonen. Die Belastung nicht, daher bleiben die Werte, die du schon gesehen hast, gleich."
+  "dayStrainInputsZoneSettingsNote": "Der Zonenbalken folgt deinen Einstellungen für Herzfrequenzzonen. Der Tages-Strain nicht, daher ändern sich die Strain-Werte, die du schon gesehen hast, nicht."
 }
