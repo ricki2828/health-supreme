@@ -721,6 +721,9 @@ class Surface extends StatelessWidget {
   final int elevation;
   final String? semanticLabel;
 
+  /// The screen's one soft-tint card. Drawn plain outside Supreme.
+  final bool hero;
+
   const Surface({
     super.key,
     required this.child,
@@ -729,6 +732,7 @@ class Surface extends StatelessWidget {
     this.color,
     this.elevation = 1,
     this.semanticLabel,
+    this.hero = false,
   });
 
   // The guide mark is INSIDE the Pressable (around the card), never outside it: the
@@ -742,11 +746,17 @@ class Surface extends StatelessWidget {
       child: GuideUnitMark(component: c, child: Container(
         width: double.infinity,
         padding: pad,
-        decoration: BoxDecoration(
-          color: color ?? p.card,
-          borderRadius: p.supreme ? R.rCard : R.rLg,
-          boxShadow: p.el(elevation),
-        ),
+        decoration: hero && p.supreme
+            ? BoxDecoration(
+                color: color ?? p.heroFill,
+                borderRadius: R.rHero,
+                border: Border.all(color: p.heroEdge),
+              )
+            : BoxDecoration(
+                color: color ?? p.card,
+                borderRadius: p.supreme ? R.rCard : R.rLg,
+                boxShadow: p.el(elevation),
+              ),
         child: child,
       )),
     );
@@ -1679,7 +1689,7 @@ class StatusCard extends StatelessWidget {
             const SizedBox(height: S.x3),
             _Cta(
               presentationText(AppLocalizations.of(c), fix),
-              p.on(C.blue),
+              p.on(p.supreme ? C.health : C.blue),
               arrow: onFix != null,
             ),
           ],

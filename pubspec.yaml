@@ -759,6 +759,7 @@ flutter:
     - assets/recap/bell.webp
     - assets/recap/moon.webp
     - assets/recap/ring.webp
+    - assets/art/health_cloud_rest.webp
   # Both families are bundled, not fetched. google_fonts resolves a missing
   # family over HTTP to fonts.gstatic.com on first launch — before the user
   # has seen the consent screen, and contrary to PRIVACY.md. It also lets the

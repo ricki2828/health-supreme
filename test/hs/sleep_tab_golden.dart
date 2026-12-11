@@ -60,6 +60,10 @@ void main() {
           home: Scaffold(body: SafeArea(child: SleepDetail(data: e.value, embedded: true))),
         ));
         await t.pumpAndSettle();
+        // Decoded before the picture, or the empty state's art draws blank.
+        await t.runAsync(() => precacheImage(
+            const AssetImage('assets/art/health_cloud_rest.webp'), t.element(find.byType(Scaffold))));
+        await t.pumpAndSettle();
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
         // The rest of a night sits below the fold.
         if (e.key == 'sleep_tab') {

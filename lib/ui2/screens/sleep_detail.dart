@@ -776,6 +776,12 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         // was worn through the day and off overnight. Stepping onto one of
         // those says so and leaves the stepper above it, so it is a day you
         // walk off rather than a dead end.
+        if (!rejected && P.of(c).supreme) ...[
+          Center(
+              child: Image.asset('assets/art/health_cloud_rest.webp',
+                  height: S.x12 * 2, excludeFromSemantics: true)),
+          const SizedBox(height: S.x3),
+        ],
         StatusCard(
           rejected
               ? (l?.sleepDetailRejectedTitle ?? 'Marked as not sleep')
@@ -812,6 +818,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         ] else if (rejected) ...[
           const SizedBox(height: S.x2),
           TextButton(
+            style: _pill(P.of(c)),
             // `_loading` too: mid-step this is still the previous day's undo.
             onPressed: _saving || _loading
                 ? null
@@ -832,6 +839,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
           // an override so every later re-analysis stages from it.
           const SizedBox(height: S.x2),
           TextButton(
+            style: _pill(P.of(c)),
             onPressed: _saving || _loading
                 ? null
                 : () => _addWindow(rejectedDay),
@@ -967,6 +975,8 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         ? null
         : math.max(0, inBed - unobserved);
     return Surface(
+      hero: true,
+      pad: EdgeInsets.all(p.supreme ? S.x5 : S.x4),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(hm(tst), style: F.n48.copyWith(color: p.ink)),
         const SizedBox(height: S.x1),
@@ -1036,6 +1046,11 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
   /// is one thing you either confirm or move, naps are a list you add to and
   /// remove from, and `_editWindow` below only ever asks two time pickers for
   /// one pair of times — the wrong shape for "how many, which ones".
+  /// Supreme draws these actions as outline pills.
+  ButtonStyle? _pill(P p) => p.supreme
+      ? TextButton.styleFrom(side: BorderSide(color: p.line))
+      : null;
+
   /// The door to the naps screen, for [day] — not inside `_windowCard`, so it
   /// still renders on a day with no scored main-sleep window (worn all day,
   /// off overnight, or a night the user rejected outright).
@@ -1044,6 +1059,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
     return [
       const SizedBox(height: S.x2),
       GuideBox(child: TextButton(
+        style: _pill(P.of(c)),
         // `_loading` too: `_goDay` swaps `_day` and keeps the old `_d` on
         // screen until `_load()` resolves, so a tap in that window would
         // open naps for the day you just navigated away from.
@@ -1127,13 +1143,15 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
                 ? _uncorrectableNote(c, l)
                 : _noRecordingsNote(c, l)
           else
-          Wrap(spacing: S.x2, children: [
+          Wrap(spacing: S.x2, runSpacing: p.supreme ? S.x2 : 0, children: [
             if (fallback && _confirmable)
               TextButton(
+                style: _pill(P.of(c)),
                 onPressed: locked ? null : () => _confirmWindow(day),
                 child: Text(l?.sleepDetailConfirmTimes ?? 'These times are right'),
               ),
             TextButton(
+              style: _pill(P.of(c)),
               onPressed: locked ? null : () => _editWindow(day, t0, t1),
               child: Text(mine
                   ? (l?.sleepDetailChangeTimes ?? 'Change the times')
@@ -1141,6 +1159,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
             ),
             if (mine && _wholeNightKept)
               TextButton(
+                style: _pill(P.of(c)),
                 onPressed: locked ? null : () => _clearWindow(day),
                 child:
                     Text(l?.sleepDetailBackToAutomatic ?? 'Back to automatic'),
@@ -1149,6 +1168,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
             // already have a reject action (sleep_nap source='rejected');
             // a whole-night main-sleep session didn't (edge#248).
             TextButton(
+              style: _pill(P.of(c)),
               onPressed: locked ? null : () => _rejectWindow(day),
               child: Text(l?.sleepDetailNotSleep ?? 'Not sleep'),
             ),
