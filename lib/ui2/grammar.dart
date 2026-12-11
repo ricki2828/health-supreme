@@ -837,7 +837,7 @@ class Section extends StatelessWidget {
                           color: p.on(C.blue),
                           fontWeight: FontWeight.w600,
                         ),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),

@@ -1879,23 +1879,25 @@ class _LiveStrengthState extends State<LiveStrength> {
             () => _stepLoad(c, stepKg, u),
             onTapValue: () => _editWeight(c, u)),
         const SizedBox(height: S.x3),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (!bodyweight) ...[
-              Pressable(
-                onTap: () => _editWeight(c, u),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(LucideIcons.pencil, size: 13, color: p.on(_action(p, C.purple))),
-                  const SizedBox(width: S.x1),
-                  Text(uiText(c, 'Custom weight'),
-                      style: F.cap.copyWith(color: p.on(_action(p, C.purple)))),
-                ]),
-              ),
-              const SizedBox(width: S.x3),
-              Text('·', style: F.cap.copyWith(color: p.ink3)),
-              const SizedBox(width: S.x3),
-            ],
+            if (!bodyweight)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Pressable(
+                  onTap: () => _editWeight(c, u),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(LucideIcons.pencil, size: 13, color: p.on(_action(p, C.purple))),
+                    const SizedBox(width: S.x1),
+                    Text(uiText(c, 'Custom weight'),
+                        style: F.cap.copyWith(color: p.on(_action(p, C.purple)))),
+                  ]),
+                ),
+                const SizedBox(width: S.x3),
+                Text('·', style: F.cap.copyWith(color: p.ink3)),
+                const SizedBox(width: S.x3),
+              ]),
             Pressable(
               onTap: () => setState(() => bodyweight = !bodyweight),
               child: Text(
@@ -1953,16 +1955,17 @@ class _LiveStrengthState extends State<LiveStrength> {
   Widget _rest_(P p, BuildContext c) {
     final l = AppLocalizations.of(c);
     final u = unitsOf(c);
+    // The figure and the logged line sit inside, so the ring grows with them.
+    final ring = 170 * MediaQuery.textScalerOf(c).scale(1).clamp(1.0, 1.8);
     return Column(children: [
         Text(l?.activityLiveRestingHeader ?? 'RESTING',
             style: F.over.copyWith(color: p.on(C.teal))),
         const SizedBox(height: S.x3),
-        SizedBox(
-          width: 170,
-          height: 170,
+        SizedBox.square(
+          dimension: ring,
           child: Stack(alignment: Alignment.center, children: [
             CustomPaint(
-                size: const Size(170, 170),
+                size: Size.square(ring),
                 painter:
                     Ring(restLeft.value / restTarget, p.on(C.teal), p.track)),
             Column(mainAxisSize: MainAxisSize.min, children: [
@@ -2627,33 +2630,43 @@ class _LiveFlowState extends State<LiveFlow>
           const SizedBox(height: S.x6),
           Container(
             height: 210,
+            padding: const EdgeInsets.symmetric(vertical: S.x2),
             decoration: BoxDecoration(
                 borderRadius: p.supreme ? R.rHero : R.rXl,
                 color: p.wash(C.teal)),
-            child: Stack(alignment: Alignment.center, children: [
-              AnimatedBuilder(
-                animation: breath,
-                // Through `animate`, or reduced motion draws the pacer
-                // PERMANENTLY COLLAPSED: `forward()` never runs, the value
-                // stays 0, and `BreathRing` bottoms out at 55% of its radius.
-                // Reduced motion made the ring wrong, not still.
-                builder: (_, _) => CustomPaint(
-                    size: const Size(170, 170),
-                    painter: BreathRing(
-                        animate(ctx, Curves.easeInOut.transform(breath.value)),
-                        p.on(C.teal))),
+            // The ring takes what the words leave, so it never runs through
+            // them, at any text size.
+            child: Column(children: [
+              Expanded(
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: Stack(alignment: Alignment.center, children: [
+                    AnimatedBuilder(
+                      animation: breath,
+                      // Through `animate`, or reduced motion draws the pacer
+                      // PERMANENTLY COLLAPSED: `forward()` never runs, the
+                      // value stays 0, and `BreathRing` bottoms out at 55% of
+                      // its radius. Reduced motion made the ring wrong, not
+                      // still.
+                      builder: (_, _) => CustomPaint(
+                          size: Size.infinite,
+                          painter: BreathRing(
+                              animate(ctx,
+                                  Curves.easeInOut.transform(breath.value)),
+                              p.on(C.teal))),
+                    ),
+                    Icon(LucideIcons.personStanding,
+                        size: 46, color: p.on(C.teal)),
+                  ]),
+                ),
               ),
-              Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(LucideIcons.personStanding,
-                    size: 46, color: p.on(C.teal)),
-                const SizedBox(height: S.x2),
-                Text(_poseLabel(ctx, poses[pose]),
-                    style: F.t2.copyWith(color: p.ink)),
-                const SizedBox(height: S.x1),
-                Text(l?.activityLiveHoldTime(clock(hold)) ??
-                    'Hold · ${clock(hold)}',
-                    style: F.cap.copyWith(color: p.on(C.teal))),
-              ]),
+              const SizedBox(height: S.x1),
+              Text(_poseLabel(ctx, poses[pose]),
+                  style: F.t2.copyWith(color: p.ink)),
+              const SizedBox(height: S.x1),
+              Text(l?.activityLiveHoldTime(clock(hold)) ??
+                  'Hold · ${clock(hold)}',
+                  style: F.cap.copyWith(color: p.on(C.teal))),
             ]),
           ),
           const SizedBox(height: S.x4),

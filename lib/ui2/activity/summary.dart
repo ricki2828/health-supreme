@@ -407,7 +407,7 @@ Future<EditSetResult?> showEditSetDialog(
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     style: F.body.copyWith(color: p.ink),
-                    cursorColor: p.on(C.purple),
+                    cursorColor: p.on(p.supreme ? C.health : C.purple),
                     decoration: InputDecoration(
                       labelText:
                           '${l?.activityLiveWeightLabel ?? 'Weight'} ($unitLabel)',
@@ -419,7 +419,7 @@ Future<EditSetResult?> showEditSetDialog(
                         borderSide: BorderSide(color: p.line),
                       ),
                       focusedBorder: UnderlineInputBorder(
-                        borderSide: BorderSide(color: p.on(C.purple)),
+                        borderSide: BorderSide(color: p.on(p.supreme ? C.health : C.purple)),
                       ),
                     ),
                     onSubmitted: (_) => submit(),
@@ -446,7 +446,7 @@ Future<EditSetResult?> showEditSetDialog(
                             ? LucideIcons.checkSquare
                             : LucideIcons.square,
                         size: 16,
-                        color: isBodyweight ? p.on(C.purple) : p.ink3,
+                        color: isBodyweight ? p.on(p.supreme ? C.health : C.purple) : p.ink3,
                       ),
                       const SizedBox(width: S.x2),
                       Text(
@@ -463,7 +463,7 @@ Future<EditSetResult?> showEditSetDialog(
                   controller: repsCtrl,
                   keyboardType: TextInputType.number,
                   style: F.body.copyWith(color: p.ink),
-                  cursorColor: p.on(C.purple),
+                  cursorColor: p.on(p.supreme ? C.health : C.purple),
                   decoration: InputDecoration(
                     labelText: l?.activityLiveRepsLabel ?? 'Reps',
                     labelStyle: F.over.copyWith(color: p.ink3),
@@ -472,7 +472,7 @@ Future<EditSetResult?> showEditSetDialog(
                       borderSide: BorderSide(color: p.line),
                     ),
                     focusedBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: p.on(C.purple)),
+                      borderSide: BorderSide(color: p.on(p.supreme ? C.health : C.purple)),
                     ),
                   ),
                   onSubmitted: (_) => submit(),
@@ -606,7 +606,7 @@ Future<EditSetResult?> showEditSetDialog(
                       child: Text(
                         l?.actionSave ?? 'Save',
                         style: F.body.copyWith(
-                          color: p.on(C.purple),
+                          color: p.on(p.supreme ? C.health : C.purple),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
