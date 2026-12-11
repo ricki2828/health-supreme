@@ -352,7 +352,7 @@ class PairingView extends StatelessWidget {
                     ? LucideIcons.bluetooth
                     : LucideIcons.bluetoothOff,
                 size: 36,
-                color: p.on(C.blue)),
+                color: p.on(p.chrome(C.blue))),
             const SizedBox(height: S.x5),
             Text(_title(c, phase, blocker), style: F.t1.copyWith(color: p.ink)),
             const SizedBox(height: S.x3),
@@ -361,11 +361,11 @@ class PairingView extends StatelessWidget {
               const SizedBox(height: S.x3),
               Text(blocked!.fix!,
                   style: F.body.copyWith(
-                      color: p.on(C.blue), fontWeight: FontWeight.w600)),
+                      color: p.on(p.chrome(C.blue)), fontWeight: FontWeight.w600)),
             ],
             if (busy) ...[
               const SizedBox(height: S.x8),
-              Center(child: CircularProgressIndicator(color: p.on(C.blue))),
+              Center(child: CircularProgressIndicator(color: p.on(p.chrome(C.blue)))),
             ],
             ..._advice(c, phase, detail),
             const SizedBox(height: S.x8),

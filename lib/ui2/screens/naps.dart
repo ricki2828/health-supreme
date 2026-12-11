@@ -434,7 +434,7 @@ class _NapsScreenState extends State<NapsScreen> {
                             l?.napsPutBackSemantic ?? 'Put this nap back',
                         child: Text(l?.napsPutBackLabel ?? 'Put it back',
                             style: F.cap.copyWith(
-                                color: p.on(C.blue),
+                                color: p.on(p.chrome(C.blue)),
                                 fontWeight: FontWeight.w600)),
                       ),
                     ]),
@@ -505,7 +505,7 @@ class _NapsScreenState extends State<NapsScreen> {
                   ? (l?.napsDeleteLabel ?? 'Delete')
                   : (l?.napsNotANapLabel ?? 'Not a nap'),
               style: F.cap
-                  .copyWith(color: p.on(C.blue), fontWeight: FontWeight.w600)),
+                  .copyWith(color: p.on(p.chrome(C.blue)), fontWeight: FontWeight.w600)),
         ),
       ],
     );

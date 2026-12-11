@@ -627,7 +627,7 @@ class FieldStepper extends StatelessWidget {
                               'Add the time of the last one')
                           : (l?.journalComposeLastAt(formatMinuteOfDay(atMin!)) ??
                               'Last at ${formatMinuteOfDay(atMin!)}'),
-                      style: F.over.copyWith(color: p.on(C.blue)),
+                      style: F.over.copyWith(color: p.on(p.chrome(C.blue))),
                     ),
                   ),
               ],
@@ -842,7 +842,7 @@ class _WeightRow extends StatelessWidget {
             ),
             child: Text(
               l?.journalComposeSeeTheTrend ?? 'See the trend',
-              style: F.over.copyWith(color: p.on(C.blue)),
+              style: F.over.copyWith(color: p.on(p.chrome(C.blue))),
             ),
           ),
         ],
@@ -924,7 +924,7 @@ class _WeightRow extends StatelessWidget {
             },
             child: Text(
               l?.actionSave ?? 'Save',
-              style: F.body.copyWith(color: P.of(dc).on(C.blue)),
+              style: F.body.copyWith(color: P.of(dc).on(P.of(dc).chrome(C.blue))),
             ),
           ),
         ],

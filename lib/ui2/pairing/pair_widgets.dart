@@ -27,10 +27,10 @@ class PairStepRow extends StatelessWidget {
           height: badge,
           alignment: Alignment.center,
           decoration:
-              BoxDecoration(color: p.wash(C.blue), shape: BoxShape.circle),
+              BoxDecoration(color: p.wash(p.chrome(C.blue)), shape: BoxShape.circle),
           child: Text('$number',
               style: F.cap
-                  .copyWith(color: p.on(C.blue), fontWeight: FontWeight.w700)),
+                  .copyWith(color: p.on(p.chrome(C.blue)), fontWeight: FontWeight.w700)),
         ),
         SizedBox(width: compact ? S.x2 : S.x3),
         Expanded(
@@ -61,7 +61,7 @@ class TextLinkButton extends StatelessWidget {
             child: Text(text,
                 textAlign: TextAlign.center,
                 style: F.body.copyWith(
-                    color: P.of(c).on(C.blue), fontWeight: FontWeight.w600)),
+                    color: P.of(c).on(P.of(c).chrome(C.blue)), fontWeight: FontWeight.w600)),
           ),
         ),
       );
@@ -93,8 +93,8 @@ class ChoiceRow extends StatelessWidget {
             height: 44,
             alignment: Alignment.center,
             decoration:
-                BoxDecoration(color: p.wash(C.blue), borderRadius: R.rMd),
-            child: Icon(icon, size: 22, color: p.on(C.blue)),
+                BoxDecoration(color: p.wash(p.chrome(C.blue)), borderRadius: R.rMd),
+            child: Icon(icon, size: 22, color: p.on(p.chrome(C.blue))),
           ),
           const SizedBox(width: S.x3),
           Expanded(

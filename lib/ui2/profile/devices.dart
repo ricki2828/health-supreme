@@ -427,7 +427,7 @@ class _SignalPriorityScreenState extends State<SignalPriorityScreen> {
                               child: Text(
                                 l?.devicesResetToDefault ??
                                     'Back to the default order',
-                                style: F.cap.copyWith(color: p.on(C.blue)),
+                                style: F.cap.copyWith(color: p.on(p.chrome(C.blue))),
                               ),
                             ),
                           ),

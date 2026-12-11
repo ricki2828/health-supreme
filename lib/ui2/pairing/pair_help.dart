@@ -134,8 +134,8 @@ class _LinkRow extends StatelessWidget {
             height: 36,
             alignment: Alignment.center,
             decoration:
-                BoxDecoration(color: p.wash(C.blue), borderRadius: R.rMd),
-            child: Icon(icon, size: 18, color: p.on(C.blue)),
+                BoxDecoration(color: p.wash(p.chrome(C.blue)), borderRadius: R.rMd),
+            child: Icon(icon, size: 18, color: p.on(p.chrome(C.blue))),
           ),
           const SizedBox(width: S.x3),
           Expanded(
