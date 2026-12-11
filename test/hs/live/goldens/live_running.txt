@@ -1,0 +1,19 @@
+box 20.0,0.0,44.0,44.0
+text 30.0,10.0,24.0,24.0 24.0 null "<e06d>"
+text 164.6,15.0,54.8,14.0 11.0 600 "RUNNING"
+text 149.6,68.0,60.9,14.0 11.0 600 "DURATION"
+text 122.9,94.0,114.1,48.0 48.0 800 "00:01"
+box 20.0,206.0,320.0,102.0
+text 36.0,225.0,16.0,16.0 16.0 null "<e36e>"
+text 60.0,222.0,264.0,22.0 15.0 600 "No heart rate"
+text 36.0,252.0,288.0,40.0 13.0 400 "The band is not connected, so nothing is arriving for this session."
+box 90.0,720.0,180.0,60.0
+box 90.0,720.0,180.0,60.0
+text 167.5,737.5,25.0,25.0 25.0 null "<e12e>"
+box 286.0,723.0,54.0,54.0
+box 286.0,723.0,54.0,54.0
+text 303.0,740.0,20.0,20.0 20.0 null "<e167>"
+tap 20.0,0.0,44.0,44.0 on Minimise
+tap 20.0,206.0,320.0,102.0 off No heart rate. The band is not connected, so nothing is arriving for this session..
+tap 90.0,720.0,180.0,60.0 on Pause
+tap 286.0,723.0,54.0,54.0 on Finish session

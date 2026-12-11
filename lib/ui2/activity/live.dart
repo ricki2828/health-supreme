@@ -502,13 +502,14 @@ Widget liveFor(
   };
 }
 
-/// The live activity screen keeps its look until its restyle is approved: it,
-/// and the sheets it opens, get the theme without the Supreme skin. Every route
-/// that shows [liveFor] goes through this.
-Widget classicLook(Widget child) => Builder(
-    builder: (c) => Theme(
-        data: buildTheme(Theme.of(c).brightness, supreme: false),
-        child: child));
+/// Action accents on the live screens (the strength logger's controls, the lap
+/// button and pool choice) take Health's lavender under Supreme. Activity, zone,
+/// effort, work/rest and ghost colours are data and do not come through here.
+Color _action(P p, Color classic) => p.supreme ? C.health : classic;
+
+/// Supreme's button is 56 tall; these screens keep the 52 their layout was
+/// drawn around.
+const double _buttonHeight = 52;
 
 // ══════════════ THE SHELL ══════════════
 
@@ -670,6 +671,19 @@ class LiveShellState extends State<LiveShell> {
     final p = P.of(c);
     final l = AppLocalizations.of(c);
     final a = widget.a;
+    // The dialogs opened over a live screen keep their underlined fields and
+    // 40 high text buttons: Supreme's move the figure and grow the buttons.
+    return Theme(
+      data: Theme.of(c).copyWith(
+          inputDecorationTheme: const InputDecorationTheme(),
+          textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                  textStyle: F.textButton, foregroundColor: p.ink))),
+      child: Builder(builder: (c) => _shell(c, p, l, a)),
+    );
+  }
+
+  Widget _shell(BuildContext c, P p, AppLocalizations? l, Activity a) {
     return Scaffold(
       backgroundColor: p.bg,
       body: SafeArea(
@@ -757,7 +771,8 @@ class LiveShellState extends State<LiveShell> {
                     height: 60,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                        color: p.fill(a.color), borderRadius: R.rLg),
+                        color: p.fill(a.color),
+                        borderRadius: p.supreme ? R.rPill : R.rLg),
                     child: Icon(
                         paused ? LucideIcons.play : LucideIcons.pause,
                         size: 25,
@@ -1259,7 +1274,7 @@ class LiveMeasured extends StatelessWidget {
                       '${_distanceText(ctx, f.distanceKm!)} from the fixes '
                           'recorded so far.'),
               child: ClipRRect(
-                borderRadius: R.rLg,
+                borderRadius: p.supreme ? R.rCard : R.rLg,
                 child: Container(
                   color: p.card2,
                   child: CustomPaint(
@@ -1499,9 +1514,10 @@ class _LiveStrengthState extends State<LiveStrength> {
     _seedFromHistory();
   }
 
-  Future<void> addExercise() async {
+  /// [from] is under the shell, so the sheet gets the live screen's fields.
+  Future<void> addExercise(BuildContext from) async {
     final picked = await showExercisePicker(
-      context,
+      from,
       mode: plan.isEmpty ? ExercisePickMode.choose : ExercisePickMode.add,
       selectedKeys: plan.toSet(),
       recentKeys: _recentKeys,
@@ -1519,12 +1535,12 @@ class _LiveStrengthState extends State<LiveStrength> {
 
   /// Replace an empty slot; once it has sets, switch/add instead so logged
   /// sets keep their exercise.
-  Future<void> changeExercise() async {
-    if (plan.isEmpty) return addExercise();
+  Future<void> changeExercise(BuildContext from) async {
+    if (plan.isEmpty) return addExercise(from);
     final oldIndex = index;
     final mayReplace = setsHere.isEmpty;
     final picked = await showExercisePicker(
-      context,
+      from,
       mode: ExercisePickMode.change,
       selectedKeys: plan.toSet(),
       recentKeys: _recentKeys,
@@ -1588,16 +1604,19 @@ class _LiveStrengthState extends State<LiveStrength> {
           strength: log),
       footer: (ctx) => plan.isEmpty
           ? BigButton(
+              minHeight: _buttonHeight,
               AppLocalizations.of(ctx)?.activityExercisePickerChooseTitle ??
                   'Choose exercise',
               icon: LucideIcons.search,
-              color: C.purple,
-              onTap: addExercise,
+              color: _action(P.of(ctx), C.purple),
+              onTap: () => addExercise(ctx),
             )
           : restLeft.value > 0
           ? Row(children: [
               Expanded(
-                child: BigButton('+30s',
+                child: BigButton(
+                    minHeight: _buttonHeight,
+                    '+30s',
                     color: C.teal,
                     soft: true,
                     // No `setState`: nothing on the shell changes shape while
@@ -1607,6 +1626,7 @@ class _LiveStrengthState extends State<LiveStrength> {
               const SizedBox(width: S.x3),
               Expanded(
                 child: BigButton(
+                    minHeight: _buttonHeight,
                     AppLocalizations.of(ctx)?.activityLiveSkipRest ??
                         'Skip rest',
                     icon: LucideIcons.skipForward,
@@ -1618,8 +1638,12 @@ class _LiveStrengthState extends State<LiveStrength> {
                     }),
               ),
             ])
-          : BigButton(AppLocalizations.of(ctx)?.activityLiveLogSet ?? 'Log set',
-              icon: LucideIcons.plus, color: C.purple, onTap: logSet),
+          : BigButton(
+              minHeight: _buttonHeight,
+              AppLocalizations.of(ctx)?.activityLiveLogSet ?? 'Log set',
+              icon: LucideIcons.plus,
+              color: _action(P.of(ctx), C.purple),
+              onTap: logSet),
       // Nothing here is measured: the sets, reps and load are typed, and the
       // one live thing on the screen is the heart-rate block, which asks for
       // the tick itself.
@@ -1684,7 +1708,7 @@ class _LiveStrengthState extends State<LiveStrength> {
           child: Pressable(
             semanticLabel:
                 l?.activityLiveChangeExercise ?? 'Change exercise',
-            onTap: changeExercise,
+            onTap: () => changeExercise(c),
             child: Column(children: [
               Text(
                   l?.activityLiveExerciseOf(index + 1, plan.length) ??
@@ -1715,13 +1739,13 @@ class _LiveStrengthState extends State<LiveStrength> {
         ),
       ]),
       Pressable(
-        onTap: addExercise,
+        onTap: () => addExercise(c),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(LucideIcons.plus, size: 15, color: p.on(C.purple)),
+          Icon(LucideIcons.plus, size: 15, color: p.on(_action(p, C.purple))),
           const SizedBox(width: S.x1),
           Text(l?.activityLiveAddExerciseTitle ?? 'Add exercise',
               style: F.cap.copyWith(
-                  color: p.on(C.purple), fontWeight: FontWeight.w600)),
+                  color: p.on(_action(p, C.purple)), fontWeight: FontWeight.w600)),
         ]),
       ),
       const SizedBox(height: S.x4),
@@ -1737,7 +1761,7 @@ class _LiveStrengthState extends State<LiveStrength> {
             height: filled ? 11 : 9,
             decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: filled ? p.on(C.purple) : null,
+                color: filled ? p.on(_action(p, C.purple)) : null,
                 border:
                     filled ? null : Border.all(color: p.line, width: 1.6)),
           );
@@ -1782,9 +1806,9 @@ class _LiveStrengthState extends State<LiveStrength> {
                       height: 24,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                          color: p.wash(C.purple), borderRadius: R.rSm),
+                          color: p.wash(_action(p, C.purple)), borderRadius: R.rSm),
                       child: Text('${i + 1}',
-                          style: F.over.copyWith(color: p.on(C.purple))),
+                          style: F.over.copyWith(color: p.on(_action(p, C.purple)))),
                     ),
                     const SizedBox(width: S.x3),
                     Expanded(
@@ -1855,23 +1879,28 @@ class _LiveStrengthState extends State<LiveStrength> {
             () => _stepLoad(c, stepKg, u),
             onTapValue: () => _editWeight(c, u)),
         const SizedBox(height: S.x3),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (!bodyweight) ...[
-              Pressable(
-                onTap: () => _editWeight(c, u),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(LucideIcons.pencil, size: 13, color: p.on(C.purple)),
-                  const SizedBox(width: S.x1),
-                  Text(uiText(c, 'Custom weight'),
-                      style: F.cap.copyWith(color: p.on(C.purple))),
-                ]),
-              ),
-              const SizedBox(width: S.x3),
-              Text('·', style: F.cap.copyWith(color: p.ink3)),
-              const SizedBox(width: S.x3),
-            ],
+            if (!bodyweight)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Pressable(
+                  onTap: () => _editWeight(c, u),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(LucideIcons.pencil, size: 13, color: p.on(_action(p, C.purple))),
+                    const SizedBox(width: S.x1),
+                    Text(uiText(c, 'Custom weight'),
+                        style: F.cap.copyWith(color: p.on(_action(p, C.purple)))),
+                  ]),
+                ),
+                const SizedBox(width: S.x3),
+                // At large text the row wraps, and the dot would dangle.
+                if (MediaQuery.textScalerOf(c).scale(1) <= 1.15) ...[
+                  Text('·', style: F.cap.copyWith(color: p.ink3)),
+                  const SizedBox(width: S.x3),
+                ],
+              ]),
             Pressable(
               onTap: () => setState(() => bodyweight = !bodyweight),
               child: Text(
@@ -1879,7 +1908,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                       ? (l?.activityLiveBodyweightExcludedNote ??
                           'Bodyweight — left out of volume')
                       : (l?.activityLiveLogAsBodyweight ?? 'Log as bodyweight'),
-                  style: F.cap.copyWith(color: p.on(C.purple))),
+                  style: F.cap.copyWith(color: p.on(_action(p, C.purple)))),
             ),
           ],
         ),
@@ -1929,16 +1958,17 @@ class _LiveStrengthState extends State<LiveStrength> {
   Widget _rest_(P p, BuildContext c) {
     final l = AppLocalizations.of(c);
     final u = unitsOf(c);
+    // The figure and the logged line sit inside, so the ring grows with them.
+    final ring = 170 * MediaQuery.textScalerOf(c).scale(1).clamp(1.0, 1.8);
     return Column(children: [
         Text(l?.activityLiveRestingHeader ?? 'RESTING',
             style: F.over.copyWith(color: p.on(C.teal))),
         const SizedBox(height: S.x3),
-        SizedBox(
-          width: 170,
-          height: 170,
+        SizedBox.square(
+          dimension: ring,
           child: Stack(alignment: Alignment.center, children: [
             CustomPaint(
-                size: const Size(170, 170),
+                size: Size.square(ring),
                 painter:
                     Ring(restLeft.value / restTarget, p.on(C.teal), p.track)),
             Column(mainAxisSize: MainAxisSize.min, children: [
@@ -2105,7 +2135,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                   ? const TextInputType.numberWithOptions(decimal: true)
                   : TextInputType.number,
               style: F.body.copyWith(color: p.ink),
-              cursorColor: p.on(C.purple),
+              cursorColor: p.on(_action(p, C.purple)),
               decoration: InputDecoration(
                 labelText: suffix == null ? title : '$title ($suffix)',
                 labelStyle: F.over.copyWith(color: p.ink3),
@@ -2118,7 +2148,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                   borderSide: BorderSide(color: p.line),
                 ),
                 focusedBorder: UnderlineInputBorder(
-                  borderSide: BorderSide(color: p.on(C.purple)),
+                  borderSide: BorderSide(color: p.on(_action(p, C.purple))),
                 ),
               ),
               onSubmitted: (_) => submit(),
@@ -2136,7 +2166,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                 child: Text(
                   l?.actionDone ?? 'Done',
                   style: F.body.copyWith(
-                    color: p.on(C.purple),
+                    color: p.on(_action(p, C.purple)),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -2396,7 +2426,8 @@ class _LiveSwimState extends State<LiveSwim> {
                 width: 110,
                 height: 110,
                 decoration: BoxDecoration(
-                    color: p.fill(C.blue), shape: BoxShape.circle),
+                    color: p.fill(_action(p, C.blue)),
+                    shape: BoxShape.circle),
                 child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -2431,13 +2462,13 @@ class _LiveSwimState extends State<LiveSwim> {
                           horizontal: S.x3, vertical: S.x2),
                       decoration: BoxDecoration(
                           color:
-                              poolLen == len ? p.wash(C.blue) : p.card2,
+                              poolLen == len ? p.wash(_action(p, C.blue)) : p.card2,
                           borderRadius: R.rPill),
                       child: Text(
                         '$len ${uiText(context, 'm')}',
                           style: F.cap.copyWith(
                               color: poolLen == len
-                                  ? p.on(C.blue)
+                                  ? p.on(_action(p, C.blue))
                                   : p.ink2)),
                     ),
                   ),
@@ -2596,57 +2627,85 @@ class _LiveFlowState extends State<LiveFlow>
         final p = P.of(ctx);
         final l = AppLocalizations.of(ctx);
         final f = widget.feed?.call() ?? LiveFeed.none;
+        final previous = BigButton(
+            minHeight: _buttonHeight,
+            l?.activityLivePreviousLabel ?? 'Previous',
+            icon: LucideIcons.chevronLeft,
+            color: C.teal,
+            soft: true,
+            onTap: () => _go(pose - 1));
+        final next = BigButton(
+            minHeight: _buttonHeight,
+            l?.activityLiveNextPose ?? 'Next pose',
+            icon: LucideIcons.chevronRight,
+            color: C.teal,
+            onTap: () => _go(pose + 1));
         return Column(children: [
           const SizedBox(height: S.x4),
           bigNum(p, clock(elapsed), ''),
           const SizedBox(height: S.x6),
           Container(
             height: 210,
+            padding: const EdgeInsets.symmetric(vertical: S.x2),
             decoration: BoxDecoration(
-                borderRadius: R.rXl, color: p.wash(C.teal)),
-            child: Stack(alignment: Alignment.center, children: [
-              AnimatedBuilder(
-                animation: breath,
-                // Through `animate`, or reduced motion draws the pacer
-                // PERMANENTLY COLLAPSED: `forward()` never runs, the value
-                // stays 0, and `BreathRing` bottoms out at 55% of its radius.
-                // Reduced motion made the ring wrong, not still.
-                builder: (_, _) => CustomPaint(
-                    size: const Size(170, 170),
-                    painter: BreathRing(
-                        animate(ctx, Curves.easeInOut.transform(breath.value)),
-                        p.on(C.teal))),
+                borderRadius: p.supreme ? R.rHero : R.rXl,
+                color: p.wash(C.teal)),
+            // The ring takes what the words leave, so it never runs through
+            // them, at any text size.
+            child: Column(children: [
+              Expanded(
+                // As wide as the card always was.
+                child: SizedBox(
+                  width: 170,
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: Stack(alignment: Alignment.center, children: [
+                        AnimatedBuilder(
+                          animation: breath,
+                          // Through `animate`, or reduced motion draws the pacer
+                          // PERMANENTLY COLLAPSED: `forward()` never runs, the
+                          // value stays 0, and `BreathRing` bottoms out at 55% of
+                          // its radius. Reduced motion made the ring wrong, not
+                          // still.
+                          builder: (_, _) => CustomPaint(
+                              size: Size.infinite,
+                              painter: BreathRing(
+                                  animate(ctx,
+                                      Curves.easeInOut.transform(breath.value)),
+                                  p.on(C.teal))),
+                        ),
+                        Icon(LucideIcons.personStanding,
+                            size: 46, color: p.on(C.teal)),
+                      ]),
+                    ),
+                  ),
+                ),
               ),
-              Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(LucideIcons.personStanding,
-                    size: 46, color: p.on(C.teal)),
-                const SizedBox(height: S.x2),
-                Text(_poseLabel(ctx, poses[pose]),
-                    style: F.t2.copyWith(color: p.ink)),
-                const SizedBox(height: S.x1),
-                Text(l?.activityLiveHoldTime(clock(hold)) ??
-                    'Hold · ${clock(hold)}',
-                    style: F.cap.copyWith(color: p.on(C.teal))),
-              ]),
+              const SizedBox(height: S.x1),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(_poseLabel(ctx, poses[pose]),
+                    maxLines: 1, style: F.t2.copyWith(color: p.ink)),
+              ),
+              const SizedBox(height: S.x1),
+              Text(l?.activityLiveHoldTime(clock(hold)) ??
+                  'Hold · ${clock(hold)}',
+                  style: F.cap.copyWith(color: p.on(C.teal))),
             ]),
           ),
           const SizedBox(height: S.x4),
-          Row(children: [
-            Expanded(
-              child: BigButton(l?.activityLivePreviousLabel ?? 'Previous',
-                  icon: LucideIcons.chevronLeft,
-                  color: C.teal,
-                  soft: true,
-                  onTap: () => _go(pose - 1)),
-            ),
-            const SizedBox(width: S.x3),
-            Expanded(
-              child: BigButton(l?.activityLiveNextPose ?? 'Next pose',
-                  icon: LucideIcons.chevronRight,
-                  color: C.teal,
-                  onTap: () => _go(pose + 1)),
-            ),
-          ]),
+          // Side by side, until large text would break "Previous" in half.
+          if (MediaQuery.textScalerOf(ctx).scale(1) > 1.15) ...[
+            previous,
+            const SizedBox(height: S.x3),
+            next,
+          ] else
+            Row(children: [
+              Expanded(child: previous),
+              const SizedBox(width: S.x3),
+              Expanded(child: next),
+            ]),
           const SizedBox(height: S.x5),
           Row(
             children: List.generate(
@@ -2762,9 +2821,12 @@ class _LiveMatchState extends State<LiveMatch> {
                     () => _score(() => them = (them - 1).clamp(0, 99)))),
           ]),
           const SizedBox(height: S.x5),
-          BigButton(l?.activityLiveEndSet ?? 'End set',
+          BigButton(
+              minHeight: _buttonHeight,
+              l?.activityLiveEndSet ?? 'End set',
               color: widget.a.color,
               soft: true,
+              dataColor: true,
               onTap: () => _score(() {
                     sets.add((me, them));
                     me = 0;

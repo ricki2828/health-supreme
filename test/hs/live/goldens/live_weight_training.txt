@@ -1,0 +1,28 @@
+box 20.0,0.0,44.0,44.0
+text 30.0,10.0,24.0,24.0 24.0 null "<e06d>"
+text 139.6,8.0,104.8,14.0 11.0 600 "WEIGHT TRAINING"
+text 172.3,22.0,39.5,14.0 11.0 600 "0 SETS"
+box 20.0,44.0,320.0,82.0
+text 36.0,63.0,16.0,16.0 16.0 null "<e3a1>"
+text 60.0,60.0,264.0,22.0 15.0 600 "Choose exercise"
+text 36.0,90.0,270.0,20.0 13.0 400 "Pick the first exercise before logging a set."
+box 20.0,146.0,320.0,102.0
+text 36.0,165.0,16.0,16.0 16.0 null "<e36e>"
+text 60.0,162.0,264.0,22.0 15.0 600 "No heart rate"
+text 36.0,192.0,288.0,40.0 13.0 400 "The band is not connected, so nothing is arriving for this session."
+box 20.0,652.0,320.0,52.0
+box 20.0,652.0,320.0,52.0
+text 92.2,669.0,18.0,18.0 18.0 null "<e151>"
+text 118.2,666.0,149.6,24.0 22.0 800 "CHOOSE EXERCISE"
+box 90.0,720.0,180.0,60.0
+box 90.0,720.0,180.0,60.0
+text 167.5,737.5,25.0,25.0 25.0 null "<e12e>"
+box 286.0,723.0,54.0,54.0
+box 286.0,723.0,54.0,54.0
+text 303.0,740.0,20.0,20.0 20.0 null "<e167>"
+tap 20.0,0.0,44.0,44.0 on Minimise
+tap 20.0,44.0,320.0,82.0 off Choose exercise. Pick the first exercise before logging a set..
+tap 20.0,146.0,320.0,102.0 off No heart rate. The band is not connected, so nothing is arriving for this session..
+tap 20.0,652.0,320.0,52.0 on Choose exercise
+tap 90.0,720.0,180.0,60.0 on Pause
+tap 286.0,723.0,54.0,54.0 on Finish session

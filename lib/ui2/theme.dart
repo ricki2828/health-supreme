@@ -145,8 +145,7 @@ class P {
   final bool dark;
 
   /// The app-level Supreme skin (warm paper, lavender, flat bordered cards).
-  /// Set by the theme [buildTheme] makes; the live activity screen asks for a
-  /// theme without it and so keeps the Ledger look.
+  /// Set by the theme [buildTheme] makes.
   final bool supreme;
   const P(this.dark, {this.supreme = false});
 
@@ -577,9 +576,8 @@ class SupremeSkin extends ThemeExtension<SupremeSkin> {
   SupremeSkin lerp(SupremeSkin? other, double t) => this;
 }
 
-/// [supreme] false gives the previous look, which the live activity screen keeps.
-ThemeData buildTheme(Brightness b, {bool supreme = kHsDarkOnly}) {
-  final skin = supreme && b == Brightness.light;
+ThemeData buildTheme(Brightness b) {
+  final skin = kHsDarkOnly && b == Brightness.light;
   final p = P(b == Brightness.dark, supreme: skin);
   final base = ThemeData(
     brightness: b,
