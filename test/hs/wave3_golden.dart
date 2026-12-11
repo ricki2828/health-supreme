@@ -60,8 +60,7 @@ class _Repo extends LocalRepository {
     'nap_min': 34,
     'naps': [
       {
-        'start_ts':
-            DateTime(2026, 11, 24, 13, 5).millisecondsSinceEpoch ~/ 1000,
+        'start': DateTime(2026, 11, 24, 13, 5).millisecondsSinceEpoch ~/ 1000,
         'end': DateTime(2026, 11, 24, 13, 39).millisecondsSinceEpoch ~/ 1000,
         'duration_min': 34,
       },
