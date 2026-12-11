@@ -1,10 +1,11 @@
 // The live activity screens. The restyle to Supreme may change colour, shape
 // and edges only, so every state has two baselines:
-//   goldens/<name>.txt  geometry (every text, icon, box and tap target). Made
-//                       on main and compared as is: layout did not move.
-//   goldens/<name>.png  pixels.
-// The .txt files were rendered on CI from main at 08ab27c9; the .png files are
-// this look's own.
+//   goldens/<name>.txt  geometry (every text, icon, box and tap target).
+//   goldens/<name>.png  pixels, this look's own.
+// The .txt files were rendered on CI from main at 08ab27c9, so layout did not
+// move, except where a later fix moved it on purpose: flow (pose text out of
+// the breath ring) and, at text 1.3 only, strength, strength_rest,
+// weight_dialog and set_dialog (bodyweight row wraps, rest ring grows).
 // CI compares and never rewrites them (this folder is outside the
 // *_golden.dart glob that does). Synthetic data only.
 import 'dart:io';
@@ -20,6 +21,7 @@ import 'package:openstrap_edge/state/prefs.dart';
 import 'package:openstrap_edge/ui2/activity/catalogue.dart';
 import 'package:openstrap_edge/ui2/activity/live.dart';
 import 'package:openstrap_edge/ui2/activity/summary.dart';
+import 'package:openstrap_edge/ui2/paint_activity.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -226,8 +228,79 @@ String _geometry(WidgetTester t) {
   return '${out.join('\n')}\n';
 }
 
+/// Puts one case on a 360 x 800 phone and lets it settle.
+Future<void> _open(WidgetTester t, _Case c, double scale) async {
+  SharedPreferences.setMockInitialValues({});
+  await Prefs.ensureLoaded();
+  LiveDraft.clear();
+  t.view.physicalSize = const Size(360 * 2, 800 * 2);
+  t.view.devicePixelRatio = 2;
+  addTearDown(t.view.reset);
+  addTearDown(LiveDraft.clear);
+  if (c.draft != null) {
+    final d = LiveDraft.begin(c.activity!());
+    c.draft!.forEach(d.put);
+    d.setPaused(true);
+  }
+  await t.pumpWidget(
+    MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.light),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(scale)),
+        child: child!,
+      ),
+      home: c.screen(),
+    ),
+  );
+  Future<void> settle() async {
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 200));
+    }
+  }
+
+  await settle();
+  if (c.act != null) {
+    await c.act!(t);
+    await settle();
+  }
+}
+
+Finder _painted<T extends CustomPainter>() =>
+    find.byWidgetPredicate((w) => w is CustomPaint && w.painter is T);
+
 void main() {
   setUpAll(loadFonts);
+
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('pose name and hold are clear of the breath ring x$scale', (
+      t,
+    ) async {
+      await _open(t, _cases['flow']!, scale);
+      final ring = t.getRect(_painted<BreathRing>());
+      for (final f in [find.text('Mountain'), find.textContaining('Hold')]) {
+        expect(ring.overlaps(t.getRect(f)), isFalse, reason: '$f in $ring');
+      }
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('logged line sits inside the rest ring x$scale', (t) async {
+      await _open(t, _cases['strength_rest']!, scale);
+      final ring = t.getRect(_painted<Ring>());
+      final line = t.getRect(find.textContaining('logged'));
+      for (final corner in [line.bottomLeft, line.bottomRight]) {
+        expect(
+          (corner - ring.center).distance,
+          lessThan(ring.width / 2 - 8),
+          reason: '$line in $ring',
+        );
+      }
+      await t.pumpWidget(const SizedBox());
+    });
+  }
 
   // An activity's colour is data: Supreme must not swap it for lavender, even
   // when it is one of the generic green, blue or indigo accents.
@@ -259,52 +332,7 @@ void main() {
       final name = 'live_${entry.key}${scale == 1.0 ? '' : '_x13'}';
       final c = entry.value;
       testWidgets(name, (t) async {
-        SharedPreferences.setMockInitialValues({});
-        await Prefs.ensureLoaded();
-        LiveDraft.clear();
-        t.view.physicalSize = const Size(360 * 2, 800 * 2);
-        t.view.devicePixelRatio = 2;
-        addTearDown(t.view.reset);
-        addTearDown(LiveDraft.clear);
-        // main already overflows the custom-weight / bodyweight row at 1.3;
-        // layout is held as it is, so that one report (only) is let through.
-        final report = FlutterError.onError!;
-        FlutterError.onError = (d) {
-          if (scale == 1.0 ||
-              !d.exceptionAsString().contains('overflowed by 8.3 pixels')) {
-            report(d);
-          }
-        };
-        if (c.draft != null) {
-          final d = LiveDraft.begin(c.activity!());
-          c.draft!.forEach(d.put);
-          d.setPaused(true);
-        }
-        await t.pumpWidget(
-          MaterialApp(
-            debugShowCheckedModeBanner: false,
-            theme: buildTheme(Brightness.light),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(scale)),
-              child: child!,
-            ),
-            home: c.screen(),
-          ),
-        );
-        Future<void> settle() async {
-          for (var i = 0; i < 5; i++) {
-            await t.pump(const Duration(milliseconds: 200));
-          }
-        }
-
-        await settle();
-        if (c.act != null) {
-          await c.act!(t);
-          await settle();
-        }
+        await _open(t, c, scale);
 
         final file = File.fromUri(
           (goldenFileComparator as LocalFileComparator).basedir.resolve(
@@ -327,7 +355,6 @@ void main() {
           matchesGoldenFile('goldens/$name.png'),
         );
         await t.pumpWidget(const SizedBox());
-        FlutterError.onError = report;
       });
     }
   }
