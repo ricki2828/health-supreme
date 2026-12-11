@@ -2463,7 +2463,7 @@ class _FlowScreen extends StatelessWidget {
       ('Set up', LucideIcons.sliders, 'Goal, target and privacy',
           ActivitySetup(a)),
       ('Live', LucideIcons.circleDot, 'Runs for real, with no band behind it',
-          classicLook(liveFor(a))),
+          liveFor(a),
       ('Summary', LucideIcons.flag, 'What this session becomes',
           ActivitySummary(r, weightKg: _fixtureWeightKg)),
       ('Share', LucideIcons.share2, 'Styles, stat chips and the card',

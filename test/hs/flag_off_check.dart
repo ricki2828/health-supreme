@@ -59,7 +59,7 @@ void main() {
     }
   });
 
-  testWidgets('every pushed screen gets Supreme, the live screen does not', (t) async {
+  testWidgets('every pushed screen gets Supreme, the live screen too', (t) async {
     late BuildContext pushed;
     final theme = buildTheme(Brightness.light);
     await t.pumpWidget(MaterialApp(
@@ -76,10 +76,10 @@ void main() {
         const BorderRadius.all(Radius.circular(20)));
 
     await t.pumpWidget(MaterialApp(
-        theme: theme, home: classicLook(liveFor(activityByName('running')!))));
+        theme: theme, home: liveFor(activityByName('running')!)));
     await t.pump();
     final live = t.element(find.byType(LiveShell));
-    expect(P.of(live).bg, const Color(0xFFF6F5F1), reason: 'live is unchanged');
+    expect(P.of(live).bg, const Color(0xFFF6F6F2), reason: 'live is Supreme');
     await t.pumpWidget(const SizedBox());
   });
 

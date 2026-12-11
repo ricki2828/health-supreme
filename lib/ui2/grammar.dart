@@ -2708,6 +2708,12 @@ class BigButton extends StatelessWidget {
   final bool busy;
   final VoidCallback? onTap;
 
+  /// Overrides the look's minimum height.
+  final double? minHeight;
+
+  /// [color] is data (an activity's own), so Supreme does not swap it.
+  final bool dataColor;
+
   const BigButton(
     this.label, {
     super.key,
@@ -2716,12 +2722,14 @@ class BigButton extends StatelessWidget {
     this.soft = false,
     this.busy = false,
     this.onTap,
+    this.minHeight,
+    this.dataColor = false,
   });
 
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
-    final accent = p.control(color);
+    final accent = dataColor ? color : p.control(color);
     final ink = soft ? p.on(accent) : p.inkOnFill;
     return Pressable(
       onTap: onTap,
@@ -2729,7 +2737,8 @@ class BigButton extends StatelessWidget {
       child: Container(
         // A minimum, never a fixed height — at accessibility text sizes the
         // label is taller than 52 and a fixed box would clip it.
-        constraints: BoxConstraints(minHeight: p.supreme ? 56 : 52),
+        constraints: BoxConstraints(
+            minHeight: minHeight ?? (p.supreme ? 56 : 52)),
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: S.x4, vertical: S.x3),
         alignment: Alignment.center,

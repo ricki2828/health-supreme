@@ -218,6 +218,31 @@ String _geometry(WidgetTester t) {
 void main() {
   setUpAll(loadFonts);
 
+  // An activity's colour is data: Supreme must not swap it for lavender, even
+  // when it is one of the generic green, blue or indigo accents.
+  testWidgets('match keeps the activity colour', (t) async {
+    final match = allActivities.firstWhere(
+      (a) =>
+          archOf(a) == Arch.match &&
+          (a.color == C.green || a.color == C.blue || a.color == C.indigo),
+    );
+    await t.pumpWidget(
+      MaterialApp(theme: buildTheme(Brightness.light), home: liveFor(match)),
+    );
+    await t.pump();
+    final p = P.of(t.element(find.byType(LiveShell)));
+    final box = t.widget<Container>(
+      find
+          .descendant(
+            of: find.byType(BigButton),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect((box.decoration! as BoxDecoration).color, p.wash(match.color));
+    await t.pumpWidget(const SizedBox());
+  });
+
   for (final scale in [1.0, 1.3]) {
     for (final entry in _cases.entries) {
       final name = 'live_${entry.key}${scale == 1.0 ? '' : '_x13'}';
@@ -255,7 +280,7 @@ void main() {
                   .copyWith(textScaler: TextScaler.linear(scale)),
               child: child!,
             ),
-            home: classicLook(c.screen()),
+            home: c.screen(),
           ),
         );
         Future<void> settle() async {
