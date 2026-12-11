@@ -119,12 +119,20 @@ void main() {
     expect(title.style.fontSize, F.head.fontSize);
   });
 
-  testWidgets('the profile button is Health lavender on every tab', (t) async {
-    for (final accent in [C.domHome, C.domSleep, C.domHealth, C.domMove]) {
+  testWidgets('profile button: Sleep lavender, Health Body blue, others kept',
+      (t) async {
+    final want = {
+      C.domSleep: C.health,
+      C.domHealth: C.body,
+      C.domHome: C.domHome,
+      C.domMove: C.domMove,
+    };
+    final seen = <Color>[];
+    for (final e in want.entries) {
       await t.pumpWidget(
         MaterialApp(
           theme: buildTheme(Brightness.light),
-          home: Scaffold(body: Center(child: ProfileAvatar(accent: accent))),
+          home: Scaffold(body: Center(child: ProfileAvatar(accent: e.key))),
         ),
       );
       await t.pumpAndSettle();
@@ -137,8 +145,11 @@ void main() {
             .first,
       );
       final p = P.of(t.element(find.byType(ProfileAvatar)));
-      expect((box.decoration! as BoxDecoration).color, p.fill(C.health));
+      final got = (box.decoration! as BoxDecoration).color!;
+      expect(got, p.fill(e.value));
+      seen.add(got);
     }
+    expect(seen.toSet().length, 4, reason: 'four tabs, four colours');
   });
 
   testWidgets('set numbers on the Splits tab are lavender', (t) async {
