@@ -1,14 +1,11 @@
 // A row that scrolls, and admits it.
 //
-// `SubTabs` is a horizontal `ListView`, and its fifth entry lands off-screen
-// on every phone we ship to. Measured, not guessed (see
-// `test/ui2_scroll_hint_test.dart`, which holds the same numbers as an
-// assertion): Wellness — Mind · Recovery · Habits · Medication · Cycle — wants
-// 421 pt of chips inside the 358 pt the row actually gets on a 390 pt phone,
-// so "Cycle" shows 3 pt of its own left padding and no letters. Health shows
-// 19 pt of "Labs". At 360 pt both show exactly zero, and the row reads as if
-// it simply ends at Medication / Vitals — which is how two finished screens
-// went undiscovered by the person who built them.
+// `SubTabs` is a horizontal `ListView`-style row, and five entries do not fit
+// a phone. Measured, not guessed (see `test/ui2_scroll_hint_test.dart`, which
+// holds the premise as assertions): on a 390 pt phone only part of the last
+// chip is on screen, and at 360 pt it can be gone altogether, so the row reads
+// as if it simply ends — which is how two finished screens went undiscovered
+// by the person who built them.
 //
 // Not scrolling would be better than any affordance, so that was priced
 // first, and it does not work. Cutting the chip padding from S.x4 to S.x2 —

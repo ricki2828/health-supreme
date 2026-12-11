@@ -2547,7 +2547,7 @@ class _SubTabsState extends State<SubTabs> {
           child: Row(
             children: [
               for (var i = 0; i < items.length; i++) ...[
-                if (i > 0) const SizedBox(width: S.x2),
+                if (i > 0) const SizedBox(width: S.x1),
                 Builder(
                   builder: (_) {
                     final off = disabled.contains(i);
