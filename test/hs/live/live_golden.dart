@@ -25,8 +25,7 @@ void main() {
         theme: buildTheme(Brightness.light),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: classicLook(
-            liveFor(activityByName(key)!)),
+        home: liveFor(activityByName(key)!),
       ));
       for (var i = 0; i < 5; i++) {
         await t.pump(const Duration(milliseconds: 200));
