@@ -106,7 +106,12 @@ class StartCard extends StatelessWidget {
           // A FLOOR, not a fixed height, so the copy can grow.
           constraints: const BoxConstraints(minHeight: 190),
           margin: flat ? const EdgeInsets.symmetric(horizontal: S.x4) : null,
-          decoration: flat
+          decoration: p.supreme
+              ? BoxDecoration(
+                  color: p.heroFill,
+                  borderRadius: R.rHero,
+                  border: Border.all(color: p.heroEdge))
+              : flat
               ? BoxDecoration(color: p.card, borderRadius: R.rLg, boxShadow: p.el(1))
               : BoxDecoration(
             gradient: LinearGradient(

@@ -162,6 +162,10 @@ class _DetectedActivitiesScreenState extends State<DetectedActivitiesScreen>
                     ),
                   if (items == null && _error == null)
                     const Center(child: CircularProgressIndicator()),
+if (_error == null && items != null && items.isEmpty && P.of(c).supreme)
+  Center(
+      child: Image.asset('assets/art/health_cloud_rest.webp',
+          height: S.x12 * 2, excludeFromSemantics: true)),
                   if (_error == null && items != null && items.isEmpty)
                     StatusCard(
                       l?.activityNothing ?? 'Nothing to review',

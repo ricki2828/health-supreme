@@ -759,7 +759,7 @@ class WelcomeView extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(S.x4, S.x8, S.x4, S.x8),
           children: [
-            Icon(LucideIcons.activity, size: 40, color: p.on(C.green)),
+            Icon(LucideIcons.activity, size: 40, color: p.on(p.control(C.green))),
             const SizedBox(height: S.x5),
             Text(l?.welcomeHeadline ?? 'Your band, decoded here',
                 style: F.display.copyWith(color: p.ink)),
@@ -770,7 +770,7 @@ class WelcomeView extends StatelessWidget {
               style: F.body.copyWith(color: p.ink2),
             ),
             const SizedBox(height: S.x6),
-            Pill(l?.pillLocalNoCloud ?? 'Local · no cloud', C.green,
+            Pill(l?.pillLocalNoCloud ?? 'Local · no cloud', p.control(C.green),
                 icon: LucideIcons.shieldCheck),
             const SizedBox(height: S.x8),
             // With a report to read, the only way on is Continue below it, so

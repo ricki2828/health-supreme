@@ -1439,12 +1439,13 @@ class ActionCard extends StatelessWidget {
   Widget build(BuildContext c) {
     final p = P.of(c);
     final wide = bigText(c);
+    final accent = p.control(color);
     // The CTA is never Flexible: it is a button label, and a clipped one reads
     // as a different word. Below the restack point it wins the row against the
     // title, which is the right loser; above it, it takes its own line.
     final badge = Container(
       padding: const EdgeInsets.symmetric(horizontal: S.x3, vertical: S.x2),
-      decoration: BoxDecoration(color: p.fill(color), borderRadius: R.rSm),
+      decoration: BoxDecoration(color: p.fill(accent), borderRadius: R.rSm),
       child: Text(
         cta,
         style: F.cap.copyWith(color: p.inkOnFill, fontWeight: FontWeight.w600),
@@ -1456,8 +1457,8 @@ class ActionCard extends StatelessWidget {
           width: S.tap,
           height: S.tap,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: p.wash(color), borderRadius: R.rMd),
-          child: Icon(icon, size: 20, color: p.on(color)),
+          decoration: BoxDecoration(color: p.wash(accent), borderRadius: R.rMd),
+          child: Icon(icon, size: 20, color: p.on(accent)),
         ),
         const SizedBox(width: S.x3),
         Expanded(
