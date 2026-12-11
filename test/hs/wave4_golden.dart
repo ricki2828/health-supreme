@@ -59,21 +59,25 @@ final _strain = DayStrainData(
   coveragePct: 91,
 );
 
+// What the owner sees with Run's default: % of max, his max typed as 188.
 const _zones = ZonesData(
   ceilingBpm: 186,
   ceilingDate: '2026-11-12',
   ceilingSession: 'running',
-  source: 'karvonen',
-  maxHr: 186,
+  source: 'typed',
+  maxSource: 'typed',
+  maxHr: 188,
+  typedMaxHr: 188,
   restingHr: 52,
   restingDays: 21,
+  restingSuggestion: 52,
   age: 34,
   zones: [
-    (zone: 1, name: 'Warm-up', lo: 119, hi: 132),
-    (zone: 2, name: 'Easy', lo: 132, hi: 146),
-    (zone: 3, name: 'Aerobic', lo: 146, hi: 159),
-    (zone: 4, name: 'Threshold', lo: 159, hi: 173),
-    (zone: 5, name: 'Max effort', lo: 173, hi: 186),
+    (zone: 1, name: 'Warm-up', lo: 94, hi: 113),
+    (zone: 2, name: 'Easy', lo: 113, hi: 132),
+    (zone: 3, name: 'Aerobic', lo: 132, hi: 151),
+    (zone: 4, name: 'Threshold', lo: 151, hi: 170),
+    (zone: 5, name: 'Max effort', lo: 170, hi: 188),
   ],
 );
 
@@ -129,11 +133,15 @@ void main() {
     ),
   };
 
-  for (final screen in screens.entries) {
+  // The zones screen again, tall enough to reach the Zone method section.
+  final tall = {'zones_full': screens['zones']!};
+
+  for (final screen in [...screens.entries, ...tall.entries]) {
     for (final scale in [1.0, 1.3]) {
       final suffix = scale == 1 ? '' : '_x13';
+      final height = tall.containsKey(screen.key) ? 2400.0 : 800.0;
       testWidgets('${screen.key}$suffix', (t) async {
-        t.view.physicalSize = const Size(360 * 2, 800 * 2);
+        t.view.physicalSize = Size(360 * 2, height * 2);
         t.view.devicePixelRatio = 2;
         addTearDown(t.view.reset);
         final app = AppState.forTesting();
