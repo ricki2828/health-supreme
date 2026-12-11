@@ -29,7 +29,7 @@ void main() {
       ChangeNotifierProvider<AppState>.value(
         value: app,
         child: MaterialApp(
-          theme: buildTheme(Brightness.light, supreme: true),
+          theme: buildTheme(Brightness.light),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: const EcgHomeScreen(),
