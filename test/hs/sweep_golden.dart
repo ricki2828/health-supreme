@@ -83,6 +83,16 @@ void main() {
       ),
       'go',
     ),
+    'confirm_remove': (
+      () => opener(
+        (c) => confirmRemove(
+          c,
+          title: 'Remove this result?',
+          body: 'The result is deleted from this phone. There is no undo.',
+        ),
+      ),
+      'go',
+    ),
     'lift_picker': (
       () => opener(
         (c) => showExercisePicker(
