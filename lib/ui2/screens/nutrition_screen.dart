@@ -803,6 +803,7 @@ class DayEnergyCard extends StatelessWidget {
     final p = P.of(c);
     final k = day.kcal;
     return Surface(
+      hero: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

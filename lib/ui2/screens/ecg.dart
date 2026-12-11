@@ -186,6 +186,10 @@ class _EcgHomeScreenState extends State<EcgHomeScreen> {
             onTap: canTake ? () => _take(c, app) : null,
           ),
           const SizedBox(height: S.x4),
+if (_loaded && _readings.isEmpty && P.of(c).supreme)
+  Center(
+      child: Image.asset('assets/art/health_cloud_rest.webp',
+          height: S.x12 * 2, excludeFromSemantics: true)),
           if (_loaded && _readings.isEmpty)
             StatusCard(
               l?.ecgHistoryEmpty ?? 'No readings yet.',
@@ -864,6 +868,7 @@ class _EcgDetailScreenState extends State<EcgDetailScreen> {
         padding: pad,
         children: [
           Surface(
+            hero: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

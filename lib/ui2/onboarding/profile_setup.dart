@@ -298,14 +298,14 @@ class _Choice extends StatelessWidget {
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: S.x2, vertical: S.x2),
         decoration: BoxDecoration(
-          color: on ? p.wash(C.green) : p.card,
+          color: on ? p.wash(p.control(C.green)) : p.card,
           borderRadius: R.rMd,
-          border: Border.all(color: on ? p.on(C.green) : p.line),
+          border: Border.all(color: on ? p.on(p.control(C.green)) : p.line),
         ),
         child: Text(label,
             textAlign: TextAlign.center,
             style: F.cap.copyWith(
-                color: on ? p.on(C.green) : p.ink2,
+                color: on ? p.on(p.control(C.green)) : p.ink2,
                 fontWeight: on ? FontWeight.w600 : FontWeight.w500)),
       ),
       ),
@@ -349,7 +349,7 @@ class _Field extends StatelessWidget {
             enabledBorder:
                 UnderlineInputBorder(borderSide: BorderSide(color: p.line)),
             focusedBorder: UnderlineInputBorder(
-                borderSide: BorderSide(color: p.on(C.green))),
+                borderSide: BorderSide(color: p.on(p.control(C.green)))),
           ),
         ),
         const SizedBox(height: S.x1),

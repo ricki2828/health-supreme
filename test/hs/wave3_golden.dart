@@ -50,6 +50,10 @@ class _Repo extends LocalRepository {
   @override
   Future<List<JournalFieldSpec>> getJournalFields() async => const [];
   @override
+  Future<List<Map<String, dynamic>>> getJournal({
+    String range = 'week',
+  }) async => const [];
+  @override
   Future<List<String>> availableDays() async => const ['2026-11-24'];
   @override
   Future<Map<String, dynamic>> getDayNaps(String date) async => {
@@ -58,7 +62,7 @@ class _Repo extends LocalRepository {
       {
         'start_ts':
             DateTime(2026, 11, 24, 13, 5).millisecondsSinceEpoch ~/ 1000,
-        'end_ts': DateTime(2026, 11, 24, 13, 39).millisecondsSinceEpoch ~/ 1000,
+        'end': DateTime(2026, 11, 24, 13, 39).millisecondsSinceEpoch ~/ 1000,
         'duration_min': 34,
       },
     ],
@@ -98,7 +102,6 @@ void main() {
       onSave: (_) async {},
     ),
     'wellness_mind': () => page(const WellnessScreen()),
-    'wellness_recovery': () => page(const WellnessScreen(initialTab: 1)),
     'wellness_habits': () => page(const WellnessScreen(initialTab: 2)),
     'wellness_meds': () => page(const WellnessScreen(initialTab: 3)),
     'journal_compose': () => const JournalCompose(date: '2026-11-24'),

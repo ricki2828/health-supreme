@@ -1247,13 +1247,13 @@ class _HistoryRow extends StatelessWidget {
             semanticLabel: loc?.workoutFixTimesOnSessionLabel ??
                 'Fix the times on this session',
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(LucideIcons.clock, size: 14, color: p.on(C.blue)),
+              Icon(LucideIcons.clock, size: 14, color: p.on(p.chrome(C.blue))),
               const SizedBox(width: S.x2),
               Flexible(
                 child: Text(loc?.workoutFixTimes ?? 'Fix the times',
                     textAlign: TextAlign.center,
                     style: F.cap.copyWith(
-                        color: p.on(C.blue), fontWeight: FontWeight.w600)),
+                        color: p.on(p.chrome(C.blue)), fontWeight: FontWeight.w600)),
               ),
             ]),
           ),

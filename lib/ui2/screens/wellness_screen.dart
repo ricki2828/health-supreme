@@ -1508,10 +1508,10 @@ class MedRow extends StatelessWidget {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: p.wash(C.blue),
+                color: p.wash(p.chrome(C.blue)),
                 borderRadius: R.rMd,
               ),
-              child: Icon(LucideIcons.pill, size: 17, color: p.on(C.blue)),
+              child: Icon(LucideIcons.pill, size: 17, color: p.on(p.chrome(C.blue))),
             ),
             const SizedBox(width: S.x3),
             Expanded(
