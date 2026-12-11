@@ -1,39 +1,298 @@
-// The live activity screen, which the Supreme theme must leave alone. The
-// committed goldens were rendered from main at 4ce62a82, before the theme, so
-// CI compares and never rewrites them (this folder is outside the *_golden.dart
-// glob that does).
+// The live activity screens. The restyle to Supreme may change colour, shape
+// and edges only, so every state has two baselines:
+//   goldens/<name>.txt  geometry (every text, icon, box and tap target). Made
+//                       on main and compared as is: layout did not move.
+//   goldens/<name>.png  pixels.
+// Rendered on CI from main at 08ab27c9.
+// CI compares and never rewrites them (this folder is outside the
+// *_golden.dart glob that does). Synthetic data only.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
+import 'package:openstrap_edge/gps/gps_source.dart' show GpsPermissionStatus;
+import 'package:openstrap_edge/gps/route_models.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/state/prefs.dart';
 import 'package:openstrap_edge/ui2/activity/catalogue.dart';
 import 'package:openstrap_edge/ui2/activity/live.dart';
-import 'package:openstrap_edge/ui2/theme.dart';
+import 'package:openstrap_edge/ui2/activity/summary.dart';
+import 'package:openstrap_edge/ui2/ui2.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/bundled_fonts.dart';
+
+const _mPerDeg = 111319.49;
+
+/// 3000 m due east at 3 m/s, a fix every 5 s.
+final _ghost = [
+  for (var i = 0; i < 201; i++)
+    RoutePoint(
+      seq: i,
+      tsMs: 1000000 + i * 5000,
+      lat: 0,
+      lng: 15.0 * i / _mPerDeg,
+    ),
+];
+
+const _feed = LiveFeed(
+  hr: 152,
+  maxHr: 171,
+  zone: 3,
+  calories: 214,
+  strain: 8.4,
+  distanceKm: 3.24,
+  steps: 3120,
+  zoneMinutes: [4, 9, 12, 5, 1],
+  zoneLowerBpm: [96, 115, 134, 153, 172],
+  route: [Offset(0, .8), Offset(.3, .4), Offset(.6, .5), Offset(1, .1)],
+  position: LatLng(0, 120 / _mPerDeg),
+  gpsActive: true,
+  bandConnected: true,
+);
+
+Activity get _run => activityByName('running')!;
+Activity get _lift => activityByName('weight_training')!;
+Activity _of(Arch arch) => allActivities.firstWhere(
+  (a) => archOf(a) == arch && !thermalActivities.contains(a.name),
+);
+
+typedef _Case = ({
+  Widget Function() screen,
+  Map<String, Object?>? draft,
+  Activity Function()? activity,
+  Future<void> Function(WidgetTester)? act,
+});
+
+_Case _case(
+  Widget Function() screen, {
+  Map<String, Object?>? draft,
+  Activity Function()? activity,
+  Future<void> Function(WidgetTester)? act,
+}) => (screen: screen, draft: draft, activity: activity, act: act);
+
+const _sets = <String, Object?>{
+  'exercise_plan': ['bench_press', 'back_squat'],
+  'exercise_index': 0,
+  'sets': [
+    {'k': 'bench_press', 'reps': 8, 'kg': 60.0, 'rpe': 7, 'at': 1000},
+    {'k': 'bench_press', 'reps': 6, 'kg': 62.5, 'at': 2000},
+  ],
+};
+
+Widget _strength() => liveFor(
+  _lift,
+  weightKg: 75,
+  host: ActivityHost(
+    feed: () => _feed,
+    history: {
+      'bench_press': SetHistory(
+        previous: LoggedSet(
+          'bench_press',
+          8,
+          loadKg: 60,
+          at: DateTime(2026, 1, 5),
+        ),
+        best: LoggedSet('bench_press', 5, loadKg: 70, at: DateTime(2026, 1, 2)),
+      ),
+    },
+  ),
+);
+
+_Case _lifting([Future<void> Function(WidgetTester)? act]) =>
+    _case(_strength, draft: _sets, activity: () => _lift, act: act);
+
+Future<void> _tap(WidgetTester t, Finder f) async {
+  await t.ensureVisible(f.first);
+  await t.pump();
+  await t.tap(f.first);
+}
+
+Widget _measuredArch(Arch arch) =>
+    liveFor(_of(arch), weightKg: 75, host: ActivityHost(feed: () => _feed));
+
+final _cases = <String, _Case>{
+  // The two with no feed: what a session with nothing arriving looks like.
+  'running': _case(() => liveFor(_run)),
+  'weight_training': _case(() => liveFor(_lift)),
+  'measured': _case(
+    () => liveFor(
+      _run,
+      weightKg: 75,
+      private: true,
+      host: ActivityHost(feed: () => _feed),
+    ),
+  ),
+  'no_route': _case(
+    () => liveFor(
+      _run,
+      host: ActivityHost(
+        feed: () =>
+            LiveFeed(routeIssue: GpsPermissionStatus.denied, onFixRoute: () {}),
+      ),
+    ),
+  ),
+  'ghost': _case(
+    () => liveFor(
+      _run,
+      weightKg: 75,
+      ghostId: 'g',
+      host: ActivityHost(feed: () => _feed, ghostRoute: (_) async => _ghost),
+    ),
+  ),
+  'strength': _lifting(),
+  'strength_rest': _lifting(
+    (t) => _tap(
+      t,
+      find.byWidgetPredicate(
+        (w) => w is Pressable && w.semanticLabel == 'Log set',
+      ),
+    ),
+  ),
+  'weight_dialog': _lifting((t) => _tap(t, find.text('Custom weight'))),
+  'set_dialog': _lifting((t) => _tap(t, find.text('RPE 7'))),
+  'swim': _case(
+    () => _measuredArch(Arch.laps),
+    draft: {
+      'lap_at': [41, 85, 128],
+    },
+    activity: () => _of(Arch.laps),
+  ),
+  'flow': _case(() => _measuredArch(Arch.flow)),
+  'match': _case(
+    () => _measuredArch(Arch.match),
+    draft: {
+      'score': [6, 4, 3, 6],
+      'me': 2,
+      'them': 1,
+    },
+    activity: () => _of(Arch.match),
+  ),
+  'interval': _case(() => _measuredArch(Arch.interval)),
+};
+
+/// One line per thing with a place on screen. No colours, radii or shadows.
+String _geometry(WidgetTester t) {
+  final out = <String>[];
+  String at(RenderBox b) {
+    final o = b.localToGlobal(Offset.zero);
+    return [
+      o.dx,
+      o.dy,
+      b.size.width,
+      b.size.height,
+    ].map((v) => v.toStringAsFixed(1)).join(',');
+  }
+
+  void walk(RenderObject r) {
+    if (r is RenderBox && r.hasSize) {
+      if (r is RenderParagraph) {
+        final s = r.text.style;
+        final text = r.text.toPlainText().replaceAllMapped(
+          RegExp(r'[^\x20-\x7e]'),
+          (m) => '<${m[0]!.runes.first.toRadixString(16)}>',
+        );
+        out.add('text ${at(r)} ${s?.fontSize} ${s?.fontWeight?.value} "$text"');
+      } else if (r is RenderDecoratedBox) {
+        out.add('box ${at(r)}');
+      } else if (r is RenderCustomPaint) {
+        out.add('paint ${at(r)}');
+      }
+    }
+    r.visitChildren(walk);
+  }
+
+  walk(t.binding.renderViews.first);
+  for (final e in find.byType(Pressable).evaluate()) {
+    final w = e.widget as Pressable;
+    out.add(
+      'tap ${at(e.renderObject! as RenderBox)} '
+      '${w.onTap == null ? 'off' : 'on'} ${w.semanticLabel ?? ''}',
+    );
+  }
+  return '${out.join('\n')}\n';
+}
 
 void main() {
   setUpAll(loadFonts);
 
-  for (final key in ['running', 'weight_training']) {
-    testWidgets('live_$key', (t) async {
-      t.view.physicalSize = const Size(360 * 2, 800 * 2);
-      t.view.devicePixelRatio = 2;
-      addTearDown(t.view.reset);
-      addTearDown(LiveDraft.clear);
-      await t.pumpWidget(MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(Brightness.light),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: classicLook(
-            liveFor(activityByName(key)!)),
-      ));
-      for (var i = 0; i < 5; i++) {
-        await t.pump(const Duration(milliseconds: 200));
-      }
-      await expectLater(find.byType(MaterialApp),
-          matchesGoldenFile('goldens/live_$key.png'));
-      await t.pumpWidget(const SizedBox());
-    });
+  for (final scale in [1.0, 1.3]) {
+    for (final entry in _cases.entries) {
+      final name = 'live_${entry.key}${scale == 1.0 ? '' : '_x13'}';
+      final c = entry.value;
+      testWidgets(name, (t) async {
+        SharedPreferences.setMockInitialValues({});
+        await Prefs.ensureLoaded();
+        LiveDraft.clear();
+        t.view.physicalSize = const Size(360 * 2, 800 * 2);
+        t.view.devicePixelRatio = 2;
+        addTearDown(t.view.reset);
+        addTearDown(LiveDraft.clear);
+        // main already overflows the custom-weight / bodyweight row at 1.3;
+        // layout is held as it is, so that one report (only) is let through.
+        final report = FlutterError.onError!;
+        FlutterError.onError = (d) {
+          if (scale == 1.0 ||
+              !d.exceptionAsString().contains('overflowed by 8.3 pixels')) {
+            report(d);
+          }
+        };
+        if (c.draft != null) {
+          final d = LiveDraft.begin(c.activity!());
+          c.draft!.forEach(d.put);
+          d.setPaused(true);
+        }
+        await t.pumpWidget(
+          MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: buildTheme(Brightness.light),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: classicLook(c.screen()),
+          ),
+        );
+        Future<void> settle() async {
+          for (var i = 0; i < 5; i++) {
+            await t.pump(const Duration(milliseconds: 200));
+          }
+        }
+
+        await settle();
+        if (c.act != null) {
+          await c.act!(t);
+          await settle();
+        }
+
+        final file = File.fromUri(
+          (goldenFileComparator as LocalFileComparator).basedir.resolve(
+            'goldens/$name.txt',
+          ),
+        );
+        final now = _geometry(t);
+        if (autoUpdateGoldenFiles) {
+          file.parent.createSync(recursive: true);
+          file.writeAsStringSync(now);
+        } else {
+          expect(
+            now.split('\n'),
+            file.readAsStringSync().split('\n'),
+            reason: '$name: layout moved from main',
+          );
+        }
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/$name.png'),
+        );
+        await t.pumpWidget(const SizedBox());
+        FlutterError.onError = report;
+      });
+    }
   }
 }
