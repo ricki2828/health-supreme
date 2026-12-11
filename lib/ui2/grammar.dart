@@ -744,7 +744,7 @@ class Surface extends StatelessWidget {
         padding: pad,
         decoration: BoxDecoration(
           color: color ?? p.card,
-          borderRadius: R.rLg,
+          borderRadius: p.supreme ? R.rCard : R.rLg,
           boxShadow: p.el(elevation),
         ),
         child: child,
@@ -2707,14 +2707,14 @@ class BigButton extends StatelessWidget {
       child: Container(
         // A minimum, never a fixed height — at accessibility text sizes the
         // label is taller than 52 and a fixed box would clip it.
-        constraints: const BoxConstraints(minHeight: 52),
+        constraints: BoxConstraints(minHeight: p.supreme ? 56 : 52),
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: S.x4, vertical: S.x3),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: soft ? p.wash(color) : p.fill(color),
-          borderRadius: R.rMd,
-          boxShadow: soft ? null : p.el(2),
+          borderRadius: p.supreme ? R.rPill : R.rMd,
+          boxShadow: soft || p.supreme ? null : p.el(2),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

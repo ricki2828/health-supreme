@@ -11,6 +11,8 @@ import 'package:openstrap_edge/data/off_lookup.dart';
 import 'package:openstrap_edge/hs/today_hero.dart';
 import 'package:openstrap_edge/hs/today_progress.dart';
 import 'package:openstrap_edge/ui2/screens/home_screen.dart';
+import 'package:openstrap_edge/ui2/activity/catalogue.dart';
+import 'package:openstrap_edge/ui2/activity/live.dart';
 import 'package:openstrap_edge/hs/activities.dart';
 import 'package:openstrap_edge/hs/activity_screen.dart';
 import 'package:openstrap_edge/hs/recap_screen.dart';
@@ -50,6 +52,37 @@ class _Nights extends HsSleepModel {
 }
 
 void main() {
+  test('Supreme ink stays legible on its darkest surface', () {
+    const p = P(false, supreme: true);
+    for (final ink in [p.ink, p.ink2, p.ink3, p.on(C.health)]) {
+      expect(P.contrast(ink, p.card2), greaterThanOrEqualTo(4.5));
+    }
+  });
+
+  testWidgets('every pushed screen gets Supreme, the live screen does not', (t) async {
+    late BuildContext pushed;
+    final theme = buildTheme(Brightness.light);
+    await t.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Builder(builder: (c) {
+          pushed = c;
+          return const Surface(child: Text('card'));
+        })));
+    expect(P.of(pushed).bg, const Color(0xFFF6F6F2));
+    expect(theme.colorScheme.primary, const Color(0xFF7C5CE6));
+    final box = t.widget<Container>(find.descendant(
+        of: find.byType(Surface), matching: find.byType(Container)));
+    expect((box.decoration! as BoxDecoration).borderRadius,
+        const BorderRadius.all(Radius.circular(20)));
+
+    await t.pumpWidget(MaterialApp(
+        theme: theme, home: classicLook(liveFor(activityByName('running')!))));
+    await t.pump();
+    final live = t.element(find.byType(LiveShell));
+    expect(P.of(live).bg, const Color(0xFFF6F5F1), reason: 'live is unchanged');
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Activity opens the week recap', (t) async {
     t.view.physicalSize = const Size(412, 1600);
     t.view.devicePixelRatio = 1;

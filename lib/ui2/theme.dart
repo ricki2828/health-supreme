@@ -112,6 +112,9 @@ class C {
   /// Each domain owns an accent — the mental map is colour-coded, and the map
   /// is the point. Today, Sleep, Activity and Health are the four tabs; food
   /// and mind keep their accents as sections inside Activity and Health.
+  /// Supreme's Health accent.
+  static const health = Color(0xFF7C5CE6);
+
   static const domHome = green;
   static const domSleep = indigo;
   static const domHealth = blue;
@@ -123,7 +126,7 @@ class C {
   /// adding it here means it ships unverified.
   static const all = <Color>[
     green, greenD, blue, purple, orange, red, teal, yellow, pink, indigo,
-    sky, blueSoft,
+    sky, blueSoft, health,
     domHome, domSleep, domHealth, domFood, domMove, domMind,
   ];
 }
@@ -140,30 +143,39 @@ const List<BoxShadow> kLedgerShadowCard = [
 /// Brightness-resolved. `P.of(context)` in every build method.
 class P {
   final bool dark;
-  const P(this.dark);
 
-  static P of(BuildContext c) => P(Theme.of(c).brightness == Brightness.dark);
+  /// The app-level Supreme skin (warm paper, lavender, flat bordered cards).
+  /// Set by the theme [buildTheme] makes; the live activity screen asks for a
+  /// theme without it and so keeps the Ledger look.
+  final bool supreme;
+  const P(this.dark, {this.supreme = false});
+
+  static P of(BuildContext c) {
+    final t = Theme.of(c);
+    return P(t.brightness == Brightness.dark,
+        supreme: t.extension<SupremeSkin>() != null);
+  }
 
   // Ledger light (docs/design/ledger-spec.md v2): gated like the other Ledger
   // cuts so upstream's light tests keep the slate palette they were written for.
-  Color get bg => dark ? const Color(0xFF0D0F13) : kHsDarkOnly ? const Color(0xFFF6F5F1) : C.n50;
+  Color get bg => supreme ? const Color(0xFFF6F6F2) : dark ? const Color(0xFF0D0F13) : kHsDarkOnly ? const Color(0xFFF6F5F1) : C.n50;
   Color get card => dark ? const Color(0xFF161921) : C.white;
-  Color get card2 => dark ? const Color(0xFF1E222D) : kHsDarkOnly ? const Color(0xFFECEDF1) : C.n100;
-  Color get line => dark ? const Color(0xFF2A2F3B) : kHsDarkOnly ? const Color(0xFFE1E3E8) : C.n200;
-  Color get track => dark ? const Color(0xFF2A2F3B) : kHsDarkOnly ? const Color(0xFFE1E3E8) : C.n200;
+  Color get card2 => supreme ? const Color(0xFFECEAE2) : dark ? const Color(0xFF1E222D) : kHsDarkOnly ? const Color(0xFFECEDF1) : C.n100;
+  Color get line => supreme ? const Color(0xFFE2DFD6) : dark ? const Color(0xFF2A2F3B) : kHsDarkOnly ? const Color(0xFFE1E3E8) : C.n200;
+  Color get track => supreme ? const Color(0xFFE2DFD6) : dark ? const Color(0xFF2A2F3B) : kHsDarkOnly ? const Color(0xFFE1E3E8) : C.n200;
 
   /// The colour an elevated surface casts. Black in the dark theme: a navy
   /// shadow is lighter than the dark page and reads as a glow, not a shadow.
   Color get shadow => dark ? const Color(0xFF000000) : C.n900;
 
-  Color get ink => dark ? const Color(0xFFF3F5F8) : kHsDarkOnly ? const Color(0xFF14161B) : C.n900;
-  Color get ink2 => dark ? const Color(0xFFB4BAC7) : kHsDarkOnly ? const Color(0xFF4A4F5C) : C.n600;
+  Color get ink => supreme ? const Color(0xFF111317) : dark ? const Color(0xFFF3F5F8) : kHsDarkOnly ? const Color(0xFF14161B) : C.n900;
+  Color get ink2 => supreme ? const Color(0xFF454A55) : dark ? const Color(0xFFB4BAC7) : kHsDarkOnly ? const Color(0xFF4A4F5C) : C.n600;
 
   /// The muted caption ink. Hand-solved to clear 4.5:1 on [card2], the darkest
   /// (light theme) / lightest (dark theme) surface it can sit on — so it is
   /// legible on every surface, not just the one it was eyeballed against.
   /// The values it replaces measured 4.34:1 and 3.21:1 respectively.
-  Color get ink3 => dark ? const Color(0xFF8C93A4) : kHsDarkOnly ? const Color(0xFF626878) : const Color(0xFF627188);
+  Color get ink3 => supreme ? const Color(0xFF5C626E) : dark ? const Color(0xFF8C93A4) : kHsDarkOnly ? const Color(0xFF626878) : const Color(0xFF627188);
 
   /// The ink that goes on top of a [fill]. White by construction — [fill]
   /// darkens the accent until white clears AA on it.
@@ -210,6 +222,8 @@ class P {
         ),
       ];
     }
+    // Supreme: flat, with a 1 dp hairline drawn outside the box.
+    if (supreme) return [BoxShadow(color: line, spreadRadius: 1)];
     // Ledger light: shadowCard at every level (white on bg is only 1.09:1).
     if (kHsDarkOnly) return kLedgerShadowCard;
     return [
@@ -220,6 +234,10 @@ class P {
       ),
     ];
   }
+
+  /// The edge of a hand-built card: Supreme's hairline, else the Ledger shadow
+  /// in either brightness.
+  List<BoxShadow> get cardEdge => supreme ? el(1) : kLedgerShadowCard;
 
   // ── the solver ──────────────────────────────────────────────────────────
   // WCAG 2.1 AA for body text. Non-text UI is allowed 3:1, but a caption that
@@ -400,6 +418,9 @@ class R {
   static const rSm = BorderRadius.all(Radius.circular(sm));
   static const rMd = BorderRadius.all(Radius.circular(md));
   static const rLg = BorderRadius.all(Radius.circular(lg));
+
+  /// Supreme cards.
+  static const rCard = BorderRadius.all(Radius.circular(20));
   static const rXl = BorderRadius.all(Radius.circular(xl));
   static const rXxl = BorderRadius.all(Radius.circular(xxl));
   static const rPill = BorderRadius.all(Radius.circular(pill));
@@ -531,9 +552,20 @@ WidgetStateColor _picked(Color selected, Color other) => WidgetStateColor.resolv
             ? other.withValues(alpha: other.a * .38)
             : other);
 
-ThemeData buildTheme(Brightness b) {
-  final p = P(b == Brightness.dark);
-  return ThemeData(
+/// Marks a theme as Supreme; [P.of] reads it. Carries nothing else.
+class SupremeSkin extends ThemeExtension<SupremeSkin> {
+  const SupremeSkin();
+  @override
+  SupremeSkin copyWith() => this;
+  @override
+  SupremeSkin lerp(SupremeSkin? other, double t) => this;
+}
+
+/// [supreme] false gives the previous look, which the live activity screen keeps.
+ThemeData buildTheme(Brightness b, {bool supreme = kHsDarkOnly}) {
+  final skin = supreme && b == Brightness.light;
+  final p = P(b == Brightness.dark, supreme: skin);
+  final base = ThemeData(
     brightness: b,
     scaffoldBackgroundColor: p.bg,
     colorScheme:
@@ -588,5 +620,115 @@ ThemeData buildTheme(Brightness b) {
       for (final e in const PageTransitionsTheme().builders.entries)
         e.key: _Gated(e.value),
     }),
+  );
+  return skin ? _supreme(base, p) : base;
+}
+
+/// Material's own widgets under the Supreme system: radii 12 / 20 / 28, pill
+/// buttons, flat bordered cards.
+ThemeData _supreme(ThemeData base, P p) {
+  const health = C.health;
+  const soft = Color(0xFFEFEAFF);
+  final accent = p.fill(health);
+  final edge = BorderSide(color: p.line);
+  const pill = StadiumBorder();
+  const md = BorderRadius.all(Radius.circular(20));
+  const lg = BorderRadius.all(Radius.circular(28));
+  const sheet = RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)));
+  final scheme = ColorScheme.fromSeed(seedColor: health).copyWith(
+    primary: health,
+    onPrimary: C.white,
+    primaryContainer: soft,
+    onPrimaryContainer: p.ink,
+    secondaryContainer: soft,
+    onSecondaryContainer: p.ink,
+    surface: p.card,
+    onSurface: p.ink,
+    onSurfaceVariant: p.ink2,
+    surfaceContainerLowest: p.card,
+    surfaceContainerLow: p.card,
+    surfaceContainer: p.card,
+    surfaceContainerHigh: p.card,
+    surfaceContainerHighest: p.card2,
+    outline: p.ink3,
+    outlineVariant: p.line,
+    surfaceTint: const Color(0x00000000),
+  );
+  ButtonStyle button(ButtonStyle? from) => (from ?? const ButtonStyle()).copyWith(
+      shape: const WidgetStatePropertyAll(pill),
+      minimumSize: const WidgetStatePropertyAll(Size(64, S.x12)));
+  OutlineInputBorder field(BorderSide side) => OutlineInputBorder(
+      borderRadius: const BorderRadius.all(Radius.circular(R.md)), borderSide: side);
+  return base.copyWith(
+    extensions: const [SupremeSkin()],
+    timePickerTheme: base.timePickerTheme.copyWith(
+        backgroundColor: p.card,
+        dialBackgroundColor: p.card2,
+        hourMinuteColor: _picked(p.ink, p.card2),
+        dayPeriodColor: _picked(p.ink, p.card2),
+        dayPeriodBorderSide: BorderSide(color: p.card2)),
+    datePickerTheme: base.datePickerTheme
+        .copyWith(backgroundColor: p.card, headerBackgroundColor: p.card),
+    colorScheme: scheme,
+    scaffoldBackgroundColor: p.bg,
+    canvasColor: p.bg,
+    dividerColor: p.line,
+    dividerTheme: DividerThemeData(color: p.line, thickness: 1),
+    appBarTheme: AppBarTheme(
+        backgroundColor: p.bg,
+        foregroundColor: p.ink,
+        surfaceTintColor: const Color(0x00000000),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleTextStyle: F.title.copyWith(color: p.ink)),
+    cardTheme: CardThemeData(
+        color: p.card,
+        elevation: 0,
+        surfaceTintColor: const Color(0x00000000),
+        shape: RoundedRectangleBorder(borderRadius: md, side: edge)),
+    listTileTheme: ListTileThemeData(
+        iconColor: p.ink2,
+        textColor: p.ink,
+        shape: const RoundedRectangleBorder(borderRadius: md)),
+    filledButtonTheme:
+        FilledButtonThemeData(style: button(base.filledButtonTheme.style).copyWith(
+            backgroundColor: WidgetStateProperty.resolveWith(
+                (s) => s.contains(WidgetState.disabled) ? null : accent))),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+        style: button(base.outlinedButtonTheme.style).copyWith(
+            side: WidgetStatePropertyAll(edge),
+            foregroundColor: WidgetStateProperty.resolveWith(
+                (s) => s.contains(WidgetState.disabled) ? null : p.ink))),
+    textButtonTheme:
+        TextButtonThemeData(style: button(base.textButtonTheme.style)),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: accent, foregroundColor: C.white),
+    chipTheme: ChipThemeData(
+        backgroundColor: p.card2,
+        selectedColor: soft,
+        side: BorderSide.none,
+        shape: pill),
+    inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: p.card,
+        border: field(edge),
+        enabledBorder: field(edge),
+        focusedBorder: field(const BorderSide(color: health, width: 2))),
+    dialogTheme: DialogThemeData(
+        backgroundColor: p.card,
+        surfaceTintColor: const Color(0x00000000),
+        shape: const RoundedRectangleBorder(borderRadius: lg)),
+    bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: p.card,
+        modalBackgroundColor: p.card,
+        surfaceTintColor: const Color(0x00000000),
+        shape: sheet),
+    popupMenuTheme: PopupMenuThemeData(
+        color: p.card,
+        surfaceTintColor: const Color(0x00000000),
+        shape: RoundedRectangleBorder(borderRadius: md, side: edge)),
+    navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: p.card, indicatorColor: soft),
   );
 }

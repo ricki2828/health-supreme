@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../theme/supreme_theme.dart';
-import '../ui2/theme.dart' show P, kLedgerShadowCard;
+import '../ui2/theme.dart' show P;
 
 const _ink = Color(0xFF13101D), _lilac = Color(0xFFEFEAFF);
 const _cyan = Color(0xFF12799F), _amber = Color(0xFFBE8500);
@@ -98,7 +98,7 @@ class HsHealthAgeTile extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(SupremeShapes.heroPad),
             decoration: BoxDecoration(
-                color: P.of(context).card, borderRadius: BorderRadius.circular(20), boxShadow: kLedgerShadowCard),
+                color: P.of(context).card, borderRadius: BorderRadius.circular(20), boxShadow: P.of(context).cardEdge),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

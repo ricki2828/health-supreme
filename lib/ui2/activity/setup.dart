@@ -151,7 +151,7 @@ class _ActivitySetupState extends State<ActivitySetup> {
       // with no `host.onStart` (the design gallery preview) skips the draft
       // entirely, and without this the interval picked here would be
       // silently discarded in favour of 45/30/8.
-      builder: (_) => liveFor(widget.a,
+      builder: (_) => classicLook(liveFor(widget.a,
           private: private,
           weightKg: widget.weightKg,
           host: widget.host,
@@ -159,7 +159,7 @@ class _ActivitySetupState extends State<ActivitySetup> {
           intervalRestSec: interval ? _restSec : null,
           intervalRounds: interval ? _rounds : null,
           intervalBuzz: interval ? _buzz : null,
-          ghostId: _ghost?.id),
+          ghostId: _ghost?.id)),
     ));
   }
 
@@ -171,8 +171,8 @@ class _ActivitySetupState extends State<ActivitySetup> {
     final a = d == null ? null : activityByName(d.activityKey);
     if (a == null) return;
     Navigator.of(context).pushReplacement(MaterialPageRoute(
-      builder: (_) => liveFor(a,
-          private: d!.private, weightKg: d.weightKg, host: widget.host),
+      builder: (_) => classicLook(liveFor(a,
+          private: d!.private, weightKg: d.weightKg, host: widget.host)),
     ));
   }
 
