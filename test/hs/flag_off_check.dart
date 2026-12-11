@@ -52,6 +52,13 @@ class _Nights extends HsSleepModel {
 }
 
 void main() {
+  test('Supreme ink stays legible on its darkest surface', () {
+    const p = P(false, supreme: true);
+    for (final ink in [p.ink, p.ink2, p.ink3, p.on(C.health)]) {
+      expect(P.contrast(ink, p.card2), greaterThanOrEqualTo(4.5));
+    }
+  });
+
   testWidgets('every pushed screen gets Supreme, the live screen does not', (t) async {
     late BuildContext pushed;
     final theme = buildTheme(Brightness.light);

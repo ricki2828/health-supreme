@@ -162,7 +162,7 @@ class P {
   Color get card => dark ? const Color(0xFF161921) : C.white;
   Color get card2 => supreme ? const Color(0xFFECEAE2) : dark ? const Color(0xFF1E222D) : kHsDarkOnly ? const Color(0xFFECEDF1) : C.n100;
   Color get line => supreme ? const Color(0xFFE2DFD6) : dark ? const Color(0xFF2A2F3B) : kHsDarkOnly ? const Color(0xFFE1E3E8) : C.n200;
-  Color get track => supreme ? const Color(0xFFECEAE2) : dark ? const Color(0xFF2A2F3B) : kHsDarkOnly ? const Color(0xFFE1E3E8) : C.n200;
+  Color get track => supreme ? const Color(0xFFE2DFD6) : dark ? const Color(0xFF2A2F3B) : kHsDarkOnly ? const Color(0xFFE1E3E8) : C.n200;
 
   /// The colour an elevated surface casts. Black in the dark theme: a navy
   /// shadow is lighter than the dark page and reads as a glow, not a shadow.
@@ -658,6 +658,14 @@ ThemeData _supreme(ThemeData base, P p) {
       borderRadius: const BorderRadius.all(Radius.circular(R.md)), borderSide: side);
   return base.copyWith(
     extensions: const [SupremeSkin()],
+    timePickerTheme: base.timePickerTheme.copyWith(
+        backgroundColor: p.card,
+        dialBackgroundColor: p.card2,
+        hourMinuteColor: _picked(p.ink, p.card2),
+        dayPeriodColor: _picked(p.ink, p.card2),
+        dayPeriodBorderSide: BorderSide(color: p.card2)),
+    datePickerTheme: base.datePickerTheme
+        .copyWith(backgroundColor: p.card, headerBackgroundColor: p.card),
     colorScheme: scheme,
     scaffoldBackgroundColor: p.bg,
     canvasColor: p.bg,
@@ -708,8 +716,8 @@ ThemeData _supreme(ThemeData base, P p) {
         surfaceTintColor: const Color(0x00000000),
         shape: const RoundedRectangleBorder(borderRadius: lg)),
     bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: p.bg,
-        modalBackgroundColor: p.bg,
+        backgroundColor: p.card,
+        modalBackgroundColor: p.card,
         surfaceTintColor: const Color(0x00000000),
         shape: sheet),
     popupMenuTheme: PopupMenuThemeData(
