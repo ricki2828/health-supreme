@@ -732,7 +732,12 @@ ThemeData _supreme(ThemeData base, P p) {
     dialogTheme: DialogThemeData(
         backgroundColor: p.card,
         surfaceTintColor: const Color(0x00000000),
-        shape: const RoundedRectangleBorder(borderRadius: lg)),
+        shape: const RoundedRectangleBorder(borderRadius: lg),
+        // Dialogs that name no style of their own (rename, reset, the
+        // settings confirms) take the app's heading and body type, not
+        // Material's regular-weight headline.
+        titleTextStyle: F.head.copyWith(color: p.ink),
+        contentTextStyle: F.body.copyWith(color: p.ink2)),
     bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: p.card,
         modalBackgroundColor: p.card,

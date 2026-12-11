@@ -756,7 +756,7 @@ class PairSensorView extends StatelessWidget {
               enabledBorder:
                   UnderlineInputBorder(borderSide: BorderSide(color: p.line)),
               focusedBorder: UnderlineInputBorder(
-                  borderSide: BorderSide(color: p.on(C.green))),
+                  borderSide: BorderSide(color: p.on(p.control(C.green)))),
             ),
             ),
           ],
