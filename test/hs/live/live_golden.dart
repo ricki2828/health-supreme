@@ -3,7 +3,8 @@
 //   goldens/<name>.txt  geometry (every text, icon, box and tap target). Made
 //                       on main and compared as is: layout did not move.
 //   goldens/<name>.png  pixels.
-// Rendered on CI from main at 08ab27c9.
+// The .txt files were rendered on CI from main at 08ab27c9; the .png files are
+// this look's own.
 // CI compares and never rewrites them (this folder is outside the
 // *_golden.dart glob that does). Synthetic data only.
 import 'dart:io';
@@ -152,6 +153,16 @@ final _cases = <String, _Case>{
     ),
   ),
   'weight_dialog': _lifting((t) => _tap(t, find.text('Custom weight'))),
+  // The exercise picker sheet, opened from the empty strength screen.
+  'picker': _case(
+    () => liveFor(_lift),
+    act: (t) => _tap(
+      t,
+      find.byWidgetPredicate(
+        (w) => w is Pressable && w.semanticLabel == 'Choose exercise',
+      ),
+    ),
+  ),
   'set_dialog': _lifting((t) => _tap(t, find.text('RPE 7'))),
   'swim': _case(
     () => _measuredArch(Arch.laps),
