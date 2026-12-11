@@ -10,6 +10,7 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../ui2/profile/profile.dart' show SetRow, goto, settingsGroup;
+import '../ui2/grammar.dart' show dialogTitle;
 import '../ui2/theme.dart';
 import 'caps_text.dart';
 import 'collector.dart';
@@ -92,7 +93,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
     final yes = await showDialog<bool>(
       context: c,
       builder: (d) => AlertDialog(
-        title: const Text('Switch off?'),
+        title: dialogTitle(d, Text('Switch off?')),
         scrollable: true,
         content: const Column(
             mainAxisSize: MainAxisSize.min,

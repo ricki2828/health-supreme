@@ -221,7 +221,7 @@ class _StepCalibrationScreenState extends State<StepCalibrationScreen> {
     final out = await showDialog<int>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(l?.stepCalHowManyCounted ?? 'How many steps did you count?'),
+        title: dialogTitle(c, Text(l?.stepCalHowManyCounted ?? 'How many steps did you count?')),
         content: TextField(
           controller: ctrl,
           autofocus: true,

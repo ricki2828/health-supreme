@@ -2236,7 +2236,7 @@ class Observation extends StatelessWidget {
         padding: const EdgeInsets.all(S.x4),
         decoration: BoxDecoration(
           color: p.card,
-          borderRadius: R.rLg,
+          borderRadius: p.supreme ? R.rCard : R.rLg,
           border: Border(left: BorderSide(color: ink, width: 3)),
           boxShadow: p.el(1),
         ),
@@ -2413,6 +2413,14 @@ void sayImplausible(BuildContext c, List<String> fields) {
   );
 }
 
+/// A dialog's title in the app's heading type. Material's own is a
+/// regular-weight headline; a theme-level style would also reach the live
+/// screen's dialogs, so each non-live dialog names it here.
+Widget dialogTitle(BuildContext c, Widget title) => DefaultTextStyle.merge(
+  style: F.head.copyWith(color: P.of(c).ink),
+  child: title,
+);
+
 /// The one destructive confirm. Names what goes and what stays, and there is
 /// no undo behind any caller of it.
 ///
@@ -2429,7 +2437,7 @@ Future<bool> confirmRemove(
     context: c,
     sheetAnimationStyle: sheetMotion(c),
     backgroundColor: P.of(c).card,
-    shape: const RoundedRectangleBorder(
+    shape: P.of(c).supreme ? null : const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(R.xxl)),
     ),
     builder: (s) => SafeArea(

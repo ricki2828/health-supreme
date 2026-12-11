@@ -756,7 +756,7 @@ class PairSensorView extends StatelessWidget {
               enabledBorder:
                   UnderlineInputBorder(borderSide: BorderSide(color: p.line)),
               focusedBorder: UnderlineInputBorder(
-                  borderSide: BorderSide(color: p.on(C.green))),
+                  borderSide: BorderSide(color: p.on(p.control(C.green)))),
             ),
             ),
           ],
@@ -823,7 +823,7 @@ class PairSensorView extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: c,
       builder: (d) => AlertDialog(
-        title: Text(l?.devicesForgetSensor(name) ?? 'Forget $name?'),
+        title: dialogTitle(d, Text(l?.devicesForgetSensor(name) ?? 'Forget $name?')),
         content: Text(
           withIosUninstallWarning(c, l?.devicesForgetSensorBody ??
               'It stops being used in workouts and has to be paired again. Everything already saved on this phone stays.'),

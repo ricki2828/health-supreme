@@ -425,7 +425,7 @@ class AlarmScreenView extends StatelessWidget {
     final picked = await showDialog<int>(
       context: c,
       builder: (ctx) => SimpleDialog(
-        title: Text(uiText(ctx, 'Smart wake window')),
+        title: dialogTitle(ctx, Text(uiText(ctx, 'Smart wake window'))),
         children: [0, 15, 30, 45]
             .map(
               (m) => SimpleDialogOption(

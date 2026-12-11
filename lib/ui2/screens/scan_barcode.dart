@@ -22,7 +22,7 @@ Future<String?> scanBarcode(BuildContext c) => showModalBottomSheet<String>(
       isScrollControlled: true,
       sheetAnimationStyle: sheetMotion(c),
       backgroundColor: P.of(c).card,
-      shape: const RoundedRectangleBorder(
+      shape: P.of(c).supreme ? null : const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(R.xxl)),
       ),
       builder: (_) => const _ScanSheet(),

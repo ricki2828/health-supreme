@@ -274,7 +274,7 @@ class _LogWorkoutState extends State<LogWorkout> {
       isScrollControlled: true,
       sheetAnimationStyle: sheetMotion(context),
       backgroundColor: P.of(context).card,
-      shape: const RoundedRectangleBorder(borderRadius: R.rXl),
+      shape: P.of(context).supreme ? null : const RoundedRectangleBorder(borderRadius: R.rXl),
       builder: (_) => const _TypeSheet(),
     );
     if (picked != null) setState(() => _activity = picked);

@@ -2894,6 +2894,8 @@ class _ActivitySummaryState extends State<ActivitySummary> {
   Widget _setRow(P p, int n, LoggedSet s,
       [String? exerciseKey, int? setIndexInExercise]) {
     final l = AppLocalizations.of(context);
+    // Lavender under Supreme, like the strength controls on the live screen.
+    final set = p.supreme ? C.health : C.purple;
     return Pressable(
       onTap: () => _editSet(s, n, exerciseKey, setIndexInExercise),
       child: Padding(
@@ -2904,8 +2906,8 @@ class _ActivitySummaryState extends State<ActivitySummary> {
             height: 24,
             alignment: Alignment.center,
             decoration:
-                BoxDecoration(color: p.wash(C.purple), borderRadius: R.rSm),
-            child: Text('$n', style: F.over.copyWith(color: p.on(C.purple))),
+                BoxDecoration(color: p.wash(set), borderRadius: R.rSm),
+            child: Text('$n', style: F.over.copyWith(color: p.on(set))),
           ),
           const SizedBox(width: S.x3),
           Expanded(

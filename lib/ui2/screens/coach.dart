@@ -1261,7 +1261,7 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
         context: context,
         sheetAnimationStyle: sheetMotion(context),
         backgroundColor: P.of(context).card,
-        shape: const RoundedRectangleBorder(
+        shape: P.of(context).supreme ? null : const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(R.xxl)),
         ),
         builder: (s) => SafeArea(
@@ -1793,7 +1793,7 @@ Future<bool> confirmChatGptTerms(BuildContext context) async {
     isScrollControlled: true,
     sheetAnimationStyle: sheetMotion(context),
     backgroundColor: P.of(context).card,
-    shape: const RoundedRectangleBorder(
+    shape: P.of(context).supreme ? null : const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(R.xxl)),
     ),
     builder: (s) => SafeArea(

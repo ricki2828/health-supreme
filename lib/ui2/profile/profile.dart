@@ -155,7 +155,8 @@ void openProfile(BuildContext c) => goto(c, const ProfileHome());
 /// export or settings.
 class ProfileAvatar extends StatelessWidget {
   /// The tab's own accent, so the avatar reads as part of the header it sits
-  /// in.
+  /// in. Under Supreme Sleep (indigo) takes the Health lavender and Health
+  /// (blue) the Body blue, so the two stay apart; Home and Move keep theirs.
   final Color accent;
   const ProfileAvatar({super.key, this.accent = C.domHome});
 
@@ -177,7 +178,7 @@ class ProfileAvatar extends StatelessWidget {
         width: 40,
         height: 40,
         alignment: Alignment.center,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: p.fill(p.chrome(accent))),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: p.fill(p.supreme && accent == C.domHealth ? C.body : p.chrome(accent))),
         child: initial.isEmpty
             ? Icon(LucideIcons.user, size: 18, color: p.inkOnFill)
             : ExcludeSemantics(

@@ -1883,7 +1883,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
       context: c,
       builder: (dc) => StatefulBuilder(
         builder: (dc, setLocal) => AlertDialog(
-          title: Text(loc?.healthAddAResult ?? 'Add a result'),
+          title: dialogTitle(dc, Text(loc?.healthAddAResult ?? 'Add a result')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,

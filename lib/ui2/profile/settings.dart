@@ -567,7 +567,7 @@ Future<void> _toggleHealthShare(BuildContext c, AppState app) async {
     await showDialog<void>(
       context: c,
       builder: (d) => AlertDialog(
-        title: Text(l?.settingsHealthShareOffTitle ?? 'Contribution off'),
+        title: dialogTitle(d, Text(l?.settingsHealthShareOffTitle ?? 'Contribution off')),
         content: Text(
           last == null
               ? (l?.settingsHealthShareOffNeverUploaded ??
@@ -601,9 +601,9 @@ Future<void> _toggleHealthShare(BuildContext c, AppState app) async {
   final ok = await showDialog<bool>(
     context: c,
     builder: (d) => AlertDialog(
-      title: Text(
+      title: dialogTitle(d, Text(
         l?.settingsHealthShareOnTitle ?? 'Contribute your health data?',
-      ),
+      )),
       content: Text(
         l?.settingsHealthShareOnBody ??
             'Once a day, on Wi-Fi and while charging, a compressed copy of your '
@@ -633,7 +633,7 @@ Future<void> _confirmReset(BuildContext c, AppState app) async {
   final ok = await showDialog<bool>(
     context: c,
     builder: (d) => AlertDialog(
-      title: Text(l?.settingsResetTitle ?? 'Delete everything?'),
+      title: dialogTitle(d, Text(l?.settingsResetTitle ?? 'Delete everything?')),
       // Enumerated, because the previous wording ("every measured day, session
       // and profile field") was false in about twenty places: it deleted the
       // derived days and left the labs, the meals, the doses, the breathing
