@@ -114,6 +114,50 @@ void main() {
     );
   });
 
+  testWidgets('clearing the zones resting HR saves "none", not a blank that '
+      'lets the profile resting HR back in', (t) async {
+    t.view.physicalSize = const Size(360 * 2, 2400 * 2);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final app = _Spy()..record = true;
+    addTearDown(app.dispose);
+    await t.pumpWidget(
+      _host(
+        app,
+        const ZonesDetail(
+          data: ZonesData(
+            source: 'reserve',
+            maxSource: 'typed',
+            maxHr: 188,
+            typedMaxHr: 188,
+            method: 'reserve',
+            appliedMethod: 'reserve',
+            restingHr: 54,
+            typedRestingHr: 54,
+            zones: [
+              (zone: 1, name: 'Warm-up', lo: 108, hi: 134),
+              (zone: 2, name: 'Easy', lo: 134, hi: 148),
+              (zone: 3, name: 'Aerobic', lo: 148, hi: 161),
+              (zone: 4, name: 'Threshold', lo: 161, hi: 175),
+              (zone: 5, name: 'Max effort', lo: 175, hi: 188),
+            ],
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    final rest = find.byKey(const ValueKey('zones-resting-hr'));
+    await t.ensureVisible(rest);
+    await t.tap(rest);
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(EditableText), '');
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    expect(app.zoneSaves, [
+      {'zone_resting_hr': 0},
+    ]);
+  });
+
   testWidgets('a held-back observed max is taken as the max in one tap', (
     t,
   ) async {

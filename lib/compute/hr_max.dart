@@ -90,8 +90,12 @@ class HrZoneSettings {
     // The zones' own resting HR (typed on the zones screen), else a resting
     // HR already on the profile. Kept apart from `resting_hr` so typing one
     // for zones does not also move strain and calories, which read that.
-    final rest =
-        ((p?['zone_resting_hr'] ?? p?['resting_hr']) as num?)?.round();
+    // A zones resting HR the user cleared is saved as 0 ("none") and stays
+    // blank: the profile's resting HR does not come back in its place.
+    final zoneRest = p?['zone_resting_hr'] as num?;
+    final rest = zoneRest != null
+        ? (zoneRest > 0 ? zoneRest.round() : null)
+        : (p?['resting_hr'] as num?)?.round();
     // Saved before there was a method: bounds alone meant "use my zones".
     final method = hrZoneMethodFromKey(p?['hr_zone_method']) ??
         (bounds != null ? HrZoneMethod.custom : HrZoneMethod.percentMax);
@@ -270,7 +274,10 @@ MaxHrResolution resolveMaxHr({
   if (obs == null || obs <= base) {
     return MaxHrResolution(maxHr: base, source: baseSource, base: base);
   }
-  // Run's ObservedMaxHrGuard thresholds.
+  // Run's ObservedMaxHrGuard thresholds. Deliberate difference from Run,
+  // like zone 0 below the floor: Run keeps an accepted value in guard state;
+  // Health keeps none. Accepting ("Use N as my max" on the zones screen)
+  // saves N as the typed max, and the guard then measures against that.
   final held = obs > 220 ||
       (typedMaxHr != null
           ? obs > base + 15

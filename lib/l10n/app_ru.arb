@@ -9584,5 +9584,14 @@
         "type": "int"
       }
     }
-  }
+  },
+  "activityZonesMaxHrUseHeld": "Взять {bpm} как мой максимум",
+  "@activityZonesMaxHrUseHeld": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "dayStrainInputsZoneSettingsNote": "Полоса зон следует вашим настройкам зон пульса. Нагрузка — нет, поэтому уже показанные значения нагрузки не меняются."
 }

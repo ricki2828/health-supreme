@@ -4187,5 +4187,14 @@
   "activityZonesAnchorObservedMax": "D’après la fréquence la plus haute que nous ayons vue ({maxHr} bpm), au-dessus de celle que vous avez saisie ou que donne votre âge.",
   "activityZonesAnchorReserve": "D’après votre fréquence au repos ({restingHr}) et max ({maxHr}) : les zones commencent à 40, 60, 70, 80 et 90 % de l’écart, ajoutés à votre repos.",
   "activityZonesAnchorCustom": "Définies par vous.",
-  "dayStrainZoneFootnoteReserve": "Les limites des zones couvrent l’écart entre votre fréquence au repos et votre max ({maxHr} bpm)."
+  "dayStrainZoneFootnoteReserve": "Les limites des zones couvrent l’écart entre votre fréquence au repos et votre max ({maxHr} bpm).",
+  "activityZonesMaxHrUseHeld": "Utiliser {bpm} comme mon max",
+  "@activityZonesMaxHrUseHeld": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "dayStrainInputsZoneSettingsNote": "La barre des zones suit vos réglages de zones cardiaques. L’effort ne les suit pas : les scores déjà affichés restent les mêmes."
 }

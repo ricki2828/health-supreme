@@ -19044,5 +19044,18 @@
         "type": "int"
       }
     }
+  },
+  "activityZonesMaxHrUseHeld": "Use {bpm} as my max",
+  "@activityZonesMaxHrUseHeld": {
+    "description": "Zones screen: one tap to take a held-back observed max as the max heart rate",
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "dayStrainInputsZoneSettingsNote": "The zone bar uses your heart-rate zone settings. Strain does not, so the strain scores you have already seen stay the same.",
+  "@dayStrainInputsZoneSettingsNote": {
+    "description": "Day strain inputs: the zone bar follows the user's zone settings (typed max, reserve or custom), strain does not"
   }
 }

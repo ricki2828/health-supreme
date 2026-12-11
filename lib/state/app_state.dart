@@ -1510,10 +1510,17 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  /// Save a change to the heart-rate zone settings. (Fail-first stub: saves
-  /// only; the next commit re-derives the open days.)
+  /// Save a change to the heart-rate zone settings (typed max, method, zones
+  /// resting HR, custom bounds) and re-derive the days still open, so the
+  /// Strain card's zone bar follows at once. Finalized days keep the zones
+  /// they were scored with, as with a weighing ([adoptWeighing]).
   Future<void> updateZoneSettings(Map<String, dynamic> fields) async {
     await updateProfile(fields);
+    final open = await LocalDb.recentDayResultsMeta(14);
+    await rederiveDays({
+      for (final r in open)
+        if (r['finalized'] != 1) r['day_id'] as String,
+    });
   }
 
   /// Merge + persist local profile fields. Returns the updated map. Replaces the

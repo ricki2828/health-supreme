@@ -4187,5 +4187,14 @@
   "activityZonesAnchorObservedMax": "Aus dem höchsten Puls, den wir gesehen haben ({maxHr} bpm) – er liegt über deinem eingegebenen oder altersbasierten Maximum.",
   "activityZonesAnchorReserve": "Aus deinem Ruhepuls ({restingHr}) und Maximalpuls ({maxHr}): Die Zonen beginnen bei 40, 60, 70, 80 und 90 % des Abstands, auf den Ruhepuls addiert.",
   "activityZonesAnchorCustom": "Von dir festgelegt.",
-  "dayStrainZoneFootnoteReserve": "Die Zonengrenzen spannen sich zwischen deinem Ruhepuls und deinem Maximalpuls ({maxHr} bpm)."
+  "dayStrainZoneFootnoteReserve": "Die Zonengrenzen spannen sich zwischen deinem Ruhepuls und deinem Maximalpuls ({maxHr} bpm).",
+  "activityZonesMaxHrUseHeld": "{bpm} als meinen Maximalpuls nehmen",
+  "@activityZonesMaxHrUseHeld": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "dayStrainInputsZoneSettingsNote": "Die Zonenleiste folgt deinen Einstellungen für Herzfrequenzzonen. Die Belastung nicht, daher bleiben die Werte, die du schon gesehen hast, gleich."
 }

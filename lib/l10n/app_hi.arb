@@ -4187,5 +4187,14 @@
   "activityZonesAnchorObservedMax": "हमने जो सबसे ऊँची हृदय गति देखी ({maxHr} bpm) उससे, जो आपकी लिखी या उम्र से मिली अधिकतम से ऊपर है।",
   "activityZonesAnchorReserve": "आपकी आराम की हृदय गति ({restingHr}) और अधिकतम ({maxHr}) से: ज़ोन दोनों के अंतर के 40, 60, 70, 80 और 90 % पर शुरू होते हैं, आराम की दर में जोड़कर।",
   "activityZonesAnchorCustom": "आपने तय किए।",
-  "dayStrainZoneFootnoteReserve": "ज़ोन की सीमाएँ आपकी आराम की हृदय गति और अधिकतम ({maxHr} bpm) के बीच फैली हैं।"
+  "dayStrainZoneFootnoteReserve": "ज़ोन की सीमाएँ आपकी आराम की हृदय गति और अधिकतम ({maxHr} bpm) के बीच फैली हैं।",
+  "activityZonesMaxHrUseHeld": "{bpm} को मेरी अधिकतम दर बनाएँ",
+  "@activityZonesMaxHrUseHeld": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "dayStrainInputsZoneSettingsNote": "ज़ोन बार आपकी हृदय गति ज़ोन सेटिंग से चलता है। स्ट्रेन नहीं, इसलिए जो स्ट्रेन स्कोर आप देख चुके हैं वे वही रहते हैं।"
 }

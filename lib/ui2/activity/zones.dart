@@ -334,7 +334,7 @@ class _ZonesDetailState extends State<ZonesDetail> {
     }
     final allBlank = typed.every((t) => t.blank);
     if (allBlank) {
-      await app.updateProfile({
+      await app.updateZoneSettings({
         'hr_zone_bounds': null,
         'hr_zone_method': hrZoneMethodKey(HrZoneMethod.percentMax),
       });
@@ -362,7 +362,7 @@ class _ZonesDetailState extends State<ZonesDetail> {
       }
       return;
     }
-    await app.updateProfile({
+    await app.updateZoneSettings({
       'hr_zone_bounds': vals,
       'hr_zone_method': hrZoneMethodKey(HrZoneMethod.custom),
     });
@@ -494,7 +494,12 @@ class _ZonesDetailState extends State<ZonesDetail> {
           'Between 120 and 220 bpm. Nothing was saved.');
       return;
     }
-    await app.updateProfile({'max_hr': t.value?.round()});
+    await app.updateZoneSettings({'max_hr': t.value?.round()});
+    if (mounted) await _load();
+  }
+
+  Future<void> _useHeld(BuildContext c, int held) async {
+    await c.read<AppState>().updateZoneSettings({'max_hr': held});
     if (mounted) await _load();
   }
 
@@ -516,8 +521,9 @@ class _ZonesDetailState extends State<ZonesDetail> {
           'Between 30 and 120 bpm. Nothing was saved.');
       return;
     }
-    // Its own key: `resting_hr` also prices strain and calories.
-    await app.updateProfile({'zone_resting_hr': t.value?.round()});
+    // Its own key: `resting_hr` also prices strain and calories. Blank saves
+    // 0, "none", so the profile's resting HR does not slip back in.
+    await app.updateZoneSettings({'zone_resting_hr': t.value?.round() ?? 0});
     if (mounted) await _load();
   }
 
@@ -528,7 +534,7 @@ class _ZonesDetailState extends State<ZonesDetail> {
       await _editManualZones(c, d);
       return;
     }
-    await app.updateProfile({'hr_zone_method': hrZoneMethodKey(m)});
+    await app.updateZoneSettings({'hr_zone_method': hrZoneMethodKey(m)});
     if (mounted) await _load();
   }
 
@@ -570,6 +576,21 @@ class _ZonesDetailState extends State<ZonesDetail> {
                       'without asking: type it as your max if it is real.',
               style: F.cap.copyWith(color: p.ink3, height: 1.5),
             ),
+            // Run's "accept": the seen value becomes the typed max.
+            if (MaxHrRules.validTyped(held))
+              Pressable(
+                onTap: () => _useHeld(c, held),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: S.x2),
+                  child: Text(
+                    l?.activityZonesMaxHrUseHeld(held) ??
+                        'Use $held as my max',
+                    key: const ValueKey('zones-max-hr-use-held'),
+                    style: F.body.copyWith(
+                        color: _accent(p), fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
           ],
           const SizedBox(height: S.x2),
           Pressable(

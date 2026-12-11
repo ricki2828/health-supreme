@@ -488,8 +488,12 @@ class _DayStrainDetailState extends State<DayStrainDetail> {
           if (max != null &&
               d.zoneSource != null &&
               zonesAreMeasured(d.zoneSource))
-            l?.dayStrainInputsMeasuredCeilingNote ??
-                'The zone bar uses your measured maximum. Strain does not, so the strain scores you have already seen stay the same.',
+            d.zoneSource == 'observed' || d.zoneSource == 'karvonen'
+                ? (l?.dayStrainInputsMeasuredCeilingNote ??
+                    'The zone bar uses your measured maximum. Strain does not, so the strain scores you have already seen stay the same.')
+                // Typed, reserve, custom: the user's settings, not a measurement.
+                : (l?.dayStrainInputsZoneSettingsNote ??
+                    'The zone bar uses your heart-rate zone settings. Strain does not, so the strain scores you have already seen stay the same.'),
           l?.dayStrainInputsRhrAnchor ??
               'The other anchor is your resting heart rate from the night before, '
                   'so a night the band missed moves the whole day.',

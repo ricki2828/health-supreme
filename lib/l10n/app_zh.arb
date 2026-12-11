@@ -4187,5 +4187,14 @@
   "activityZonesAnchorObservedMax": "基于我们见过的最高心率({maxHr} bpm),它高于你输入的或按年龄得出的最大心率。",
   "activityZonesAnchorReserve": "基于你的静息心率({restingHr})和最大心率({maxHr}):各区间从两者差值的 40、60、70、80 和 90 % 开始,再加上静息心率。",
   "activityZonesAnchorCustom": "由你设定。",
-  "dayStrainZoneFootnoteReserve": "区间边界覆盖你的静息心率与最大心率({maxHr} bpm)之间的范围。"
+  "dayStrainZoneFootnoteReserve": "区间边界覆盖你的静息心率与最大心率({maxHr} bpm)之间的范围。",
+  "activityZonesMaxHrUseHeld": "把 {bpm} 设为我的最大心率",
+  "@activityZonesMaxHrUseHeld": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "dayStrainInputsZoneSettingsNote": "区间条按你的心率区间设置计算。负荷不按这个计算,所以你已看到的负荷分数保持不变。"
 }
