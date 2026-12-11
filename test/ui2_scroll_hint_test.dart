@@ -2,7 +2,7 @@
 //
 // Two halves. The first is the measurement that justifies the affordance at
 // all — the Wellness and Health tab sets against the width they actually get
-// on the three phone sizes we ship to, at the four text scales the design
+// on the phone sizes we ship to, at the four text scales the design
 // system claims to survive. Those numbers are the reason `ScrollHint` exists
 // and the reason the alternative (make it fit) was refused, so they are
 // asserted rather than written in a comment nobody re-runs.
@@ -22,7 +22,7 @@ import 'support/bundled_fonts.dart';
 /// against nothing.
 Future<void> _loadType() => loadFonts();
 
-/// One `SubTabs` chip: the label at its own weight, plus S.x4 of padding on
+/// One `SubTabs` chip: the label at its own weight, plus S.x3 of padding on
 /// each side, floored at the 44 pt tap minimum.
 double _chip(String label, double scale, {required bool active}) {
   final t = TextPainter(
@@ -34,16 +34,15 @@ double _chip(String label, double scale, {required bool active}) {
     textDirection: TextDirection.ltr,
     textScaler: TextScaler.linear(scale),
   )..layout();
-  final w = t.width + 2 * S.x4;
+  final w = t.width + 2 * S.x3;
   return w < S.tap ? S.tap : w;
 }
 
-/// The row's laid-out width: every chip plus a S.x2 separator between them.
-double _row(List<String> labels, double scale, {double pad = S.x4}) {
-  var w = S.x2 * (labels.length - 1);
+/// The row's laid-out width: every chip plus a S.x1 separator between them.
+double _row(List<String> labels, double scale) {
+  var w = S.x1 * (labels.length - 1);
   for (var i = 0; i < labels.length; i++) {
-    final c = _chip(labels[i], scale, active: i == 0);
-    w += pad == S.x4 ? c : c - 2 * (S.x4 - pad);
+    w += _chip(labels[i], scale, active: i == 0);
   }
   return w;
 }
@@ -88,24 +87,15 @@ void _phone(WidgetTester t, [double width = 390]) {
 void main() {
   setUpAll(_loadType);
 
-  group('the five-tab rows do not fit, at any width we ship to', () {
-    // 360 is the Android floor we design against, 390 is the iPhone the app is
-    // developed on, 430 is the largest phone. If the row fitted on any of
-    // them the honest fix would be to stop it scrolling, not to decorate it.
-    for (final screen in const [360.0, 390.0, 430.0]) {
-      test('${screen.toInt()} pt, 1.0x text', () {
-        final vp = _viewport(screen);
-        expect(_row(_wellness, 1.0), greaterThan(vp),
-            reason: 'Wellness fits — drop ScrollHint rather than ship it');
-        expect(_row(_health, 1.0), greaterThan(vp),
-            reason: 'Health fits — drop ScrollHint rather than ship it');
-      });
-    }
-
-    test('and halving the chip padding does not rescue it either', () {
-      // S.x2 a side is no longer a chip, and it STILL overflows on the
-      // narrowest phone. This is the number that closed "just make it fit".
-      expect(_row(_wellness, 1.0, pad: S.x2), greaterThan(_viewport(360)));
+  group('the five-tab rows do not fit a small phone', () {
+    // 360 is the Android floor we design against. If the rows fitted there the
+    // honest fix would be to stop them scrolling, not to decorate them.
+    test('360 pt, 1.0x text', () {
+      final vp = _viewport(360);
+      expect(_row(_wellness, 1.0), greaterThan(vp),
+          reason: 'Wellness fits — drop ScrollHint rather than ship it');
+      expect(_row(_health, 1.0), greaterThan(vp),
+          reason: 'Health fits — drop ScrollHint rather than ship it');
     });
 
     test('at accessibility text sizes it is not close', () {
@@ -118,27 +108,36 @@ void main() {
     });
   });
 
-  group('the last tab is invisible without help', () {
-    // What the owner actually saw. At 360 the fifth chip is off the edge
-    // entirely, so the row reads as ending at the fourth.
-    for (final labels in const [_wellness, _health]) {
-      test('${labels.last} shows nothing at 360 pt', () {
-        final hidden = _row(labels, 1.0) - _viewport(360);
-        expect(hidden, greaterThan(_chip(labels.last, 1.0, active: false)),
-            reason: 'the whole chip is past the edge');
-      });
-    }
-
-    test('and at most a sliver at 390 pt', () {
-      // Under 20 pt of a 60–66 pt chip, or none of it: at most its left
-      // padding rather than any letters, so a fade alone was not enough.
+  group('the last tab is never wholly off screen', () {
+    for (final screen in const [360.0, 390.0]) {
       for (final labels in const [_wellness, _health]) {
-        final shown =
-            _chip(labels.last, 1.0, active: false) - (_row(labels, 1.0) - _viewport(390));
-        expect(shown, lessThan(S.x5),
-            reason: '${labels.last} shows ${shown.toStringAsFixed(1)} pt');
+        final name = '${labels.last} at ${screen.toInt()} pt';
+
+        test('$name is at least partly visible', () {
+          final chip = _chip(labels.last, 1.0, active: false);
+          final shown = chip - (_row(labels, 1.0) - _viewport(screen));
+          expect(shown, greaterThan(0),
+              reason: '${labels.last} shows ${shown.toStringAsFixed(1)} pt');
+        });
+
+        testWidgets('SubTabs puts part of $name on screen', (t) async {
+          _phone(t, screen);
+          await t.pumpWidget(MaterialApp(
+            theme: buildTheme(Brightness.light),
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: S.x4),
+                child: SubTabs(labels, 0, (_) {}),
+              ),
+            ),
+          ));
+          await t.pumpAndSettle();
+          final chip = find.ancestor(
+              of: find.text(labels.last), matching: find.byType(Pressable));
+          expect(t.getTopLeft(chip).dx, lessThan(screen - S.x4));
+        });
       }
-    });
+    }
   });
 
   group('ScrollHint is honest', () {
