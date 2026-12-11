@@ -2624,6 +2624,19 @@ class _LiveFlowState extends State<LiveFlow>
         final p = P.of(ctx);
         final l = AppLocalizations.of(ctx);
         final f = widget.feed?.call() ?? LiveFeed.none;
+        final previous = BigButton(
+            minHeight: _buttonHeight,
+            l?.activityLivePreviousLabel ?? 'Previous',
+            icon: LucideIcons.chevronLeft,
+            color: C.teal,
+            soft: true,
+            onTap: () => _go(pose - 1));
+        final next = BigButton(
+            minHeight: _buttonHeight,
+            l?.activityLiveNextPose ?? 'Next pose',
+            icon: LucideIcons.chevronRight,
+            color: C.teal,
+            onTap: () => _go(pose + 1));
         return Column(children: [
           const SizedBox(height: S.x4),
           bigNum(p, clock(elapsed), ''),
@@ -2676,26 +2689,17 @@ class _LiveFlowState extends State<LiveFlow>
             ]),
           ),
           const SizedBox(height: S.x4),
-          Row(children: [
-            Expanded(
-              child: BigButton(
-                  minHeight: _buttonHeight,
-                  l?.activityLivePreviousLabel ?? 'Previous',
-                  icon: LucideIcons.chevronLeft,
-                  color: C.teal,
-                  soft: true,
-                  onTap: () => _go(pose - 1)),
-            ),
-            const SizedBox(width: S.x3),
-            Expanded(
-              child: BigButton(
-                  minHeight: _buttonHeight,
-                  l?.activityLiveNextPose ?? 'Next pose',
-                  icon: LucideIcons.chevronRight,
-                  color: C.teal,
-                  onTap: () => _go(pose + 1)),
-            ),
-          ]),
+          // Side by side, until large text would break "Previous" in half.
+          if (MediaQuery.textScalerOf(ctx).scale(1) > 1.15) ...[
+            previous,
+            const SizedBox(height: S.x3),
+            next,
+          ] else
+            Row(children: [
+              Expanded(child: previous),
+              const SizedBox(width: S.x3),
+              Expanded(child: next),
+            ]),
           const SizedBox(height: S.x5),
           Row(
             children: List.generate(

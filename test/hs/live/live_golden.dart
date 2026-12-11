@@ -2,10 +2,11 @@
 // and edges only, so every state has two baselines:
 //   goldens/<name>.txt  geometry (every text, icon, box and tap target).
 //   goldens/<name>.png  pixels, this look's own.
-// The .txt files were rendered on CI from main at 08ab27c9, so layout did not
-// move, except where a later fix moved it on purpose: flow (pose text out of
-// the breath ring) and, at text 1.3 only, strength, strength_rest,
-// weight_dialog and set_dialog (bodyweight row wraps, rest ring grows).
+// Only the .txt files were rendered on CI from main at 08ab27c9 (layout did not
+// move). Later fixes moved some on purpose, so those come from this branch:
+// flow (both sizes: pose text out of the breath ring) and, at text 1.3 only,
+// strength, strength_rest, weight_dialog and set_dialog (bodyweight row wraps,
+// rest ring grows, pose buttons stack on flow).
 // CI compares and never rewrites them (this folder is outside the
 // *_golden.dart glob that does). Synthetic data only.
 import 'dart:io';
