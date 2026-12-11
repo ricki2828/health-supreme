@@ -353,7 +353,9 @@ class _Quick extends StatelessWidget {
                 border: Border.all(color: p.line),
               )
             : BoxDecoration(
-                color: p.card, borderRadius: R.rLg, boxShadow: p.el(1)),
+                color: p.card,
+                borderRadius: p.supreme ? R.rCard : R.rLg,
+                boxShadow: p.el(1)),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Container(
             width: 38,

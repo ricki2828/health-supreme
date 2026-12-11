@@ -288,7 +288,7 @@ class _CycleTabState extends State<CycleTab> with RevisionReload {
       context: context,
       sheetAnimationStyle: sheetMotion(context),
       backgroundColor: p.card,
-      shape: const RoundedRectangleBorder(borderRadius: R.rXl),
+      shape: p.supreme ? null : const RoundedRectangleBorder(borderRadius: R.rXl),
       builder: (c) => SafeArea(
         child: ListView(
           shrinkWrap: true,

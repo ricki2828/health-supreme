@@ -21,7 +21,7 @@ Future<String?> showExercisePicker(
   isScrollControlled: true,
   sheetAnimationStyle: sheetMotion(context),
   backgroundColor: P.of(context).card,
-  shape: const RoundedRectangleBorder(borderRadius: R.rXl),
+  shape: P.of(context).supreme ? null : const RoundedRectangleBorder(borderRadius: R.rXl),
   builder: (_) => FractionallySizedBox(
     heightFactor: .92,
     child: _ExercisePicker(
@@ -162,7 +162,7 @@ class _ExercisePickerState extends State<_ExercisePicker> {
                         autofocus: false,
                         onChanged: (value) => setState(() => query = value),
                         style: F.body.copyWith(color: p.ink),
-                        cursorColor: p.on(C.purple),
+                        cursorColor: p.on((p.supreme ? C.health : C.purple)),
                         decoration: InputDecoration.collapsed(
                           hintText:
                               l?.activityExercisePickerSearchHint(
@@ -263,7 +263,7 @@ class _ExercisePickerState extends State<_ExercisePicker> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: S.x3, vertical: S.x2),
           decoration: BoxDecoration(
-            color: selected ? p.fill(C.purple) : p.card2,
+            color: selected ? p.fill((p.supreme ? C.health : C.purple)) : p.card2,
             borderRadius: R.rPill,
           ),
           child: Text(
@@ -322,7 +322,7 @@ class _ExercisePickerState extends State<_ExercisePicker> {
                     Icon(
                       LucideIcons.circleCheck,
                       size: 18,
-                      color: p.on(C.purple),
+                      color: p.on((p.supreme ? C.health : C.purple)),
                     ),
                 ],
               ),

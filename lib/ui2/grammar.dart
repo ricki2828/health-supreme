@@ -2236,7 +2236,7 @@ class Observation extends StatelessWidget {
         padding: const EdgeInsets.all(S.x4),
         decoration: BoxDecoration(
           color: p.card,
-          borderRadius: R.rLg,
+          borderRadius: p.supreme ? R.rCard : R.rLg,
           border: Border(left: BorderSide(color: ink, width: 3)),
           boxShadow: p.el(1),
         ),
@@ -2437,7 +2437,7 @@ Future<bool> confirmRemove(
     context: c,
     sheetAnimationStyle: sheetMotion(c),
     backgroundColor: P.of(c).card,
-    shape: const RoundedRectangleBorder(
+    shape: P.of(c).supreme ? null : const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(R.xxl)),
     ),
     builder: (s) => SafeArea(

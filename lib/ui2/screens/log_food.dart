@@ -64,7 +64,7 @@ class LogFoodSheet extends StatefulWidget {
     isScrollControlled: true,
     sheetAnimationStyle: sheetMotion(c),
     backgroundColor: P.of(c).card,
-    shape: const RoundedRectangleBorder(
+    shape: P.of(c).supreme ? null : const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(R.xxl)),
     ),
     builder: (_) => LogFoodSheet(date: date, meal: meal, entry: entry),
@@ -805,7 +805,7 @@ Future<bool?> _askLookupConsent(BuildContext c) => showModalBottomSheet<bool>(
       context: c,
       sheetAnimationStyle: sheetMotion(c),
       backgroundColor: P.of(c).card,
-      shape: const RoundedRectangleBorder(
+      shape: P.of(c).supreme ? null : const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(R.xxl)),
       ),
       builder: (s) {
