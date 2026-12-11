@@ -289,7 +289,7 @@ void main() {
     testWidgets('Previous stays one word on one line x$scale', (t) async {
       await _open(t, _cases['flow']!, scale);
       final word = find.textContaining(
-        RegExp('^previous$', caseSensitive: false),
+        RegExp(r'^previous$', caseSensitive: false),
       );
       expect(t.getSize(word).height, lessThan(24 * scale * 1.5));
       await t.pumpWidget(const SizedBox());
