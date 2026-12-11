@@ -778,10 +778,10 @@ class _LiveSessionBar extends StatelessWidget {
     // lift", which would be a false claim on a resumed session.
     final history = await loadSetHistory();
     await nav.push(MaterialPageRoute<void>(
-      builder: (_) => liveFor(a,
+      builder: (_) => classicLook(liveFor(a,
           private: draft?.private,
           weightKg: draft?.weightKg,
-          host: activityHost(app, history: history)),
+          host: activityHost(app, history: history))),
     ));
   }
 

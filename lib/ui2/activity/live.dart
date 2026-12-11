@@ -502,6 +502,14 @@ Widget liveFor(
   };
 }
 
+/// The live activity screen keeps its look until its restyle is approved: it,
+/// and the sheets it opens, get the theme without the Supreme skin. Every route
+/// that shows [liveFor] goes through this.
+Widget classicLook(Widget child) => Builder(
+    builder: (c) => Theme(
+        data: buildTheme(Theme.of(c).brightness, supreme: false),
+        child: child));
+
 // ══════════════ THE SHELL ══════════════
 
 class LiveShell extends StatefulWidget {

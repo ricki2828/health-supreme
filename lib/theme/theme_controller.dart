@@ -126,7 +126,7 @@ class ThemeController extends ChangeNotifier {
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-      systemNavigationBarColor: kHsDarkOnly ? const Color(0xFFF6F5F1) : AppColors.bg,
+      systemNavigationBarColor: kHsDarkOnly ? const Color(0xFFF6F6F2) : AppColors.bg,
       systemNavigationBarIconBrightness:
           isDark ? Brightness.light : Brightness.dark,
     ));

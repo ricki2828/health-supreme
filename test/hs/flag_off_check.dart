@@ -69,7 +69,7 @@ void main() {
         const BorderRadius.all(Radius.circular(20)));
 
     await t.pumpWidget(MaterialApp(
-        theme: theme, home: liveFor(activityByName('running')!)));
+        theme: theme, home: classicLook(liveFor(activityByName('running')!))));
     await t.pump();
     final live = t.element(find.byType(LiveShell));
     expect(P.of(live).bg, const Color(0xFFF6F5F1), reason: 'live is unchanged');

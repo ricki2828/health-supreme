@@ -221,8 +221,11 @@ class _TabBar extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
-    return ColoredBox(
-      color: p.bg,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.supreme ? p.card : p.bg,
+        border: p.supreme ? Border(top: BorderSide(color: p.line)) : null,
+      ),
       child: SafeArea(
         top: false,
         child: IntrinsicHeight(
@@ -256,7 +259,7 @@ class _Tab extends StatelessWidget {
   Widget build(BuildContext c) {
     final p = P.of(c);
     // Ledger: no pill and no domain colour; the active item is plain text ink.
-    final ink = on ? p.ink : p.ink3;
+    final ink = on ? (p.supreme ? p.on(C.health) : p.ink) : p.ink3;
     final label = domain.title(c);
     return Semantics(
       selected: on,

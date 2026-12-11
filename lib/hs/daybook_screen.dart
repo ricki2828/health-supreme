@@ -177,7 +177,7 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(S.x4),
-                decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg, boxShadow: kLedgerShadowCard),
+                decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg, boxShadow: P.of(context).el(1)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
