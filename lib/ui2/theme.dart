@@ -235,6 +235,10 @@ class P {
     ];
   }
 
+  /// The edge of a hand-built card: Supreme's hairline, else the Ledger shadow
+  /// in either brightness.
+  List<BoxShadow> get cardEdge => supreme ? el(1) : kLedgerShadowCard;
+
   // ── the solver ──────────────────────────────────────────────────────────
   // WCAG 2.1 AA for body text. Non-text UI is allowed 3:1, but a caption that
   // is "technically an indicator" is how the 2.20:1 tokens got shipped, so

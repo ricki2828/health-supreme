@@ -414,7 +414,7 @@ class _HsRecapScreenState extends State<HsRecapScreen>
           decoration: BoxDecoration(
             color: p.card,
             borderRadius: BorderRadius.circular(24),
-            boxShadow: P.of(context).el(1),
+            boxShadow: P.of(context).cardEdge,
           ),
           child: SingleChildScrollView(
             primary: false,
@@ -478,7 +478,7 @@ class _HsRecapScreenState extends State<HsRecapScreen>
                 decoration: BoxDecoration(
                   color: p.card,
                   borderRadius: BorderRadius.circular(999),
-                  boxShadow: P.of(context).el(1),
+                  boxShadow: P.of(context).cardEdge,
                 ),
               ),
             ),

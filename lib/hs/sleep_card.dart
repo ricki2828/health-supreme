@@ -58,7 +58,7 @@ class _HsSleepCardState extends State<HsSleepCard> {
             children: [
               Container(
                 padding: const EdgeInsets.all(S.x4),
-                decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg, boxShadow: P.of(context).el(1)),
+                decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg, boxShadow: P.of(context).cardEdge),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

@@ -98,7 +98,7 @@ class HsHealthAgeTile extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(SupremeShapes.heroPad),
             decoration: BoxDecoration(
-                color: P.of(context).card, borderRadius: BorderRadius.circular(20), boxShadow: P.of(context).el(1)),
+                color: P.of(context).card, borderRadius: BorderRadius.circular(20), boxShadow: P.of(context).cardEdge),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

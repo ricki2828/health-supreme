@@ -182,7 +182,7 @@ class _HsTrendPageState extends State<HsTrendPage> {
           decoration: BoxDecoration(
             color: p.card,
             borderRadius: R.rLg,
-            boxShadow: P.of(context).el(1),
+            boxShadow: P.of(context).cardEdge,
           ),
           child: HsTrendChart(
             slots: slots,
@@ -327,7 +327,7 @@ class _HsTrendPageState extends State<HsTrendPage> {
                       ? BoxDecoration(
                           color: p.card,
                           borderRadius: BorderRadius.circular(999),
-                          boxShadow: P.of(context).el(1),
+                          boxShadow: P.of(context).cardEdge,
                         )
                       : null,
                   child: Text(

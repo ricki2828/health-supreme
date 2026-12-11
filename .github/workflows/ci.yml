@@ -113,7 +113,10 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - name: Live screen is unchanged (committed baselines, compare only)
+        run: flutter test test/hs/live/live_golden.dart
       - name: Render or compare
+        if: always()
         run: |
           mode=""
           [ -d test/hs/goldens ] || mode="--update-goldens"
@@ -126,6 +129,7 @@ jobs:
           path: |
             test/hs/goldens/
             test/hs/failures/
+            test/hs/live/failures/
           if-no-files-found: ignore
 
   apk:
