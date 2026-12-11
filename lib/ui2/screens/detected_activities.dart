@@ -162,10 +162,17 @@ class _DetectedActivitiesScreenState extends State<DetectedActivitiesScreen>
                     ),
                   if (items == null && _error == null)
                     const Center(child: CircularProgressIndicator()),
-if (_error == null && items != null && items.isEmpty && P.of(c).supreme)
-  Center(
-      child: Image.asset('assets/art/health_cloud_rest.webp',
-          height: S.x12 * 2, excludeFromSemantics: true)),
+                  if (_error == null &&
+                      items != null &&
+                      items.isEmpty &&
+                      P.of(c).supreme)
+                    Center(
+                      child: Image.asset(
+                        'assets/art/health_cloud_rest.webp',
+                        height: S.x12 * 2,
+                        excludeFromSemantics: true,
+                      ),
+                    ),
                   if (_error == null && items != null && items.isEmpty)
                     StatusCard(
                       l?.activityNothing ?? 'Nothing to review',
@@ -220,7 +227,8 @@ class _NapAutoLogRowState extends State<NapAutoLogRow> {
         LucideIcons.moon,
         C.domHealth,
         l?.napAutoLogTitle ?? 'Log clear naps automatically',
-        sub: l?.napAutoLogSub ??
+        sub:
+            l?.napAutoLogSub ??
             'A detected nap with strong evidence is added without asking. '
                 'You can still edit or remove it',
         value: on ? (l?.stateOn ?? 'On') : (l?.stateOff ?? 'Off'),
@@ -237,7 +245,8 @@ class _NapAutoLogRowState extends State<NapAutoLogRow> {
   Future<void> _toggle(BuildContext c, bool on) async {
     final before = Prefs.getInt(Prefs.napAutoLogSinceSec, 0);
     final messenger = ScaffoldMessenger.maybeOf(c);
-    final text = AppLocalizations.of(c)?.napAutoLogSaveFailed ??
+    final text =
+        AppLocalizations.of(c)?.napAutoLogSaveFailed ??
         'That setting could not be saved. Try again.';
     final ok = await Prefs.setIntAcked(
       Prefs.napAutoLogSinceSec,
