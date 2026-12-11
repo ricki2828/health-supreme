@@ -25,6 +25,25 @@ void main() {
     }
   });
 
+  testWidgets('coming back to the app refreshes Health Age on its own', (t) async {
+    final server = FakeServer(healthAge: {'value': 47.2, 'computed_on': '2026-11-23'});
+    final host = hostFor(server, MemoryTokens('tok'));
+    await t.runAsync(host.load);
+    // As on a bare day: the hero stands without the Today section.
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Scaffold(body: HsTodayHero(host: host)),
+    ));
+    final before = server.sent.length;
+    await t.runAsync(() async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    expect(server.sent.skip(before).map((r) => r.path),
+        contains(endsWith('v1/overlay')));
+  });
+
   testWidgets('the backfill offer shows straight after linking in Settings', (t) async {
     final host = hostFor(FakeServer(), MemoryTokens(), days: FakeDays.nights(12));
     await t.runAsync(host.load);
