@@ -447,7 +447,7 @@ class WorkoutController {
         deviceFamily: _linkDeviceFamily(),
         observedCeilingBpm: _observedCeilingBpm(),
         restingHrHistory: _rhr28(),
-        manualZoneLowerBpm: manualZoneBoundsFromProfile(_user()),
+        profile: _user(),
       ),
       restingHr: _liveRestingHr(),
       // No quiet level yet: the refresh reads it fresh for this session's OWN

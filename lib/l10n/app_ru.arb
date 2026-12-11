@@ -8547,14 +8547,14 @@
   "guideStepUnavailable": "Этот шаг сейчас нельзя показать.",
   "guideNoVariantBody": "Эта инструкция пока не подходит для вашего браслета. Подходит для: {bands}.",
   "guideHrZonesTitle": "Где найти зоны пульса",
-  "guideHrZonesIntro": "Экран зон пульса находится за показателем «{score}». Нужно три нажатия.",
+  "guideHrZonesIntro": "Экран зон пульса находится за показателем «{score}». Нужно три нажатия. Там же задаются максимальный пульс и метод зон.",
   "guideHrZonesStep1": "На вкладке **{tab}** нажмите на кольцо **{ring}**.",
   "guideHrZonesStep2": "Прокрутите вниз до **{section}** и нажмите **{action}** справа.",
   "guideHrZonesStep3": "На экране **{screen}** нажмите **{link}** или **{editLink}**, если вы уже сохранили свои зоны.",
   "guideHrZonesAltTitle": "Другой путь",
   "guideHrZonesAltBody": "Откройте вкладку **{tab}** и нажмите **{link}**, затем выполните шаги 2 и 3.",
   "guideHrZonesMissingTitle": "Не видите «{section}»?",
-  "guideHrZonesMissingBody": "Раздел появляется, когда браслет записал пульс за этот день и ваши зоны можно рассчитать. Если он не появился и после того, как вы поносили браслет, укажите свой возраст в профиле.",
+  "guideHrZonesMissingBody": "Раздел появляется, когда браслет записал пульс за этот день.",
   "@guideNoVariantBody": {
     "description": "Shown instead of a guide's steps when the guide has no version for the user's band. {bands} is a list of band names such as WHOOP 4 / WHOOP 5; brand names are not translated.",
     "placeholders": {
@@ -9490,5 +9490,108 @@
   "activitySummaryUploadStrava": "Загрузить в Strava",
   "activitySummaryExportGpx": "Экспорт GPX",
   "settingsWorkoutMapRowTitle": "Карта в тренировках",
-  "settingsWorkoutMapRowSub": "Если выключено, видно только место старта"
+  "settingsWorkoutMapRowSub": "Если выключено, видно только место старта",
+  "activityZonesMustAscendRun": "Каждая зона должна начинаться выше предыдущей, от 60 до 230 уд/мин. Ничего не сохранено.",
+  "activityZonesMaxHrSection": "Максимальный пульс",
+  "activityZonesMaxHrEdit": "Ввести максимальный пульс",
+  "activityZonesMaxHrField": "Максимальный пульс (уд/мин)",
+  "activityZonesMaxHrRange": "От 120 до 220 уд/мин. Ничего не сохранено.",
+  "activityZonesMaxHrTyped": "Введён вами",
+  "activityZonesMaxHrAge": "220 минус ваш возраст",
+  "activityZonesMaxHrObserved": "Самый высокий, что мы видели, выше введённого вами или рассчитанного по возрасту",
+  "activityZonesMaxHrFallback": "Значение по умолчанию. Укажите возраст или введите свой максимум.",
+  "activityZonesMaxHrHeldBack": "Браслет зафиксировал {bpm} уд/мин. Это слишком высоко, чтобы применять без вопроса: введите это как свой максимум, если это правда.",
+  "activityZonesMethodSection": "Метод зон",
+  "activityZonesMethodPercentMax": "% от макс. пульса",
+  "activityZonesMethodReserve": "Резерв пульса",
+  "activityZonesMethodCustom": "Свои",
+  "activityZonesRestingField": "Пульс в покое (уд/мин)",
+  "activityZonesRestingRange": "От 30 до 120 уд/мин. Ничего не сохранено.",
+  "activityZonesRestingSuggest": "Взять {bpm} по вашим ночам",
+  "activityZonesReserveRestTooHigh": "Пульс в покое должен быть ниже максимального. Зоны пока считаются как % от макс. пульса.",
+  "activityZonesReserveNeedsRest": "Пока вы не укажете пульс в покое, зоны считаются как % от макс. пульса.",
+  "activityZonesMethodNote": "% от максимума не учитывает пульс в покое; резерв (так считают Whoop и Garmin) поднимает каждую зону на ваш пульс в покое.",
+  "activityZonesAnchorTyped": "По введённому вами максимальному пульсу ({maxHr} уд/мин): зоны начинаются с 50, 60, 70, 80 и 90 % от него.",
+  "activityZonesAnchorAge": "По {maxHr} уд/мин — 220 минус ваш возраст, ошибка может быть 10 уд/мин и больше. Введите свой максимальный пульс, если знаете его.",
+  "activityZonesAnchorFallback": "Ни возраста, ни максимального пульса нет, поэтому зоны считаются от {maxHr} уд/мин. Укажите возраст или введите свой максимум.",
+  "activityZonesAnchorObservedMax": "По самому высокому пульсу, что мы видели ({maxHr} уд/мин), — он выше введённого вами или рассчитанного по возрасту.",
+  "activityZonesAnchorReserve": "По пульсу в покое ({restingHr}) и максимальному ({maxHr}): зоны начинаются с 40, 60, 70, 80 и 90 % разницы, прибавленных к пульсу в покое.",
+  "activityZonesAnchorCustom": "Заданы вами.",
+  "dayStrainZoneFootnoteReserve": "Границы зон охватывают разницу между пульсом в покое и максимальным ({maxHr} уд/мин).",
+  "@activityZonesMaxHrHeldBack": {
+    "description": "An observed max heart rate too far above to apply without asking",
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesRestingSuggest": {
+    "description": "One-tap resting heart rate from the user's recent nights",
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorTyped": {
+    "description": "How zone edges were built: share of a typed max heart rate",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorAge": {
+    "description": "How zone edges were built: 220 minus age",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorFallback": {
+    "description": "How zone edges were built: the 190 default",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorObservedMax": {
+    "description": "How zone edges were built: share of the highest heart rate seen",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorReserve": {
+    "description": "How zone edges were built: heart rate reserve between resting and max",
+    "placeholders": {
+      "restingHr": {
+        "type": "int"
+      },
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@dayStrainZoneFootnoteReserve": {
+    "description": "Zone chart footnote: heart rate reserve zones",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "activityZonesMaxHrUseHeld": "Взять {bpm} как мой максимум",
+  "@activityZonesMaxHrUseHeld": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "dayStrainInputsZoneSettingsNote": "Шкала зон следует вашим настройкам зон пульса. Нагрузка — нет, поэтому уже показанные оценки нагрузки не меняются."
 }

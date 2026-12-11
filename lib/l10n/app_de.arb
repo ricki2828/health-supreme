@@ -3922,7 +3922,7 @@
   "guideStepUnavailable": "Dieser Schritt kann gerade nicht angezeigt werden.",
   "guideNoVariantBody": "Diese Anleitung gilt noch nicht für dein Band. Sie gilt für: {bands}.",
   "guideHrZonesTitle": "So findest du deine Herzfrequenzzonen",
-  "guideHrZonesIntro": "Die Herzfrequenzzonen findest du hinter deinem {score}-Wert. Dafür tippst du dreimal.",
+  "guideHrZonesIntro": "Die Herzfrequenzzonen findest du hinter deinem {score}-Wert. Dafür tippst du dreimal. Dort legst du auch deinen Maximalpuls und die Zonenmethode fest.",
   "guideHrZonesStep1": "Tippe im Tab **{tab}** auf den Ring **{ring}**.",
   "guideHrZonesStep2": "Scrolle nach unten zu **{section}** und tippe rechts auf **{action}**.",
   "guideHrZonesStep3": "Tippe auf dem Bildschirm **{screen}** auf **{link}** oder auf **{editLink}**, wenn du bereits eigene Zonen gespeichert hast.",
@@ -3943,7 +3943,7 @@
   "guideHrZonesAltTitle": "Ein anderer Weg",
   "guideHrZonesAltBody": "Öffne den Tab **{tab}** und tippe auf **{link}**. Danach folge den Schritten 2 und 3.",
   "guideHrZonesMissingTitle": "„{section}“ nicht zu sehen?",
-  "guideHrZonesMissingBody": "Der Eintrag erscheint, sobald das Band für den Tag Herzfrequenz aufgezeichnet hat und deine Zonen berechnet werden können. Fehlt er auch nach einer Weile Tragen noch, trag dein Alter in deinem Profil ein.",
+  "guideHrZonesMissingBody": "Der Eintrag erscheint, sobald das Band für den Tag Herzfrequenz aufgezeichnet hat.",
   "guidePickBand": "Welches Band hast du?",
   "helpEmpty": "Für dein Band gibt es noch keine Anleitungen.",
   "guideAnotherWayInTitle": "Ein anderer Weg",
@@ -4160,5 +4160,41 @@
   "activitySummaryUploadStrava": "Auf Strava hochladen",
   "activitySummaryExportGpx": "GPX exportieren",
   "settingsWorkoutMapRowTitle": "Karte bei Workouts",
-  "settingsWorkoutMapRowSub": "Aus zeigt nur, wo das Workout begann"
+  "settingsWorkoutMapRowSub": "Aus zeigt nur, wo das Workout begann",
+  "activityZonesMustAscendRun": "Jede Zone muss höher beginnen als die vorherige, zwischen 60 und 230 bpm. Es wurde nichts gespeichert.",
+  "activityZonesMaxHrSection": "Maximalpuls",
+  "activityZonesMaxHrEdit": "Maximalpuls eingeben",
+  "activityZonesMaxHrField": "Maximalpuls (bpm)",
+  "activityZonesMaxHrRange": "Zwischen 120 und 220 bpm. Es wurde nichts gespeichert.",
+  "activityZonesMaxHrTyped": "Von dir eingegeben",
+  "activityZonesMaxHrAge": "220 minus dein Alter",
+  "activityZonesMaxHrObserved": "Der höchste Wert, den wir gesehen haben, über deinem eingegebenen oder altersbasierten Maximum",
+  "activityZonesMaxHrFallback": "Ein Standardwert. Gib dein Alter oder deinen Maximalpuls ein.",
+  "activityZonesMaxHrHeldBack": "Das Band hat {bpm} bpm gemessen. Das liegt zu weit darüber, um es ungefragt zu nutzen: Gib es als Maximalpuls ein, wenn es stimmt.",
+  "activityZonesMethodSection": "Zonenmethode",
+  "activityZonesMethodPercentMax": "% des Maximalpulses",
+  "activityZonesMethodReserve": "Herzfrequenzreserve",
+  "activityZonesMethodCustom": "Eigene",
+  "activityZonesRestingField": "Ruhepuls (bpm)",
+  "activityZonesRestingRange": "Zwischen 30 und 120 bpm. Es wurde nichts gespeichert.",
+  "activityZonesRestingSuggest": "{bpm} aus deinen Nächten verwenden",
+  "activityZonesReserveRestTooHigh": "Der Ruhepuls muss unter dem Maximalpuls liegen. Die Zonen nutzen weiter % des Maximalpulses.",
+  "activityZonesReserveNeedsRest": "Die Zonen nutzen % des Maximalpulses, bis du einen Ruhepuls eingibst.",
+  "activityZonesMethodNote": "% des Maximums ignoriert den Ruhepuls; die Reserve (genutzt von Whoop und Garmin) hebt jede Zone um deinen Ruhepuls an.",
+  "activityZonesAnchorTyped": "Aus dem eingegebenen Maximalpuls ({maxHr} bpm): Die Zonen beginnen bei 50, 60, 70, 80 und 90 % davon.",
+  "activityZonesAnchorAge": "Aus {maxHr} bpm, 220 minus dein Alter – das kann 10 bpm oder mehr danebenliegen. Gib deinen Maximalpuls ein, wenn du ihn kennst.",
+  "activityZonesAnchorFallback": "Es sind weder Alter noch Maximalpuls hinterlegt, daher nutzen die Zonen {maxHr} bpm. Gib dein Alter oder deinen Maximalpuls ein.",
+  "activityZonesAnchorObservedMax": "Aus dem höchsten Puls, den wir gesehen haben ({maxHr} bpm) – er liegt über deinem eingegebenen oder altersbasierten Maximum.",
+  "activityZonesAnchorReserve": "Aus deinem Ruhepuls ({restingHr}) und Maximalpuls ({maxHr}): Die Zonen beginnen bei 40, 60, 70, 80 und 90 % des Abstands, auf den Ruhepuls addiert.",
+  "activityZonesAnchorCustom": "Von dir festgelegt.",
+  "dayStrainZoneFootnoteReserve": "Die Zonengrenzen spannen sich zwischen deinem Ruhepuls und deinem Maximalpuls ({maxHr} bpm).",
+  "activityZonesMaxHrUseHeld": "{bpm} als meinen Maximalpuls nehmen",
+  "@activityZonesMaxHrUseHeld": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "dayStrainInputsZoneSettingsNote": "Der Zonenbalken folgt deinen Einstellungen für Herzfrequenzzonen. Der Tages-Strain nicht, daher ändern sich die Strain-Werte, die du schon gesehen hast, nicht."
 }

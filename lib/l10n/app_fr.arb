@@ -3919,7 +3919,7 @@
   "guideStepUnavailable": "Cette étape ne peut pas être affichée pour le moment.",
   "guideNoVariantBody": "Ce guide ne couvre pas encore votre bracelet. Il couvre : {bands}.",
   "guideHrZonesTitle": "Où trouver vos zones de fréquence cardiaque",
-  "guideHrZonesIntro": "L’écran des zones de fréquence cardiaque se trouve derrière votre score « {score} ». Trois appuis suffisent.",
+  "guideHrZonesIntro": "L’écran des zones de fréquence cardiaque se trouve derrière votre score « {score} ». Trois appuis suffisent. Vous y réglez aussi votre fréquence cardiaque max et la méthode des zones.",
   "guideHrZonesStep1": "Dans l’onglet **{tab}**, touchez l’anneau **{ring}**.",
   "guideHrZonesStep2": "Faites défiler jusqu’à **{section}**, puis touchez **{action}** à droite.",
   "guideHrZonesStep3": "Sur l’écran **{screen}**, touchez **{link}**, ou **{editLink}** si vous avez déjà enregistré vos propres zones.",
@@ -3940,7 +3940,7 @@
   "guideHrZonesAltTitle": "Un autre chemin",
   "guideHrZonesAltBody": "Ouvrez l’onglet **{tab}** et touchez **{link}**, puis suivez les étapes 2 et 3.",
   "guideHrZonesMissingTitle": "Vous ne voyez pas « {section} » ?",
-  "guideHrZonesMissingBody": "Cet élément apparaît une fois que le bracelet a enregistré de la fréquence cardiaque pour la journée et que vos zones peuvent être calculées. S’il n’apparaît toujours pas après l’avoir porté un moment, ajoutez votre âge dans votre profil.",
+  "guideHrZonesMissingBody": "Cet élément apparaît une fois que le bracelet a enregistré de la fréquence cardiaque pour la journée.",
   "guidePickBand": "Quel bracelet avez-vous ?",
   "helpEmpty": "Il n’existe pas encore de guide pour votre bracelet.",
   "guideAnotherWayInTitle": "Un autre chemin",
@@ -4160,5 +4160,41 @@
   "activitySummaryUploadStrava": "Importer sur Strava",
   "activitySummaryExportGpx": "Exporter en GPX",
   "settingsWorkoutMapRowTitle": "Carte sur les entraînements",
-  "settingsWorkoutMapRowSub": "Désactivé, seul le point de départ s'affiche"
+  "settingsWorkoutMapRowSub": "Désactivé, seul le point de départ s'affiche",
+  "activityZonesMustAscendRun": "Chaque zone doit commencer plus haut que la précédente, entre 60 et 230 bpm. Rien n’a été enregistré.",
+  "activityZonesMaxHrSection": "Fréquence cardiaque max",
+  "activityZonesMaxHrEdit": "Saisir votre fréquence cardiaque max",
+  "activityZonesMaxHrField": "Fréquence max (bpm)",
+  "activityZonesMaxHrRange": "Entre 120 et 220 bpm. Rien n’a été enregistré.",
+  "activityZonesMaxHrTyped": "Saisie par vous",
+  "activityZonesMaxHrAge": "220 moins votre âge",
+  "activityZonesMaxHrObserved": "La plus haute que nous ayons vue, au-dessus de celle que vous avez saisie ou que donne votre âge",
+  "activityZonesMaxHrFallback": "Une valeur par défaut. Ajoutez votre âge ou saisissez votre max.",
+  "activityZonesMaxHrHeldBack": "Le bracelet a vu {bpm} bpm. C’est trop au-dessus pour l’utiliser sans demander : saisissez-le comme votre max s’il est réel.",
+  "activityZonesMethodSection": "Méthode des zones",
+  "activityZonesMethodPercentMax": "% de la FC max",
+  "activityZonesMethodReserve": "Réserve de fréquence cardiaque",
+  "activityZonesMethodCustom": "Personnalisées",
+  "activityZonesRestingField": "Fréquence au repos (bpm)",
+  "activityZonesRestingRange": "Entre 30 et 120 bpm. Rien n’a été enregistré.",
+  "activityZonesRestingSuggest": "Utiliser {bpm} d’après vos nuits",
+  "activityZonesReserveRestTooHigh": "La fréquence au repos doit être inférieure à la fréquence max. Les zones utilisent toujours % de la FC max.",
+  "activityZonesReserveNeedsRest": "Les zones utilisent % de la FC max jusqu’à ce que vous ajoutiez une fréquence au repos.",
+  "activityZonesMethodNote": "% du max ignore la fréquence au repos ; la réserve (utilisée par Whoop et Garmin) relève chaque zone selon votre fréquence au repos.",
+  "activityZonesAnchorTyped": "D’après la fréquence max que vous avez saisie ({maxHr} bpm) : les zones commencent à 50, 60, 70, 80 et 90 % de celle-ci.",
+  "activityZonesAnchorAge": "D’après {maxHr} bpm, 220 moins votre âge, ce qui peut être faux de 10 bpm ou plus. Saisissez votre fréquence max si vous la connaissez.",
+  "activityZonesAnchorFallback": "Aucun âge ni fréquence max enregistrés : les zones utilisent {maxHr} bpm. Ajoutez votre âge ou saisissez votre max.",
+  "activityZonesAnchorObservedMax": "D’après la fréquence la plus haute que nous ayons vue ({maxHr} bpm), au-dessus de celle que vous avez saisie ou que donne votre âge.",
+  "activityZonesAnchorReserve": "D’après votre fréquence au repos ({restingHr}) et max ({maxHr}) : les zones commencent à 40, 60, 70, 80 et 90 % de l’écart, ajoutés à votre repos.",
+  "activityZonesAnchorCustom": "Définies par vous.",
+  "dayStrainZoneFootnoteReserve": "Les limites des zones couvrent l’écart entre votre fréquence au repos et votre max ({maxHr} bpm).",
+  "activityZonesMaxHrUseHeld": "Utiliser {bpm} comme mon max",
+  "@activityZonesMaxHrUseHeld": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "dayStrainInputsZoneSettingsNote": "La barre des zones suit vos réglages de zones cardiaques. L’effort ne les suit pas : les scores déjà affichés restent les mêmes."
 }

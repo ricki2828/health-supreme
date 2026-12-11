@@ -37,7 +37,6 @@ import 'night_rr_state.dart';
 import 'hr_max.dart'
     show
         estimatedMaxHr,
-        manualZoneBoundsFromProfile,
         smoothedMaxHr,
         smoothedMinHr,
         trainingZones;
@@ -1294,7 +1293,7 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
     deviceFamily: d.deviceFamily,
     observedCeilingBpm: d.observedHrCeilingBpm,
     restingHrHistory: d.rhrHistory,
-    manualZoneLowerBpm: manualZoneBoundsFromProfile(prof),
+    profile: prof,
   );
   // No night of its own: the user's typed resting HR, then the median of
   // their own recent nights, so a band worn all day still gets a strain.
@@ -2004,7 +2003,8 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
     'zone_max_hr': zoneSet == null ? null : _round(zoneSet.maxHr, 0),
     'zone_lower_bpm': zoneSet == null
         ? null
-        : [for (final z in zoneSet.zones) _round(z.lower, 0)],
+        // Run's display edges: each bottom rounded UP.
+        : [for (final z in zoneSet.zones) z.lower.ceil()],
     'hr_stats': ?hrStats,
     'calories': caloriesKcal == null ? null : _round(caloriesKcal, 0),
     // WHY each absent activity figure is absent, keyed BY THE FIGURE'S OWN

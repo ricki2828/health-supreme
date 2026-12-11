@@ -1510,6 +1510,35 @@ class AppState extends ChangeNotifier {
     });
   }
 
+  /// Save a change to the heart-rate zone settings (typed max, method, zones
+  /// resting HR, custom bounds), then re-derive the days still open so the
+  /// Strain card's zone bar follows. Finalized days keep the zones they were
+  /// scored with, as with a weighing ([adoptWeighing]).
+  ///
+  /// Returns once the profile is saved. The re-derive runs behind it: it can
+  /// wait minutes behind a pass already running (the first launch after a
+  /// kAlgoVersion bump), and the zones screen must not sit on that. A failed
+  /// re-derive is logged; the saved setting stands either way.
+  Future<void> updateZoneSettings(Map<String, dynamic> fields) async {
+    await updateProfile(fields);
+    final derive = _rederiveOpenDays().catchError(
+        (Object e) => _log('[derive] zone-settings re-derive failed: $e'));
+    zoneRederive = derive;
+    unawaited(derive);
+  }
+
+  /// The re-derive [updateZoneSettings] last started, for tests to await.
+  @visibleForTesting
+  Future<void>? zoneRederive;
+
+  Future<void> _rederiveOpenDays() async {
+    final open = await LocalDb.recentDayResultsMeta(14);
+    await rederiveDays({
+      for (final r in open)
+        if (r['finalized'] != 1) r['day_id'] as String,
+    });
+  }
+
   /// Merge + persist local profile fields. Returns the updated map. Replaces the
   /// old cloud PATCH /profile (no network).
   ///

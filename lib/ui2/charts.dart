@@ -1003,9 +1003,11 @@ class ZoneRows extends StatelessWidget {
   /// edge, so no bpm belongs to two rows.
   static String? range(List<num>? lower, int i, [AppLocalizations? l]) {
     if (lower == null || lower.length != 5) return null;
-    final lo = lower[i].round();
+    // Run's rounding: a bottom of 150.4 prints as 151, because 150 bpm is
+    // still the zone below.
+    final lo = lower[i].ceil();
     if (i == 4) return l?.zoneRowsRangeTop(lo) ?? '$lo+ bpm';
-    final hi = max(lo, lower[i + 1].round() - 1);
+    final hi = max(lo, lower[i + 1].ceil() - 1);
     return l?.zoneRowsRange(lo, hi) ?? '$lo–$hi bpm';
   }
 

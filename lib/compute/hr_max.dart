@@ -24,9 +24,91 @@ import 'dart:math' as math;
 
 import 'package:openstrap_analytics/onehz.dart' as ana;
 
+import 'hr_zone_engine.dart';
 import 'profile.dart' show plausibleAgeYears;
 
-// ── THE app's HR ceiling for zones / TRIMP / calories ────────────────────────
+export 'hr_zone_engine.dart'
+    show HrZoneMethod, HrZones, hrZoneMethodKey, hrZoneMethodFromKey;
+
+/// Where the resolved max HR came from (Run's `MaxHrSource`).
+enum MaxHrSource { typed, age, fallback, observed }
+
+/// Typed max HR limits and the no-age default, as Run's `MaxHrRules`.
+abstract final class MaxHrRules {
+  static const int min = 120;
+  static const int max = 220;
+  static const int fallback = 190;
+  static bool validTyped(num v) => v >= min && v <= max;
+}
+
+/// Typed resting HR limits for the reserve method (Run's `HrZoneRules`).
+abstract final class RestingHrRules {
+  static const int min = 30;
+  static const int max = 120;
+  static bool valid(num v) => v >= min && v <= max;
+}
+
+/// The resolved max HR, where it came from, and an observed ceiling that was
+/// seen but held back by the guard (shown, not used).
+class MaxHrResolution {
+  const MaxHrResolution({
+    required this.maxHr,
+    required this.source,
+    required this.base,
+    this.observedHeldBack,
+  });
+  final int maxHr;
+  final MaxHrSource source;
+
+  /// The typed / age / fallback number before an observed value was applied.
+  final int base;
+
+  /// An observed ceiling above [base] that the guard did not apply.
+  final int? observedHeldBack;
+}
+
+/// The zone choices saved on the profile map.
+class HrZoneSettings {
+  const HrZoneSettings({
+    this.method = HrZoneMethod.percentMax,
+    this.typedMaxHr,
+    this.restingHr,
+    this.customBottoms,
+  });
+
+  /// The chosen method (the applied one can differ: see [trainingZones]).
+  final HrZoneMethod method;
+  final int? typedMaxHr;
+  final int? restingHr;
+
+  /// Five ascending bottoms, Z1..Z5 (`hr_zone_bounds`).
+  final List<int>? customBottoms;
+
+  static HrZoneSettings fromProfile(Map<String, dynamic>? p) {
+    final bounds = manualZoneBoundsFromProfile(p);
+    final typed = (p?['max_hr'] as num?)?.round();
+    // The zones' own resting HR (typed on the zones screen), else a resting
+    // HR already on the profile. Kept apart from `resting_hr` so typing one
+    // for zones does not also move strain and calories, which read that.
+    // A zones resting HR the user cleared is saved as 0 ("none") and stays
+    // blank: the profile's resting HR does not come back in its place.
+    final zoneRest = p?['zone_resting_hr'] as num?;
+    final rest = zoneRest != null
+        ? (zoneRest > 0 ? zoneRest.round() : null)
+        : (p?['resting_hr'] as num?)?.round();
+    // Saved before there was a method: bounds alone meant "use my zones".
+    final method = hrZoneMethodFromKey(p?['hr_zone_method']) ??
+        (bounds != null ? HrZoneMethod.custom : HrZoneMethod.percentMax);
+    return HrZoneSettings(
+      method: method,
+      typedMaxHr: typed != null && MaxHrRules.validTyped(typed) ? typed : null,
+      restingHr: rest != null && RestingHrRules.valid(rest) ? rest : null,
+      customBottoms: bounds,
+    );
+  }
+}
+
+// ── THE age-estimate ceiling for TRIMP / strain / calories ───────────────────
 //
 // There used to be five of these. `220 − age` at local_repository_impl.dart,
 // app_state.dart and analytics' load_trimp; Tanaka `208 − 0.7·age` inlined in
@@ -59,9 +141,10 @@ import 'profile.dart' show plausibleAgeYears;
 /// for the day a family earns its own age line. Do not re-add a null return for
 /// an unstamped strap.
 ///
-/// What this returns is an ESTIMATE and every consumer must say so: zones built
-/// on it carry `source: 'tanaka'` (see [trainingZones]), which is materially
-/// different from `observed`/`karvonen`. The device-dependent ceiling — the one
+/// What this returns is an ESTIMATE and every consumer must say so. Zones no
+/// longer use it (they take Run's max, see [trainingZones]); TRIMP, strain and
+/// calories still do. Older stored zones built on it say `tanaka`. The
+/// device-dependent ceiling — the one
 /// the band actually MEASURED — is `observedCeilingBpm`, and that one still
 /// refuses for an unknown family, in analytics' `observed_max_hr.dart`.
 double? estimatedMaxHr(num? age, String? deviceFamily) {
@@ -71,127 +154,211 @@ double? estimatedMaxHr(num? age, String? deviceFamily) {
   return 208.0 - 0.7 * age.toDouble();
 }
 
-/// THE zone set every surface bands on — day zones, the day zone timeline and a
-/// session's zone bands. One function so those three cannot drift (TS-03a's
-/// unification, extended to the anchors rather than just the ceiling).
+// ── THE zone set: Run Supreme's zones (11-Dec-2026) ─────────────────────────
+//
+// Owner: "Heart rate zones are inaccurate in health supreme. They're accurate
+// in run supreme." So Health now builds zones exactly as Run does
+// (run-solo `run_engine` hr_zones.dart / max_hr.dart, `lib/state/
+// hr_zone_choice.dart`), ported in `hr_zone_engine.dart`:
+//
+// * max HR = max(typed ?? 220 − age ?? 190, observed), observed winning only
+//   inside Run's artefact guard (typed + 15; untyped (220 − age ?? 190) + 10
+//   and ≤ 200; never above 220). Run holds a value past the guard as
+//   "pending" and asks; Health has no sheet for that, so the value is shown
+//   on the zones screen as held back and typing it as the max applies it.
+// * method = percent of max (default), heart-rate reserve with the typed
+//   resting HR (falls back to percent of max without one, as Run does), or
+//   custom bottoms (`hr_zone_bounds`, also what older saves hold).
+//
+// Before this, Health banded on Tanaka (208 − 0.7·age), switched itself to
+// Karvonen 50/60/70/80/90 % of reserve off the 28-night median resting HR
+// once an observed ceiling reached the age line, and had no typed max at all.
+//
+// ONE DELIBERATE DIFFERENCE: below the Z1 floor (50 % of max, 40 % of
+// reserve, or the custom Z1) is zone 0 here. Run's in-run tracker calls it
+// Z1; Health bins the whole waking day, where that would make every seated
+// minute "Z1".
+//
+// `source` on the set (stored on days and sessions) says where the 100 % came
+// from: `typed`, `age`, `fallback`, `observed` (percent of max), `reserve` or
+// `custom`. Older stored rows still say `tanaka`, `karvonen` or `manual`.
+
+/// THE app's zone set. Every surface that puts a heart rate in a zone gets
+/// its set here: day zones and timeline, session bands, live workouts, the
+/// route map, the 28-day distribution and the zones screen.
 ///
-/// Which anchors it used is in `HeartRateZoneSet.source`, and the screens must
-/// print it, because they are materially different claims:
+/// [profile] carries the typed max (`max_hr`), the method
+/// (`hr_zone_method`), the typed resting HR (`zone_resting_hr`, else
+/// `resting_hr`) and custom bottoms (`hr_zone_bounds`). [manualZoneLowerBpm] is the older override seam: used
+/// as custom bottoms when there is no [profile].
 ///
-/// * `karvonen` — %HRR bands between two heart rates the band MEASURED: the
-///   observed ceiling ([observedCeilingBpm], TS-03) and the median of
-///   [restingHrHistory]. Still a model — %HRR bands are a convention, not a
-///   measurement of anyone's thresholds — but both ends are measured.
-/// * `observed` — the ceiling is measured, the resting-HR history is still too
-///   short for a reserve anchor ([HeartRateZones.reserveMinDays]), so these are
-///   %HRmax bands off the observed ceiling.
-/// * `tanaka` — no observed ceiling yet, OR one that does not reach the age
-///   line: %HRmax off `208 − 0.7·age`, i.e. the AGE ESTIMATE. Byte-for-byte
-///   what this app did before TS-03 landed.
-///
-/// THE CEILING IS `max(observed, estimate)`, AND THAT ASYMMETRY IS THE WHOLE
-/// RULE. An observed ceiling is ONE-SIDED evidence. Holding 195 proves the
-/// ceiling is AT LEAST 195 — real information the age line does not have, and
-/// it wins. Holding 166 proves nothing about the top: "has never gone maximal"
-/// and "genuinely maxes at 166" produce the identical number, and on a wrist
-/// the first is by far the commoner. Preferring it in BOTH directions is how a
-/// 25-year-old whose hardest HELD effort was 166 got Z5 at 0.9·166 ≈ 149 bpm
-/// and banked 13 of the 16 minutes of a steady run in "Max effort", captioned
-/// as the age estimate.
-///
-/// On the session-detail path the ceiling was even set by the session being
-/// graded — `_zoneAnchors` takes the all-time max, today included. The day
-/// pipeline and the live tick do not: `observedHrCeilingBpm` is
-/// strictly-before-today by design, and the live `zoneSet` is pinned at start.
-///
-/// There is deliberately NO tolerance band below the estimate. A threshold at
-/// `estimate − k` puts a cliff in the middle of the range the ceiling creeps
-/// through: at 30 an observed 177 would anchor at 177 and 176.9 at 187, moving
-/// every edge 10 bpm on a 0.1 bpm change, with nothing on screen to explain it.
-/// `max` is continuous — at 186.9 vs 187.1 only the LABEL moves.
-///
-/// The cost, which is chosen and not overlooked: someone whose HRmax is
-/// genuinely below their age line gets a Z5 they cannot reach. That is an
-/// under-report — an absence — where the old behaviour was an affirmative
-/// "max effort" the data did not support, and this app abstains before it
-/// asserts. The set says `tanaka`, and the zones screen names the held ceiling
-/// and why it is not being used (`maximal_effort`).
-///
-/// Null only when there is no ceiling at all — no observed ceiling AND no age.
-/// An unstamped strap is no longer one of those cases: Tanaka does not read a
-/// sensor, so it lands on `tanaka` with the estimate's label, not on nothing.
-///
-/// The age estimate is deliberately NOT run through Karvonen: reserve bands off
-/// a guessed ceiling are one measured anchor and one guessed one, which is not
-/// the claim `karvonen` makes here and not worth moving every existing user's
-/// zone boundaries for.
-/// [manualZoneLowerBpm] is the user's own override — five ascending BPM
-/// thresholds, one per zone's LOWER edge. Zone 5 has no upper edge for
-/// CLASSIFICATION ([zoneNumber] never checks it — same as every computed
-/// set), but [_manualZones] still gives it a finite display value, because
-/// `.round()` on `double.infinity` throws and every payload builder rounds
-/// it unconditionally. When present and well-formed the override wins
-/// outright: no age, no ceiling, no resting history is consulted. When
-/// absent or
-/// malformed it falls straight through to the computed set below — an
-/// override that failed to save is not license to fabricate one, but nor is
-/// it license to erase the honest default underneath it.
+/// Never null: with no age and nothing typed the max is 190, as in Run.
+/// [deviceFamily] and [restingHrHistory] are accepted and unused (callers
+/// still pass them; the reserve method reads the typed resting HR, as Run's).
 ana.HeartRateZoneSet? trainingZones({
   num? age,
   String? deviceFamily,
   double? observedCeilingBpm,
   List<double> restingHrHistory = const [],
   List<int>? manualZoneLowerBpm,
+  Map<String, dynamic>? profile,
 }) {
-  final manual = manualZoneLowerBpm;
-  if (manual != null && manual.length == 5) return _manualZones(manual);
-  final est = estimatedMaxHr(age, deviceFamily);
-  if (observedCeilingBpm != null &&
-      observedCeilingBpm > 0 &&
-      (est == null || observedCeilingBpm >= est)) {
-    return ana.HeartRateZones.reserveZones(
-          restingHrHistory: restingHrHistory,
-          maxHr: observedCeilingBpm,
-        ) ??
-        ana.HeartRateZones.zonesFromMaxHr(
-          observedCeilingBpm,
-          source: 'observed',
-        );
-  }
-  return est == null
-      ? null
-      : ana.HeartRateZones.zonesFromMaxHr(est, source: 'tanaka');
+  final settings = profile != null
+      ? HrZoneSettings.fromProfile(profile)
+      : manualZoneLowerBpm != null && validManualZoneBounds(manualZoneLowerBpm)
+          ? HrZoneSettings(
+              method: HrZoneMethod.custom,
+              customBottoms: manualZoneLowerBpm,
+            )
+          : const HrZoneSettings();
+  return trainingZoneSet(
+    settings: settings,
+    age: age,
+    observedCeilingBpm: observedCeilingBpm,
+  );
 }
 
-/// Builds a zone set straight from five user-set bpm thresholds — no
-/// percentage-of-anything, so `lowerPct`/`upperPct` (display metadata no
-/// screen reads for a manual set) are left at 0.
-///
-/// Zone 5's upper edge is open-ended for classification ([zoneNumber] never
-/// consults it there) but every caller of [trainingZones] still rounds it
-/// for display, so it cannot be `double.infinity` — `.round()` on that
-/// throws. [kHrHardCeilBpm] (no human sustains a heart rate above it) is the
-/// same hard ceiling already used to bound implausible samples elsewhere in
-/// this file, so it is not a new number being invented here.
-ana.HeartRateZoneSet _manualZones(List<int> lowerBpm) {
-  final z5Upper = math.max(
-    lowerBpm[4] + 1,
-    kHrHardCeilBpm,
-  ).toDouble();
-  return ana.HeartRateZoneSet(
-    zones: [
-      for (var i = 0; i < 5; i++)
-        ana.HeartRateZone(
-          number: i + 1,
-          lower: lowerBpm[i].toDouble(),
-          upper: i < 4 ? lowerBpm[i + 1].toDouble() : z5Upper,
-          lowerPct: 0,
-          upperPct: 0,
-        ),
-    ],
-    maxHr: z5Upper,
-    source: 'manual',
+/// [trainingZones] with the settings already read.
+TrainingZoneSet trainingZoneSet({
+  required HrZoneSettings settings,
+  num? age,
+  double? observedCeilingBpm,
+}) {
+  final max = resolveMaxHr(
+    age: age,
+    typedMaxHr: settings.typedMaxHr,
+    observedCeilingBpm: observedCeilingBpm,
   );
+  final m = max.maxHr;
+  switch (settings.method) {
+    case HrZoneMethod.reserve:
+      final rest = settings.restingHr;
+      if (rest != null && rest < m) {
+        return TrainingZoneSet._(HrZones.reserve(rest, m), max,
+            chosen: settings.method, restingHr: rest);
+      }
+    case HrZoneMethod.custom:
+      final c = settings.customBottoms;
+      if (c != null) {
+        return TrainingZoneSet._custom(c, max);
+      }
+    case HrZoneMethod.percentMax:
+      break;
+  }
+  return TrainingZoneSet._(HrZones.percentMax(m), max, chosen: settings.method);
+}
+
+/// Run's max-HR resolver: `max(typed ?? 220 − age ?? 190, observed)`, the
+/// observed ceiling applied only inside Run's artefact guard.
+MaxHrResolution resolveMaxHr({
+  num? age,
+  int? typedMaxHr,
+  double? observedCeilingBpm,
+}) {
+  final int base;
+  final MaxHrSource baseSource;
+  final a = age != null && plausibleAgeYears(age) ? age.round() : null;
+  if (typedMaxHr != null) {
+    base = typedMaxHr;
+    baseSource = MaxHrSource.typed;
+  } else if (a != null) {
+    base = 220 - a;
+    baseSource = MaxHrSource.age;
+  } else {
+    base = MaxHrRules.fallback;
+    baseSource = MaxHrSource.fallback;
+  }
+  final obs = observedCeilingBpm == null || !(observedCeilingBpm > 0)
+      ? null
+      : observedCeilingBpm.round();
+  if (obs == null || obs <= base) {
+    return MaxHrResolution(maxHr: base, source: baseSource, base: base);
+  }
+  // Run's ObservedMaxHrGuard thresholds. Deliberate difference from Run,
+  // like zone 0 below the floor: Run keeps an accepted value in guard state;
+  // Health keeps none. Accepting ("Use N as my max" on the zones screen)
+  // saves N as the typed max, and the guard then measures against that.
+  final held = obs > 220 ||
+      (typedMaxHr != null
+          ? obs > base + 15
+          : obs > 200 || obs > base + 10);
+  if (held) {
+    return MaxHrResolution(
+      maxHr: base,
+      source: baseSource,
+      base: base,
+      observedHeldBack: obs,
+    );
+  }
+  return MaxHrResolution(maxHr: obs, source: MaxHrSource.observed, base: base);
+}
+
+/// The analytics zone set every consumer already reads, carrying Run's zones
+/// and how they were built. Z1..Z5 lower edges are Run's bottoms (percent of
+/// max stays fractional, so `hr >= max · 0.6` exactly); each upper edge is the
+/// next bottom and Z5's is the resolved max.
+class TrainingZoneSet extends ana.HeartRateZoneSet {
+  TrainingZoneSet._(this.run, this.max, {required this.chosen, this.restingHr})
+      : super(
+          zones: _zonesOf(run, max.maxHr),
+          maxHr: max.maxHr.toDouble(),
+          source: _sourceOf(run.method, max.source),
+        );
+
+  factory TrainingZoneSet._custom(List<int> bottoms, MaxHrResolution max) {
+    // Saved bottoms are used as saved: older saves were checked against a
+    // 30 bpm floor, not Run's 60-230, and must keep working.
+    final run = HrZones.validate(bottoms.sublist(1), z1Floor: bottoms[0]) == null
+        ? HrZones.custom(bottoms.sublist(1), z1Floor: bottoms[0])
+        : HrZones.savedCustom(bottoms);
+    return TrainingZoneSet._(run, max, chosen: HrZoneMethod.custom);
+  }
+
+  /// Run's zones (bottoms, tops, method).
+  final HrZones run;
+
+  /// The max HR and where it came from.
+  final MaxHrResolution max;
+
+  /// The method on the profile; [run]'s method is the one applied.
+  final HrZoneMethod chosen;
+
+  /// The typed resting HR the reserve zones used.
+  final int? restingHr;
+
+  HrZoneMethod get method => run.method;
+
+  /// Reserve was chosen but there is no usable resting HR, so percent of max
+  /// is in use (Run says so under the method too).
+  bool get reserveFallback =>
+      chosen == HrZoneMethod.reserve && method != HrZoneMethod.reserve;
+
+  static List<ana.HeartRateZone> _zonesOf(HrZones z, int maxHr) {
+    final pct = z.method == HrZoneMethod.percentMax
+        ? const [0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+        : z.method == HrZoneMethod.reserve
+            ? const [0.4, 0.6, 0.7, 0.8, 0.9, 1.0]
+            : const [0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    final b5 = z.bottom(5).toDouble();
+    return [
+      for (var k = 1; k <= 5; k++)
+        ana.HeartRateZone(
+          number: k,
+          lower: z.bottom(k).toDouble(),
+          upper: k < 5
+              ? z.bottom(k + 1).toDouble()
+              : (maxHr > b5 ? maxHr.toDouble() : b5 + 1),
+          lowerPct: pct[k - 1],
+          upperPct: pct[k],
+        ),
+    ];
+  }
+
+  static String _sourceOf(HrZoneMethod m, MaxHrSource s) => switch (m) {
+        HrZoneMethod.reserve => 'reserve',
+        HrZoneMethod.custom => 'custom',
+        HrZoneMethod.percentMax => s.name,
+      };
 }
 
 /// Whether five manual zone thresholds are strictly ascending AND above the
@@ -225,12 +392,26 @@ List<int>? manualZoneBoundsFromProfile(Map<String, dynamic>? profile) {
   return validManualZoneBounds(vals) ? vals : null;
 }
 
-/// Whether [source] means BOTH zone anchors were measured on this user.
+/// Whether [source] means the zones' 100 % is a real number for this user,
+/// not an estimate: typed, observed, custom, or reserve (whose max may still
+/// be the age line; [zonesAreMeasuredSet] knows, a stored string does not).
 ///
 /// The gate TS-05 hangs on: a three-bar "your training is polarised" read off
 /// bands built on 220−age is manufactured, and a caption cannot repair it, so
-/// the distribution is not drawn at all unless this is true.
-bool zonesAreMeasured(String? source) => source == 'karvonen';
+/// the distribution is not drawn at all unless this is true. Older stored
+/// sources: only `karvonen` qualified.
+bool zonesAreMeasured(String? source) => switch (source) {
+      'typed' || 'observed' || 'custom' || 'reserve' || 'karvonen' => true,
+      _ => false,
+    };
+
+/// [zonesAreMeasured] for a live set: reserve counts only when its max is
+/// typed or observed.
+bool zonesAreMeasuredSet(ana.HeartRateZoneSet? set) => set is TrainingZoneSet
+    ? set.method == HrZoneMethod.custom ||
+        set.max.source == MaxHrSource.typed ||
+        set.max.source == MaxHrSource.observed
+    : zonesAreMeasured(set?.source);
 
 /// Below this a sample is sensor dropout/garbage, not a heartbeat.
 const int kHrFloorBpm = 30;

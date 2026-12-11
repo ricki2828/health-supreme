@@ -116,8 +116,8 @@ void main() {
       await finish(app);
     });
 
-    test('an unlinked, profile-less start pins no ceiling and no zone set '
-        '(absent, never a default)', () async {
+    test('an unlinked, profile-less start pins no strain ceiling; zones use '
+        'Run\'s 190 default, labelled as such', () async {
       final app = AppState.forTesting();
       app.startWorkout(workoutId: 'w4-bare');
       await sessionLanded('w4-bare');
@@ -125,7 +125,8 @@ void main() {
       expect(w.type, 'other');
       expect(w.targetKcal, 300);
       expect(w.hrMax, isNull);
-      expect(w.zoneSet, isNull);
+      expect(w.zoneSet?.source, 'fallback');
+      expect(w.zoneSet?.maxHr, 190);
       expect(w.restingHr, isNull);
       expect(app.liveZone, isNull);
       await finish(app);

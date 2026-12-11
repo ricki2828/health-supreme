@@ -27,7 +27,8 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
-import '../../compute/hr_max.dart' show validManualZoneBounds;
+import '../../compute/hr_max.dart'
+    show HrZoneMethod, HrZones, MaxHrRules, RestingHrRules, hrZoneMethodKey;
 import '../../data/local_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/metric.dart' show whyFromNote;
@@ -93,6 +94,26 @@ class ZonesData {
   /// nothing at all.
   final int? age;
 
+  /// Where [maxHr] came from: `typed`, `age` (220 − age), `fallback` (190)
+  /// or `observed`. Null on a payload from before Run's zones.
+  final String? maxSource;
+
+  /// An observed ceiling above the max that Run's guard did not apply.
+  final int? observedHeldBack;
+
+  /// The method chosen (`percent_max` · `reserve` · `custom`) and the one in
+  /// use (reserve without a resting HR uses percent of max, as in Run).
+  final String method;
+  final String appliedMethod;
+  final int? typedMaxHr;
+  final int? typedRestingHr;
+
+  /// The median of the last nights' resting HR, offered for the reserve.
+  final int? restingSuggestion;
+
+  /// Saved custom bottoms Z1..Z5.
+  final List<int>? customBounds;
+
   const ZonesData({
     this.ceilingBpm,
     this.ceilingDate,
@@ -113,9 +134,23 @@ class ZonesData {
     this.distNote,
     this.ceilingNote,
     this.age,
+    this.maxSource,
+    this.observedHeldBack,
+    this.method = 'percent_max',
+    this.appliedMethod = 'percent_max',
+    this.typedMaxHr,
+    this.typedRestingHr,
+    this.restingSuggestion,
+    this.customBounds,
   });
 
-  bool get measured => source == 'karvonen';
+  /// The zones' 100 % is the user's own number (typed, observed or custom
+  /// zones), not the age line or the 190 default.
+  bool get measured =>
+      source == 'karvonen' ||
+      source == 'custom' ||
+      maxSource == 'typed' ||
+      maxSource == 'observed';
 
   static ZonesData parse(Map<String, dynamic> z) {
     final c = z['ceiling'];
@@ -152,6 +187,19 @@ class ZonesData {
       distNote: ((z['absent'] as Map?)?['distribution'] as Map?)?['note']
           as String?,
       age: (z['age'] as num?)?.toInt(),
+      maxSource: z['max_source'] as String?,
+      observedHeldBack: (z['observed_held_back'] as num?)?.round(),
+      method: z['method'] as String? ?? 'percent_max',
+      appliedMethod: z['applied_method'] as String? ?? 'percent_max',
+      typedMaxHr: (z['typed_max_hr'] as num?)?.round(),
+      typedRestingHr: (z['typed_resting_hr'] as num?)?.round(),
+      restingSuggestion: (z['resting_suggestion'] as num?)?.round(),
+      customBounds: switch (z['custom_bounds']) {
+        final List b when b.length == 5 && b.every((v) => v is num) => [
+            for (final v in b) (v as num).round(),
+          ],
+        _ => null,
+      },
     );
   }
 
@@ -202,16 +250,14 @@ class _ZonesDetailState extends State<ZonesDetail> {
     }
   }
 
-  /// Five ascending bpm thresholds, one per zone's lower edge — an override
-  /// that beats the computed karvonen/observed/tanaka set outright (see
-  /// [manualZoneBoundsFromProfile]). Leaving all five fields blank clears it
-  /// and falls straight back to the computed default; it is never discarded
-  /// silently, only when the user asks for the computed set back.
+  /// Run's Custom method: five ascending bpm bottoms, Z1..Z5, checked as Run
+  /// checks them (60-230 bpm, each above the last). Saving picks Custom.
+  /// Starts from the zones in use, as Run's table does, so it is never blank.
+  /// Leaving all five blank clears them and goes back to % of max HR.
   Future<void> _editManualZones(BuildContext c, ZonesData d) async {
     final app = c.read<AppState>();
-    final current = (app.user?['hr_zone_bounds'] as List?)
-        ?.map((v) => (v as num).round())
-        .toList();
+    final current = d.customBounds ??
+        (d.zones.length == 5 ? [for (final z in d.zones) z.lo] : null);
     final names = d.zones.length == 5
         ? [for (final z in d.zones) z.name]
         : const ['Warm-up', 'Easy', 'Aerobic', 'Threshold', 'Max effort'];
@@ -288,7 +334,10 @@ class _ZonesDetailState extends State<ZonesDetail> {
     }
     final allBlank = typed.every((t) => t.blank);
     if (allBlank) {
-      await app.updateProfile({'hr_zone_bounds': null});
+      await app.updateZoneSettings({
+        'hr_zone_bounds': null,
+        'hr_zone_method': hrZoneMethodKey(HrZoneMethod.percentMax),
+      });
       if (mounted) await _load();
       return;
     }
@@ -303,17 +352,20 @@ class _ZonesDetailState extends State<ZonesDetail> {
       return;
     }
     final vals = [for (final t in typed) t.value!.round()];
-    if (!validManualZoneBounds(vals)) {
+    if (HrZones.validate(vals.sublist(1), z1Floor: vals[0]) != null) {
       if (mounted) {
         ScaffoldMessenger.of(c).showSnackBar(SnackBar(
-          content: Text(l?.activityZonesMustAscend ??
-              'Each zone must start higher than the last, at 30 bpm or '
-                  'above. Nothing was saved.'),
+          content: Text(l?.activityZonesMustAscendRun ??
+              'Each zone must start higher than the last, between 60 and 230 '
+                  'bpm. Nothing was saved.'),
         ));
       }
       return;
     }
-    await app.updateProfile({'hr_zone_bounds': vals});
+    await app.updateZoneSettings({
+      'hr_zone_bounds': vals,
+      'hr_zone_method': hrZoneMethodKey(HrZoneMethod.custom),
+    });
     if (mounted) await _load();
   }
 
@@ -352,7 +404,7 @@ class _ZonesDetailState extends State<ZonesDetail> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: S.x2),
             child: Text(
-              d.source == 'manual'
+              d.source == 'manual' || d.source == 'custom'
                   ? (l?.activityZonesEditYourOwnLink ?? 'Edit your own zones')
                   : (l?.activityZonesSetYourOwnLink ?? 'Set your own zones'),
               style: F.body.copyWith(
@@ -361,9 +413,306 @@ class _ZonesDetailState extends State<ZonesDetail> {
             ),
           ),
         ),
+        // Run's settings, below the zones they set.
+        // Only with a max to show: a payload without one has nothing to say
+        // about where it came from.
+        if (d.maxHr != null)
+          Section(l?.activityZonesMaxHrSection ?? 'Max heart rate',
+              _maxHr(c, p, l, d)),
+        Section(l?.activityZonesMethodSection ?? 'Zone method',
+            _methods(c, p, l, d)),
         ..._distribution(p, l, d),
       ],
     ]);
+  }
+
+  // ── Run's settings: typed max, method, resting HR ──────────────────────────
+
+  Color _accent(P p) => p.on(p.supreme ? C.health : C.red);
+
+  /// One number in a sheet. Returns the text typed, or null when cancelled.
+  Future<String?> _askNumber(
+      BuildContext c, String title, String label, int? initial) async {
+    final ctl = TextEditingController(text: initial?.toString() ?? '');
+    final l = AppLocalizations.of(c);
+    final saved = await showModalBottomSheet<bool>(
+      context: c,
+      isScrollControlled: true,
+      sheetAnimationStyle: sheetMotion(c),
+      backgroundColor: P.of(c).card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(R.xxl)),
+      ),
+      builder: (s) => Padding(
+        padding: EdgeInsets.only(
+            left: S.x5,
+            right: S.x5,
+            top: S.x5,
+            bottom: MediaQuery.of(s).viewInsets.bottom + S.x5),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: F.head.copyWith(color: P.of(s).ink)),
+            const SizedBox(height: S.x4),
+            OsTextField(
+              controller: ctl,
+              label: label,
+              hint: l?.activityZonesBpmUnit ?? 'bpm',
+              keyboard: TextInputType.number,
+            ),
+            const SizedBox(height: S.x4),
+            BigButton(l?.actionSave ?? 'Save',
+                color: P.of(s).supreme ? C.health : C.red,
+                onTap: () => Navigator.of(s).pop(true)),
+          ],
+        ),
+      ),
+    );
+    return saved == true ? ctl.text : null;
+  }
+
+  void _say(BuildContext c, String text) {
+    if (!c.mounted) return;
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Run's "Max heart rate" setting: 120-220 bpm, blank clears it.
+  Future<void> _editMaxHr(BuildContext c, ZonesData d) async {
+    final app = c.read<AppState>();
+    final l = AppLocalizations.of(c);
+    final text = await _askNumber(
+      c,
+      l?.activityZonesMaxHrEdit ?? 'Type your max heart rate',
+      l?.activityZonesMaxHrField ?? 'Max heart rate (bpm)',
+      d.typedMaxHr,
+    );
+    if (text == null || !c.mounted) return;
+    final t = Typed.of(text);
+    if (t.bad || (t.value != null && !MaxHrRules.validTyped(t.value!.round()))) {
+      _say(c, l?.activityZonesMaxHrRange ??
+          'Between 120 and 220 bpm. Nothing was saved.');
+      return;
+    }
+    await app.updateZoneSettings({'max_hr': t.value?.round()});
+    if (mounted) await _load();
+  }
+
+  Future<void> _useHeld(BuildContext c, int held) async {
+    await c.read<AppState>().updateZoneSettings({'max_hr': held});
+    if (mounted) await _load();
+  }
+
+  Future<void> _editResting(BuildContext c, ZonesData d, {int? use}) async {
+    final app = c.read<AppState>();
+    final l = AppLocalizations.of(c);
+    final String? text = use != null
+        ? '$use'
+        : await _askNumber(
+            c,
+            l?.activityZonesRestingField ?? 'Resting heart rate (bpm)',
+            l?.activityZonesRestingField ?? 'Resting heart rate (bpm)',
+            d.typedRestingHr,
+          );
+    if (text == null || !c.mounted) return;
+    final t = Typed.of(text);
+    if (t.bad || (t.value != null && !RestingHrRules.valid(t.value!.round()))) {
+      _say(c, l?.activityZonesRestingRange ??
+          'Between 30 and 120 bpm. Nothing was saved.');
+      return;
+    }
+    // Its own key: `resting_hr` also prices strain and calories. Blank saves
+    // 0, "none", so the profile's resting HR does not slip back in.
+    await app.updateZoneSettings({'zone_resting_hr': t.value?.round() ?? 0});
+    if (mounted) await _load();
+  }
+
+  Future<void> _setMethod(BuildContext c, ZonesData d, HrZoneMethod m) async {
+    final app = c.read<AppState>();
+    // Custom starts from the zones in use, so the table is never blank.
+    if (m == HrZoneMethod.custom && d.customBounds == null) {
+      await _editManualZones(c, d);
+      return;
+    }
+    await app.updateZoneSettings({'hr_zone_method': hrZoneMethodKey(m)});
+    if (mounted) await _load();
+  }
+
+  Widget _maxHr(BuildContext c, P p, AppLocalizations? l, ZonesData d) {
+    final max = d.maxHr;
+    final how = switch (d.maxSource) {
+      'typed' => l?.activityZonesMaxHrTyped ?? 'Typed by you',
+      'age' => l?.activityZonesMaxHrAge ?? '220 minus your age',
+      'observed' => l?.activityZonesMaxHrObserved ??
+          'The highest we have seen, above the max you typed or your age gives',
+      'fallback' => l?.activityZonesMaxHrFallback ??
+          'A default. Add your age or type your max.',
+      _ => null,
+    };
+    final held = d.observedHeldBack;
+    return Surface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(max == null ? '–' : '$max',
+                  key: const ValueKey('zones-max-hr'),
+                  style: F.n34.copyWith(color: p.ink)),
+              const SizedBox(width: S.x2),
+              Text(l?.activityZonesBpmUnit ?? 'bpm',
+                  style: F.body.copyWith(color: p.ink3)),
+            ],
+          ),
+          const SizedBox(height: S.x1),
+          if (how != null) Text(how, style: F.body.copyWith(color: p.ink2)),
+          if (held != null) ...[
+            const SizedBox(height: S.x2),
+            Text(
+              l?.activityZonesMaxHrHeldBack(held) ??
+                  'The band saw $held bpm. That is too far above to use '
+                      'without asking: type it as your max if it is real.',
+              style: F.cap.copyWith(color: p.ink3, height: 1.5),
+            ),
+            // Run's "accept": the seen value becomes the typed max.
+            if (MaxHrRules.validTyped(held))
+              Pressable(
+                onTap: () => _useHeld(c, held),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: S.x2),
+                  child: Text(
+                    l?.activityZonesMaxHrUseHeld(held) ??
+                        'Use $held as my max',
+                    key: const ValueKey('zones-max-hr-use-held'),
+                    style: F.body.copyWith(
+                        color: _accent(p), fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+          ],
+          const SizedBox(height: S.x2),
+          Pressable(
+            onTap: () => _editMaxHr(c, d),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: S.x2),
+              child: Text(
+                l?.activityZonesMaxHrEdit ?? 'Type your max heart rate',
+                key: const ValueKey('zones-max-hr-edit'),
+                style: F.body
+                    .copyWith(color: _accent(p), fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _methods(BuildContext c, P p, AppLocalizations? l, ZonesData d) {
+    String name(HrZoneMethod m) => switch (m) {
+          HrZoneMethod.percentMax =>
+            l?.activityZonesMethodPercentMax ?? '% of max HR',
+          HrZoneMethod.reserve =>
+            l?.activityZonesMethodReserve ?? 'Heart rate reserve',
+          HrZoneMethod.custom => l?.activityZonesMethodCustom ?? 'Custom',
+        };
+    final reserve = d.method == hrZoneMethodKey(HrZoneMethod.reserve);
+    final reserveFallback = reserve && d.appliedMethod != d.method;
+    final rest = d.typedRestingHr;
+    final sug = d.restingSuggestion;
+    return Surface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final m in HrZoneMethod.values)
+            Pressable(
+              key: ValueKey('zones-method-${hrZoneMethodKey(m)}'),
+              onTap: () => _setMethod(c, d, m),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: S.x2),
+                child: Row(
+                  children: [
+                    Icon(
+                      d.method == hrZoneMethodKey(m)
+                          ? LucideIcons.circleDot
+                          : LucideIcons.circle,
+                      size: 20,
+                      color: d.method == hrZoneMethodKey(m)
+                          ? _accent(p)
+                          : p.ink3,
+                    ),
+                    const SizedBox(width: S.x3),
+                    Expanded(
+                      child: Text(name(m),
+                          style: F.body.copyWith(color: p.ink)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (reserve) ...[
+            Divider(height: S.x5, color: p.line),
+            Pressable(
+              onTap: () => _editResting(c, d),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: S.x2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l?.activityZonesRestingField ??
+                            'Resting heart rate (bpm)',
+                        style: F.body.copyWith(color: p.ink),
+                      ),
+                    ),
+                    Text(rest == null ? '–' : '$rest',
+                        key: const ValueKey('zones-resting-hr'),
+                        style: F.n17.copyWith(color: _accent(p))),
+                  ],
+                ),
+              ),
+            ),
+            if (sug != null && sug != rest)
+              Pressable(
+                key: const ValueKey('zones-resting-suggest'),
+                onTap: () => _editResting(c, d, use: sug),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: S.x2),
+                  child: Text(
+                    l?.activityZonesRestingSuggest(sug) ??
+                        'Use $sug from your nights',
+                    style: F.body.copyWith(
+                        color: _accent(p), fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+          ],
+          if (reserveFallback) ...[
+            const SizedBox(height: S.x2),
+            Text(
+              rest != null
+                  ? (l?.activityZonesReserveRestTooHigh ??
+                      'Resting heart rate must be below max heart rate. Zones '
+                          'are still using % of max HR.')
+                  : (l?.activityZonesReserveNeedsRest ??
+                      'Zones are still using % of max HR until you add a '
+                          'resting heart rate.'),
+              key: const ValueKey('zones-reserve-prompt'),
+              style: F.cap.copyWith(color: p.on(C.orange), height: 1.5),
+            ),
+          ],
+          const SizedBox(height: S.x3),
+          Text(
+            l?.activityZonesMethodNote ??
+                '% of max ignores resting heart rate; reserve (used by Whoop '
+                    'and Garmin) lifts every zone by your resting heart rate.',
+            style: F.cap.copyWith(color: p.ink3, height: 1.5),
+          ),
+        ],
+      ),
+    );
   }
 
   // ── the ceiling, said the only way it can honestly be said ─────────────────
@@ -375,7 +724,7 @@ class _ZonesDetailState extends State<ZonesDetail> {
       // was the wrong one — the ceiling refused for an unstamped strap, and
       // "wear the band for your normal hard sessions" could never fix that.
       final why = whyFromNote(d.ceilingNote);
-      final tail = d.source == 'tanaka'
+      final tail = d.source == 'tanaka' || d.maxSource == 'age'
           // Only when there ARE age-estimated edges below. Said
           // unconditionally it described a section that, on every database in
           // the measured run, was itself empty.
@@ -529,8 +878,9 @@ class _ZonesDetailState extends State<ZonesDetail> {
           TextSpan(
             // One beat below the next edge, as [ZoneRows.range] prints it, so
             // no bpm sits in two zones.
+            // Z5 runs to the max, as Run shows it.
             text: z.zone == 5
-                ? '${z.lo}+'
+                ? (z.hi > z.lo ? '${z.lo}–${z.hi}' : '${z.lo}+')
                 : '${z.lo}–${z.hi > z.lo ? z.hi - 1 : z.hi}',
             style: F.n17.copyWith(color: p.ink2),
           ),
@@ -548,6 +898,30 @@ class _ZonesDetailState extends State<ZonesDetail> {
   String _anchorCopy(AppLocalizations? l, ZonesData d) {
     final max = d.maxHr;
     switch (d.source) {
+      // Run's zones (11-Dec-2026). Percent of max says where the max came from.
+      case 'typed':
+        return l?.activityZonesAnchorTyped(max ?? 0) ??
+            'From the max heart rate you typed ($max bpm): zones start at 50, '
+                '60, 70, 80 and 90 % of it.';
+      case 'age':
+        return l?.activityZonesAnchorAge(max ?? 0) ??
+            'From $max bpm, 220 minus your age, which can be 10 bpm or more '
+                'out. Type your max heart rate if you know it.';
+      case 'fallback':
+        return l?.activityZonesAnchorFallback(max ?? 0) ??
+            'There is no age or max heart rate on file, so the zones use '
+                '$max bpm. Add your age or type your max.';
+      case 'observed' when d.maxSource != null:
+        return l?.activityZonesAnchorObservedMax(max ?? 0) ??
+            'From the highest heart rate we have seen ($max bpm), which is '
+                'above the max you typed or your age gives.';
+      case 'reserve':
+        return l?.activityZonesAnchorReserve(d.restingHr ?? 0, max ?? 0) ??
+            'From your resting heart rate (${d.restingHr}) and max ($max): '
+                'zones start at 40, 60, 70, 80 and 90 % of the gap, added to '
+                'your resting rate.';
+      case 'custom':
+        return l?.activityZonesAnchorCustom ?? 'Set by you.';
       case 'karvonen':
         return l?.activityZonesAnchorKarvonen(
                 d.restingHr ?? 0, d.restingDays, max ?? 0) ??

@@ -17685,7 +17685,7 @@
   "@guideHrZonesTitle": {
     "description": "Title of the navigation guide that shows where to find the heart-rate zones."
   },
-  "guideHrZonesIntro": "The heart-rate zones screen sits behind your {score} score. It takes three taps.",
+  "guideHrZonesIntro": "The heart-rate zones screen sits behind your {score} score. It takes three taps. Your max heart rate and zone method are set there too.",
   "@guideHrZonesIntro": {
     "description": "One line under the guide title. {score} is the in-app name of the Strain ring on the Today tab.",
     "placeholders": {
@@ -17758,7 +17758,7 @@
       }
     }
   },
-  "guideHrZonesMissingBody": "It appears once the band has recorded heart rate for the day and your zones can be worked out. If it still doesn't show after you've worn the band for a while, add your age in your profile.",
+  "guideHrZonesMissingBody": "It appears once the band has recorded heart rate for the day.",
   "@guideHrZonesMissingBody": {
     "description": "Footer card body: why the 'Time in zones' section can be missing: no heart rate recorded for the day yet, or zones can't be worked out (no age set)."
   },
@@ -18893,5 +18893,169 @@
   "settingsWorkoutMapRowSub": "Off shows only where the workout started",
   "@settingsWorkoutMapRowSub": {
     "description": "Subtitle under the Map on workouts settings row"
+  },
+  "activityZonesMustAscendRun": "Each zone must start higher than the last, between 60 and 230 bpm. Nothing was saved.",
+  "@activityZonesMustAscendRun": {
+    "description": "Snackbar when custom zone bottoms are not ascending or outside 60-230 bpm"
+  },
+  "activityZonesMaxHrSection": "Max heart rate",
+  "@activityZonesMaxHrSection": {
+    "description": "Zones screen section title: the max heart rate the zones use"
+  },
+  "activityZonesMaxHrEdit": "Type your max heart rate",
+  "@activityZonesMaxHrEdit": {
+    "description": "Link and sheet title to type a max heart rate"
+  },
+  "activityZonesMaxHrField": "Max heart rate (bpm)",
+  "@activityZonesMaxHrField": {
+    "description": "Field label for the typed max heart rate"
+  },
+  "activityZonesMaxHrRange": "Between 120 and 220 bpm. Nothing was saved.",
+  "@activityZonesMaxHrRange": {
+    "description": "Snackbar when a typed max heart rate is out of range"
+  },
+  "activityZonesMaxHrTyped": "Typed by you",
+  "@activityZonesMaxHrTyped": {
+    "description": "Where the max heart rate came from: typed by the user"
+  },
+  "activityZonesMaxHrAge": "220 minus your age",
+  "@activityZonesMaxHrAge": {
+    "description": "Where the max heart rate came from: 220 minus age"
+  },
+  "activityZonesMaxHrObserved": "The highest we have seen, above the max you typed or your age gives",
+  "@activityZonesMaxHrObserved": {
+    "description": "Where the max heart rate came from: the highest the band has seen"
+  },
+  "activityZonesMaxHrFallback": "A default. Add your age or type your max.",
+  "@activityZonesMaxHrFallback": {
+    "description": "Where the max heart rate came from: the 190 default"
+  },
+  "activityZonesMaxHrHeldBack": "The band saw {bpm} bpm. That is too far above to use without asking: type it as your max if it is real.",
+  "@activityZonesMaxHrHeldBack": {
+    "description": "An observed max heart rate too far above to apply without asking",
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "activityZonesMethodSection": "Zone method",
+  "@activityZonesMethodSection": {
+    "description": "Zones screen section title: how zones are built"
+  },
+  "activityZonesMethodPercentMax": "% of max HR",
+  "@activityZonesMethodPercentMax": {
+    "description": "Zone method: share of max heart rate"
+  },
+  "activityZonesMethodReserve": "Heart rate reserve",
+  "@activityZonesMethodReserve": {
+    "description": "Zone method: heart rate reserve (Karvonen)"
+  },
+  "activityZonesMethodCustom": "Custom",
+  "@activityZonesMethodCustom": {
+    "description": "Zone method: zones typed by the user"
+  },
+  "activityZonesRestingField": "Resting heart rate (bpm)",
+  "@activityZonesRestingField": {
+    "description": "Field label for the typed resting heart rate"
+  },
+  "activityZonesRestingRange": "Between 30 and 120 bpm. Nothing was saved.",
+  "@activityZonesRestingRange": {
+    "description": "Snackbar when a typed resting heart rate is out of range"
+  },
+  "activityZonesRestingSuggest": "Use {bpm} from your nights",
+  "@activityZonesRestingSuggest": {
+    "description": "One-tap resting heart rate from the user's recent nights",
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "activityZonesReserveRestTooHigh": "Resting heart rate must be below max heart rate. Zones are still using % of max HR.",
+  "@activityZonesReserveRestTooHigh": {
+    "description": "Reserve chosen but resting heart rate is not below max"
+  },
+  "activityZonesReserveNeedsRest": "Zones are still using % of max HR until you add a resting heart rate.",
+  "@activityZonesReserveNeedsRest": {
+    "description": "Reserve chosen but there is no resting heart rate yet"
+  },
+  "activityZonesMethodNote": "% of max ignores resting heart rate; reserve (used by Whoop and Garmin) lifts every zone by your resting heart rate.",
+  "@activityZonesMethodNote": {
+    "description": "Note under the zone methods"
+  },
+  "activityZonesAnchorTyped": "From the max heart rate you typed ({maxHr} bpm): zones start at 50, 60, 70, 80 and 90 % of it.",
+  "@activityZonesAnchorTyped": {
+    "description": "How zone edges were built: share of a typed max heart rate",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "activityZonesAnchorAge": "From {maxHr} bpm, 220 minus your age, which can be 10 bpm or more out. Type your max heart rate if you know it.",
+  "@activityZonesAnchorAge": {
+    "description": "How zone edges were built: 220 minus age",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "activityZonesAnchorFallback": "There is no age or max heart rate on file, so the zones use {maxHr} bpm. Add your age or type your max.",
+  "@activityZonesAnchorFallback": {
+    "description": "How zone edges were built: the 190 default",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "activityZonesAnchorObservedMax": "From the highest heart rate we have seen ({maxHr} bpm), which is above the max you typed or your age gives.",
+  "@activityZonesAnchorObservedMax": {
+    "description": "How zone edges were built: share of the highest heart rate seen",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "activityZonesAnchorReserve": "From your resting heart rate ({restingHr}) and max ({maxHr}): zones start at 40, 60, 70, 80 and 90 % of the gap, added to your resting rate.",
+  "@activityZonesAnchorReserve": {
+    "description": "How zone edges were built: heart rate reserve between resting and max",
+    "placeholders": {
+      "restingHr": {
+        "type": "int"
+      },
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "activityZonesAnchorCustom": "Set by you.",
+  "@activityZonesAnchorCustom": {
+    "description": "How zone edges were built: typed by the user"
+  },
+  "dayStrainZoneFootnoteReserve": "Zone edges span the gap between your resting heart rate and your max ({maxHr} bpm).",
+  "@dayStrainZoneFootnoteReserve": {
+    "description": "Zone chart footnote: heart rate reserve zones",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "activityZonesMaxHrUseHeld": "Use {bpm} as my max",
+  "@activityZonesMaxHrUseHeld": {
+    "description": "Zones screen: one tap to take a held-back observed max as the max heart rate",
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "dayStrainInputsZoneSettingsNote": "The zone bar uses your heart-rate zone settings. Strain does not, so the strain scores you have already seen stay the same.",
+  "@dayStrainInputsZoneSettingsNote": {
+    "description": "Day strain inputs: the zone bar follows the user's zone settings (typed max, reserve or custom), strain does not"
   }
 }

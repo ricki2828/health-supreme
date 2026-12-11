@@ -3919,7 +3919,7 @@
   "guideStepUnavailable": "यह चरण अभी नहीं दिखाया जा सकता।",
   "guideNoVariantBody": "यह गाइड अभी आपके बैंड को कवर नहीं करती। यह इन्हें कवर करती है: {bands}।",
   "guideHrZonesTitle": "अपने हृदय गति ज़ोन कहाँ मिलेंगे",
-  "guideHrZonesIntro": "हृदय गति ज़ोन की स्क्रीन आपके {score} स्कोर के पीछे है। इसमें तीन टैप लगते हैं।",
+  "guideHrZonesIntro": "हृदय गति ज़ोन की स्क्रीन आपके {score} स्कोर के पीछे है। इसमें तीन टैप लगते हैं। आपकी अधिकतम हृदय गति और ज़ोन का तरीका भी वहीं तय होते हैं।",
   "guideHrZonesStep1": "**{tab}** टैब पर **{ring}** रिंग पर टैप करें।",
   "guideHrZonesStep2": "**{section}** तक नीचे स्क्रोल करें और दाईं ओर **{action}** पर टैप करें।",
   "guideHrZonesStep3": "**{screen}** स्क्रीन पर **{link}** पर टैप करें, या अगर आपने अपने ज़ोन पहले ही सेव कर लिए हैं तो **{editLink}** पर टैप करें।",
@@ -3940,7 +3940,7 @@
   "guideHrZonesAltTitle": "दूसरा रास्ता",
   "guideHrZonesAltBody": "**{tab}** टैब खोलें और **{link}** पर टैप करें, फिर चरण 2 और 3 अपनाएँ।",
   "guideHrZonesMissingTitle": "\"{section}\" नहीं दिख रहा?",
-  "guideHrZonesMissingBody": "यह तब दिखता है जब बैंड उस दिन की हृदय गति दर्ज कर चुका हो और आपके ज़ोन निकाले जा सकें। अगर बैंड कुछ देर पहनने के बाद भी यह न दिखे, तो अपनी प्रोफ़ाइल में अपनी उम्र जोड़ें।",
+  "guideHrZonesMissingBody": "यह तब दिखता है जब बैंड उस दिन की हृदय गति दर्ज कर चुका हो।",
   "guidePickBand": "आपके पास कौन-सा बैंड है?",
   "helpEmpty": "आपके बैंड के लिए अभी कोई गाइड नहीं है।",
   "guideAnotherWayInTitle": "दूसरा रास्ता",
@@ -4160,5 +4160,41 @@
   "activitySummaryUploadStrava": "Strava पर अपलोड करें",
   "activitySummaryExportGpx": "GPX एक्सपोर्ट करें",
   "settingsWorkoutMapRowTitle": "वर्कआउट पर मैप",
-  "settingsWorkoutMapRowSub": "बंद होने पर सिर्फ़ वह जगह दिखती है जहाँ वर्कआउट शुरू हुआ"
+  "settingsWorkoutMapRowSub": "बंद होने पर सिर्फ़ वह जगह दिखती है जहाँ वर्कआउट शुरू हुआ",
+  "activityZonesMustAscendRun": "हर ज़ोन पिछले से ऊपर शुरू होना चाहिए, 60 से 230 bpm के बीच। कुछ भी सेव नहीं हुआ।",
+  "activityZonesMaxHrSection": "अधिकतम हृदय गति",
+  "activityZonesMaxHrEdit": "अपनी अधिकतम हृदय गति लिखें",
+  "activityZonesMaxHrField": "अधिकतम हृदय गति (bpm)",
+  "activityZonesMaxHrRange": "120 से 220 bpm के बीच। कुछ भी सेव नहीं हुआ।",
+  "activityZonesMaxHrTyped": "आपने लिखी",
+  "activityZonesMaxHrAge": "220 में से आपकी उम्र घटाकर",
+  "activityZonesMaxHrObserved": "हमने जो सबसे ऊँची देखी, आपकी लिखी या उम्र से मिली अधिकतम से ऊपर",
+  "activityZonesMaxHrFallback": "एक डिफ़ॉल्ट। अपनी उम्र जोड़ें या अपनी अधिकतम लिखें।",
+  "activityZonesMaxHrHeldBack": "बैंड ने {bpm} bpm देखा। यह बिना पूछे इस्तेमाल करने के लिए बहुत ऊपर है: अगर यह सही है तो इसे अपनी अधिकतम के रूप में लिखें।",
+  "activityZonesMethodSection": "ज़ोन का तरीका",
+  "activityZonesMethodPercentMax": "अधिकतम हृदय गति का %",
+  "activityZonesMethodReserve": "हृदय गति रिज़र्व",
+  "activityZonesMethodCustom": "अपने हिसाब से",
+  "activityZonesRestingField": "आराम की हृदय गति (bpm)",
+  "activityZonesRestingRange": "30 से 120 bpm के बीच। कुछ भी सेव नहीं हुआ।",
+  "activityZonesRestingSuggest": "अपनी रातों से {bpm} इस्तेमाल करें",
+  "activityZonesReserveRestTooHigh": "आराम की हृदय गति अधिकतम से कम होनी चाहिए। ज़ोन अभी भी अधिकतम हृदय गति का % इस्तेमाल कर रहे हैं।",
+  "activityZonesReserveNeedsRest": "जब तक आप आराम की हृदय गति नहीं जोड़ते, ज़ोन अधिकतम हृदय गति का % इस्तेमाल करते हैं।",
+  "activityZonesMethodNote": "अधिकतम का % आराम की हृदय गति को नहीं देखता; रिज़र्व (Whoop और Garmin इस्तेमाल करते हैं) हर ज़ोन को आपकी आराम की हृदय गति से ऊपर उठाता है।",
+  "activityZonesAnchorTyped": "आपकी लिखी अधिकतम हृदय गति ({maxHr} bpm) से: ज़ोन उसके 50, 60, 70, 80 और 90 % पर शुरू होते हैं।",
+  "activityZonesAnchorAge": "{maxHr} bpm से, यानी 220 में से आपकी उम्र, जो 10 bpm या ज़्यादा ग़लत हो सकता है। अगर आपको अपनी अधिकतम हृदय गति पता है तो लिखें।",
+  "activityZonesAnchorFallback": "कोई उम्र या अधिकतम हृदय गति दर्ज नहीं है, इसलिए ज़ोन {maxHr} bpm इस्तेमाल करते हैं। अपनी उम्र जोड़ें या अपनी अधिकतम लिखें।",
+  "activityZonesAnchorObservedMax": "हमने जो सबसे ऊँची हृदय गति देखी ({maxHr} bpm) उससे, जो आपकी लिखी या उम्र से मिली अधिकतम से ऊपर है।",
+  "activityZonesAnchorReserve": "आपकी आराम की हृदय गति ({restingHr}) और अधिकतम ({maxHr}) से: ज़ोन दोनों के अंतर के 40, 60, 70, 80 और 90 % पर शुरू होते हैं, आराम की दर में जोड़कर।",
+  "activityZonesAnchorCustom": "आपने तय किए।",
+  "dayStrainZoneFootnoteReserve": "ज़ोन की सीमाएँ आपकी आराम की हृदय गति और अधिकतम ({maxHr} bpm) के बीच फैली हैं।",
+  "activityZonesMaxHrUseHeld": "{bpm} को मेरी अधिकतम दर बनाएँ",
+  "@activityZonesMaxHrUseHeld": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "dayStrainInputsZoneSettingsNote": "ज़ोन बार आपकी हृदय गति ज़ोन सेटिंग से चलता है। स्ट्रेन नहीं, इसलिए जो स्ट्रेन स्कोर आप देख चुके हैं वे वही रहते हैं।"
 }
