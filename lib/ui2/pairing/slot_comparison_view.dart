@@ -40,7 +40,7 @@ class SlotTable extends StatelessWidget {
   const SlotTable({super.key, required this.comparison, this.focus, this.dim});
 
   static const double colWidth = 104;
-  static const double bigColWidth = 88;
+  static const double bigColWidth = 96;
 
   @override
   Widget build(BuildContext c) {
