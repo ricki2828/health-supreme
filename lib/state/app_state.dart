@@ -1510,6 +1510,12 @@ class AppState extends ChangeNotifier {
     });
   }
 
+  /// Save a change to the heart-rate zone settings. (Fail-first stub: saves
+  /// only; the next commit re-derives the open days.)
+  Future<void> updateZoneSettings(Map<String, dynamic> fields) async {
+    await updateProfile(fields);
+  }
+
   /// Merge + persist local profile fields. Returns the updated map. Replaces the
   /// old cloud PATCH /profile (no network).
   ///
