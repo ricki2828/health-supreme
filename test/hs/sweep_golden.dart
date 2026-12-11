@@ -97,10 +97,26 @@ void main() {
 
   // These run in the goldens job, where the Supreme theme is on (the sharded
   // suite builds with the cloud flag, which turns it off).
-  test('dialog titles use the app heading type', () {
-    final d = buildTheme(Brightness.light).dialogTheme;
-    expect(d.titleTextStyle?.fontFamily, F.head.fontFamily);
-    expect(d.titleTextStyle?.fontSize, F.head.fontSize);
+  testWidgets('the rename dialog title is in the heading type', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(body: RenameBandDialog(current: 'Sample band')),
+      ),
+    );
+    await t.pumpAndSettle();
+    final title = t.widget<DefaultTextStyle>(
+      find
+          .ancestor(
+            of: find.text('Name this band'),
+            matching: find.byType(DefaultTextStyle),
+          )
+          .first,
+    );
+    expect(title.style.fontFamily, F.head.fontFamily);
+    expect(title.style.fontSize, F.head.fontSize);
   });
 
   testWidgets('the profile button is Health lavender on every tab', (t) async {

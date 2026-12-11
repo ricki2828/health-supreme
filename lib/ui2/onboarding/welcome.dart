@@ -220,9 +220,9 @@ class _PassphraseDialogState extends State<_PassphraseDialog> {
     final creating = widget.creating;
     final l = AppLocalizations.of(c);
     return AlertDialog(
-      title: Text(creating
+      title: dialogTitle(c, Text(creating
           ? (l?.welcomeChoosePassphrase ?? 'Choose a passphrase')
-          : (l?.welcomePassphrase ?? 'Passphrase')),
+          : (l?.welcomePassphrase ?? 'Passphrase'))),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         Text(creating
             // Both halves, in the same breath. The second half is not a

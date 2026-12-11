@@ -732,12 +732,7 @@ ThemeData _supreme(ThemeData base, P p) {
     dialogTheme: DialogThemeData(
         backgroundColor: p.card,
         surfaceTintColor: const Color(0x00000000),
-        shape: const RoundedRectangleBorder(borderRadius: lg),
-        // Dialogs that name no title style of their own (rename, reset, the
-        // settings confirms) take the app's heading type, not Material's
-        // regular-weight headline. The body is left alone: a content style
-        // here moved the live screen's edit dialogs.
-        titleTextStyle: F.head.copyWith(color: p.ink)),
+        shape: const RoundedRectangleBorder(borderRadius: lg)),
     bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: p.card,
         modalBackgroundColor: p.card,

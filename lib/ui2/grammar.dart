@@ -2413,6 +2413,14 @@ void sayImplausible(BuildContext c, List<String> fields) {
   );
 }
 
+/// A dialog's title in the app's heading type. Material's own is a
+/// regular-weight headline; a theme-level style would also reach the live
+/// screen's dialogs, so each non-live dialog names it here.
+Widget dialogTitle(BuildContext c, Widget title) => DefaultTextStyle.merge(
+  style: F.head.copyWith(color: P.of(c).ink),
+  child: title,
+);
+
 /// The one destructive confirm. Names what goes and what stays, and there is
 /// no undo behind any caller of it.
 ///

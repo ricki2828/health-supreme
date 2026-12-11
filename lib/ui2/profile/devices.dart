@@ -2372,9 +2372,9 @@ Future<void> _confirmForgetSensor(BuildContext c, HealthSource s) async {
   final ok = await showDialog<bool>(
     context: c,
     builder: (d) => AlertDialog(
-      title: Text(
+      title: dialogTitle(d, Text(
         l?.devicesForgetSensor(s.displayName(c)) ?? 'Forget ${s.name}?',
-      ),
+      )),
       content: Text(
         withIosUninstallWarning(c, l?.devicesForgetSensorBody ??
             'It stops being used in workouts and has to be paired again. Everything already saved on this phone stays.'),
@@ -2457,7 +2457,7 @@ class _RenameBandDialogState extends State<RenameBandDialog> {
   Widget build(BuildContext d) {
     final l = AppLocalizations.of(d);
     return AlertDialog(
-      title: Text(l?.devicesNameThisBand ?? 'Name this band'),
+      title: dialogTitle(d, Text(l?.devicesNameThisBand ?? 'Name this band')),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         ValueListenableBuilder<String?>(
           valueListenable: _err,
@@ -2509,7 +2509,7 @@ Future<void> _confirmForget(BuildContext c, AppState app, String name) async {
   final ok = await showDialog<bool>(
     context: c,
     builder: (d) => AlertDialog(
-      title: Text(l?.devicesForgetBand(name) ?? 'Forget $name?'),
+      title: dialogTitle(d, Text(l?.devicesForgetBand(name) ?? 'Forget $name?')),
       content: Text(
         withIosUninstallWarning(c, l?.devicesForgetBandBody ??
             'The band stops syncing until you pair it again. Everything already saved on this phone stays.'),

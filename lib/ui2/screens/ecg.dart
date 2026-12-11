@@ -808,9 +808,9 @@ class _EcgDetailScreenState extends State<EcgDetailScreen> {
       final ok = await showDialog<bool>(
         context: c,
         builder: (dc) => AlertDialog(
-          title: Text(
+          title: dialogTitle(dc, Text(
             l?.ecgAnalyzeCloudTitle ?? 'Send this reading to your model?',
-          ),
+          )),
           content: Text(
             l?.ecgAnalyzeCloudBody(host, cfg.model) ??
                 'The reading summary and the full waveform (every sample the '
