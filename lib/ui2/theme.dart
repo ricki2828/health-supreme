@@ -181,6 +181,10 @@ class P {
   /// darkens the accent until white clears AA on it.
   Color get inkOnFill => C.white;
 
+  /// The soft-tint hero card and its edge. Supreme only (paper theme).
+  Color get heroFill => const Color(0xFFEFEAFF);
+  Color get heroEdge => C.health.withValues(alpha: .18);
+
   /// [accent] rendered as TEXT on one of this brightness' surfaces, nudged
   /// toward the page ink until it clears [_aa] against the worst legal
   /// surface ([card2]). `C.green` on white measures 2.28:1 raw; `on(C.green)`
@@ -422,6 +426,9 @@ class R {
   /// Supreme cards.
   static const rCard = BorderRadius.all(Radius.circular(20));
   static const rXl = BorderRadius.all(Radius.circular(xl));
+
+  /// Supreme hero cards.
+  static const rHero = BorderRadius.all(Radius.circular(28));
   static const rXxl = BorderRadius.all(Radius.circular(xxl));
   static const rPill = BorderRadius.all(Radius.circular(pill));
 }
