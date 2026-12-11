@@ -115,6 +115,9 @@ class C {
   /// Supreme's Health accent.
   static const health = Color(0xFF7C5CE6);
 
+  /// Supreme "Body" pillar blue; the Health tab's profile button.
+  static const body = Color(0xFF2B89BE);
+
   static const domHome = green;
   static const domSleep = indigo;
   static const domHealth = blue;
