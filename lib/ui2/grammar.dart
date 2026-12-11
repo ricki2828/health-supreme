@@ -2535,9 +2535,8 @@ class _SubTabsState extends State<SubTabs> {
     final color = widget.color;
     return SizedBox(
       height: MediaQuery.textScalerOf(c).scale(S.tap),
-      // The fifth tab is off the edge on every phone we ship to — at 360 pt
-      // it is entirely off-screen in both tab sets, and above 1.0x text every
-      // set overflows even a 430 pt screen. ScrollHint draws nothing at all
+      // Five tabs overflow a 360 pt phone, and above 1.0x text every set
+      // overflows even a 430 pt screen. ScrollHint draws nothing at all
       // while the row fits, and scales with how much is left to scroll.
       child: ScrollHint(
         child: SingleChildScrollView(
@@ -2574,7 +2573,7 @@ class _SubTabsState extends State<SubTabs> {
                       child: AnimatedContainer(
                         duration: motion(c, Motion.base),
                         constraints: const BoxConstraints(minWidth: S.tap),
-                        padding: const EdgeInsets.symmetric(horizontal: S.x4),
+                        padding: const EdgeInsets.symmetric(horizontal: S.x3),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           // THREE STATES, THREE LOOKS. A disabled pill used to compute
