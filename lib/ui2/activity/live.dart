@@ -2638,26 +2638,32 @@ class _LiveFlowState extends State<LiveFlow>
             // them, at any text size.
             child: Column(children: [
               Expanded(
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: Stack(alignment: Alignment.center, children: [
-                    AnimatedBuilder(
-                      animation: breath,
-                      // Through `animate`, or reduced motion draws the pacer
-                      // PERMANENTLY COLLAPSED: `forward()` never runs, the
-                      // value stays 0, and `BreathRing` bottoms out at 55% of
-                      // its radius. Reduced motion made the ring wrong, not
-                      // still.
-                      builder: (_, _) => CustomPaint(
-                          size: Size.infinite,
-                          painter: BreathRing(
-                              animate(ctx,
-                                  Curves.easeInOut.transform(breath.value)),
-                              p.on(C.teal))),
+                // As wide as the card always was.
+                child: SizedBox(
+                  width: 170,
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: Stack(alignment: Alignment.center, children: [
+                        AnimatedBuilder(
+                          animation: breath,
+                          // Through `animate`, or reduced motion draws the pacer
+                          // PERMANENTLY COLLAPSED: `forward()` never runs, the
+                          // value stays 0, and `BreathRing` bottoms out at 55% of
+                          // its radius. Reduced motion made the ring wrong, not
+                          // still.
+                          builder: (_, _) => CustomPaint(
+                              size: Size.infinite,
+                              painter: BreathRing(
+                                  animate(ctx,
+                                      Curves.easeInOut.transform(breath.value)),
+                                  p.on(C.teal))),
+                        ),
+                        Icon(LucideIcons.personStanding,
+                            size: 46, color: p.on(C.teal)),
+                      ]),
                     ),
-                    Icon(LucideIcons.personStanding,
-                        size: 46, color: p.on(C.teal)),
-                  ]),
+                  ),
                 ),
               ),
               const SizedBox(height: S.x1),
