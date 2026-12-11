@@ -183,20 +183,7 @@ class _ActivitySetupState extends State<ActivitySetup> {
     final a = widget.a;
     final est = a.kcal(widget.weightKg, _estimateMin);
 
-    return Scaffold(
-      backgroundColor: p.bg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: S.x4),
-              child: NavBar(a.displayName(c)),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x4, S.x10),
-                children: [
-                  Center(
+    final head = Center(
                     child: Column(
                       children: [
                     Container(
@@ -216,7 +203,21 @@ class _ActivitySetupState extends State<ActivitySetup> {
                         textAlign: TextAlign.center,
                         style: F.cap.copyWith(color: p.ink3)),
                   ]),
-                ),
+                );
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: S.x4),
+              child: NavBar(a.displayName(c)),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x4, S.x10),
+                children: [
+                  if (p.supreme) Surface(hero: true, child: head) else head,
                 const SizedBox(height: S.x8),
                 Surface(
                   pad: const EdgeInsets.symmetric(horizontal: S.x4),
@@ -447,7 +448,7 @@ class _ActivitySetupState extends State<ActivitySetup> {
           ),
           if (on != null)
             Icon(on ? LucideIcons.circleCheck : LucideIcons.circleSlash,
-                size: 20, color: on ? p.on(C.green) : p.line),
+                size: 20, color: on ? p.on(p.control(C.green)) : p.line),
         ]),
       );
 
@@ -459,7 +460,8 @@ class _ActivitySetupState extends State<ActivitySetup> {
           padding: const EdgeInsets.symmetric(horizontal: S.x3),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-              color: on ? p.fill(C.green) : p.card2, borderRadius: R.rPill),
+              color: on ? p.fill(p.control(C.green)) : p.card2,
+              borderRadius: R.rPill),
           child: Text(label,
               style: F.cap.copyWith(color: on ? p.inkOnFill : p.ink)),
         ),
@@ -510,7 +512,7 @@ class _ActivitySetupState extends State<ActivitySetup> {
               height: 26,
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
-                  color: on ? p.fill(C.green) : p.track,
+                  color: on ? p.fill(p.control(C.green)) : p.track,
                   borderRadius: R.rPill),
               child: AnimatedAlign(
                 duration: motion(context, Motion.base),

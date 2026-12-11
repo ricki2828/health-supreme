@@ -1425,6 +1425,9 @@ class ActionCard extends StatelessWidget {
   final Color color;
   final VoidCallback? onTap;
 
+  /// Draws the button greyed out. For a card whose action cannot run now.
+  final bool disabled;
+
   const ActionCard(
     this.title,
     this.meta,
@@ -1433,6 +1436,7 @@ class ActionCard extends StatelessWidget {
     this.color, {
     super.key,
     this.onTap,
+    this.disabled = false,
   });
 
   @override
@@ -1445,10 +1449,16 @@ class ActionCard extends StatelessWidget {
     // title, which is the right loser; above it, it takes its own line.
     final badge = Container(
       padding: const EdgeInsets.symmetric(horizontal: S.x3, vertical: S.x2),
-      decoration: BoxDecoration(color: p.fill(accent), borderRadius: R.rSm),
+      decoration: BoxDecoration(
+        color: disabled ? p.track : p.fill(accent),
+        borderRadius: R.rSm,
+      ),
       child: Text(
         cta,
-        style: F.cap.copyWith(color: p.inkOnFill, fontWeight: FontWeight.w600),
+        style: F.cap.copyWith(
+          color: disabled ? p.ink3 : p.inkOnFill,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
     final head = Row(

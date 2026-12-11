@@ -107,7 +107,7 @@ class _ActivityPickerState extends State<ActivityPicker> {
                       autofocus: true,
                       onChanged: (v) => setState(() => q = v),
                       style: F.body.copyWith(color: p.ink),
-                      cursorColor: p.on(C.purple),
+                      cursorColor: p.on(p.supreme ? C.health : C.purple),
                       decoration: InputDecoration.collapsed(
                           hintText: l?.activityPickerSearchHint(
                                   allActivities.length) ??
@@ -342,8 +342,14 @@ class _Quick extends StatelessWidget {
       semanticLabel: a.displayName(c),
       child: Container(
         width: 84,
-        decoration: BoxDecoration(
-            color: p.card, borderRadius: R.rLg, boxShadow: p.el(1)),
+        decoration: p.supreme
+            ? BoxDecoration(
+                color: p.card,
+                borderRadius: R.rCard,
+                border: Border.all(color: p.line),
+              )
+            : BoxDecoration(
+                color: p.card, borderRadius: R.rLg, boxShadow: p.el(1)),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Container(
             width: 38,

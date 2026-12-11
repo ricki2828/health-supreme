@@ -185,6 +185,7 @@ class _EcgHomeScreenState extends State<EcgHomeScreen> {
             LucideIcons.heartPulse,
             C.domHealth,
             onTap: canTake ? () => _take(c, app) : null,
+            disabled: !canTake,
           ),
           const SizedBox(height: S.x4),
           if (_loaded && _readings.isEmpty && P.of(c).supreme)
@@ -298,7 +299,7 @@ class EcgWristSheet extends StatelessWidget {
               ),
             ),
             if (current == w)
-              Icon(LucideIcons.check, size: 18, color: C.domHealth),
+              Icon(LucideIcons.check, size: 18, color: p.chrome(C.domHealth)),
           ],
         ),
       ),
@@ -500,8 +501,8 @@ class EcgCaptureBody extends StatelessWidget {
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(vertical: S.x3),
             decoration: BoxDecoration(
-              color: primary ? p.fill(C.domHealth) : p.card2,
-              borderRadius: R.rMd,
+              color: primary ? p.fill(p.chrome(C.domHealth)) : p.card2,
+              borderRadius: p.supreme ? R.rPill : R.rMd,
             ),
             child: Text(
               label,
@@ -586,7 +587,7 @@ class EcgCaptureBody extends StatelessWidget {
                   value: s.progress / 100,
                   minHeight: 8,
                   backgroundColor: p.track,
-                  color: C.domHealth,
+                  color: p.chrome(C.domHealth),
                 ),
               ),
             ),

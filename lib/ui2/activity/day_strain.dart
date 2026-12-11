@@ -375,6 +375,7 @@ class _DayStrainDetailState extends State<DayStrainDetail> {
     final drawn = d.curve.where((v) => v != null).length;
     return [
       Surface(
+        hero: true,
         child: Column(children: [
           ChartFrame(
             title: l?.dayStrainChartTitle ?? 'Strain through the day',

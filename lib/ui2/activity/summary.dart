@@ -1666,27 +1666,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
   List<Widget> _overview(BuildContext c, P p) {
     final hero = _hero();
     final l = AppLocalizations.of(c);
-    return [
-      if (widget.ghost != null) ...[widget.ghost!, const SizedBox(height: S.x5)],
-      if (unsaved) ...[
-        StatusCard(
-          l?.activitySummaryUnsavedTitle ?? 'This session is not saved yet',
-          l?.activitySummaryUnsavedBody ?? 'Writing it to this phone failed.',
-          fix: _saving
-              ? (l?.activitySummarySaving ?? 'Saving')
-              : (l?.activitySummaryTryAgain ?? 'Try again'),
-          onFix: _saving ? null : _retrySave,
-          icon: LucideIcons.triangleAlert,
-        ),
-        const SizedBox(height: S.x5),
-      ],
-      // ONE flexible child. A `Flexible` hero next to a `Spacer` split the row
-      // by flex, so the headline got half the width whatever it said, and a
-      // 1,500 m swim printed '1,…' at 2x text. The privacy pill keeps its
-      // natural width; the hero takes the rest and, like the share card's,
-      // scales down rather than truncating — a cut-off measurement is not a
-      // measurement.
-      Row(children: [
+    final headline = Row(children: [
         Expanded(
           child: FittedBox(
             fit: BoxFit.scaleDown,
@@ -1709,7 +1689,28 @@ class _ActivitySummaryState extends State<ActivitySummary> {
           Pill(l?.activitySummaryPrivate ?? 'Private', C.n500,
               icon: LucideIcons.lock),
         ],
-      ]),
+      ]);
+    return [
+      if (widget.ghost != null) ...[widget.ghost!, const SizedBox(height: S.x5)],
+      if (unsaved) ...[
+        StatusCard(
+          l?.activitySummaryUnsavedTitle ?? 'This session is not saved yet',
+          l?.activitySummaryUnsavedBody ?? 'Writing it to this phone failed.',
+          fix: _saving
+              ? (l?.activitySummarySaving ?? 'Saving')
+              : (l?.activitySummaryTryAgain ?? 'Try again'),
+          onFix: _saving ? null : _retrySave,
+          icon: LucideIcons.triangleAlert,
+        ),
+        const SizedBox(height: S.x5),
+      ],
+      // ONE flexible child. A `Flexible` hero next to a `Spacer` split the row
+      // by flex, so the headline got half the width whatever it said, and a
+      // 1,500 m swim printed '1,…' at 2x text. The privacy pill keeps its
+      // natural width; the hero takes the rest and, like the share card's,
+      // scales down rather than truncating — a cut-off measurement is not a
+      // measurement.
+      if (p.supreme) Surface(hero: true, child: headline) else headline,
       const SizedBox(height: S.x1),
       Text(hero.$3, style: F.cap.copyWith(color: p.ink2)),
       const SizedBox(height: S.x5),
@@ -1756,11 +1757,11 @@ class _ActivitySummaryState extends State<ActivitySummary> {
               l?.activitySummaryUploadStrava ?? 'Upload to Strava',
               chevron: false, onTap: () => _saveFile(c, strava: true)),
         if (canExportGpx)
-          SetRow(LucideIcons.footprints, C.green,
+          SetRow(LucideIcons.footprints, P.of(c).control(C.green),
               l?.activitySummaryExportGpx ?? 'Export GPX',
               chevron: false, onTap: () => _saveFile(c, strava: false)),
         Builder(
-          builder: (rc) => SetRow(LucideIcons.share2, C.blue,
+          builder: (rc) => SetRow(LucideIcons.share2, P.of(c).chrome(C.blue),
               l?.activityShareTitle ?? 'Share',
               chevron: false, onTap: () => _shareCard(rc)),
         ),
@@ -1914,7 +1915,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
             onTap: () => setState(() {
               _routeByEffort = effort;
             }),
-            child: Pill(t, on ? C.blue : C.n500),
+            child: Pill(t, on ? P.of(c).chrome(C.blue) : C.n500),
           ),
         );
     final byEffort = _useEffort(r);

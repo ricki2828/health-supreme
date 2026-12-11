@@ -29,14 +29,20 @@ void main() {
       ChangeNotifierProvider<AppState>.value(
         value: app,
         child: MaterialApp(
-          theme: buildTheme(Brightness.light),
+          theme: buildTheme(Brightness.light, supreme: true),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: const EcgHomeScreen(),
         ),
       ),
     );
-    await t.pump();
+    // sqflite runs on a real event loop, so real time has to pass.
+    for (var i = 0; i < 10; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await t.pump(const Duration(milliseconds: 200));
+    }
     // The button text appears twice: the card title, then the button.
     final badge = t.widget<Container>(
       find

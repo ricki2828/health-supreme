@@ -268,7 +268,8 @@ class _ZonesDetailState extends State<ZonesDetail> {
             ],
             const SizedBox(height: S.x2),
             BigButton(l?.actionSave ?? 'Save',
-                color: C.red, onTap: () => Navigator.of(s).pop(true)),
+                color: P.of(s).supreme ? C.health : C.red,
+                onTap: () => Navigator.of(s).pop(true)),
           ],
         ),
         ),
@@ -355,7 +356,8 @@ class _ZonesDetailState extends State<ZonesDetail> {
                   ? (l?.activityZonesEditYourOwnLink ?? 'Edit your own zones')
                   : (l?.activityZonesSetYourOwnLink ?? 'Set your own zones'),
               style: F.body.copyWith(
-                  color: p.on(C.red), fontWeight: FontWeight.w600),
+                  color: p.on(p.supreme ? C.health : C.red),
+                  fontWeight: FontWeight.w600),
             ),
           ),
         ),
@@ -413,6 +415,7 @@ class _ZonesDetailState extends State<ZonesDetail> {
         l?.activityZonesCeilingDuringSession(session) ?? 'during $session',
     ].join(', ');
     return Surface(
+      hero: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
