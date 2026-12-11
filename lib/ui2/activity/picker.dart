@@ -112,7 +112,11 @@ class _ActivityPickerState extends State<ActivityPicker> {
                           hintText: l?.activityPickerSearchHint(
                                   allActivities.length) ??
                               'Search ${allActivities.length} activities',
-                          hintStyle: F.body.copyWith(color: p.ink3)),
+                          hintStyle: F.body.copyWith(color: p.ink3))
+                      // The pill around it is the field; no second box inside.
+                      .copyWith(
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none),
                     ),
                   )),
                     ),
