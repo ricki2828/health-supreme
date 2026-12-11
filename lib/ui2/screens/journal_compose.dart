@@ -1100,7 +1100,7 @@ class _WeightTrendState extends State<_WeightTrend> {
                   size: Size.infinite,
                   painter: LineChart(
                     vals,
-                    p.on(p.chrome(C.blue)),
+                    p.on(C.blue),
                     fill: false,
                     t: animate(c, 1),
                     axis: axis,
