@@ -286,6 +286,15 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
 
+    testWidgets('Previous stays one word on one line x$scale', (t) async {
+      await _open(t, _cases['flow']!, scale);
+      final word = find.textContaining(
+        RegExp('^previous$', caseSensitive: false),
+      );
+      expect(t.getSize(word).height, lessThan(24 * scale * 1.5));
+      await t.pumpWidget(const SizedBox());
+    });
+
     testWidgets('logged line sits inside the rest ring x$scale', (t) async {
       await _open(t, _cases['strength_rest']!, scale);
       final ring = t.getRect(_painted<Ring>());
