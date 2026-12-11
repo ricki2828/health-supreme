@@ -17116,10 +17116,10 @@
   "guideStepUnavailable": "ขณะนี้ไม่สามารถแสดงขั้นตอนนี้ได้",
   "guideNoVariantBody": "คู่มือนี้ยังไม่รองรับสายรัดของคุณ รองรับ: {bands}",
   "guideHrZonesTitle": "หาโซนอัตราการเต้นหัวใจของคุณได้ที่ไหน",
-  "guideHrZonesIntro": "หน้าจอโซนอัตราการเต้นหัวใจอยู่หลังคะแนน{score}ของคุณ ใช้เพียงสามการแตะ",
+  "guideHrZonesIntro": "หน้าจอโซนอัตราการเต้นหัวใจอยู่หลังคะแนน{score}ของคุณ ใช้เพียงสามการแตะ อัตราการเต้นหัวใจสูงสุดและวิธีคำนวณโซนก็ตั้งค่าได้ที่นั่น",
   "guideHrZonesStep1": "ที่แท็บ **{tab}** แตะวง **{ring}**",
   "guideHrZonesStep2": "เลื่อนลงไปที่ **{section}** แล้วแตะ **{action}** ทางขวา",
-  "guideHrZonesStep3": "ในหน้าจอ **{screen}** ให้พิมพ์อัตราการเต้นหัวใจสูงสุดและเลือกวิธีคำนวณโซน หากต้องการกำหนดโซนเอง ให้แตะ **{link}** หรือ **{editLink}** หากคุณบันทึกไว้แล้ว",
+  "guideHrZonesStep3": "ในหน้าจอ **{screen}** ให้แตะ **{link}** หรือ **{editLink}** หากคุณบันทึกโซนของตัวเองไว้แล้ว",
   "guideHrZonesAltTitle": "อีกเส้นทางหนึ่ง",
   "guideHrZonesAltBody": "เปิดแท็บ **{tab}** แล้วแตะ **{link}** จากนั้นทำตามขั้นตอนที่ 2 และ 3",
   "guideHrZonesMissingTitle": "ไม่เห็น \"{section}\" ใช่ไหม",
@@ -17695,5 +17695,72 @@
   "activityZonesAnchorObservedMax": "จากอัตราการเต้นหัวใจสูงสุดที่เราเคยเห็น ({maxHr} bpm) ซึ่งสูงกว่าค่าที่คุณพิมพ์หรือค่าตามอายุ",
   "activityZonesAnchorReserve": "จากอัตราการเต้นหัวใจขณะพัก ({restingHr}) และค่าสูงสุด ({maxHr}) โซนเริ่มที่ 40, 60, 70, 80 และ 90 % ของช่วงห่าง บวกกับอัตราขณะพัก",
   "activityZonesAnchorCustom": "คุณกำหนดเอง",
-  "dayStrainZoneFootnoteReserve": "ขอบโซนครอบคลุมช่วงระหว่างอัตราการเต้นหัวใจขณะพักกับค่าสูงสุดของคุณ ({maxHr} bpm)"
+  "dayStrainZoneFootnoteReserve": "ขอบโซนครอบคลุมช่วงระหว่างอัตราการเต้นหัวใจขณะพักกับค่าสูงสุดของคุณ ({maxHr} bpm)",
+  "@activityZonesMaxHrHeldBack": {
+    "description": "An observed max heart rate too far above to apply without asking",
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesRestingSuggest": {
+    "description": "One-tap resting heart rate from the user's recent nights",
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorTyped": {
+    "description": "How zone edges were built: share of a typed max heart rate",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorAge": {
+    "description": "How zone edges were built: 220 minus age",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorFallback": {
+    "description": "How zone edges were built: the 190 default",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorObservedMax": {
+    "description": "How zone edges were built: share of the highest heart rate seen",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorReserve": {
+    "description": "How zone edges were built: heart rate reserve between resting and max",
+    "placeholders": {
+      "restingHr": {
+        "type": "int"
+      },
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@dayStrainZoneFootnoteReserve": {
+    "description": "Zone chart footnote: heart rate reserve zones",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  }
 }

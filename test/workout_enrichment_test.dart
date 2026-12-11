@@ -146,19 +146,18 @@ void main() {
       expect(e['t'], inInclusiveRange(start - 60, end));
     }
 
-    // Zones at maxHr 187: 120 bpm = 64% → Z2, 150 bpm = 80.2% → Z4; 5 min each.
-    // 150 sat in Z3 under the old 190 ceiling — the same heartbeat, banded
-    // differently by the two conventions the app used to carry at once.
+    // Zones as Run Supreme's, max 220 − 30 = 190: 120 bpm = 63% → Z2,
+    // 150 bpm = 79% → Z3; 5 min each.
     final bands = (w['zone_bands'] as List).cast<Map>();
     expect(bands.length, 5);
     expect(bands[0]['zone'], 1);
     expect((bands[1]['min'] as num).toDouble(), closeTo(5.0, 0.1)); // Z2
-    expect((bands[3]['min'] as num).toDouble(), closeTo(5.0, 0.1)); // Z4
+    expect((bands[2]['min'] as num).toDouble(), closeTo(5.0, 0.1)); // Z3
     expect(bands[1]['pct'], 50);
-    expect(bands[2]['min'], 0);
-    // lo/hi bpm edges follow the 50/60/70/80/90% thresholds of maxHr 187.
-    expect(bands[0]['lo'], 94);
-    expect(bands[4]['hi'], 187);
+    expect(bands[3]['min'], 0);
+    // lo/hi bpm edges follow the 50/60/70/80/90% thresholds of max 190.
+    expect(bands[0]['lo'], 95);
+    expect(bands[4]['hi'], 190);
 
     // First 150 bpm sample is 300 s in → 5 min to peak.
     expect(w['time_to_peak_min'], 5);
@@ -192,14 +191,17 @@ void main() {
     expect(w['zone_bands'], isNull);
   });
 
-  test('no age in the profile means NO zones — not a 220-30 ceiling', () async {
-    // Age is optional in onboarding. _profileMaxHr used to substitute age 30,
-    // so a user who skipped it got zone bars and a persisted zone_min computed
-    // against a stranger's 190 bpm ceiling, with nothing saying so. The same
-    // refusal now covers a strap with no calibrated ceiling (TS-03a).
+  test('no age in the profile: Run\'s 190 default, labelled as the default',
+      () async {
+    // Run Supreme bands a user with no age and no typed max on 190 bpm, and
+    // Health now matches it (11-Dec-2026). Every band says 'fallback', so the
+    // footnote names the default instead of claiming an age.
     final ageless = LocalRepositoryImpl(getProfileMap: () => const {});
     final w = await ageless.getWorkout('w-enrich');
-    expect(w['zone_bands'], anyOf(isNull, isEmpty));
+    final bands = (w['zone_bands'] as List).cast<Map>();
+    expect(bands, hasLength(5));
+    expect(bands.every((b) => b['source'] == 'fallback'), isTrue);
+    expect(bands[4]['hi'], 190);
 
     // A window of its own — the log rejects an overlap with w-enrich.
     await _insertHr(900000, 900299, (_) => 140, counterBase: 90000);
@@ -209,8 +211,7 @@ void main() {
       type: 'run',
     );
     final saved = await ageless.getWorkout(logged['workout_id'] as String);
-    expect(saved['zone_min'], isEmpty);
-    // The rest of the scoring still lands — only the ceiling is missing.
+    expect(saved['zone_min'], isNotEmpty);
     expect(saved['avg_hr'], isNotNull);
   });
 

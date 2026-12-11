@@ -397,11 +397,7 @@ class _ZonesDetailState extends State<ZonesDetail> {
         ),
       ] else ...[
         _ceiling(p, l, d, dateCodeOf(c)),
-        Section(l?.activityZonesMaxHrSection ?? 'Max heart rate',
-            _maxHr(c, p, l, d)),
         Section(l?.activityZonesYourZonesSection ?? 'Your zones', _zones(p, l, d)),
-        Section(l?.activityZonesMethodSection ?? 'Zone method',
-            _methods(c, p, l, d)),
         const SizedBox(height: S.x2),
         Pressable(
           onTap: () => _editManualZones(context, d),
@@ -417,6 +413,14 @@ class _ZonesDetailState extends State<ZonesDetail> {
             ),
           ),
         ),
+        // Run's settings, below the zones they set.
+        // Only with a max to show: a payload without one has nothing to say
+        // about where it came from.
+        if (d.maxHr != null)
+          Section(l?.activityZonesMaxHrSection ?? 'Max heart rate',
+              _maxHr(c, p, l, d)),
+        Section(l?.activityZonesMethodSection ?? 'Zone method',
+            _methods(c, p, l, d)),
         ..._distribution(p, l, d),
       ],
     ]);
@@ -535,8 +539,9 @@ class _ZonesDetailState extends State<ZonesDetail> {
       'age' => l?.activityZonesMaxHrAge ?? '220 minus your age',
       'observed' => l?.activityZonesMaxHrObserved ??
           'The highest we have seen, above the max you typed or your age gives',
-      _ => l?.activityZonesMaxHrFallback ??
+      'fallback' => l?.activityZonesMaxHrFallback ??
           'A default. Add your age or type your max.',
+      _ => null,
     };
     final held = d.observedHeldBack;
     return Surface(
@@ -556,7 +561,7 @@ class _ZonesDetailState extends State<ZonesDetail> {
             ],
           ),
           const SizedBox(height: S.x1),
-          Text(how, style: F.body.copyWith(color: p.ink2)),
+          if (how != null) Text(how, style: F.body.copyWith(color: p.ink2)),
           if (held != null) ...[
             const SizedBox(height: S.x2),
             Text(

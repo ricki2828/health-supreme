@@ -8547,10 +8547,10 @@
   "guideStepUnavailable": "Этот шаг сейчас нельзя показать.",
   "guideNoVariantBody": "Эта инструкция пока не подходит для вашего браслета. Подходит для: {bands}.",
   "guideHrZonesTitle": "Где найти зоны пульса",
-  "guideHrZonesIntro": "Экран зон пульса находится за показателем «{score}». Нужно три нажатия.",
+  "guideHrZonesIntro": "Экран зон пульса находится за показателем «{score}». Нужно три нажатия. Там же задаются максимальный пульс и метод зон.",
   "guideHrZonesStep1": "На вкладке **{tab}** нажмите на кольцо **{ring}**.",
   "guideHrZonesStep2": "Прокрутите вниз до **{section}** и нажмите **{action}** справа.",
-  "guideHrZonesStep3": "На экране **{screen}** введите максимальный пульс и выберите метод зон. Чтобы задать свои зоны, нажмите **{link}** или **{editLink}**, если вы их уже сохранили.",
+  "guideHrZonesStep3": "На экране **{screen}** нажмите **{link}** или **{editLink}**, если вы уже сохранили свои зоны.",
   "guideHrZonesAltTitle": "Другой путь",
   "guideHrZonesAltBody": "Откройте вкладку **{tab}** и нажмите **{link}**, затем выполните шаги 2 и 3.",
   "guideHrZonesMissingTitle": "Не видите «{section}»?",
@@ -9517,5 +9517,72 @@
   "activityZonesAnchorObservedMax": "По самому высокому пульсу, что мы видели ({maxHr} уд/мин), — он выше введённого вами или рассчитанного по возрасту.",
   "activityZonesAnchorReserve": "По пульсу в покое ({restingHr}) и максимальному ({maxHr}): зоны начинаются с 40, 60, 70, 80 и 90 % разницы, прибавленных к пульсу в покое.",
   "activityZonesAnchorCustom": "Заданы вами.",
-  "dayStrainZoneFootnoteReserve": "Границы зон охватывают разницу между пульсом в покое и максимальным ({maxHr} уд/мин)."
+  "dayStrainZoneFootnoteReserve": "Границы зон охватывают разницу между пульсом в покое и максимальным ({maxHr} уд/мин).",
+  "@activityZonesMaxHrHeldBack": {
+    "description": "An observed max heart rate too far above to apply without asking",
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesRestingSuggest": {
+    "description": "One-tap resting heart rate from the user's recent nights",
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorTyped": {
+    "description": "How zone edges were built: share of a typed max heart rate",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorAge": {
+    "description": "How zone edges were built: 220 minus age",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorFallback": {
+    "description": "How zone edges were built: the 190 default",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorObservedMax": {
+    "description": "How zone edges were built: share of the highest heart rate seen",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@activityZonesAnchorReserve": {
+    "description": "How zone edges were built: heart rate reserve between resting and max",
+    "placeholders": {
+      "restingHr": {
+        "type": "int"
+      },
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  },
+  "@dayStrainZoneFootnoteReserve": {
+    "description": "Zone chart footnote: heart rate reserve zones",
+    "placeholders": {
+      "maxHr": {
+        "type": "int"
+      }
+    }
+  }
 }

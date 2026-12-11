@@ -3919,10 +3919,10 @@
   "guideStepUnavailable": "Cette étape ne peut pas être affichée pour le moment.",
   "guideNoVariantBody": "Ce guide ne couvre pas encore votre bracelet. Il couvre : {bands}.",
   "guideHrZonesTitle": "Où trouver vos zones de fréquence cardiaque",
-  "guideHrZonesIntro": "L’écran des zones de fréquence cardiaque se trouve derrière votre score « {score} ». Trois appuis suffisent.",
+  "guideHrZonesIntro": "L’écran des zones de fréquence cardiaque se trouve derrière votre score « {score} ». Trois appuis suffisent. Vous y réglez aussi votre fréquence cardiaque max et la méthode des zones.",
   "guideHrZonesStep1": "Dans l’onglet **{tab}**, touchez l’anneau **{ring}**.",
   "guideHrZonesStep2": "Faites défiler jusqu’à **{section}**, puis touchez **{action}** à droite.",
-  "guideHrZonesStep3": "Sur l’écran **{screen}**, saisissez votre fréquence cardiaque max et choisissez une méthode de zones. Pour définir vos propres zones, touchez **{link}**, ou **{editLink}** si vous les avez déjà enregistrées.",
+  "guideHrZonesStep3": "Sur l’écran **{screen}**, touchez **{link}**, ou **{editLink}** si vous avez déjà enregistré vos propres zones.",
   "@guideHrZonesStep3": {
     "description": "Step 3 caption. The screen title and both button labels are quoted verbatim; Edit appears after saving manual zones.",
     "placeholders": {

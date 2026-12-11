@@ -355,7 +355,7 @@ void main() {
           hypnoStages: const [],
           sleepOnsetSec: 0,
           sleepOffsetSec: 0,
-          profile: const {
+          profile: {
             'age': 30,
             'sex': 'm',
             'weight_kg': 75,

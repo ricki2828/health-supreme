@@ -3919,10 +3919,10 @@
   "guideStepUnavailable": "暂时无法显示此步骤。",
   "guideNoVariantBody": "本指南暂不支持你的设备。支持：{bands}",
   "guideHrZonesTitle": "在哪里找到你的心率区间",
-  "guideHrZonesIntro": "心率区间页面位于你的“{score}”之后，点三下即可到达。",
+  "guideHrZonesIntro": "心率区间页面位于你的“{score}”之后，点三下即可到达。你的最大心率和区间方法也在那里设置。",
   "guideHrZonesStep1": "在**{tab}**标签页，点按**{ring}**圆环。",
   "guideHrZonesStep2": "向下滚动到**{section}**，然后点按右侧的**{action}**。",
-  "guideHrZonesStep3": "在**{screen}**页面，输入你的最大心率并选择区间方法。要自己设定区间，请点按**{link}**；如果已经保存过，请点按**{editLink}**。",
+  "guideHrZonesStep3": "在**{screen}**页面，点按**{link}**；如果你已经保存了自己的区间，请点按**{editLink}**。",
   "@guideHrZonesStep3": {
     "description": "Step 3 caption. The screen title and both button labels are quoted verbatim; Edit appears after saving manual zones.",
     "placeholders": {

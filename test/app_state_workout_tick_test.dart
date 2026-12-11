@@ -130,18 +130,18 @@ void main() {
       });
     });
 
-    test('with no zone set (no age on file) every second lands in Z0 and '
-        'liveZone is null', () async {
+    test('with no age on file the zones use Run\'s 190 default', () async {
       final probe = TimerProbe();
       await probe.run(() async {
         final (app, tick) = await started(probe, 'w4-z0', profile: false);
         setLiveHr(app, 150);
         tick.fire();
         final w = app.activeWorkout!;
-        expect(w.zoneSet, isNull);
-        expect(app.liveZone, isNull);
-        expect(w.zoneSeconds[0], 1);
-        expect(w.zoneSeconds.sublist(1).every((s) => s == 0), isTrue);
+        expect(w.zoneSet?.source, 'fallback');
+        // 150 / 190 = 79 % → Z3, as Run.
+        expect(app.liveZone, 3);
+        expect(w.zoneSeconds[3], 1);
+        expect(w.zoneSeconds[0], 0);
         await finish(app);
       });
     });
