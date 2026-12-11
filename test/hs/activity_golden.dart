@@ -7,6 +7,11 @@ import 'package:openstrap_edge/ui2/theme.dart';
 
 import '../support/bundled_fonts.dart';
 
+class _None implements HsSessionSource {
+  @override
+  Future<List<Map<String, dynamic>>> since(DateTime from) async => [];
+}
+
 class _Rows implements HsSessionSource {
   @override
   Future<List<Map<String, dynamic>>> since(DateTime from) async => [
@@ -23,6 +28,23 @@ class _Rows implements HsSessionSource {
 
 void main() {
   setUpAll(loadFonts);
+
+  testWidgets('empty', (t) async {
+    t.view.physicalSize = const Size(412 * 2, 915 * 2);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final model = HsActivities(host: null, strap: _None(), now: () => DateTime(2026, 11, 24, 20));
+    await t.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.light),
+      home: HsActivityScreen(model: model),
+    ));
+    await t.pumpAndSettle();
+    await t.runAsync(() => precacheImage(
+        const AssetImage('assets/art/health_cloud_rest.webp'), t.element(find.byType(Scaffold))));
+    await t.pumpAndSettle();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/activity_empty.png'));
+  });
 
   for (final scale in [1.0, 1.3]) {
     final suffix = scale == 1 ? '' : '_x13';

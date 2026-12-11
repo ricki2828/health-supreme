@@ -136,7 +136,11 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
               for (final s in week) ...[const SizedBox(height: S.x3), _tappable(t, s)],
               if (week.isEmpty) ...[
                 const SizedBox(height: S.x4),
-                Text('Nothing in the last 7 days.', style: t.label),
+                if (P.of(c).supreme)
+                  Center(
+                      child: Image.asset('assets/art/health_cloud_rest.webp',
+                          height: S.x12 * 2, excludeFromSemantics: true)),
+                Text('Nothing in the last 7 days.', textAlign: TextAlign.center, style: t.label),
               ],
               const SizedBox(height: S.x4),
               Wrap(spacing: S.x3, runSpacing: S.x2, children: [
@@ -162,9 +166,11 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
         ]),
       );
 
+  BorderRadius get _radius => P.of(context).supreme ? R.rCard : R.rLg;
+
   Widget _card(OverlayTheme t, Widget child) => Container(
         padding: const EdgeInsets.all(S.x4),
-        decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg, boxShadow: P.of(context).cardEdge),
+        decoration: BoxDecoration(color: t.surface, borderRadius: _radius, boxShadow: P.of(context).cardEdge),
         child: child,
       );
 
@@ -173,8 +179,13 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
     final strain = week.fold(0.0, (a, s) => a + (s.strain ?? 0));
     final rough = week.any((s) => s.estimated);
     return Container(
-      padding: const EdgeInsets.all(S.x4),
-      decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg, boxShadow: P.of(context).cardEdge),
+      padding: EdgeInsets.all(P.of(context).supreme ? S.x5 : S.x4),
+      decoration: P.of(context).supreme
+          ? BoxDecoration(
+              color: P.of(context).heroFill,
+              borderRadius: R.rHero,
+              border: Border.all(color: P.of(context).heroEdge))
+          : BoxDecoration(color: t.surface, borderRadius: R.rLg, boxShadow: P.of(context).cardEdge),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('LOAD, LAST 7 DAYS', style: t.label),
         Text(hsLength(total), style: t.number.copyWith(color: t.ink, fontSize: 64)),

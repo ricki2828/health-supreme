@@ -668,6 +668,9 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     }
   }
 
+  /// The tab's own colour: Health lavender under Supreme.
+  Color _accent(BuildContext c) => P.of(c).supreme ? C.health : C.blue;
+
   void _select(int i) {
     setState(() => _tab = i);
     if (i == 1) _loadExplore();
@@ -682,7 +685,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     return ListView(padding: pad, children: [
       ScreenTitle(l?.healthTitle ?? 'Health',
           trailing: const ProfileAvatar(accent: C.domHealth)),
-      SubTabs(_tabsOf(l), _tab, _select, color: C.blue),
+      SubTabs(_tabsOf(l), _tab, _select, color: _accent(c)),
       const SizedBox(height: S.x5),
       if (_loading && _d == null)
         const Padding(
@@ -699,7 +702,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
         },
       const SizedBox(height: S.x4),
       BigButton(uiText(c, 'Share a report for your doctor'),
-          icon: LucideIcons.fileText, color: C.blue, soft: true, onTap: () => _shareReport(c)),
+          icon: LucideIcons.fileText, color: _accent(c), soft: true, onTap: () => _shareReport(c)),
       const HelpEntry(topic: GuideTopic.health),
     ]);
   }
@@ -950,6 +953,11 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
             style: F.cap.copyWith(color: p.ink3)),
         const SizedBox(height: S.x2),
       ],
+      // Nothing measured at all: the art over the cards that say why.
+      if (rows.isEmpty && p.supreme)
+        Center(
+            child: Image.asset('assets/art/health_cloud_rest.webp',
+                height: S.x12 * 2, excludeFromSemantics: true)),
       if (rows.isNotEmpty)
         Surface(
           pad: const EdgeInsets.symmetric(horizontal: S.x4),
