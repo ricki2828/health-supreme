@@ -24,7 +24,81 @@ import 'dart:math' as math;
 
 import 'package:openstrap_analytics/onehz.dart' as ana;
 
+import 'hr_zone_engine.dart';
 import 'profile.dart' show plausibleAgeYears;
+
+export 'hr_zone_engine.dart'
+    show HrZoneMethod, HrZones, hrZoneMethodKey, hrZoneMethodFromKey;
+
+/// Where the resolved max HR came from (Run's `MaxHrSource`).
+enum MaxHrSource { typed, age, fallback, observed }
+
+/// Typed max HR limits and the no-age default, as Run's `MaxHrRules`.
+abstract final class MaxHrRules {
+  static const int min = 120;
+  static const int max = 220;
+  static const int fallback = 190;
+  static bool validTyped(num v) => v >= min && v <= max;
+}
+
+/// Typed resting HR limits for the reserve method (Run's `HrZoneRules`).
+abstract final class RestingHrRules {
+  static const int min = 30;
+  static const int max = 120;
+  static bool valid(num v) => v >= min && v <= max;
+}
+
+/// The resolved max HR, where it came from, and an observed ceiling that was
+/// seen but held back by the guard (shown, not used).
+class MaxHrResolution {
+  const MaxHrResolution({
+    required this.maxHr,
+    required this.source,
+    required this.base,
+    this.observedHeldBack,
+  });
+  final int maxHr;
+  final MaxHrSource source;
+
+  /// The typed / age / fallback number before an observed value was applied.
+  final int base;
+
+  /// An observed ceiling above [base] that the guard did not apply.
+  final int? observedHeldBack;
+}
+
+/// The zone choices saved on the profile map.
+class HrZoneSettings {
+  const HrZoneSettings({
+    this.method = HrZoneMethod.percentMax,
+    this.typedMaxHr,
+    this.restingHr,
+    this.customBottoms,
+  });
+
+  /// The chosen method (the applied one can differ: see [trainingZones]).
+  final HrZoneMethod method;
+  final int? typedMaxHr;
+  final int? restingHr;
+
+  /// Five ascending bottoms, Z1..Z5 (`hr_zone_bounds`).
+  final List<int>? customBottoms;
+
+  static HrZoneSettings fromProfile(Map<String, dynamic>? p) {
+    final bounds = manualZoneBoundsFromProfile(p);
+    final typed = (p?['max_hr'] as num?)?.round();
+    final rest = (p?['resting_hr'] as num?)?.round();
+    // Saved before there was a method: bounds alone meant "use my zones".
+    final method = hrZoneMethodFromKey(p?['hr_zone_method']) ??
+        (bounds != null ? HrZoneMethod.custom : HrZoneMethod.percentMax);
+    return HrZoneSettings(
+      method: method,
+      typedMaxHr: typed != null && MaxHrRules.validTyped(typed) ? typed : null,
+      restingHr: rest != null && RestingHrRules.valid(rest) ? rest : null,
+      customBottoms: bounds,
+    );
+  }
+}
 
 // ── THE app's HR ceiling for zones / TRIMP / calories ────────────────────────
 //
@@ -142,6 +216,7 @@ ana.HeartRateZoneSet? trainingZones({
   double? observedCeilingBpm,
   List<double> restingHrHistory = const [],
   List<int>? manualZoneLowerBpm,
+  Map<String, dynamic>? profile,
 }) {
   final manual = manualZoneLowerBpm;
   if (manual != null && manual.length == 5) return _manualZones(manual);
@@ -394,4 +469,14 @@ class RollingMaxHr {
     final med = sorted[_window ~/ 2];
     if (med > max) max = med;
   }
+}
+
+/// STUB (fail-first): replaced by Run's resolver in the next commit.
+MaxHrResolution resolveMaxHr({
+  num? age,
+  int? typedMaxHr,
+  double? observedCeilingBpm,
+}) {
+  final est = estimatedMaxHr(age, null)?.round() ?? MaxHrRules.fallback;
+  return MaxHrResolution(maxHr: est, source: MaxHrSource.age, base: est);
 }
