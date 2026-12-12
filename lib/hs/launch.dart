@@ -48,7 +48,6 @@ class HsAndroidLauncher implements HsLauncher {
   Future<bool> openStore(String package) async {
     for (final uri in [
       Uri.parse('market://details?id=$package'),
-      Uri.parse('https://play.google.com/store/apps/details?id=$package'),
     ]) {
       try {
         if (await launch(uri)) return true;

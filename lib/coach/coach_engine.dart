@@ -1198,7 +1198,6 @@ class CoachEngine {
           // A run is recorded in Run Supreme: no in-app live run, and no
           // confirmation for one either.
           final refusal = hsRunStartRefusal('${args['type'] ?? 'other'}');
-          if (refusal != null) return refusal;
           return await _action(confirm, ActionRequest(
             tool: name, title: 'Start workout',
             summary: 'Start a ${args['type'] ?? 'workout'} session now.', args: args,

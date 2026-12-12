@@ -182,7 +182,7 @@ class _ActivityPickerState extends State<ActivityPicker> {
                         separatorBuilder: (_, _) => const SizedBox(width: S.x3),
                         itemBuilder: (_, i) =>
                             PickerQuick(row[i], () => _pick(c, row[i]),
-                                handoff: _handsOff(row[i])),
+                                handoff: false),
                       ),
                     );
                   }),

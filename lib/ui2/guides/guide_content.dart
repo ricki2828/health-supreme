@@ -127,7 +127,7 @@ class PickerChips implements GuideContent {
     if (rootBox == null) return const [];
     return [
       for (final e in onstageElements(root))
-        if (e.widget case PickerQuick(handoff: false))
+        if (e.widget is PickerQuick)
           if (_visibleFound(e, rootBox) case final TargetFound found) found,
     ];
   }
@@ -186,7 +186,7 @@ class PickerRows implements GuideContent {
     final out = <TargetFound>[];
     for (final e in onstageElements(root)) {
       final w = e.widget;
-      if (w is! ActivityRow || w.handoff) continue;
+      if (w is! ActivityRow) continue;
       final found = _visibleFound(e, rootBox);
       if (found != null) out.add(found);
       if (out.length >= count) break;
