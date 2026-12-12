@@ -4,6 +4,7 @@
 // "why this was shown / hidden" list (HsSuggestionWhyScreen).
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,11 +26,20 @@ const String kHsSugRoutinesPref = 'hs_suggestion_routines';
 const String _kProfilePref = 'local_profile_json';
 
 /// Read-modify-writes of [kHsSugRoutinesPref], one at a time in this isolate.
-Future<void> _queue = Future.value();
-Future<T> _serial<T>(Future<T> Function() f) {
-  final run = _queue.then((_) => f());
-  _queue = run.then((_) {}, onError: (_) {});
-  return run;
+/// Null when idle, so no finished future outlives the zone it was made in
+/// (a widget test's fake clock would never run a callback chained onto it).
+Future<void>? _tail;
+Future<T> _serial<T>(Future<T> Function() f) async {
+  final prev = _tail;
+  final done = Completer<void>();
+  _tail = done.future;
+  try {
+    if (prev != null) await prev;
+    return await f();
+  } finally {
+    if (identical(_tail, done.future)) _tail = null;
+    done.complete();
+  }
 }
 
 Future<List<HsDismissal>> _read() async {

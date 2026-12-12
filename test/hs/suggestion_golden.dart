@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/suggest_policy.dart';
 import 'package:openstrap_edge/hs/suggestion_cards.dart';
+import 'package:openstrap_edge/models/activity_suggestion.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -21,6 +22,13 @@ HsBoutFacts _bout(
   bool read = true,
 }) => HsBoutFacts(
   read: read,
+  suggestion: ActivitySuggestion(
+    id: id,
+    kind: ActivityKind.workout,
+    startTs: start.millisecondsSinceEpoch ~/ 1000,
+    endTs: start.add(Duration(minutes: minutes)).millisecondsSinceEpoch ~/ 1000,
+    revision: 0,
+  ),
   id: id,
   start: start,
   end: start.add(Duration(minutes: minutes)),
