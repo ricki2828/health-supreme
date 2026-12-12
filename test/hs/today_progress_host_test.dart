@@ -132,7 +132,8 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      expect(seen, [false, true]);
+      // Injected, so already read: the first answer is the answer.
+      expect(seen, [true]);
     });
 
     testWidgets('a read with readings does not', (t) async {
