@@ -39,7 +39,9 @@ void main() { setUpAll(() => r2OpenDb('guide_r7_fix1.db')); group('F1 scrolling 
         expect(overlay.hand.restartCount, restarts, reason: 'the hand keeps its loop phase');
         expect(overlay.hand.pathBuilds - paths, lessThanOrEqualTo(4), reason: 'paths are not rebuilt per frame');
         // The overlay's positions follow the real rows.
-        for (var i = 0; i < 3; i++) { final row = t.getRect(find.byType(ActivityRow).at(i));
+        // Run rows open Run Supreme, so the hand skips them (#55): the rows it visits.
+        final visited = find.byWidgetPredicate((w) => w is ActivityRow && !w.handoff);
+        for (var i = 0; i < 3; i++) { final row = t.getRect(visited.at(i));
           expect(overlay.handTargets.any((h) => (h.rect.top - row.top).abs() < 1 && (h.rect.left - row.left).abs() < 1), isTrue,
               reason: 'row $i at $row is tracked at its new place'); } } finally { await disposeR2(t, m); } });
     // WHY: review F1: the hand froze while scrolling. The loop is a function of the targets' positions,

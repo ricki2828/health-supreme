@@ -15,7 +15,7 @@ import '../guides/guide_accordion.dart';
 import '../theme.dart';
 import 'catalogue.dart';
 import 'live.dart';
-import 'setup.dart';
+import '../../hs/run_handoff.dart';
 
 class ActivityPicker extends StatefulWidget {
   /// Body weight for the per-row calorie hint. Null hides it rather than
@@ -30,7 +30,8 @@ class ActivityPicker extends StatefulWidget {
   /// own honest heading.
   final List<Activity> mostUsed;
 
-  /// Where a chosen activity goes. Defaults to [ActivitySetup].
+  /// Where a chosen activity goes. Defaults to [hsStartActivity]: the setup
+  /// screen, or Run Supreme for a run.
   final void Function(BuildContext c, Activity a)? onPick;
 
   const ActivityPicker({
@@ -58,10 +59,13 @@ class _ActivityPickerState extends State<ActivityPicker> {
 
   void _pick(BuildContext c, Activity a) {
     if (widget.onPick != null) return widget.onPick!(c, a);
-    Navigator.of(c).push(MaterialPageRoute(
-        builder: (_) =>
-            ActivitySetup(a, weightKg: widget.weightKg, host: widget.host)));
+    // A run opens Run Supreme; everything else, the setup screen.
+    hsStartActivity(c, a, weightKg: widget.weightKg, host: widget.host);
   }
+
+  /// Whether tapping [a] leaves for Run Supreme. Not when [onPick] is set:
+  /// there the tap only chooses a type (re-typing a saved session).
+  bool _handsOff(Activity a) => widget.onPick == null && hsIsRunHandoff(a);
 
   @override
   Widget build(BuildContext c) {
@@ -150,6 +154,7 @@ class _ActivityPickerState extends State<ActivityPicker> {
                         for (var i = 0; i < results.length; i++) ...[
                           ActivityRow(results[i],
                               weightKg: widget.weightKg,
+                              handoff: _handsOff(results[i]),
                               onTap: () => _pick(c, results[i])),
                           if (i < results.length - 1)
                             Divider(color: p.line, height: 1),
@@ -176,7 +181,8 @@ class _ActivityPickerState extends State<ActivityPicker> {
                         itemCount: row.length,
                         separatorBuilder: (_, _) => const SizedBox(width: S.x3),
                         itemBuilder: (_, i) =>
-                            _Quick(row[i], () => _pick(c, row[i])),
+                            PickerQuick(row[i], () => _pick(c, row[i]),
+                                handoff: _handsOff(row[i])),
                       ),
                     );
                   }),
@@ -228,6 +234,8 @@ class _ActivityPickerState extends State<ActivityPicker> {
                                     i++) ...[
                                   ActivityRow(activityLibrary[gi].items[i],
                                       weightKg: widget.weightKg,
+                                      handoff: _handsOff(
+                                          activityLibrary[gi].items[i]),
                                       onTap: () => _pick(
                                           c, activityLibrary[gi].items[i])),
                                   if (i <
@@ -267,7 +275,11 @@ class ActivityRow extends StatelessWidget {
   final Activity a;
   final double? weightKg;
   final VoidCallback? onTap;
-  const ActivityRow(this.a, {super.key, this.weightKg, this.onTap});
+  /// The tap opens Run Supreme: the row says so instead of a calorie hint.
+  /// Set only by start points, never where a tap just picks a type.
+  final bool handoff;
+  const ActivityRow(this.a,
+      {super.key, this.weightKg, this.onTap, this.handoff = false});
 
   @override
   Widget build(BuildContext c) {
@@ -279,13 +291,17 @@ class ActivityRow extends StatelessWidget {
     // An unpriced row (the catch-all, Padel) has neither: no weight means no
     // kcal, and there is no MET to fall back to. It gets no trailing number
     // rather than a placeholder standing in for one.
-    final trailing = kcal != null
+    final trailing = handoff
+        ? null
+        : kcal != null
         ? '$kcal kcal / 30 min'
         : metStr == null
             ? null
             : '$metStr× resting';
     return Pressable(
       onTap: onTap,
+      semanticLabel:
+          handoff ? hsOpensRunSupremeLabel(c, a.displayName(c)) : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: S.x3),
         child: Row(
@@ -325,25 +341,35 @@ class ActivityRow extends StatelessWidget {
                         '$kcal kcal / 30 min'),
                 style: F.over.copyWith(color: p.ink3)),
           ],
+          if (handoff && !bigText(c)) ...[
+            const SizedBox(width: S.x2),
+            Text(kHsRunAppName, style: F.over.copyWith(color: p.ink3)),
+          ],
           const SizedBox(width: S.x2),
-          Icon(LucideIcons.chevronRight, size: 16, color: p.ink3),
+          Icon(handoff ? LucideIcons.arrowUpRight : LucideIcons.chevronRight,
+              size: 16, color: p.ink3),
         ]),
       ),
     );
   }
 }
 
-class _Quick extends StatelessWidget {
+/// One chip of the most-done / quick-start row.
+class PickerQuick extends StatelessWidget {
   final Activity a;
   final VoidCallback onTap;
-  const _Quick(this.a, this.onTap);
+  /// The tap opens Run Supreme: an arrow on the chip, and it says so.
+  final bool handoff;
+  const PickerQuick(this.a, this.onTap, {super.key, this.handoff = false});
 
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
     return Pressable(
       onTap: onTap,
-      semanticLabel: a.displayName(c),
+      semanticLabel: handoff
+          ? hsOpensRunSupremeLabel(c, a.displayName(c))
+          : a.displayName(c),
       child: Container(
         width: 84,
         decoration: p.supreme
@@ -357,13 +383,22 @@ class _Quick extends StatelessWidget {
                 borderRadius: p.supreme ? R.rCard : R.rLg,
                 boxShadow: p.el(1)),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration:
-                BoxDecoration(color: p.wash(a.color), borderRadius: R.rMd),
-            child: Icon(a.icon, size: 18, color: p.on(a.color)),
-          ),
+          Stack(clipBehavior: Clip.none, children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration:
+                  BoxDecoration(color: p.wash(a.color), borderRadius: R.rMd),
+              child: Icon(a.icon, size: 18, color: p.on(a.color)),
+            ),
+            if (handoff)
+              Positioned(
+                right: -6,
+                top: -6,
+                child: Icon(LucideIcons.arrowUpRight,
+                    size: 14, color: p.ink3),
+              ),
+          ]),
             const SizedBox(height: S.x2),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: S.x1),

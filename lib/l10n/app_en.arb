@@ -19057,5 +19057,26 @@
   "dayStrainInputsZoneSettingsNote": "The zone bar uses your heart-rate zone settings. Strain does not, so the strain scores you have already seen stay the same.",
   "@dayStrainInputsZoneSettingsNote": {
     "description": "Day strain inputs: the zone bar follows the user's zone settings (typed max, reserve or custom), strain does not"
+  },
+  "hsLogPastRunTitle": "Log a past run",
+  "@hsLogPastRunTitle": {
+    "description": "Activity tab link and its screen title: enter a run the band saw but Run Supreme did not record"
+  },
+  "hsLogPastRunBody": "Enter the times; scored from your heart rate",
+  "@hsLogPastRunBody": {
+    "description": "Subtitle of 'Log a past run'"
+  },
+  "hsOpensRunSupreme": "{name}, opens Run Supreme",
+  "@hsOpensRunSupreme": {
+    "description": "Spoken label of a start tile, chip or row for a run: tapping it opens the Run Supreme app. Run Supreme is a product name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hsCouldNotOpenRunSupreme": "Could not open Run Supreme.",
+  "@hsCouldNotOpenRunSupreme": {
+    "description": "Snackbar when neither the Run Supreme app nor its store page could be opened. Run Supreme is a product name"
   }
 }

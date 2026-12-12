@@ -4196,5 +4196,9 @@
       }
     }
   },
-  "dayStrainInputsZoneSettingsNote": "ज़ोन बार आपकी हृदय गति ज़ोन सेटिंग से चलता है। स्ट्रेन नहीं, इसलिए जो स्ट्रेन स्कोर आप देख चुके हैं वे वही रहते हैं।"
+  "dayStrainInputsZoneSettingsNote": "ज़ोन बार आपकी हृदय गति ज़ोन सेटिंग से चलता है। स्ट्रेन नहीं, इसलिए जो स्ट्रेन स्कोर आप देख चुके हैं वे वही रहते हैं।",
+  "hsLogPastRunTitle": "पिछली दौड़ दर्ज करें",
+  "hsLogPastRunBody": "समय दर्ज करें; आपकी हृदय गति से स्कोर किया जाता है",
+  "hsOpensRunSupreme": "{name}, Run Supreme खोलता है",
+  "hsCouldNotOpenRunSupreme": "Run Supreme नहीं खुल सका।"
 }

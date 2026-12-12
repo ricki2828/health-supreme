@@ -20,6 +20,7 @@ opendatacommons.org  # source-only
 openfoodfacts.org  # source-only
 openrouter.ai  # source-only
 openstrap.github.io
+play.google.com  # store-page fallback, opened in the Play app or a browser, never fetched
 schemas.android.com
 support.amazfit.com
 support.coros.com

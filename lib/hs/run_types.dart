@@ -1,0 +1,54 @@
+// Which activity types Health hands to Run Supreme (card b_1d1ebb8ecc80).
+// No Flutter imports: the coach engine reads it too.
+library;
+
+/// The sibling app's name. A brand, so not translated.
+const String kHsRunAppName = 'Run Supreme';
+
+/// Stored `sessions.type` keys that open Run Supreme instead of a live screen:
+/// the catalogue's on-foot GPS runs. Treadmill, sprinting and track intervals
+/// are timed, not routed, and keep the in-app recorder.
+const Set<String> kHsRunHandoffTypes = {
+  'running',
+  'trail_running',
+  'cross_country',
+};
+
+/// Words a person (or the coach's model) uses for a run that are not catalogue
+/// keys, mapped to the key they mean.
+const Map<String, String> kHsRunTypeAliases = {
+  'run': 'running',
+  'runs': 'running',
+  'a_run': 'running',
+  'jog': 'running',
+  'jogging': 'running',
+  'go_for_a_run': 'running',
+  'outdoor_run': 'running',
+  'outdoor_running': 'running',
+  'running_outside': 'running',
+  'run_outside': 'running',
+  'road_run': 'running',
+  'road_running': 'running',
+  'trail_run': 'trail_running',
+  'cross_country_run': 'cross_country',
+  'cross_country_running': 'cross_country',
+};
+
+/// [type] is free text (the coach's tool argument): normalised the way
+/// `activityByName` keys it, plus trimming and hyphens, so "Running",
+/// "trail running" and " Cross-country " are caught; then [kHsRunTypeAliases]
+/// ("jog", "run", "running outside").
+String hsRunTypeKey(String type) {
+  final k = type.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+  return kHsRunTypeAliases[k] ?? k;
+}
+
+/// Why a live session of [type] is not started in Health, or null when it
+/// can be. For callers with no screen to hand off from (the coach).
+String? hsRunStartRefusal(String type) =>
+    kHsRunHandoffTypes.contains(hsRunTypeKey(type))
+    ? 'Nothing was started: runs are recorded in $kHsRunAppName now. Open '
+          '$kHsRunAppName to start one; Health imports it when it is saved. '
+          'A run that already happened can be logged in Activity, '
+          '"Log a past run".'
+    : null;

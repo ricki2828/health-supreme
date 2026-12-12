@@ -4196,5 +4196,9 @@
       }
     }
   },
-  "dayStrainInputsZoneSettingsNote": "Der Zonenbalken folgt deinen Einstellungen für Herzfrequenzzonen. Der Tages-Strain nicht, daher ändern sich die Strain-Werte, die du schon gesehen hast, nicht."
+  "dayStrainInputsZoneSettingsNote": "Der Zonenbalken folgt deinen Einstellungen für Herzfrequenzzonen. Der Tages-Strain nicht, daher ändern sich die Strain-Werte, die du schon gesehen hast, nicht.",
+  "hsLogPastRunTitle": "Vergangenen Lauf eintragen",
+  "hsLogPastRunBody": "Zeiten eingeben; bewertet nach deiner Herzfrequenz",
+  "hsOpensRunSupreme": "{name}, öffnet Run Supreme",
+  "hsCouldNotOpenRunSupreme": "Run Supreme konnte nicht geöffnet werden."
 }
