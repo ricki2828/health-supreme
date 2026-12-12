@@ -9593,5 +9593,9 @@
       }
     }
   },
-  "dayStrainInputsZoneSettingsNote": "Шкала зон следует вашим настройкам зон пульса. Нагрузка — нет, поэтому уже показанные оценки нагрузки не меняются."
+  "dayStrainInputsZoneSettingsNote": "Шкала зон следует вашим настройкам зон пульса. Нагрузка — нет, поэтому уже показанные оценки нагрузки не меняются.",
+  "hsLogPastRunTitle": "Добавить прошедшую пробежку",
+  "hsLogPastRunBody": "Укажите время; оценка по вашему пульсу",
+  "hsOpensRunSupreme": "{name}, открывает Run Supreme",
+  "hsCouldNotOpenRunSupreme": "Не удалось открыть Run Supreme."
 }

@@ -104,7 +104,7 @@ void main() { setUpAll(() => r2OpenDb('guide_r6.db')); tearDownAll(LocalDb.close
     testWidgets('R6-pk: the first group opens once per arrival; taps are blocked only while it opens', (t) async {
       final m = await pumpR2Scene(t, scene); try { await t.pump(); final overlay = _overlay(t); expect(overlay.expandCount, 0);
         await until(t, () => overlay.expandCount == 1, frames: 260); expect(overlay.isExpanding, isTrue, reason: 'the screen is opening');
-        final page = m.app.runner.routes.page!; final chip = PickerChips().resolve(page, r2Locale).elementAt(1); // not Running: a run opens Run Supreme await t.tapAt(chip.rect.center);
+        final page = m.app.runner.routes.page!; final chip = PickerChips().resolve(page, r2Locale).first; await t.tapAt(chip.rect.center);
         await t.pump(const Duration(milliseconds: 16)); expect(find.byType(ActivitySetup), findsNothing, reason: 'a tap during the expansion must not reach the screen');
         await until(t, () => !overlay.isExpanding, frames: 120); expect(find.byType(ActivityRow), findsWidgets, reason: 'the first group is open'); for (var i = 0; i < 160; i++) {
           await t.pump(const Duration(milliseconds: 16)); } expect(overlay.expandCount, 1, reason: 'once per arrival, however long the hand loops');

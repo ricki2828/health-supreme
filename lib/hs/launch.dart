@@ -16,8 +16,14 @@ abstract class HsLauncher {
   Future<bool> openStore(String package);
 }
 
+Future<bool> _launchExternal(Uri uri) =>
+    launchUrl(uri, mode: LaunchMode.externalApplication);
+
 class HsAndroidLauncher implements HsLauncher {
-  const HsAndroidLauncher();
+  const HsAndroidLauncher({this.launch = _launchExternal});
+
+  /// Opens a URL outside the app. Replaced in tests.
+  final Future<bool> Function(Uri uri) launch;
 
   @override
   Future<bool> openApp(String package) async {
@@ -36,14 +42,19 @@ class HsAndroidLauncher implements HsLauncher {
     }
   }
 
+  /// The Play app, else the same page in a browser (a phone with no Play
+  /// app). Opened outside Health, never fetched by it.
   @override
   Future<bool> openStore(String package) async {
-    try {
-      return await launchUrl(Uri.parse('market://details?id=$package'),
-          mode: LaunchMode.externalApplication);
-    } catch (_) {
-      return false;
+    for (final uri in [
+      Uri.parse('market://details?id=$package'),
+      Uri.parse('https://play.google.com/store/apps/details?id=$package'),
+    ]) {
+      try {
+        if (await launch(uri)) return true;
+      } catch (_) {}
     }
+    return false;
   }
 }
 

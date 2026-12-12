@@ -3,12 +3,14 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/hs/launch.dart';
 import 'package:openstrap_edge/hs/run_handoff.dart';
+import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/state/locale_controller.dart';
 import 'package:openstrap_edge/state/units_controller.dart';
@@ -16,13 +18,15 @@ import 'package:openstrap_edge/ui2/activity/catalogue.dart';
 import 'package:openstrap_edge/ui2/activity/picker.dart';
 import 'package:openstrap_edge/ui2/activity/setup.dart';
 import 'package:openstrap_edge/ui2/activity/summary.dart';
+import 'package:openstrap_edge/ui2/guides/guide_content.dart';
 import 'package:openstrap_edge/ui2/screens/log_workout.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
 class _Launcher implements HsLauncher {
-  _Launcher(this.installed);
+  _Launcher(this.installed, {this.storeOpens = true});
   final Set<String> installed;
+  final bool storeOpens;
   final List<String> opened = [], stores = [];
   @override
   Future<bool> openApp(String p) async {
@@ -34,7 +38,7 @@ class _Launcher implements HsLauncher {
   @override
   Future<bool> openStore(String p) async {
     stores.add(p);
-    return true;
+    return storeOpens;
   }
 }
 
@@ -140,6 +144,88 @@ void main() {
       expect(launcher.opened, isEmpty);
     });
 
+    Finder chip(String type) =>
+        find.byWidgetPredicate((w) => w is PickerQuick && w.a.typeKey == type);
+
+    testWidgets('a run chip has the arrow, says it opens Run Supreme, and '
+        'hands off; the cycling chip does none of that', (t) async {
+      final semantics = t.ensureSemantics();
+      tall(t);
+      await t.pumpWidget(_frame(const ActivityPicker(weightKg: 70)));
+      await t.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: chip('running'),
+          matching: find.byIcon(LucideIcons.arrowUpRight),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: chip('cycling'),
+          matching: find.byIcon(LucideIcons.arrowUpRight),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.bySemanticsLabel(RegExp('^Running, opens Run Supreme')),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel(RegExp('Cycling, opens')), findsNothing);
+      await t.tap(chip('running'));
+      await t.pumpAndSettle();
+      expect(find.byType(ActivitySetup), findsNothing);
+      expect(launcher.opened, ['app.runsupreme']);
+      semantics.dispose();
+    });
+
+    testWidgets('MOST DONE with a run in it: that chip hands off too', (
+      t,
+    ) async {
+      tall(t);
+      await t.pumpWidget(
+        _frame(
+          ActivityPicker(
+            weightKg: 70,
+            mostUsed: [
+              activityByName('cycling')!,
+              activityByName('trail_running')!,
+            ],
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('MOST DONE'), findsOneWidget);
+      expect(t.widget<PickerQuick>(chip('trail_running')).handoff, isTrue);
+      await t.tap(chip('trail_running'));
+      await t.pumpAndSettle();
+      expect(find.byType(ActivitySetup), findsNothing);
+      expect(launcher.opened, ['app.runsupreme']);
+    });
+
+    testWidgets('the start-workout guide never points at a run', (t) async {
+      tall(t);
+      await t.pumpWidget(_frame(const ActivityPicker(weightKg: 70)));
+      await t.pumpAndSettle();
+      final l = lookupAppLocalizations(const Locale('en'));
+      final root = t.element(find.byType(ActivityPicker));
+      final run = t.renderObject(chip('running'));
+      final chips = const PickerChips().resolve(root, l);
+      expect(chips, hasLength(quickStart.length - 1));
+      expect(chips.map((f) => f.renderObject), isNot(contains(run)));
+      // Open Cardio, whose first row is Running: the hand's rows skip it.
+      await t.tap(find.text('Cardio'));
+      await t.pumpAndSettle();
+      final runRow = t.renderObject(
+        find.byWidgetPredicate(
+          (w) => w is ActivityRow && w.a.typeKey == 'running',
+        ),
+      );
+      final rows = const PickerRows(3).resolve(root, l);
+      expect(rows, hasLength(3));
+      expect(rows.map((f) => f.renderObject), isNot(contains(runRow)));
+    });
+
     testWidgets('cycling still opens the in-app setup screen', (t) async {
       // Not the full name: find.text also matches the field's own text.
       await search(t, 'Cycl');
@@ -215,6 +301,40 @@ void main() {
       expect(launcher.opened, isEmpty);
       expect(launcher.stores, ['app.runsupreme']);
       expect(find.byType(ActivitySetup), findsNothing);
+    });
+
+    testWidgets('neither the app nor the store opens: it says so', (t) async {
+      launcher = _Launcher({}, storeOpens: false);
+      hsRunLauncher = launcher;
+      await openTab(t);
+      await t.tap(find.byType(WorkoutQuickTile).first);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('Could not open Run Supreme.'), findsOneWidget);
+      expect(find.byType(ActivitySetup), findsNothing);
+    });
+  });
+
+  group('store page', () {
+    test('no Play app: the same page opens in a browser', () async {
+      final tried = <String>[];
+      final l = HsAndroidLauncher(
+        launch: (u) async {
+          tried.add('$u');
+          if (u.scheme == 'market') throw StateError('no Play app');
+          return true;
+        },
+      );
+      expect(await l.openStore('app.runsupreme'), isTrue);
+      expect(tried, [
+        'market://details?id=app.runsupreme',
+        'https://play.google.com/store/apps/details?id=app.runsupreme',
+      ]);
+    });
+
+    test('nothing opens: false, so the caller can say so', () async {
+      final l = HsAndroidLauncher(launch: (_) async => false);
+      expect(await l.openStore('app.runsupreme'), isFalse);
     });
   });
 }

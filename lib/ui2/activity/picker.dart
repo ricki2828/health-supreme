@@ -181,7 +181,8 @@ class _ActivityPickerState extends State<ActivityPicker> {
                         itemCount: row.length,
                         separatorBuilder: (_, _) => const SizedBox(width: S.x3),
                         itemBuilder: (_, i) =>
-                            _Quick(row[i], () => _pick(c, row[i])),
+                            PickerQuick(row[i], () => _pick(c, row[i]),
+                                handoff: _handsOff(row[i])),
                       ),
                     );
                   }),
@@ -299,6 +300,8 @@ class ActivityRow extends StatelessWidget {
             : '$metStr× resting';
     return Pressable(
       onTap: onTap,
+      semanticLabel:
+          handoff ? hsOpensRunSupremeLabel(c, a.displayName(c)) : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: S.x3),
         child: Row(
@@ -340,7 +343,7 @@ class ActivityRow extends StatelessWidget {
           ],
           if (handoff && !bigText(c)) ...[
             const SizedBox(width: S.x2),
-            Text('Run Supreme', style: F.over.copyWith(color: p.ink3)),
+            Text(kHsRunAppName, style: F.over.copyWith(color: p.ink3)),
           ],
           const SizedBox(width: S.x2),
           Icon(handoff ? LucideIcons.arrowUpRight : LucideIcons.chevronRight,
@@ -351,17 +354,22 @@ class ActivityRow extends StatelessWidget {
   }
 }
 
-class _Quick extends StatelessWidget {
+/// One chip of the most-done / quick-start row.
+class PickerQuick extends StatelessWidget {
   final Activity a;
   final VoidCallback onTap;
-  const _Quick(this.a, this.onTap);
+  /// The tap opens Run Supreme: an arrow on the chip, and it says so.
+  final bool handoff;
+  const PickerQuick(this.a, this.onTap, {super.key, this.handoff = false});
 
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
     return Pressable(
       onTap: onTap,
-      semanticLabel: a.displayName(c),
+      semanticLabel: handoff
+          ? hsOpensRunSupremeLabel(c, a.displayName(c))
+          : a.displayName(c),
       child: Container(
         width: 84,
         decoration: p.supreme
@@ -375,13 +383,22 @@ class _Quick extends StatelessWidget {
                 borderRadius: p.supreme ? R.rCard : R.rLg,
                 boxShadow: p.el(1)),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration:
-                BoxDecoration(color: p.wash(a.color), borderRadius: R.rMd),
-            child: Icon(a.icon, size: 18, color: p.on(a.color)),
-          ),
+          Stack(clipBehavior: Clip.none, children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration:
+                  BoxDecoration(color: p.wash(a.color), borderRadius: R.rMd),
+              child: Icon(a.icon, size: 18, color: p.on(a.color)),
+            ),
+            if (handoff)
+              Positioned(
+                right: -6,
+                top: -6,
+                child: Icon(LucideIcons.arrowUpRight,
+                    size: 14, color: p.ink3),
+              ),
+          ]),
             const SizedBox(height: S.x2),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: S.x1),

@@ -214,13 +214,14 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
       detailLinkRow(
           c,
           LucideIcons.calendarPlus,
-          'Log a past run',
-          'Enter the times; scored from your heart rate',
+          loc?.hsLogPastRunTitle ?? 'Log a past run',
+          loc?.hsLogPastRunBody ??
+              'Enter the times; scored from your heart rate',
           () => _push(
               c,
               LogWorkout(
                   activity: activityByName('running'),
-                  title: 'Log a past run'))),
+                  title: loc?.hsLogPastRunTitle ?? 'Log a past run'))),
       // Steps and food, which used to be a Home tile and a tab of their own.
       // Doors, not cards: the numbers live one tap down.
       Section(
@@ -1094,7 +1095,7 @@ class WorkoutQuickTile extends StatelessWidget {
       pad: const EdgeInsets.symmetric(vertical: S.x4, horizontal: S.x2),
       onTap: onTap,
       semanticLabel:
-          handoff ? '${a.displayName(c)}, opens Run Supreme' : a.displayName(c),
+          handoff ? hsOpensRunSupremeLabel(c, a.displayName(c)) : a.displayName(c),
       child: Column(
         children: [
         Container(

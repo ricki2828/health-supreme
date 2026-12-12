@@ -11,19 +11,14 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/app_localizations.dart';
 import '../ui2/activity/catalogue.dart';
 import '../ui2/activity/live.dart' show ActivityHost;
 import '../ui2/activity/setup.dart';
 import 'launch.dart';
+import 'run_types.dart';
 
-/// Stored `sessions.type` keys that open Run Supreme instead of a live screen.
-/// The catalogue's on-foot GPS runs. Treadmill, sprinting and track intervals
-/// are timed, not routed, and keep the in-app recorder until decided.
-const Set<String> kHsRunHandoffTypes = {
-  'running',
-  'trail_running',
-  'cross_country',
-};
+export 'run_types.dart';
 
 bool hsIsRunHandoff(Activity a) => kHsRunHandoffTypes.contains(a.typeKey);
 
@@ -33,9 +28,14 @@ HsLauncher hsRunLauncher = const HsAndroidLauncher();
 /// Open Run Supreme, else its store page. Says so when neither opened.
 Future<void> hsStartRun(BuildContext c) async {
   final messenger = ScaffoldMessenger.maybeOf(c);
+  final l = AppLocalizations.of(c);
   if (!await hsOpenSibling(kHsRunPackages, hsRunLauncher)) {
     messenger?.showSnackBar(
-      const SnackBar(content: Text('Could not open Run Supreme.')),
+      SnackBar(
+        content: Text(
+          l?.hsCouldNotOpenRunSupreme ?? 'Could not open $kHsRunAppName.',
+        ),
+      ),
     );
   }
 }
@@ -55,3 +55,8 @@ Future<void> hsStartActivity(
     ),
   );
 }
+
+/// "Cycling, opens Run Supreme": the spoken label of a start point that leaves.
+String hsOpensRunSupremeLabel(BuildContext c, String name) =>
+    AppLocalizations.of(c)?.hsOpensRunSupreme(name) ??
+    '$name, opens $kHsRunAppName';

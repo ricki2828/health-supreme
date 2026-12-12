@@ -4196,5 +4196,9 @@
       }
     }
   },
-  "dayStrainInputsZoneSettingsNote": "La barre des zones suit vos réglages de zones cardiaques. L’effort ne les suit pas : les scores déjà affichés restent les mêmes."
+  "dayStrainInputsZoneSettingsNote": "La barre des zones suit vos réglages de zones cardiaques. L’effort ne les suit pas : les scores déjà affichés restent les mêmes.",
+  "hsLogPastRunTitle": "Saisir une course passée",
+  "hsLogPastRunBody": "Saisissez les horaires ; noté d'après votre fréquence cardiaque",
+  "hsOpensRunSupreme": "{name}, ouvre Run Supreme",
+  "hsCouldNotOpenRunSupreme": "Impossible d'ouvrir Run Supreme."
 }
