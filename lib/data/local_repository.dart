@@ -12,6 +12,7 @@
 // run server-side. The screen DATA layer is therefore a clean, localized seam:
 // nothing above this file references HTTP, JWT, or a backend URL anymore.
 
+import '../hs/suggest_policy.dart' show HsPlaced;
 import '../hs/run_strain.dart';
 import '../models/activity_suggestion.dart';
 import '../compute/manual_session.dart' show SessionSpan;
@@ -60,6 +61,10 @@ abstract class LocalRepository {
 
   Future<List<ActivitySuggestion>> pendingActivities() =>
       throw UnimplementedError('pendingActivities');
+
+  /// Every pending detected workout, shown or hidden, with its checks (H2).
+  /// Empty where nothing judges them.
+  Future<List<HsPlaced>> reviewedSuggestions() async => const [];
   Future<void> confirmActivity(ActivitySuggestion suggestion, {
     int? startTs, int? endTs, String? workoutType,
   }) => throw UnimplementedError('confirmActivity');

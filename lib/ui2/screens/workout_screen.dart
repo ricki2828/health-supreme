@@ -23,7 +23,10 @@ import 'package:provider/provider.dart';
 
 import '../../data/activity_store.dart';
 import '../../data/db.dart';
+import '../../data/local_repository.dart' show LocalRepository;
 import '../../hs/detection_gate.dart';
+import '../../hs/suggest_policy.dart' show HsPlaced;
+import '../../hs/suggestion_cards.dart';
 import '../../hs/run_strain.dart';
 import '../../hs/strap_copy.dart';
 import '../../gps/gps_source.dart';
@@ -184,6 +187,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
     final p = P.of(c);
     final loc = AppLocalizations.of(c);
     return [
+      if (d.placed.isNotEmpty) ..._suggestionCards(c, d),
       StartCard(
         label: loc?.workoutStartSessionLabel ?? 'START A SESSION',
         count: allActivities.length,
@@ -617,6 +621,20 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
   /// bout it is about — but only for a bout detected in the last ~2 h, so
   /// everything drained later still has to be reviewable here.
   List<Widget> _suggestionCards(BuildContext c, _WorkoutData d) {
+    // Health Supreme: each effort judged on four checks (H2), loud only when
+    // the band is sure; hidden ones listed with why behind one link.
+    if (d.placed.isNotEmpty) {
+      return [
+        HsSuggestionSection(
+          placed: d.placed,
+          onLabel: (id) => _push(c, WorkoutSuggestionScreen(focusId: id)),
+          onDiscard: (id) async {
+            await LocalDb.dismissWorkoutSuggestion(id);
+            if (mounted) reload();
+          },
+        ),
+      ];
+    }
     if (d.suggestions.isEmpty) return const [];
     final loc = AppLocalizations.of(c);
     final n = d.suggestions.length;
@@ -2193,6 +2211,10 @@ class _WorkoutData {
   /// dropped `recovery` channel, no notification ever did.
   final List<Suggestion> suggestions;
 
+  /// Health Supreme: every pending detected workout with its checks, shown
+  /// or hidden. Empty upstream.
+  final List<HsPlaced> placed;
+
   /// Health Supreme: accepted copies still to be asked about.
   final Set<String> askDoubles;
 
@@ -2221,6 +2243,7 @@ class _WorkoutData {
     this.overreach,
     this.morningAfter = const [],
     this.suggestions = const [],
+    this.placed = const [],
     this.askDoubles = const {},
     this.importedLast,
   });
@@ -2567,7 +2590,17 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
       overreach: overreach,
       morningAfter: morningAfter,
       suggestions: await activeSuggestions(repo),
+      placed: await _placed(repo),
       askDoubles: doubles.difference(kept),
       importedLast: await lastImportAt(HealthImport.workouts),
     );
+}
+
+/// Never throws: a failed read shows no suggestions rather than no tab.
+Future<List<HsPlaced>> _placed(LocalRepository repo) async {
+  try {
+    return await repo.reviewedSuggestions();
+  } catch (_) {
+    return const [];
+  }
 }

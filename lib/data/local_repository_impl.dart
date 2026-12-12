@@ -13,6 +13,7 @@
 // Honesty: a metric whose value is absent stays absent ("—"); we never fabricate.
 // Profile-gated metrics are null when the profile field is missing.
 
+import '../hs/suggest_policy.dart' show HsPlaced;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
@@ -77,6 +78,10 @@ class LocalRepositoryImpl extends LocalRepository {
   @override
   Future<List<ActivitySuggestion>> pendingActivities() async =>
       ActivityStore(await LocalDb.instance).pending();
+
+  @override
+  Future<List<HsPlaced>> reviewedSuggestions() async =>
+      ActivityStore(await LocalDb.instance).reviewed();
 
   @override
   Future<void> discardActivity(ActivitySuggestion suggestion) async {

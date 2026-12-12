@@ -91,7 +91,13 @@ class HsBoutFacts {
   int? get threshold => hsElevatedFrom(restingBpm, maxBpm);
 }
 
-int? hsElevatedFrom(int? restingBpm, int? maxBpm) => null; // STUB (fail-first)
+int? hsElevatedFrom(int? restingBpm, int? maxBpm) {
+  final a = restingBpm == null ? null : restingBpm + kSugRhrPlusBpm;
+  final b = maxBpm == null ? null : (maxBpm * kSugMaxHrShare).round();
+  if (a == null) return b;
+  if (b == null) return a;
+  return a < b ? a : b;
+}
 
 enum HsCheckId { duration, heartRate, signal, time }
 
@@ -134,19 +140,122 @@ class HsPlaced {
   String get id => verdict.facts.id;
 }
 
-/// STUB (fail-first): today's behaviour, every detected bout is asked about.
-bool hsIsRoutine(DateTime start, Iterable<int> routines) => false;
+/// Minutes since midnight.
+int _mod(DateTime t) => t.hour * 60 + t.minute;
 
-HsVerdict hsJudge(HsBoutFacts f, {Iterable<int> routines = const []}) =>
-    HsVerdict(f, [
-      for (final id in HsCheckId.values) HsCheck(id, 1, '', ''),
-    ], HsTier.strong);
+/// Whether [start] falls within [kSugRoutineWindowMin] of any [routines]
+/// (minutes since midnight), across midnight too.
+bool hsIsRoutine(DateTime start, Iterable<int> routines) {
+  final m = _mod(start);
+  for (final r in routines) {
+    final d = (m - r).abs();
+    if ((d < 720 ? d : 1440 - d) <= kSugRoutineWindowMin) return true;
+  }
+  return false;
+}
 
+String _pct(double v) => '${(v * 100).round()}%';
+
+HsVerdict hsJudge(HsBoutFacts f, {Iterable<int> routines = const []}) {
+  final min = f.minutes;
+  final duration = HsCheck(
+    HsCheckId.duration,
+    min >= kSugMinPassMin ? 1 : (min >= kSugMinDropMin ? 0.5 : 0),
+    'Duration ≥ $kSugMinPassMin min',
+    '$min min',
+  );
+  final el = f.elevated;
+  final thr = f.threshold;
+  final heart = HsCheck(
+    HsCheckId.heartRate,
+    el == null
+        ? 0
+        : el >= kSugElevatedPass
+        ? 1
+        : (el >= kSugElevatedHalf ? 0.5 : 0),
+    'HR ≥ ${thr ?? 'RHR + $kSugRhrPlusBpm'} bpm for '
+    '${_pct(kSugElevatedPass)} of it',
+    el == null ? 'No resting or max HR on file' : '${_pct(el)} of it',
+  );
+  final signal = HsCheck(
+    HsCheckId.signal,
+    f.covered >= kSugSignalPass ? 1 : (f.covered >= kSugSignalDrop ? 0.5 : 0),
+    'Band signal ≥ ${_pct(kSugSignalPass)}',
+    _pct(f.covered),
+  );
+  final h = f.start.hour;
+  final inHours = h >= kSugActiveFromHour && h < kSugActiveToHour;
+  final routine = hsIsRoutine(f.start, routines);
+  final time = HsCheck(
+    HsCheckId.time,
+    inHours && !routine ? 1 : 0,
+    'Between ${kSugActiveFromHour.toString().padLeft(2, '0')}:00 and '
+    '$kSugActiveToHour:00, not a dismissed routine',
+    !inHours
+        ? 'Started ${_hm(f.start)}'
+        : routine
+        ? 'Like one you dismissed'
+        : 'Started ${_hm(f.start)}',
+  );
+  final checks = [duration, heart, signal, time];
+  String? drop;
+  if (min < kSugMinDropMin) drop = 'Shorter than $kSugMinDropMin min';
+  if (f.covered < kSugSignalDrop) {
+    drop = 'Band signal under ${_pct(kSugSignalDrop)}';
+  }
+  final score = checks.fold(0.0, (a, c) => a + c.credit);
+  final tier = drop != null
+      ? HsTier.dropped
+      : score >= kSugStrongScore
+      ? HsTier.strong
+      : score >= kSugModerateScore
+      ? HsTier.moderate
+      : HsTier.weak;
+  return HsVerdict(f, checks, tier, dropReason: drop);
+}
+
+String _hm(DateTime t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// Judge every bout and place it: expired, dropped and weak ones hidden,
+/// then at most [kSugPerDay] per local day of start, strongest first (ties:
+/// the later one). The rest are hidden as over the daily cap. Newest first.
 List<HsPlaced> hsPlace(
   List<HsBoutFacts> bouts,
   DateTime now, {
   Iterable<int> routines = const [],
-}) => [for (final b in bouts) HsPlaced(hsJudge(b), HsHidden.none)];
+}) {
+  final verdicts = [for (final b in bouts) hsJudge(b, routines: routines)];
+  final placed = <String, HsHidden>{};
+  final byDay = <String, List<HsVerdict>>{};
+  for (final v in verdicts) {
+    final f = v.facts;
+    if (now.difference(f.end) > kSugExpiry) {
+      placed[f.id] = HsHidden.expired;
+    } else if (v.tier == HsTier.dropped) {
+      placed[f.id] = HsHidden.dropped;
+    } else if (v.tier == HsTier.weak) {
+      placed[f.id] = HsHidden.weak;
+    } else {
+      final day = '${f.start.year}-${f.start.month}-${f.start.day}';
+      (byDay[day] ??= []).add(v);
+    }
+  }
+  for (final day in byDay.values) {
+    day.sort((a, b) {
+      final s = b.score.compareTo(a.score);
+      return s != 0 ? s : b.facts.start.compareTo(a.facts.start);
+    });
+    for (var i = 0; i < day.length; i++) {
+      placed[day[i].facts.id] = i < kSugPerDay
+          ? HsHidden.none
+          : HsHidden.dailyCap;
+    }
+  }
+  final out = [for (final v in verdicts) HsPlaced(v, placed[v.facts.id]!)];
+  out.sort((a, b) => b.verdict.facts.start.compareTo(a.verdict.facts.start));
+  return out;
+}
 
 /// The hidden reason in words, for the "why" list.
 String hsHiddenWhy(HsPlaced p) => switch (p.hidden) {
