@@ -2,6 +2,7 @@
 // suffix, so the shards (which turn the flag on) do not pick it up.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/progress_inputs.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
 import 'package:openstrap_edge/app.dart';
 import 'package:openstrap_edge/coach/coach_chatgpt.dart';
@@ -135,19 +136,53 @@ void main() {
             calories: m(640),
           ),
           hour: 9,
+          progressSeries: HsProgressSeries(
+            recovery: List<double?>.filled(40, 70),
+            rhr: List<double?>.filled(40, 55),
+            rhrBand: const UsualRange(50, 60),
+          ),
         ),
       ),
     ));
     await t.pump();
-    // Sleep and Recovery are the rings; the hero does not repeat them.
+    // Recovery, sleep, HRV, resting HR and strain are the usual grid's tiles;
+    // the rings are gone on today and the hero does not repeat them.
     expect(find.byKey(const ValueKey('hs-hero-dot-0')), findsNothing);
     expect(find.text('Active energy'), findsNothing);
     expect(find.text('Looking for something?'), findsNothing);
     // Resting heart rate is a daily reading: a dash, not a paragraph.
-    expect(find.text('Heart rate'), findsOneWidget);
+    expect(find.text('RESTING HR'), findsOneWidget);
+    expect(find.text('Heart rate'), findsNothing);
     expect(find.text('—'), findsWidgets);
     expect(find.text('No resting heart rate'), findsNothing);
     expect(find.text("Today's plan"), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('no series to read: the rings and the heart-rate tile stay', (t) async {
+    t.view.physicalSize = const Size(412, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Metric m(num v) => Metric(value: v, confidence: .8, tier: MetricTier.high);
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Scaffold(
+        body: HomeScreen(
+          data: HomeData(
+            dayId: todayLabel(),
+            readiness: m(74),
+            sleepMin: m(438),
+            rhr: m(52),
+          ),
+          hour: 9,
+        ),
+      ),
+    ));
+    await t.pump();
+    await t.pump();
+    expect(find.byType(RingTrio), findsOneWidget);
+    expect(find.text('Heart rate'), findsOneWidget);
+    expect(find.text('RESTING HR'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
