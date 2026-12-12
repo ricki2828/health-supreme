@@ -247,7 +247,7 @@ HsUsualView hsUsualViewOf(HsProgressSeries s, DateTime today) {
     ),
     tile(
       HsUsualKey.hrv,
-      'OVERNIGHT HRV',
+      'HRV',
       s.hrv,
       unit: 'ms',
       fmt: _int,

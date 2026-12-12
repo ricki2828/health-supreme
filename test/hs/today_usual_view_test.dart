@@ -165,7 +165,7 @@ void main() {
     for (final k in [
       'RECOVERY',
       'SLEEP',
-      'OVERNIGHT HRV',
+      'HRV',
       'RESTING HR',
       '7-DAY STRAIN',
     ]) {

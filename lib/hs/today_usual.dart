@@ -171,7 +171,6 @@ class _Tile extends StatelessWidget {
             high: t.hi,
             min: t.min,
             max: t.max,
-            building: t.building,
             look: look,
           ),
           if (belt != null) ...[
@@ -189,6 +188,8 @@ class _Tile extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 4),
               child: DeltaChip(text: t.deltaText!, tone: t.tone, look: look),
             ),
+          if (t.building != null)
+            Text(t.building!, style: F.cap.copyWith(color: p.ink3)),
           if (t.usualText.isNotEmpty)
             Text(t.usualText, style: F.cap.copyWith(color: p.ink3)),
           if (t.value == null && t.building == null)
