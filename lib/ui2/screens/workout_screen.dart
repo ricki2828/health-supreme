@@ -577,6 +577,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
               for (var i = 0; i < g.items.length; i++) ...[
                 ActivityRow(g.items[i],
                     weightKg: d.weightKg,
+                    handoff: hsIsRunHandoff(g.items[i]),
                     onTap: () => hsStartActivity(c, g.items[i],
                         weightKg: d.weightKg, host: _host(d))),
                 if (i < g.items.length - 1) Divider(color: p.line, height: 1),

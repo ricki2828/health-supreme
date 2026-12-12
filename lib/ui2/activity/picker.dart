@@ -63,6 +63,10 @@ class _ActivityPickerState extends State<ActivityPicker> {
     hsStartActivity(c, a, weightKg: widget.weightKg, host: widget.host);
   }
 
+  /// Whether tapping [a] leaves for Run Supreme. Not when [onPick] is set:
+  /// there the tap only chooses a type (re-typing a saved session).
+  bool _handsOff(Activity a) => widget.onPick == null && hsIsRunHandoff(a);
+
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
@@ -150,6 +154,7 @@ class _ActivityPickerState extends State<ActivityPicker> {
                         for (var i = 0; i < results.length; i++) ...[
                           ActivityRow(results[i],
                               weightKg: widget.weightKg,
+                              handoff: _handsOff(results[i]),
                               onTap: () => _pick(c, results[i])),
                           if (i < results.length - 1)
                             Divider(color: p.line, height: 1),
@@ -228,6 +233,8 @@ class _ActivityPickerState extends State<ActivityPicker> {
                                     i++) ...[
                                   ActivityRow(activityLibrary[gi].items[i],
                                       weightKg: widget.weightKg,
+                                      handoff: _handsOff(
+                                          activityLibrary[gi].items[i]),
                                       onTap: () => _pick(
                                           c, activityLibrary[gi].items[i])),
                                   if (i <
@@ -267,7 +274,11 @@ class ActivityRow extends StatelessWidget {
   final Activity a;
   final double? weightKg;
   final VoidCallback? onTap;
-  const ActivityRow(this.a, {super.key, this.weightKg, this.onTap});
+  /// The tap opens Run Supreme: the row says so instead of a calorie hint.
+  /// Set only by start points, never where a tap just picks a type.
+  final bool handoff;
+  const ActivityRow(this.a,
+      {super.key, this.weightKg, this.onTap, this.handoff = false});
 
   @override
   Widget build(BuildContext c) {
@@ -279,9 +290,6 @@ class ActivityRow extends StatelessWidget {
     // An unpriced row (the catch-all, Padel) has neither: no weight means no
     // kcal, and there is no MET to fall back to. It gets no trailing number
     // rather than a placeholder standing in for one.
-    // A run is recorded in Run Supreme: the row says where the tap goes
-    // instead of a calorie hint for a session this app will not record.
-    final handoff = hsIsRunHandoff(a);
     final trailing = handoff
         ? null
         : kcal != null

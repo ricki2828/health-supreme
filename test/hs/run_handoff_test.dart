@@ -14,6 +14,7 @@ import 'package:openstrap_edge/state/locale_controller.dart';
 import 'package:openstrap_edge/ui2/activity/catalogue.dart';
 import 'package:openstrap_edge/ui2/activity/picker.dart';
 import 'package:openstrap_edge/ui2/activity/setup.dart';
+import 'package:openstrap_edge/ui2/activity/summary.dart';
 import 'package:openstrap_edge/ui2/screens/log_workout.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
@@ -36,13 +37,15 @@ class _Launcher implements HsLauncher {
   }
 }
 
-/// Answers the reads the Activity tab needs: a weight and no sessions.
+/// Answers the reads the Activity tab needs: a weight and [workouts].
 class _Repo extends LocalRepository {
+  _Repo([this.workouts = const []]);
+  final List<Map<String, Object?>> workouts;
   @override
   Future<Map<String, dynamic>> getProfile() async => {'weight_kg': 70.0};
   @override
   Future<Map<String, dynamic>> getWorkouts({String range = 'month'}) async => {
-    'workouts': <Object>[],
+    'workouts': workouts,
   };
 }
 
@@ -78,11 +81,14 @@ void main() {
     addTearDown(t.view.reset);
   }
 
-  Future<AppState> openTab(WidgetTester t) async {
+  Future<AppState> openTab(
+    WidgetTester t, [
+    List<Map<String, Object?>> workouts = const [],
+  ]) async {
     tall(t);
     final app = AppState.forTesting();
     addTearDown(app.dispose);
-    app.repo = _Repo();
+    app.repo = _Repo(workouts);
     await t.pumpWidget(_tab(app));
     await t.pumpAndSettle();
     return app;
@@ -113,6 +119,22 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(ActivitySetup), findsNothing);
       expect(launcher.opened, ['app.runsupreme']);
+    });
+
+    testWidgets('re-typing a session: a run is only picked, not handed off', (
+      t,
+    ) async {
+      tall(t);
+      Activity? picked;
+      await t.pumpWidget(_frame(ActivityPicker(onPick: (_, a) => picked = a)));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField), 'Trail');
+      await t.pumpAndSettle();
+      expect(find.text('Run Supreme'), findsNothing);
+      await t.tap(find.text('Trail running'));
+      await t.pumpAndSettle();
+      expect(picked?.typeKey, 'trail_running');
+      expect(launcher.opened, isEmpty);
     });
 
     testWidgets('cycling still opens the in-app setup screen', (t) async {
@@ -159,6 +181,26 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(ActivitySetup), findsNothing);
       expect(launcher.opened, ['app.runsupreme']);
+    });
+
+    testWidgets('History: a run recorded in-app before still opens', (t) async {
+      final start = DateTime.now().subtract(const Duration(days: 1));
+      await openTab(t, [
+        {
+          'id': 'w1',
+          'type': 'running',
+          'start_ts': start.millisecondsSinceEpoch ~/ 1000,
+          'duration_min': 32,
+          'avg_hr': 151,
+          'strain': 11.2,
+        },
+      ]);
+      await t.tap(find.text('History'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Running').first);
+      await t.pumpAndSettle();
+      expect(find.byType(ActivitySummary), findsOneWidget);
+      expect(launcher.opened, isEmpty);
     });
 
     testWidgets('no Run Supreme installed: its store page opens', (t) async {
