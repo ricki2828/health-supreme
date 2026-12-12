@@ -1,4 +1,6 @@
 import '../../hs/today_progress.dart' show HsTodayProgressHost;
+import '../../hs/progress_inputs.dart' show HsProgressSeries;
+import '../../hs/today_usual_view.dart' show HsHomeToday, HsUsualKey;
 import '../../hs/caps_text.dart';
 import '../../l10n/date_text.dart';
 // HOME — decision-oriented. "What matters today?"
@@ -2073,8 +2075,17 @@ class HomeScreen extends StatefulWidget {
   /// calendar, so a test of "a day later" needs to move it.
   final DateTime? now;
 
+  /// The stored series behind Today's Progress hero and usual grid, injected
+  /// only by tests and goldens — production reads them off the repository.
+  final HsProgressSeries? progressSeries;
+
   const HomeScreen(
-      {super.key, this.data, this.hour, this.workoutLive, this.now});
+      {super.key,
+      this.data,
+      this.hour,
+      this.workoutLive,
+      this.now,
+      this.progressSeries});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -2250,6 +2261,10 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
   void reload() => _load();
 
   final _progressKey = GlobalKey(), _heroKey = GlobalKey();
+
+  /// The usual grid has nothing to show (read failed, null or empty), so the
+  /// rings and the resting-HR tile it replaces come back.
+  bool _gridFallback = false;
 
   Future<void> _load() async {
     final repo = repoOf(context);
@@ -2606,7 +2621,34 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       // Both stand whether or not the day has data. Progress is today's own
       // (a dash until it scores); the hero's Health Age is long-lived and keeps
       // its last value. Keyed so neither restarts when the day stops being bare.
-      if (kHsDarkOnly && isToday) HsTodayProgressHost(key: _progressKey),
+      if (kHsDarkOnly && isToday)
+        HsTodayProgressHost(
+          key: _progressKey,
+          series: widget.progressSeries,
+          onFallback: (v) {
+            if (mounted && _gridFallback != v) setState(() => _gridFallback = v);
+          },
+          home: HsHomeToday(
+            recovery: d.readiness.isEmpty ? null : d.readiness.value!.toDouble(),
+            sleepMin: d.sleepMin.isEmpty ? null : d.sleepMin.value!.toDouble(),
+            recoveryProvisional: d.recoveryState == 'provisional',
+            sleepProvisional: d.sleepProvisional,
+            rhr: d.rhr.isEmpty ? null : d.rhr.value!.toDouble(),
+            strain: d.strain.isEmpty ? null : d.strain.value!.toDouble(),
+          ),
+          today: widget.progressSeries == null ? null : widget.now,
+          stages: d.sleepStages,
+          onOpen: (k) => go(
+            c,
+            switch (k) {
+              HsUsualKey.recovery => const ReadinessDetail(),
+              HsUsualKey.sleep => const SleepDetail(),
+              HsUsualKey.hrv => const MetricDetail('hrv'),
+              HsUsualKey.rhr => const MetricDetail('resting_hr'),
+            },
+          ),
+          onOpenStrain: () => go(c, const DayStrainDetail()),
+        ),
       HsTodayHero(
         key: _heroKey,
         healthAge: isToday,
@@ -2641,7 +2683,12 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // diagnostic used to go nowhere but a Firebase breadcrumb. It belongs
         // one tap away, on the Readiness screen: a wall of per-input
         // diagnostics on Home makes the app read as broken.
-        if (RingTrio.has(d))
+        // Health Supreme's Today reads its recovery, sleep, HRV, resting HR and
+        // strain off the usual grid under the hero, each a door to the same
+        // detail screen; the rings stay on a past day and in the upstream build.
+        if (kHsDarkOnly && isToday && !_gridFallback && RingTrio.has(d))
+          const SizedBox.shrink()
+        else if (RingTrio.has(d))
           RingTrio(
             d: d,
             onOpen: (k) => go(
@@ -2865,7 +2912,9 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     // number twice on one screen, and the ring is the one that says what the
     // duration was measured against.
     // A daily reading with nothing today is a dash, not a paragraph.
-    if (kHsDarkOnly && d.rhr.isEmpty) {
+    if (kHsDarkOnly && isToday && !_gridFallback) {
+      // Resting heart rate is a tile of the usual grid under the hero.
+    } else if (kHsDarkOnly && d.rhr.isEmpty) {
       cards.add(SignalCard(LucideIcons.heart, C.red, l?.homeHeartRate ?? 'Heart rate', '—',
           sub: l?.homeRestingSub ?? 'Resting',
           onTap: () => go(c, detail('resting_hr'))));

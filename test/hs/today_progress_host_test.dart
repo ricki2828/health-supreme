@@ -1,4 +1,6 @@
 // The Today host re-reads: on new data, on resume, on a new day. Synthetic only.
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,6 +70,104 @@ void main() {
       await t.pumpWidget(tree(app));
       await t.pumpAndSettle();
       expect(reads, 2);
+    });
+  });
+
+  group('the rings come back when the usual grid has nothing', () {
+    Widget hostWith({
+      Future<HsProgressSeries?> Function()? loader,
+      HsProgressSeries? series,
+      required List<bool> seen,
+    }) => InheritedProvider<AppState>.value(
+      value: _App(),
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: ListView(
+            children: [
+              HsTodayProgressHost(
+                loader: loader,
+                series: series,
+                onFallback: seen.add,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    testWidgets('a read that is still going asks for nothing', (t) async {
+      final seen = <bool>[];
+      final never = Completer<HsProgressSeries?>();
+      await t.pumpWidget(hostWith(loader: () => never.future, seen: seen));
+      await t.pump();
+      // Told "no" at once (nothing to show yet), never "yes".
+      expect(seen, [false]);
+    });
+
+    testWidgets('a null read asks for them', (t) async {
+      final seen = <bool>[];
+      await t.pumpWidget(hostWith(loader: () async => null, seen: seen));
+      await t.pumpAndSettle();
+      expect(seen, [false, true]);
+    });
+
+    testWidgets('a read that throws asks for them', (t) async {
+      final seen = <bool>[];
+      await t.pumpWidget(
+        hostWith(loader: () async => throw StateError('x'), seen: seen),
+      );
+      await t.pumpAndSettle();
+      expect(seen, [false, true]);
+    });
+
+    testWidgets('every key failed: an empty series asks for them', (t) async {
+      final seen = <bool>[];
+      await t.pumpWidget(
+        hostWith(
+          series: const HsProgressSeries(
+            failed: {'readiness', 'strain', 'resting_hr', 'hrv', 'sleep'},
+          ),
+          seen: seen,
+        ),
+      );
+      await t.pumpAndSettle();
+      // Injected, so already read: the first answer is the answer.
+      expect(seen, [true]);
+    });
+
+    testWidgets('a read with readings does not', (t) async {
+      final seen = <bool>[];
+      await t.pumpWidget(
+        hostWith(
+          series: HsProgressSeries(recovery: List<double?>.filled(40, 70)),
+          seen: seen,
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(seen, [false]);
+    });
+
+    testWidgets('fail, past day, back, success: the new Today says no', (
+      t,
+    ) async {
+      final seen = <bool>[];
+      await t.pumpWidget(hostWith(loader: () async => null, seen: seen));
+      await t.pumpAndSettle();
+      expect(seen.last, isTrue);
+      // A past day: the host is gone and Home keeps its stale answer.
+      await t.pumpWidget(const SizedBox());
+      // Today again, now with readings: the first answer is told even though
+      // it is "no", which is what clears the stale one.
+      final back = <bool>[];
+      await t.pumpWidget(
+        hostWith(
+          series: HsProgressSeries(recovery: List<double?>.filled(40, 70)),
+          seen: back,
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(back, [false]);
     });
   });
 }

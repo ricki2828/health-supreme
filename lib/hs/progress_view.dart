@@ -7,6 +7,7 @@ import '../compute/findings.dart' show kReadinessEasyBelow, kReadinessGoodFrom;
 import '../ui2/trend.dart' show Side, UsualRange;
 import 'progress_inputs.dart';
 import 'progress_score.dart';
+import 'today_usual_view.dart' show hsQuartileBand;
 
 class HsProgressView {
   const HsProgressView({
@@ -16,6 +17,10 @@ class HsProgressView {
     required this.loadSub,
     required this.healthSub,
     required this.today,
+    this.usualLo,
+    this.usualHi,
+    this.usualHave = 0,
+    this.usualAnyScored = 0,
   });
   final HsProgress progress;
   final int? delta;
@@ -30,7 +35,24 @@ class HsProgressView {
   /// what Health still needs.
   final String healthSub;
   final DateTime today;
+
+  /// Your own usual Progress: the middle half of the last 28 days' scores, or
+  /// null (with [usualHave] days counted) while there are too few to say.
+  final double? usualLo, usualHi;
+  final int usualHave;
+
+  /// Days of the last 28 that scored from any parts. When this is 14 or more
+  /// and [usualHave] is not, the usual is missing because of which parts those
+  /// days had, not because of too few days, and the card says no "n/14".
+  final int usualAnyScored;
 }
+
+/// Whether [a] and [b] were scored from the same parts (which ones, not how
+/// many): a day missing Load is not on the scale of one missing Health.
+bool hsSameParts(HsProgress a, HsProgress b) =>
+    (a.recovery != null) == (b.recovery != null) &&
+    (a.load != null) == (b.load != null) &&
+    (a.health != null) == (b.health != null);
 
 String _word(double r) => r < kReadinessEasyBelow
     ? 'low'
@@ -114,7 +136,23 @@ HsProgressView hsProgressViewOf(
     ].join(' ');
   }
 
+  // Yesterday back to four weeks ago, each as it stood that day, counting only
+  // days scored from the same parts as today: a day with no Load behind it is
+  // not on the same scale. (The stored series is 40 days, so the oldest days
+  // here have no Load behind them and drop out.)
+  final earlier = [
+    for (var k = 1; k <= 28; k++) hsProgressAt(s, k, weights: weights),
+  ];
+  final own = hsQuartileBand([
+    for (final h in earlier)
+      if (h.score != null && hsSameParts(h, p)) h.score!.toDouble(),
+  ]);
+
   return HsProgressView(
+    usualLo: own.band?.lo,
+    usualHi: own.band?.hi,
+    usualHave: own.have,
+    usualAnyScored: earlier.where((h) => h.score != null).length,
     progress: p,
     delta: delta,
     line: line,
