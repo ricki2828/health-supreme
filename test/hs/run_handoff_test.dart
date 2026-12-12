@@ -101,14 +101,21 @@ void main() {
     return app;
   }
 
-  test('the three on-foot GPS runs hand off; nothing else does', () {
+  test('the on-foot runs hand off; Sprinting and the rest do not', () {
     expect(
       [
         for (final a in allActivities)
           if (hsIsRunHandoff(a)) a.typeKey,
       ],
-      ['running', 'trail_running', 'cross_country'],
+      unorderedEquals([
+        'running',
+        'trail_running',
+        'cross_country',
+        'treadmill',
+        'track_intervals',
+      ]),
     );
+    expect(hsIsRunHandoff(activityByName('sprinting')!), isFalse);
   });
 
   group('picker', () {

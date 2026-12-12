@@ -123,6 +123,15 @@ void main() {
     'jogging',
     'running outside',
     'Trail run',
+    'treadmill',
+    'Treadmill',
+    'treadmill run',
+    'track intervals',
+    'Track-intervals',
+    'indoor run',
+    'interval run',
+    'run intervals',
+    'treadmill intervals',
   ]) {
     test(
       'start_workout $type: nothing starts, the reply points to Run Supreme',
@@ -139,8 +148,9 @@ void main() {
     );
   }
 
-  // Not runs: these still start in-app.
-  for (final type in ['treadmill', 'Sprinting', 'track intervals', 'walking']) {
+  // Run Supreme has no sprint session, and walking is not a run: both still
+  // start in-app.
+  for (final type in ['Sprinting', 'walking']) {
     test('start_workout $type still starts after the confirmation', () async {
       final r = await _run('start_workout', '{"type":"$type"}');
       expect(r.confirmed, hasLength(1));

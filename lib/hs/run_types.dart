@@ -6,12 +6,15 @@ library;
 const String kHsRunAppName = 'Run Supreme';
 
 /// Stored `sessions.type` keys that open Run Supreme instead of a live screen:
-/// the catalogue's on-foot GPS runs. Treadmill, sprinting and track intervals
-/// are timed, not routed, and keep the in-app recorder.
+/// the catalogue's on-foot runs: the GPS runs, plus Treadmill (Run Supreme's
+/// belt run) and Track intervals (its interval sessions). Sprinting stays on
+/// the in-app recorder: Run Supreme has no sprint session or type to open.
 const Set<String> kHsRunHandoffTypes = {
   'running',
   'trail_running',
   'cross_country',
+  'treadmill',
+  'track_intervals',
 };
 
 /// Words a person (or the coach's model) uses for a run that are not catalogue
@@ -32,6 +35,16 @@ const Map<String, String> kHsRunTypeAliases = {
   'trail_run': 'trail_running',
   'cross_country_run': 'cross_country',
   'cross_country_running': 'cross_country',
+  'treadmill_run': 'treadmill',
+  'treadmill_running': 'treadmill',
+  'running_on_a_treadmill': 'treadmill',
+  'indoor_run': 'treadmill',
+  'indoor_running': 'treadmill',
+  'track_interval': 'track_intervals',
+  'interval_run': 'track_intervals',
+  'run_intervals': 'track_intervals',
+  'treadmill_intervals': 'track_intervals',
+  'track_intervals_session': 'track_intervals',
 };
 
 /// [type] is free text (the coach's tool argument): normalised the way
