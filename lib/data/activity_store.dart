@@ -7,6 +7,8 @@ import '../compute/manual_session.dart';
 import '../compute/derivation_engine.dart' show kAlgoVersion;
 import '../compute/nap_edits.dart';
 import '../hs/detection_gate.dart';
+import '../hs/suggest_policy.dart' show HsPlaced;
+import '../hs/suggest_review.dart';
 import '../hs_flags.dart';
 import '../models/activity_suggestion.dart';
 import 'day_label.dart';
@@ -19,6 +21,11 @@ class ActivityStore {
 
   /// Run and Gym sessions a detected bout is checked against.
   static HsDetectionGate? gate = kHsDarkOnly ? const HsStoredGate() : null;
+
+  /// Which detected workouts are shown, and how loudly (H2). Null shows every
+  /// pending one, as before; the upstream suite runs that way.
+  static HsSuggestionReview? review =
+      kHsDarkOnly ? const HsSuggestionReview() : null;
 
   static Future<void> create(DatabaseExecutor db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS activity_suggestions (
@@ -117,6 +124,24 @@ class ActivityStore {
   /// [held] also returns bouts still waiting for Run to report: for tidying up
   /// after a saved session, never for showing.
   Future<List<ActivitySuggestion>> pending({int? nowTs, bool held = false}) async {
+    final all = await _pendingAll(nowTs: nowTs, held: held);
+    final r = review;
+    // [held] is for tidying up after a saved session: never filtered.
+    return r == null || held ? all : r.keep(db, all, at: _at(nowTs));
+  }
+
+  static DateTime? _at(int? nowTs) =>
+      nowTs == null ? null : DateTime.fromMillisecondsSinceEpoch(nowTs * 1000);
+
+  /// Every pending workout, shown or not, with its checks: the in-app "why
+  /// this was shown / hidden" list. Empty without a [review].
+  Future<List<HsPlaced>> reviewed({int? nowTs}) async {
+    final r = review;
+    if (r == null) return const [];
+    return r.place(db, await _pendingAll(nowTs: nowTs), at: _at(nowTs));
+  }
+
+  Future<List<ActivitySuggestion>> _pendingAll({int? nowTs, bool held = false}) async {
     await migrateLegacy();
     final known = await _settle();
     final now = nowTs ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -169,13 +194,32 @@ class ActivityStore {
     int? nowTs,
   }) async {
     final g = gate;
-    if (g == null || await _settle(wait: true) == null) return created;
-    try {
-      return await _announceable(g, created, nowTs);
-    } catch (_) {
-      // A failed hold must not mark the day partial or lose the prompt.
-      return created;
+    final List<ActivitySuggestion> out;
+    if (g == null || await _settle(wait: true) == null) {
+      out = created;
+    } else {
+      List<ActivitySuggestion> held;
+      try {
+        held = await _announceable(g, created, nowTs);
+      } catch (_) {
+        // A failed hold must not mark the day partial or lose the prompt.
+        held = created;
+      }
+      out = held;
     }
+    // Only a strong suggestion notifies; a "Maybe" waits quietly in the list.
+    // Placed among every pending bout, so the daily cap matches the list.
+    final r = review;
+    if (r == null) return out;
+    final List<ActivitySuggestion> all;
+    try {
+      all = await _pendingAll(nowTs: nowTs);
+    } catch (e) {
+      // Fails closed, like [HsSuggestionReview.announce].
+      hsSugDiag('pending read for notifications failed', e);
+      return [for (final s in out) if (s.kind != ActivityKind.workout) s];
+    }
+    return r.announce(db, out, all, at: _at(nowTs));
   }
 
   Future<List<ActivitySuggestion>> _announceable(
@@ -206,7 +250,7 @@ class ActivityStore {
   }
 
   Future<int> pendingCount({int? nowTs}) async {
-    if (gate != null) return (await pending(nowTs: nowTs)).length;
+    if (gate != null || review != null) return (await pending(nowTs: nowTs)).length;
     await migrateLegacy();
     return Sqflite.firstIntValue(
           await db.rawQuery(

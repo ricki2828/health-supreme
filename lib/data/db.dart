@@ -14659,8 +14659,9 @@ class LocalDb {
     bool measuredOnly = true,
     String? before,
     String? since,
+    Database? executor,
   }) async {
-    final db = await instance;
+    final db = executor ?? await instance;
     final flagged = measuredOnly && await _ensureDayResultImportedFlag(db);
     final rows = await db.rawQuery(
       'SELECT value FROM metric_series '
@@ -16623,9 +16624,10 @@ class LocalDb {
   /// sites are already correct on the day one does.
   static Future<List<Map<String, dynamic>>> hrSamplesInRange(
     int fromTs,
-    int toTs,
-  ) async {
-    final db = await instance;
+    int toTs, {
+    Database? executor,
+  }) async {
+    final db = executor ?? await instance;
     if (sessionSensorSources.isEmpty && sessionWearableSource == null) {
       return db.query(
         'decoded_onehz',
