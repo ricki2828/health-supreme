@@ -14,9 +14,16 @@ const Set<String> kHsRunHandoffTypes = {
   'cross_country',
 };
 
+/// [type] is free text (the coach's tool argument): normalised the way
+/// `activityByName` keys it, plus trimming and hyphens, so "Running",
+/// "trail running" and " Cross-country " are caught.
+String hsRunTypeKey(String type) =>
+    type.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+
 /// Why a live session of [type] is not started in Health, or null when it
 /// can be. For callers with no screen to hand off from (the coach).
-String? hsRunStartRefusal(String type) => kHsRunHandoffTypes.contains(type)
+String? hsRunStartRefusal(String type) =>
+    kHsRunHandoffTypes.contains(hsRunTypeKey(type))
     ? 'Nothing was started: runs are recorded in $kHsRunAppName now. Open '
           '$kHsRunAppName to start one; Health imports it when it is saved. '
           'A run that already happened can be logged in Activity, '
