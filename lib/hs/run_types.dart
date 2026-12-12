@@ -14,10 +14,6 @@ const Set<String> kHsRunHandoffTypes = {
   'cross_country',
 };
 
-/// [type] is free text (the coach's tool argument): normalised the way
-/// `activityByName` keys it, plus trimming and hyphens, so "Running",
-/// "trail running" and " Cross-country " are caught; then [kHsRunTypeAliases]
-/// ("jog", "run", "running outside").
 /// Words a person (or the coach's model) uses for a run that are not catalogue
 /// keys, mapped to the key they mean.
 const Map<String, String> kHsRunTypeAliases = {
@@ -38,6 +34,10 @@ const Map<String, String> kHsRunTypeAliases = {
   'cross_country_running': 'cross_country',
 };
 
+/// [type] is free text (the coach's tool argument): normalised the way
+/// `activityByName` keys it, plus trimming and hyphens, so "Running",
+/// "trail running" and " Cross-country " are caught; then [kHsRunTypeAliases]
+/// ("jog", "run", "running outside").
 String hsRunTypeKey(String type) {
   final k = type.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
   return kHsRunTypeAliases[k] ?? k;
