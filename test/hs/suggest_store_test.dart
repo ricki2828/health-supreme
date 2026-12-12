@@ -23,7 +23,7 @@ class _Broken extends HsSuggestionReview {
     Database db,
     List<ActivitySuggestion> all, {
     DateTime? at,
-  }) async => throw StateError('broken filter');
+  }) async => throw const FormatException('bad profile: age=99 max_hr=201');
 }
 
 void main() {
@@ -175,6 +175,25 @@ void main() {
         startsWith('hs_suggest: list filter failed'),
         startsWith('hs_suggest: notify filter failed'),
       ], reason: 'a dead path leaves a trace');
+      expect(
+        logged.join('\n'),
+        isNot(anyOf(contains('age=99'), contains('201'))),
+        reason: "the error's text never reaches the log",
+      );
     },
   );
+
+  test('an unreadable profile: max HR is skipped, logged without its '
+      'contents', () async {
+    SharedPreferences.setMockInitialValues({
+      'local_profile_json': '{"age": 99, "max_hr": 201, "weight": 8',
+    });
+    final logged = <String>[];
+    final print0 = debugPrint;
+    debugPrint = (m, {wrapWidth}) => logged.add('$m');
+    addTearDown(() => debugPrint = print0);
+    final b = await const HsSuggestionReview().baselines(db, now);
+    expect(b.rhr, 55);
+    expect(logged, ['hs_suggest: max HR read failed (FormatException)']);
+  });
 }

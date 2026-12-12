@@ -213,8 +213,11 @@ class HsLearnedTime {
 bool hsDismissalAged(HsDismissal d, DateTime now) {
   final day = DateTime.tryParse(d.day);
   if (day == null) return true;
-  final today = DateTime(now.year, now.month, now.day);
-  return today.difference(day).inDays > kSugRoutineMaxAgeDays;
+  // Calendar dates compared as UTC midnights: a DST change in between must
+  // not move the cut-off by an hour, and so a day.
+  final then = DateTime.utc(day.year, day.month, day.day);
+  final today = DateTime.utc(now.year, now.month, now.day);
+  return today.difference(then).inDays > kSugRoutineMaxAgeDays;
 }
 
 /// Groups [all] by time of day (each group within [kSugRoutineWindowMin] of

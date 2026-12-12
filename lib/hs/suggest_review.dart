@@ -60,10 +60,12 @@ Future<void> _write(List<HsDismissal> all) async {
 }
 
 /// A failure the suggestion path survives by failing open or closed, in the
-/// debug log, so a path that keeps failing can be found. The error only, never
-/// a reading.
+/// log, so a path that keeps failing can be found. Only [what] (a fixed
+/// string) and the error's type: debugPrint reaches logcat in release builds,
+/// and an error's text can carry health data (a FormatException quotes the
+/// profile JSON, a DatabaseException its SQL arguments).
 void hsSugDiag(String what, Object e) =>
-    debugPrint('hs_suggest: $what: ${e.runtimeType}: $e');
+    debugPrint('hs_suggest: $what (${e.runtimeType})');
 
 /// Every dismissal recorded.
 Future<List<HsDismissal>> hsDismissals() => _serial(_read);
