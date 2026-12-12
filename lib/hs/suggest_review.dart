@@ -7,6 +7,7 @@ library;
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart' show Database;
 
 import '../compute/hr_max.dart';
 import '../compute/inputs/garmin_inputs.dart' show kHrCadenceSec;
@@ -16,60 +17,103 @@ import '../data/db.dart';
 import '../models/activity_suggestion.dart';
 import 'suggest_policy.dart';
 
-/// Time-of-day filters taught by "Not a workout": minutes since midnight.
+/// "Not a workout" dismissals ([HsDismissal.encode]). Times of day are
+/// learned from them ([hsLearnedTimes]), never from one alone.
 const String kHsSugRoutinesPref = 'hs_suggestion_routines';
 
 /// The profile AppState persists (`AppState._kProfile`).
 const String _kProfilePref = 'local_profile_json';
 
-/// The routines learned so far.
-Future<List<int>> hsRoutines() async {
+/// Read-modify-writes of [kHsSugRoutinesPref], one at a time in this isolate.
+Future<void> _queue = Future.value();
+Future<T> _serial<T>(Future<T> Function() f) {
+  final run = _queue.then((_) => f());
+  _queue = run.then((_) {}, onError: (_) {});
+  return run;
+}
+
+Future<List<HsDismissal>> _read() async {
   final prefs = await SharedPreferences.getInstance();
   await prefs.reload();
   return [
     for (final s in prefs.getStringList(kHsSugRoutinesPref) ?? const <String>[])
-      ?int.tryParse(s),
+      ?HsDismissal.decode(s),
   ];
 }
 
-/// Learn [start]'s time of day. Returns the minute stored, for undo.
-Future<int> hsLearnRoutine(DateTime start) async {
-  final m = start.hour * 60 + start.minute;
+Future<void> _write(List<HsDismissal> all) async {
   final prefs = await SharedPreferences.getInstance();
   await prefs.setStringList(kHsSugRoutinesPref, [
-    ...(await hsRoutines()).map((e) => '$e'),
-    '$m',
+    for (final d in all) d.encode(),
   ]);
-  return m;
 }
 
-/// Undo one [hsLearnRoutine].
-Future<void> hsForgetRoutine(int minute) async {
-  final list = await hsRoutines();
-  list.remove(minute);
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.setStringList(kHsSugRoutinesPref, [for (final e in list) '$e']);
+/// Every dismissal recorded.
+Future<List<HsDismissal>> hsDismissals() => _serial(_read);
+
+/// The times of day learned so far.
+Future<List<HsLearnedTime>> hsLearned() async =>
+    hsLearnedTimes(await hsDismissals());
+
+/// Records "Not a workout" on bout [id]. Returns the learned time it falls
+/// in, or null while it is the only day.
+Future<HsLearnedTime?> hsRecordDismissal(String id, DateTime start) =>
+    _serial(() async {
+      final d = HsDismissal.of(id, start);
+      final all = [
+        for (final e in await _read())
+          if (e.id != id) e,
+        d,
+      ];
+      await _write(all);
+      for (final t in hsLearnedTimes(all)) {
+        if (t.from.any((e) => e.id == id)) return t;
+      }
+      return null;
+    });
+
+/// Whether recording [id] at [start] would teach a time (for the SnackBar).
+Future<HsLearnedTime?> hsWouldLearn(String id, DateTime start) async {
+  final all = [
+    for (final e in await hsDismissals())
+      if (e.id != id) e,
+    HsDismissal.of(id, start),
+  ];
+  for (final t in hsLearnedTimes(all)) {
+    if (t.from.any((e) => e.id == id)) return t;
+  }
+  return null;
 }
 
-/// The seams a review needs. Replaced in tests with synthetic data.
+/// Forgets [t]: every dismissal behind it, so it does not re-form.
+Future<void> hsForgetLearned(HsLearnedTime t) => _serial(() async {
+  final gone = {for (final d in t.from) d.encode()};
+  await _write([
+    for (final d in await _read())
+      if (!gone.contains(d.encode())) d,
+  ]);
+});
+
+/// The seams a review needs. Reads go through the database it is handed (the
+/// [ActivityStore]'s), never a second connection; tests replace them.
 class HsSuggestionReview {
   const HsSuggestionReview({this.now});
 
-  /// Injected in tests.
+  /// Injected in tests; a caller's own `now` wins.
   final DateTime Function()? now;
 
   DateTime get clock => now?.call() ?? DateTime.now();
 
   /// Recent nightly resting HR, and max HR as the zones screen resolves it
   /// (a typed max wins over the age line).
-  Future<({int? rhr, int? max})> baselines() async {
+  Future<({int? rhr, int? max})> baselines(Database db, DateTime at) async {
     int? rhr;
     try {
-      final t = clock;
       final vals = await LocalDb.trailingSeriesValues(
         'rhr',
         1,
-        since: dayLabelOf(DateTime(t.year, t.month, t.day - 7)),
+        since: dayLabelOf(DateTime(at.year, at.month, at.day - 7)),
+        executor: db,
       );
       if (vals.isNotEmpty) rhr = vals.last.round();
     } catch (_) {}
@@ -89,14 +133,22 @@ class HsSuggestionReview {
   }
 
   /// Heart-rate rows `{rec_ts, hr, source}` over [start]..[end], epoch s.
-  Future<List<Map<String, dynamic>>> hr(int start, int end) =>
-      LocalDb.hrSamplesInRange(start, end);
+  Future<List<Map<String, dynamic>>> hr(Database db, int start, int end) =>
+      LocalDb.hrSamplesInRange(start, end, executor: db);
 
-  Future<List<int>> routines() => hsRoutines();
+  /// Learned times of day, as minutes since midnight.
+  Future<List<int>> routines() async => [
+    for (final t in await hsLearned()) t.minute,
+  ];
 
-  /// Facts for one bout.
-  Future<HsBoutFacts> facts(ActivitySuggestion s, {int? rhr, int? max}) async {
-    final rows = await hr(s.startTs, s.endTs);
+  /// Facts for one bout, from the heart rate in [db].
+  Future<HsBoutFacts> facts(
+    Database db,
+    ActivitySuggestion s, {
+    int? rhr,
+    int? max,
+  }) async {
+    final rows = await hr(db, s.startTs, s.endTs);
     final len = s.endTs - s.startTs;
     final ts = [for (final r in rows) (r['rec_ts'] as num).toInt()];
     final bpm = [for (final r in rows) (r['hr'] as num).toInt()];
@@ -120,11 +172,10 @@ class HsSuggestionReview {
       final m = (ts[i] - s.startTs) ~/ 60;
       if (m >= 0 && m < minutes) perMin[m].add(bpm[i]);
     }
-    DateTime local(int sec) => DateTime.fromMillisecondsSinceEpoch(sec * 1000);
     return HsBoutFacts(
       id: s.id,
-      start: local(s.startTs),
-      end: local(s.endTs),
+      start: _local(s.startTs),
+      end: _local(s.endTs),
       covered: len <= 0 ? 0 : (covered / len).clamp(0.0, 1.0),
       elevated: thr == null || covered == 0 ? null : high / covered,
       avgBpm: covered == 0 ? null : (sum / covered).round(),
@@ -135,32 +186,57 @@ class HsSuggestionReview {
         for (final m in perMin)
           m.isEmpty ? null : m.reduce((a, b) => a + b) / m.length,
       ],
+      suggestion: s,
     );
   }
 
-  /// Every workout in [all] placed; naps are not judged here.
-  Future<List<HsPlaced>> place(List<ActivitySuggestion> all) async {
-    final b = await baselines();
-    final list = [
+  static DateTime _local(int sec) =>
+      DateTime.fromMillisecondsSinceEpoch(sec * 1000);
+
+  /// Every workout in [all] placed as at [at] (default [clock]); naps are not
+  /// judged here. An expired bout is placed without reading its heart rate.
+  Future<List<HsPlaced>> place(
+    Database db,
+    List<ActivitySuggestion> all, {
+    DateTime? at,
+  }) async {
+    final t = at ?? clock;
+    final workouts = [
       for (final s in all)
-        if (s.kind == ActivityKind.workout)
-          await facts(s, rhr: b.rhr, max: b.max),
+        if (s.kind == ActivityKind.workout) s,
     ];
-    return hsPlace(list, clock, routines: await routines());
+    if (workouts.isEmpty) return const [];
+    final b = await baselines(db, t);
+    final list = [
+      for (final s in workouts)
+        if (hsExpired(_local(s.endTs), t))
+          HsBoutFacts(
+            id: s.id,
+            start: _local(s.startTs),
+            end: _local(s.endTs),
+            covered: 0,
+            elevated: null,
+            sport: s.sport,
+            suggestion: s,
+            read: false,
+          )
+        else
+          await facts(db, s, rhr: b.rhr, max: b.max),
+    ];
+    return hsPlace(list, t, routines: await routines());
   }
 
-  /// [all] less the workouts not shown; with [strongOnly], less the
-  /// moderate ones too (a "Maybe" never notifies). A failed read keeps [all]:
-  /// a broken filter must not hide everything.
+  /// [all] less the workouts not shown, as at [at]. A failed read keeps
+  /// [all]: a broken filter must not empty the list.
   Future<List<ActivitySuggestion>> keep(
+    Database db,
     List<ActivitySuggestion> all, {
-    bool strongOnly = false,
+    DateTime? at,
   }) async {
     try {
-      final placed = await place(all);
       final ok = {
-        for (final p in placed)
-          if (p.shown && (!strongOnly || p.verdict.tier == HsTier.strong)) p.id,
+        for (final p in await place(db, all, at: at))
+          if (p.shown) p.id,
       };
       return [
         for (final s in all)
@@ -169,5 +245,34 @@ class HsSuggestionReview {
     } catch (_) {
       return all;
     }
+  }
+
+  /// Of [out], what may notify: naps, and workouts that are shown AND strong
+  /// when every bout in [pending] is placed (so the daily cap matches the
+  /// list). A "Maybe" never notifies. A failed read notifies no workout:
+  /// an unfiltered prompt is the noise this filter exists to stop.
+  Future<List<ActivitySuggestion>> announce(
+    Database db,
+    List<ActivitySuggestion> out,
+    List<ActivitySuggestion> pending, {
+    DateTime? at,
+  }) async {
+    Set<String> ok;
+    try {
+      final byId = {for (final s in pending) s.id: s};
+      for (final s in out) {
+        byId.putIfAbsent(s.id, () => s);
+      }
+      ok = {
+        for (final p in await place(db, byId.values.toList(), at: at))
+          if (p.shown && p.verdict.tier == HsTier.strong) p.id,
+      };
+    } catch (_) {
+      ok = const {};
+    }
+    return [
+      for (final s in out)
+        if (s.kind != ActivityKind.workout || ok.contains(s.id)) s,
+    ];
   }
 }

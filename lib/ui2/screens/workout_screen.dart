@@ -632,6 +632,25 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
             await LocalDb.dismissWorkoutSuggestion(id);
             if (mounted) reload();
           },
+          // Hidden ones are not in the review screen's list: open the bout.
+          onReview: (p) async {
+            final s = p.verdict.facts.suggestion;
+            if (s == null) return;
+            await _push(
+              c,
+              LogWorkout(
+                suggestion: s,
+                start: DateTime.fromMillisecondsSinceEpoch(s.startTs * 1000),
+                end: DateTime.fromMillisecondsSinceEpoch(s.endTs * 1000),
+                activity: activityByName(s.sport),
+                title: 'Review effort',
+              ),
+            );
+          },
+          reload: () async {
+            final repo = context.read<AppState>().repo;
+            return repo == null ? const <HsPlaced>[] : _placed(repo);
+          },
         ),
       ];
     }
@@ -2560,6 +2579,7 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     // "First time on this lift" was showing forever because nothing loaded
     // them.
     final history = await loadSetHistory();
+    final placed = await _placed(repo);
 
     return _WorkoutData(
       weightKg: weight,
@@ -2589,8 +2609,9 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
       setHistory: history,
       overreach: overreach,
       morningAfter: morningAfter,
-      suggestions: await activeSuggestions(repo),
-      placed: await _placed(repo),
+      placed: placed,
+      // One placing feeds the tab; the plain list only without a review.
+      suggestions: placed.isEmpty ? await activeSuggestions(repo) : const [],
       askDoubles: doubles.difference(kept),
       importedLast: await lastImportAt(HealthImport.workouts),
     );

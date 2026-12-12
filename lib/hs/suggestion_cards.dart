@@ -1,8 +1,9 @@
 // Detected efforts on the Activity tab (H2): a strong one is a card with its
 // heart-rate trace and evidence, a moderate one a quiet "Maybe" line, weak
 // ones hidden behind a count. Copy stays tentative: it never says "you did".
-// "Not a workout" hides it at once, teaches a time-of-day filter, and leaves
-// 4 s to undo both before the suggestion is discarded.
+// "Not a workout" hides it at once and leaves 4 s to undo; then it is
+// discarded and, on a strong card only, recorded. Two such dismissals near the
+// same time on different days teach a time of day that no longer notifies.
 library;
 
 import 'package:flutter/material.dart';
@@ -29,6 +30,8 @@ class HsSuggestionSection extends StatefulWidget {
     required this.placed,
     required this.onLabel,
     required this.onDiscard,
+    this.onReview,
+    this.reload,
   });
 
   /// Every pending detected workout, shown or hidden.
@@ -40,6 +43,12 @@ class HsSuggestionSection extends StatefulWidget {
   /// "Not a workout", once its undo has run out.
   final Future<void> Function(String id) onDiscard;
 
+  /// "Review anyway" on the why list, hidden ones included.
+  final Future<void> Function(HsPlaced p)? onReview;
+
+  /// Places everything again, after a learned time is removed.
+  final Future<List<HsPlaced>> Function()? reload;
+
   @override
   State<HsSuggestionSection> createState() => _HsSuggestionSectionState();
 }
@@ -48,14 +57,35 @@ class _HsSuggestionSectionState extends State<HsSuggestionSection> {
   /// Dismissed here, waiting out the undo.
   final Set<String> _gone = {};
 
-  Future<void> _notAWorkout(HsPlaced p) async {
+  /// [teach]: a strong card's "Not a workout" counts towards learning its
+  /// time of day; the Maybe's x only dismisses.
+  Future<void> _notAWorkout(HsPlaced p, {required bool teach}) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final start = p.verdict.facts.start;
     setState(() => _gone.add(p.id));
-    final minute = await hsLearnRoutine(p.verdict.facts.start);
-    if (messenger == null) {
+    Future<void> commit() async {
+      // Discarded before it is recorded: a kill in between loses a lesson,
+      // never leaves a learned time behind a live suggestion.
       await widget.onDiscard(p.id);
-      return;
+      if (teach) await hsRecordDismissal(p.id, start);
     }
+
+    if (messenger == null) return commit();
+    String text;
+    if (!teach) {
+      text = 'Dismissed.';
+    } else {
+      HsLearnedTime? t;
+      try {
+        t = await hsWouldLearn(p.id, start);
+      } catch (_) {}
+      text = t != null
+          ? 'Not a workout. Efforts around ${hsClock(t.minute)} won\'t notify '
+                'you now. They can still show as a Maybe.'
+          : 'Not a workout. One more around ${_hm(start)} on another day and '
+                'those won\'t notify.';
+    }
+    if (!mounted) return;
     final reason = await messenger
         .showSnackBar(
           SnackBar(
@@ -63,25 +93,25 @@ class _HsSuggestionSectionState extends State<HsSuggestionSection> {
             // With an action a SnackBar stays until tapped by default; the
             // undo window must close on its own.
             persist: false,
-            content: Text(
-              'Not a workout. Similar efforts around '
-              '${_hm(p.verdict.facts.start)} will not be flagged.',
-            ),
+            content: Text(text),
             action: SnackBarAction(label: 'Undo', onPressed: () {}),
           ),
         )
         .closed;
     if (reason == SnackBarClosedReason.action) {
-      await hsForgetRoutine(minute);
       if (mounted) setState(() => _gone.remove(p.id));
     } else {
-      await widget.onDiscard(p.id);
+      await commit();
     }
   }
 
   void _why(BuildContext c) => Navigator.of(c).push(
     MaterialPageRoute<void>(
-      builder: (_) => HsSuggestionWhyScreen(placed: widget.placed),
+      builder: (_) => HsSuggestionWhyScreen(
+        placed: widget.placed,
+        onReview: widget.onReview,
+        reload: widget.reload,
+      ),
     ),
   );
 
@@ -102,12 +132,12 @@ class _HsSuggestionSectionState extends State<HsSuggestionSection> {
               ? _StrongCard(
                   s,
                   onLabel: () => widget.onLabel(s.id),
-                  onNo: () => _notAWorkout(s),
+                  onNo: () => _notAWorkout(s, teach: true),
                 )
               : _MaybeRow(
                   s,
                   onLabel: () => widget.onLabel(s.id),
-                  onNo: () => _notAWorkout(s),
+                  onNo: () => _notAWorkout(s, teach: false),
                 ),
           const SizedBox(height: S.x3),
         ],
@@ -119,9 +149,7 @@ class _HsSuggestionSectionState extends State<HsSuggestionSection> {
               children: [
                 Expanded(
                   child: Text(
-                    hidden == 0
-                        ? 'Why these were shown'
-                        : '$hidden weak ${hidden == 1 ? 'signal' : 'signals'} hidden',
+                    hidden == 0 ? 'Why these were shown' : '$hidden hidden',
                     style: F.cap.copyWith(color: p.ink3),
                   ),
                 ),
@@ -356,16 +384,68 @@ class _Trace extends CustomPainter {
   bool shouldRepaint(_Trace old) => old.v != v || old.color != color;
 }
 
-/// Every pending detected effort, shown or hidden, and each check's result.
-/// The in-app readout for tuning the thresholds on the phone: nothing here
-/// leaves it.
-class HsSuggestionWhyScreen extends StatelessWidget {
-  const HsSuggestionWhyScreen({super.key, required this.placed});
+/// Every pending detected effort, shown or hidden, and each check's result,
+/// and the times of day learned from "Not a workout". The in-app readout for
+/// tuning the thresholds on the phone: nothing here leaves it.
+class HsSuggestionWhyScreen extends StatefulWidget {
+  const HsSuggestionWhyScreen({
+    super.key,
+    required this.placed,
+    this.onReview,
+    this.reload,
+  });
   final List<HsPlaced> placed;
+  final Future<void> Function(HsPlaced p)? onReview;
+  final Future<List<HsPlaced>> Function()? reload;
+
+  @override
+  State<HsSuggestionWhyScreen> createState() => _HsSuggestionWhyScreenState();
+}
+
+class _HsSuggestionWhyScreenState extends State<HsSuggestionWhyScreen> {
+  late List<HsPlaced> _placed = widget.placed;
+  List<HsLearnedTime>? _learned;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLearned();
+  }
+
+  Future<void> _loadLearned() async {
+    List<HsLearnedTime> l;
+    try {
+      l = await hsLearned();
+    } catch (_) {
+      l = const [];
+    }
+    if (mounted) setState(() => _learned = l);
+  }
+
+  Future<void> _refresh() async {
+    await _loadLearned();
+    final r = widget.reload;
+    if (r == null) return;
+    try {
+      final placed = await r();
+      if (mounted) setState(() => _placed = placed);
+    } catch (_) {}
+  }
+
+  Future<void> _forget(HsLearnedTime t) async {
+    await hsForgetLearned(t);
+    await _refresh();
+  }
+
+  Future<void> _review(HsPlaced s) async {
+    await widget.onReview?.call(s);
+    await _refresh();
+  }
 
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
+    final learned = _learned;
     return Scaffold(
       backgroundColor: p.bg,
       body: SafeArea(
@@ -382,13 +462,60 @@ class HsSuggestionWhyScreen extends StatelessWidget {
               style: F.cap.copyWith(color: p.ink3),
             ),
             const SizedBox(height: S.x4),
-            if (placed.isEmpty)
+            Text(
+              'TIMES YOU MARKED NOT A WORKOUT',
+              style: F.over.copyWith(color: p.ink3),
+            ),
+            const SizedBox(height: S.x2),
+            if (learned != null && learned.isEmpty)
+              Text(
+                'None yet. "Not a workout" near the same time on '
+                '$kSugRoutineMinDays different days stops those notifying.',
+                style: F.cap.copyWith(color: p.ink2),
+              ),
+            for (final t in learned ?? const <HsLearnedTime>[]) ...[
+              Surface(
+                pad: const EdgeInsets.fromLTRB(S.x4, S.x2, S.x2, S.x2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Around ${hsClock(t.minute)} · '
+                        '${t.from.map((d) => d.day).toSet().length} days',
+                        style: F.body.copyWith(color: p.ink),
+                      ),
+                    ),
+                    Pressable(
+                      onTap: () => _forget(t),
+                      semanticLabel: 'Remove ${hsClock(t.minute)}',
+                      child: Padding(
+                        padding: const EdgeInsets.all(S.x3),
+                        child: Text(
+                          'Remove',
+                          style: F.textButton.copyWith(color: p.on(C.red)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: S.x2),
+            ],
+            const SizedBox(height: S.x4),
+            if (_placed.isEmpty)
               Text(
                 'Nothing flagged in the last week.',
                 style: F.body.copyWith(color: p.ink2),
               ),
-            for (final s in placed) ...[
-              _WhyRow(s),
+            for (final s in _placed) ...[
+              _WhyRow(
+                s,
+                onReview:
+                    widget.onReview == null ||
+                        s.verdict.facts.suggestion == null
+                    ? null
+                    : () => _review(s),
+              ),
               const SizedBox(height: S.x3),
             ],
           ],
@@ -399,8 +526,9 @@ class HsSuggestionWhyScreen extends StatelessWidget {
 }
 
 class _WhyRow extends StatelessWidget {
-  const _WhyRow(this.s);
+  const _WhyRow(this.s, {this.onReview});
   final HsPlaced s;
+  final VoidCallback? onReview;
 
   @override
   Widget build(BuildContext c) {
@@ -418,38 +546,59 @@ class _WhyRow extends StatelessWidget {
                   style: F.body.copyWith(color: p.ink),
                 ),
               ),
-              Text(
-                '${s.verdict.score.toStringAsFixed(1)} / 4',
-                style: F.over.copyWith(color: p.ink3),
-              ),
+              if (f.read)
+                Text(
+                  '${s.verdict.score.toStringAsFixed(1)} / 4',
+                  style: F.over.copyWith(color: p.ink3),
+                ),
             ],
           ),
           const SizedBox(height: S.x1),
           Text(hsHiddenWhy(s), style: F.cap.copyWith(color: p.ink2)),
-          const SizedBox(height: S.x2),
-          for (final k in s.verdict.checks)
-            Padding(
-              padding: const EdgeInsets.only(top: S.x1),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    k.credit >= 1
-                        ? LucideIcons.circleCheck
-                        : k.credit > 0
-                        ? LucideIcons.circleDot
-                        : LucideIcons.circleX,
-                    size: 14,
-                    color: k.credit >= 1 ? p.on(C.green) : p.ink3,
-                  ),
-                  const SizedBox(width: S.x2),
-                  Expanded(
-                    child: Text(
-                      '${k.label}: ${k.seen}',
-                      style: F.cap.copyWith(color: p.ink2),
+          if (f.read) ...[
+            const SizedBox(height: S.x2),
+            for (final k in s.verdict.checks)
+              Padding(
+                padding: const EdgeInsets.only(top: S.x1),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      k.credit >= 1
+                          ? LucideIcons.circleCheck
+                          : k.credit > 0
+                          ? LucideIcons.circleDot
+                          : LucideIcons.circleX,
+                      size: 14,
+                      color: k.credit >= 1 ? p.on(C.green) : p.ink3,
                     ),
+                    const SizedBox(width: S.x2),
+                    Expanded(
+                      child: Text(
+                        '${k.label}: ${k.seen}',
+                        style: F.cap.copyWith(color: p.ink2),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ] else
+            Text(
+              'Heart rate not read: too old to ask about.',
+              style: F.cap.copyWith(color: p.ink3),
+            ),
+          if (onReview != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Pressable(
+                onTap: onReview,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: S.x3, bottom: S.x1),
+                  child: Text(
+                    'Review anyway',
+                    style: F.textButton.copyWith(color: p.on(C.purple)),
                   ),
-                ],
+                ),
               ),
             ),
         ],

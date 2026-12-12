@@ -127,15 +127,18 @@ class ActivityStore {
     final all = await _pendingAll(nowTs: nowTs, held: held);
     final r = review;
     // [held] is for tidying up after a saved session: never filtered.
-    return r == null || held ? all : r.keep(all);
+    return r == null || held ? all : r.keep(db, all, at: _at(nowTs));
   }
+
+  static DateTime? _at(int? nowTs) =>
+      nowTs == null ? null : DateTime.fromMillisecondsSinceEpoch(nowTs * 1000);
 
   /// Every pending workout, shown or not, with its checks: the in-app "why
   /// this was shown / hidden" list. Empty without a [review].
   Future<List<HsPlaced>> reviewed({int? nowTs}) async {
     final r = review;
     if (r == null) return const [];
-    return r.place(await _pendingAll(nowTs: nowTs));
+    return r.place(db, await _pendingAll(nowTs: nowTs), at: _at(nowTs));
   }
 
   Future<List<ActivitySuggestion>> _pendingAll({int? nowTs, bool held = false}) async {
@@ -205,8 +208,17 @@ class ActivityStore {
       out = held;
     }
     // Only a strong suggestion notifies; a "Maybe" waits quietly in the list.
+    // Placed among every pending bout, so the daily cap matches the list.
     final r = review;
-    return r == null ? out : r.keep(out, strongOnly: true);
+    if (r == null) return out;
+    final List<ActivitySuggestion> all;
+    try {
+      all = await _pendingAll(nowTs: nowTs);
+    } catch (_) {
+      // Fails closed, like [HsSuggestionReview.announce].
+      return [for (final s in out) if (s.kind != ActivityKind.workout) s];
+    }
+    return r.announce(db, out, all, at: _at(nowTs));
   }
 
   Future<List<ActivitySuggestion>> _announceable(

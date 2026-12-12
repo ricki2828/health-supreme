@@ -18,7 +18,9 @@ HsBoutFacts _bout(
   double covered = .96,
   double? elevated = .9,
   int? avg = 142,
+  bool read = true,
 }) => HsBoutFacts(
+  read: read,
   id: id,
   start: start,
   end: start.add(Duration(minutes: minutes)),
@@ -48,11 +50,17 @@ final _placed = hsPlace([
   _bout('maybe', DateTime(2026, 12, 8, 12, 18), 15, elevated: .6, avg: 118),
   _bout('ghost', DateTime(2026, 12, 8, 4, 1), 30, covered: .18, avg: null),
   _bout('spike', DateTime(2026, 12, 8, 8, 15), 11, avg: 109),
+  _bout('old', DateTime(2026, 12, 6, 9, 0), 30, read: false),
 ], _now);
 
 void main() {
   setUpAll(loadFonts);
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  // Two made-up dismissals near 07:15 on different days: one learned time.
+  setUp(
+    () => SharedPreferences.setMockInitialValues({
+      'hs_suggestion_routines': ['2026-12-05|430|a', '2026-12-06|440|b'],
+    }),
+  );
 
   final screens = <String, Widget Function()>{
     'section': () => Scaffold(
@@ -67,14 +75,15 @@ void main() {
         ),
       ),
     ),
-    'why': () => HsSuggestionWhyScreen(placed: _placed),
+    'why': () => HsSuggestionWhyScreen(placed: _placed, onReview: (_) async {}),
   };
 
   for (final screen in screens.entries) {
     for (final scale in [1.0, 1.3]) {
       final suffix = scale == 1 ? '' : '_x13';
       testWidgets('${screen.key}$suffix', (t) async {
-        t.view.physicalSize = const Size(360 * 2, 1100 * 2);
+        final tall = screen.key == 'why' ? 2400 : 1100;
+        t.view.physicalSize = Size(360 * 2, tall * 2.0);
         t.view.devicePixelRatio = 2;
         addTearDown(t.view.reset);
         await t.pumpWidget(

@@ -3,7 +3,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart' show Database;
 
 import 'package:openstrap_edge/hs/suggest_policy.dart';
 import 'package:openstrap_edge/hs/suggest_review.dart';
@@ -13,14 +15,26 @@ import 'package:openstrap_edge/ui2/ui2.dart';
 
 int sec(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
 
+/// Never touched: the fake review below answers every read itself.
+class _NoDb implements Database {
+  @override
+  dynamic noSuchMethod(Invocation i) => throw UnimplementedError();
+}
+
+final _db = _NoDb();
+
 class _Review extends HsSuggestionReview {
   _Review(this.rows, {required DateTime now}) : super(now: () => now);
   final Map<String, List<Map<String, dynamic>>> rows;
   @override
-  Future<({int? rhr, int? max})> baselines() async => (rhr: 55, max: 188);
+  Future<({int? rhr, int? max})> baselines(Database db, DateTime at) async =>
+      (rhr: 55, max: 188);
   @override
-  Future<List<Map<String, dynamic>>> hr(int start, int end) async =>
-      rows['$start'] ?? const [];
+  Future<List<Map<String, dynamic>>> hr(
+    Database db,
+    int start,
+    int end,
+  ) async => rows['$start'] ?? const [];
   @override
   Future<List<int>> routines() async => const [];
 }
@@ -59,7 +73,7 @@ void main() {
       });
     final f = await _Review({
       '${s.startTs}': rows,
-    }, now: now).facts(s, rhr: 55, max: 188);
+    }, now: now).facts(_db, s, rhr: 55, max: 188);
     expect(
       f.covered,
       closeTo(.5, .01),
@@ -84,27 +98,36 @@ void main() {
       endTs: 2,
       revision: 0,
     );
-    final kept = await r.keep([strong, ghost, nap]);
+    final kept = await r.keep(_db, [strong, ghost, nap]);
     expect([for (final s in kept) s.id], ['strong', 'nap']);
   });
 
   test('a "Maybe" is listed but never notifies', () async {
-    final maybe = sug('maybe', DateTime(2026, 12, 8, 5, 0), 42);
+    // 15 min with HR elevated for 60% of it: half credit twice, 3 of 4.
+    final maybe = sug('maybe', evening, 15);
     final r = _Review({
-      '${maybe.startTs}': samples(maybe.startTs, maybe.endTs, 142),
+      '${maybe.startTs}': samples(maybe.startTs, maybe.endTs, 142)
+        ..asMap().forEach((i, row) {
+          if (i % 5 >= 3) row['hr'] = 80;
+        }),
     }, now: now);
-    expect((await r.keep([maybe])).map((s) => s.id), ['maybe']);
-    expect(await r.keep([maybe], strongOnly: true), isEmpty);
+    expect((await r.keep(_db, [maybe])).map((s) => s.id), ['maybe']);
+    expect(await r.announce(_db, [maybe], [maybe]), isEmpty);
   });
 
   group('section', () {
-    HsPlaced placed(String id, DateTime start, {int minutes = 42}) => hsPlace([
+    HsPlaced placed(
+      String id,
+      DateTime start, {
+      int minutes = 42,
+      double elevated = .9,
+    }) => hsPlace([
       HsBoutFacts(
         id: id,
         start: start,
         end: start.add(Duration(minutes: minutes)),
         covered: .96,
-        elevated: .9,
+        elevated: elevated,
         avgBpm: 142,
         restingBpm: 55,
         maxBpm: 188,
@@ -134,7 +157,21 @@ void main() {
 
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
-    testWidgets('Not a workout: hidden, filter learned, undo restores both', (
+    /// The SnackBar is up (its copy waits on one prefs read).
+    Future<void> snack(WidgetTester t) async {
+      await t.pump();
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+    }
+
+    Future<void> runOut(WidgetTester t) async {
+      for (var i = 0; i < 25; i++) {
+        await t.pump(const Duration(milliseconds: 200));
+      }
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('Not a workout: hidden at once; undo stores nothing', (
       t,
     ) async {
       final discarded = await pump(t, [placed('a', evening)]);
@@ -142,26 +179,58 @@ void main() {
       await t.tap(find.text('Not a workout'));
       await t.pumpAndSettle();
       expect(find.text('42 min of raised heart rate'), findsNothing);
-      expect(await hsRoutines(), [18 * 60 + 10]);
       await t.tap(find.text('Undo'));
       await t.pumpAndSettle();
       expect(find.text('42 min of raised heart rate'), findsOneWidget);
-      expect(await hsRoutines(), isEmpty);
+      expect(await hsDismissals(), isEmpty);
       expect(discarded, isEmpty);
     });
 
-    testWidgets('Not a workout: discarded once the 4 s undo runs out', (
-      t,
-    ) async {
+    testWidgets('one dismissal is recorded once the undo runs out, and '
+        'teaches no time', (t) async {
       final discarded = await pump(t, [placed('a', evening)]);
       await t.tap(find.text('Not a workout'));
-      await t.pump();
-      for (var i = 0; i < 50; i++) {
-        await t.pump(const Duration(milliseconds: 200));
-      }
-      await t.pumpAndSettle();
+      await snack(t);
+      expect(
+        find.textContaining('One more around 18:10 on another day'),
+        findsOneWidget,
+      );
+      await runOut(t);
       expect(discarded, ['a']);
-      expect(await hsRoutines(), [18 * 60 + 10]);
+      expect([for (final d in await hsDismissals()) d.id], ['a']);
+      expect(await hsLearned(), isEmpty);
+    });
+
+    testWidgets('a second day near the same time teaches it: "won\'t notify"', (
+      t,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        kHsSugRoutinesPref: ['2026-12-07|1095|old'],
+      });
+      await pump(t, [placed('a', evening)]);
+      await t.tap(find.text('Not a workout'));
+      await snack(t);
+      expect(
+        find.textContaining(
+          "won't notify you now. They can still show as a Maybe",
+        ),
+        findsOneWidget,
+      );
+      await runOut(t);
+      // 18:10 and 18:15: the learned time is their middle, rounded.
+      expect([for (final l in await hsLearned()) l.minute], [18 * 60 + 13]);
+    });
+
+    testWidgets('the Maybe x dismisses and teaches nothing', (t) async {
+      final maybe = placed('m', evening, minutes: 15, elevated: .6);
+      expect(maybe.verdict.tier, HsTier.moderate);
+      final discarded = await pump(t, [maybe]);
+      await t.tap(find.byIcon(LucideIcons.x));
+      await snack(t);
+      expect(find.text('Dismissed.'), findsOneWidget);
+      await runOut(t);
+      expect(discarded, ['m']);
+      expect(await hsDismissals(), isEmpty);
     });
 
     testWidgets('hidden ones: a count, and a why list with every check', (
@@ -177,12 +246,76 @@ void main() {
         ),
       ], now).single;
       await pump(t, [placed('a', evening), ghost]);
-      await t.tap(find.text('1 weak signal hidden'));
+      await t.tap(find.text('1 hidden'));
       await t.pumpAndSettle();
       expect(find.byType(HsSuggestionWhyScreen), findsOneWidget);
       expect(find.text('Hidden: Band signal under 50%'), findsOneWidget);
       expect(find.text('Band signal ≥ 80%: 18%'), findsOneWidget);
       expect(find.text('Shown as a card'), findsOneWidget);
+    });
+
+    testWidgets('why list: learned times can be removed; hidden ones can be '
+        'reviewed anyway; an expired one shows no checks', (t) async {
+      SharedPreferences.setMockInitialValues({
+        kHsSugRoutinesPref: ['2026-12-06|430|x', '2026-12-07|440|y'],
+      });
+      final ghost = hsPlace([
+        HsBoutFacts(
+          id: 'g',
+          start: night,
+          end: night.add(const Duration(minutes: 30)),
+          covered: .18,
+          elevated: .5,
+          suggestion: sug('g', night, 30),
+        ),
+        HsBoutFacts(
+          id: 'old',
+          start: DateTime(2026, 12, 5, 9),
+          end: DateTime(2026, 12, 5, 9, 40),
+          covered: 0,
+          elevated: null,
+          read: false,
+          suggestion: sug('old', DateTime(2026, 12, 5, 9), 40),
+        ),
+      ], now);
+      final reviewed = <String>[];
+      var reloads = 0;
+      t.view.physicalSize = const Size(800, 3000);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: HsSuggestionWhyScreen(
+            placed: ghost,
+            onReview: (p) async => reviewed.add(p.id),
+            reload: () async {
+              reloads++;
+              return ghost;
+            },
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Around 07:15 · 2 days'), findsOneWidget);
+      expect(find.text('Hidden: older than 48 h'), findsOneWidget);
+      expect(
+        find.text('Heart rate not read: too old to ask about.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Duration ≥'),
+        findsOneWidget,
+        reason: 'the ghost only',
+      );
+      await t.tap(find.text('Review anyway').first);
+      await t.pumpAndSettle();
+      expect(reviewed, ['g']);
+      await t.tap(find.text('Remove'));
+      await t.pumpAndSettle();
+      expect(await hsLearned(), isEmpty);
+      expect(await hsDismissals(), isEmpty, reason: 'or the time re-forms');
+      expect(find.text('Around 07:15 · 2 days'), findsNothing);
+      expect(reloads, 2);
     });
   });
 }

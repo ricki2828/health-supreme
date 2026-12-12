@@ -55,10 +55,19 @@ void main() {
       expect(v.tier, HsTier.moderate);
     });
 
-    test('a perfect effort before 06:00 is only a "Maybe"', () {
+    test('a perfect effort before 06:00 is still strong: half credit', () {
       final v = hsJudge(bout(start: DateTime(2026, 12, 8, 5, 30)));
-      expect(credit(v, HsCheckId.time), 0);
-      expect(v.tier, HsTier.moderate);
+      expect(credit(v, HsCheckId.time), kSugOffHoursCredit);
+      expect(v.score, 3.5);
+      expect(v.tier, HsTier.strong);
+    });
+
+    test('nothing is dropped for its hour alone', () {
+      final v = hsJudge(
+        bout(start: DateTime(2026, 12, 8, 3, 0), minutes: 15, elevated: .6),
+      );
+      expect(v.tier, isNot(HsTier.dropped));
+      expect(v.score, 2.5);
     });
 
     test('weak: no baseline and low cover', () {
@@ -98,8 +107,8 @@ void main() {
       );
       expect(at(6, 0), 1);
       expect(at(21, 59), 1);
-      expect(at(5, 59), 0);
-      expect(at(22, 0), 0);
+      expect(at(5, 59), .5);
+      expect(at(22, 0), .5);
     });
 
     test('elevated from the lower of RHR + 45 and 65% of max', () {
@@ -123,6 +132,69 @@ void main() {
       expect(at(8, 45), 0);
       expect(at(8, 46), 1);
       expect(at(7, 45), 0);
+      // Outside active hours AND a learned time: no credit at all.
+      expect(
+        credit(
+          hsJudge(
+            bout(start: DateTime(2026, 12, 8, 5, 0)),
+            routines: const [5 * 60],
+          ),
+          HsCheckId.time,
+        ),
+        0,
+      );
+    });
+
+    HsDismissal d(String id, String day, int h, int m) =>
+        HsDismissal(id, day, h * 60 + m);
+
+    test('one dismissal teaches nothing', () {
+      expect(hsLearnedTimes([d('a', '2026-12-08', 7, 10)]), isEmpty);
+    });
+
+    test('two on the same day teach nothing', () {
+      expect(
+        hsLearnedTimes([
+          d('a', '2026-12-08', 7, 10),
+          d('b', '2026-12-08', 7, 30),
+        ]),
+        isEmpty,
+      );
+    });
+
+    test('two near the same time on different days teach one time', () {
+      final l = hsLearnedTimes([
+        d('a', '2026-12-07', 7, 10),
+        d('b', '2026-12-08', 7, 30),
+      ]);
+      expect([for (final t in l) t.minute], [7 * 60 + 20]);
+      expect([for (final d in l.single.from) d.id], ['a', 'b']);
+    });
+
+    test('different days but far apart in time teach nothing', () {
+      expect(
+        hsLearnedTimes([
+          d('a', '2026-12-07', 7, 10),
+          d('b', '2026-12-08', 7, 41),
+        ]),
+        isEmpty,
+      );
+    });
+
+    test('learning wraps midnight', () {
+      final l = hsLearnedTimes([
+        d('a', '2026-12-07', 23, 50),
+        d('b', '2026-12-08', 0, 10),
+      ]);
+      expect([for (final t in l) t.minute], [0]);
+    });
+
+    test('a dismissal round-trips; junk is skipped', () {
+      final x = HsDismissal.of('id|with|bars', DateTime(2026, 12, 8, 7, 5));
+      final y = HsDismissal.decode(x.encode())!;
+      expect([y.id, y.day, y.minute], ['id|with|bars', '2026-12-08', 425]);
+      expect(HsDismissal.decode('425'), isNull);
+      expect(HsDismissal.decode('2026-12-08|9999|a'), isNull);
     });
 
     test('the match wraps midnight', () {
@@ -149,6 +221,18 @@ void main() {
         'c': HsHidden.none,
       });
       expect([for (final p in placed) p.id], ['c', 'b', 'a']);
+    });
+
+    test('a tie on score and start falls to id, whatever the order', () {
+      final t = DateTime(2026, 12, 8, 18, 0);
+      List<String> shown(List<String> ids) => [
+        for (final p in hsPlace([
+          for (final id in ids) bout(id: id, start: t),
+        ], now))
+          if (p.shown) p.id,
+      ];
+      expect(shown(['z', 'y', 'x']), ['x', 'y']);
+      expect(shown(['x', 'z', 'y']), ['x', 'y']);
     });
 
     test('expired after 48 h; dropped and weak hidden with why', () {

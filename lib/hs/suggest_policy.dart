@@ -5,6 +5,8 @@
 // in-app "why this was shown / hidden" list prints each check's result.
 library;
 
+import '../models/activity_suggestion.dart';
+
 /// Seconds of a bout that must have heart rate, as a share of the bout, for
 /// the signal check to pass.
 const double kSugSignalPass = 0.80;
@@ -31,12 +33,20 @@ const double kSugElevatedPass = 0.70;
 /// Elevated share for half credit on the HR check.
 const double kSugElevatedHalf = 0.50;
 
-/// Active hours, local: a bout starting outside them fails the time check.
+/// Active hours, local: a bout starting outside them gets
+/// [kSugOffHoursCredit] on the time check, never a hard drop, so a perfect
+/// early run can still be strong.
 const int kSugActiveFromHour = 6;
 const int kSugActiveToHour = 22;
+const double kSugOffHoursCredit = 0.5;
 
-/// A bout starting within this many minutes (time of day) of an effort the
-/// user said was not a workout fails the routine check.
+/// "Not a workout" on this many different days (the bouts' local start days),
+/// within [kSugRoutineWindowMin] of each other, teaches a time of day. One
+/// dismissal teaches nothing.
+const int kSugRoutineMinDays = 2;
+
+/// A bout starting within this many minutes (time of day) of a learned time
+/// fails the time check: it can still show as a "Maybe", never notifies.
 const int kSugRoutineWindowMin = 30;
 
 /// Score out of 4 for a strong suggestion (card), and for a moderate one
@@ -63,6 +73,8 @@ class HsBoutFacts {
     this.maxBpm,
     this.sport,
     this.trace = const [],
+    this.suggestion,
+    this.read = true,
   });
 
   final String id;
@@ -83,6 +95,13 @@ class HsBoutFacts {
 
   /// Per-minute mean HR for the card's trace; null minutes are gaps.
   final List<double?> trace;
+
+  /// The stored row, for "Review anyway" on a hidden one.
+  final ActivitySuggestion? suggestion;
+
+  /// False when the band data was never read (an expired bout): its checks
+  /// say nothing and the why list shows only the reason.
+  final bool read;
 
   int get minutes => end.difference(start).inMinutes;
 
@@ -143,16 +162,83 @@ class HsPlaced {
 /// Minutes since midnight.
 int _mod(DateTime t) => t.hour * 60 + t.minute;
 
+/// Signed minutes from [a] to [b] around the clock, -720..719.
+int _arc(int a, int b) => ((b - a + 720) % 1440 + 1440) % 1440 - 720;
+
 /// Whether [start] falls within [kSugRoutineWindowMin] of any [routines]
 /// (minutes since midnight), across midnight too.
 bool hsIsRoutine(DateTime start, Iterable<int> routines) {
   final m = _mod(start);
   for (final r in routines) {
-    final d = (m - r).abs();
-    if ((d < 720 ? d : 1440 - d) <= kSugRoutineWindowMin) return true;
+    if (_arc(r, m).abs() <= kSugRoutineWindowMin) return true;
   }
   return false;
 }
+
+/// One "Not a workout" on a strong card: which bout, its local start day
+/// (yyyy-mm-dd) and minute of the day.
+class HsDismissal {
+  const HsDismissal(this.id, this.day, this.minute);
+  HsDismissal.of(String id, DateTime start)
+    : this(id, hsDayKey(start), _mod(start));
+  final String id, day;
+  final int minute;
+
+  String encode() => '$day|$minute|$id';
+  static HsDismissal? decode(String s) {
+    final p = s.split('|');
+    if (p.length < 3) return null;
+    final m = int.tryParse(p[1]);
+    if (m == null || m < 0 || m >= 1440) return null;
+    return HsDismissal(p.sublist(2).join('|'), p[0], m);
+  }
+}
+
+String hsDayKey(DateTime t) =>
+    '${t.year}-${t.month.toString().padLeft(2, '0')}-'
+    '${t.day.toString().padLeft(2, '0')}';
+
+/// A time of day learned from [from]: dismissals on at least
+/// [kSugRoutineMinDays] different days.
+class HsLearnedTime {
+  const HsLearnedTime(this.minute, this.from);
+  final int minute;
+  final List<HsDismissal> from;
+}
+
+/// Groups [all] by time of day (each group within [kSugRoutineWindowMin] of
+/// its earliest-clock member) and keeps the groups seen on enough different
+/// days. Several dismissals on one day count once.
+List<HsLearnedTime> hsLearnedTimes(List<HsDismissal> all) {
+  final left = [...all]
+    ..sort((a, b) {
+      final m = a.minute.compareTo(b.minute);
+      if (m != 0) return m;
+      final d = a.day.compareTo(b.day);
+      return d != 0 ? d : a.id.compareTo(b.id);
+    });
+  final out = <HsLearnedTime>[];
+  while (left.isNotEmpty) {
+    final anchor = left.first;
+    final group = [
+      for (final d in left)
+        if (_arc(anchor.minute, d.minute).abs() <= kSugRoutineWindowMin) d,
+    ];
+    left.removeWhere(group.contains);
+    if (group.map((d) => d.day).toSet().length < kSugRoutineMinDays) continue;
+    final mean =
+        group.fold<int>(0, (a, d) => a + _arc(anchor.minute, d.minute)) /
+        group.length;
+    out.add(HsLearnedTime((anchor.minute + mean.round()) % 1440, group));
+  }
+  out.sort((a, b) => a.minute.compareTo(b.minute));
+  return out;
+}
+
+/// Clock time for a minute of the day, "07:05".
+String hsClock(int minute) =>
+    '${(minute ~/ 60).toString().padLeft(2, '0')}:'
+    '${(minute % 60).toString().padLeft(2, '0')}';
 
 String _pct(double v) => '${(v * 100).round()}%';
 
@@ -188,13 +274,15 @@ HsVerdict hsJudge(HsBoutFacts f, {Iterable<int> routines = const []}) {
   final routine = hsIsRoutine(f.start, routines);
   final time = HsCheck(
     HsCheckId.time,
-    inHours && !routine ? 1 : 0,
+    routine
+        ? 0
+        : inHours
+        ? 1
+        : kSugOffHoursCredit,
     'Between ${kSugActiveFromHour.toString().padLeft(2, '0')}:00 and '
-    '$kSugActiveToHour:00, not a dismissed routine',
-    !inHours
-        ? 'Started ${_hm(f.start)}'
-        : routine
-        ? 'Like one you dismissed'
+    '$kSugActiveToHour:00, not a time you marked not a workout',
+    routine
+        ? 'Near a time you marked not a workout'
         : 'Started ${_hm(f.start)}',
   );
   final checks = [duration, heart, signal, time];
@@ -217,9 +305,14 @@ HsVerdict hsJudge(HsBoutFacts f, {Iterable<int> routines = const []}) {
 String _hm(DateTime t) =>
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
+/// Whether a bout that ended at [end] is past [kSugExpiry] at [now]. Checked
+/// before its heart rate is read.
+bool hsExpired(DateTime end, DateTime now) => now.difference(end) > kSugExpiry;
+
 /// Judge every bout and place it: expired, dropped and weak ones hidden,
 /// then at most [kSugPerDay] per local day of start, strongest first (ties:
-/// the later one). The rest are hidden as over the daily cap. Newest first.
+/// the later one, then id). The rest are hidden as over the daily cap.
+/// Newest first, then id.
 List<HsPlaced> hsPlace(
   List<HsBoutFacts> bouts,
   DateTime now, {
@@ -230,7 +323,7 @@ List<HsPlaced> hsPlace(
   final byDay = <String, List<HsVerdict>>{};
   for (final v in verdicts) {
     final f = v.facts;
-    if (now.difference(f.end) > kSugExpiry) {
+    if (hsExpired(f.end, now)) {
       placed[f.id] = HsHidden.expired;
     } else if (v.tier == HsTier.dropped) {
       placed[f.id] = HsHidden.dropped;
@@ -244,7 +337,9 @@ List<HsPlaced> hsPlace(
   for (final day in byDay.values) {
     day.sort((a, b) {
       final s = b.score.compareTo(a.score);
-      return s != 0 ? s : b.facts.start.compareTo(a.facts.start);
+      if (s != 0) return s;
+      final t = b.facts.start.compareTo(a.facts.start);
+      return t != 0 ? t : a.facts.id.compareTo(b.facts.id);
     });
     for (var i = 0; i < day.length; i++) {
       placed[day[i].facts.id] = i < kSugPerDay
@@ -253,7 +348,10 @@ List<HsPlaced> hsPlace(
     }
   }
   final out = [for (final v in verdicts) HsPlaced(v, placed[v.facts.id]!)];
-  out.sort((a, b) => b.verdict.facts.start.compareTo(a.verdict.facts.start));
+  out.sort((a, b) {
+    final t = b.verdict.facts.start.compareTo(a.verdict.facts.start);
+    return t != 0 ? t : a.id.compareTo(b.id);
+  });
   return out;
 }
 
