@@ -118,6 +118,11 @@ void main() {
     'trail running',
     ' Cross Country ',
     'Cross-country',
+    'run',
+    'Jog',
+    'jogging',
+    'running outside',
+    'Trail run',
   ]) {
     test(
       'start_workout $type: nothing starts, the reply points to Run Supreme',
@@ -134,9 +139,12 @@ void main() {
     );
   }
 
-  test('start_workout treadmill still starts after the confirmation', () async {
-    final r = await _run('start_workout', '{"type":"treadmill"}');
-    expect(r.confirmed, hasLength(1));
-    expect(r.repo.started, ['treadmill']);
-  });
+  // Not runs: these still start in-app.
+  for (final type in ['treadmill', 'Sprinting', 'track intervals', 'walking']) {
+    test('start_workout $type still starts after the confirmation', () async {
+      final r = await _run('start_workout', '{"type":"$type"}');
+      expect(r.confirmed, hasLength(1));
+      expect(r.repo.started, [type]);
+    });
+  }
 }
