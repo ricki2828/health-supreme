@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'daybook.dart';
 import 'detection_gate.dart';
+import 'suggest_review.dart' show kHsSugRoutinesPref;
 import 'watch_route.dart';
 import 'overlay_host.dart';
 import 'overnight_service.dart';
@@ -36,7 +37,8 @@ Future<bool> hsDeleteServerCopy(BuildContext context) async {
       await hsForgetOverlay();
       return true;
     // A refused token cannot delete either: same warning, same choice.
-    case final result && (HsServerDelete.unreachable || HsServerDelete.unauthorized):
+    case final result &&
+        (HsServerDelete.unreachable || HsServerDelete.unauthorized):
       if (!context.mounted) return false;
       final wipe = await showDialog<bool>(
         context: context,
@@ -44,23 +46,26 @@ Future<bool> hsDeleteServerCopy(BuildContext context) async {
         builder: (d) => AlertDialog(
           scrollable: true,
           content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(kHsUnreachableOnReset),
-                // A refused token is already dead: nothing to say about it.
-                if (result == HsServerDelete.unreachable) ...const [
-                  SizedBox(height: 12),
-                  Text(kHsLinkKept),
-                ],
-              ]),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(kHsUnreachableOnReset),
+              // A refused token is already dead: nothing to say about it.
+              if (result == HsServerDelete.unreachable) ...const [
+                SizedBox(height: 12),
+                Text(kHsLinkKept),
+              ],
+            ],
+          ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.of(d).pop(false),
-                child: const Text('Cancel')),
+              onPressed: () => Navigator.of(d).pop(false),
+              child: const Text('Cancel'),
+            ),
             TextButton(
-                onPressed: () => Navigator.of(d).pop(true),
-                child: const Text('Wipe phone anyway')),
+              onPressed: () => Navigator.of(d).pop(true),
+              child: const Text('Wipe phone anyway'),
+            ),
           ],
         ),
       );
@@ -95,12 +100,16 @@ Future<void> hsForgetOverlay() async {
   try {
     await (await SharedPreferences.getInstance()).remove(kHsKeptPref);
   } catch (_) {}
+  // Likewise the "Not a workout" times of day (H2).
+  try {
+    await (await SharedPreferences.getInstance()).remove(kHsSugRoutinesPref);
+  } catch (_) {}
 }
 
 /// Added to the reset dialog only while linked.
 String hsResetNote() => HsOverlayHost.instance.value?.linked ?? false
     ? '\n\nWhat this app sent to your server is deleted first. If that fails, '
-        'you will be asked before anything on this phone is wiped.\n\n'
-        'Your Health Age history stays on your server; switch off Health Age '
-        'in Run to remove it.'
+          'you will be asked before anything on this phone is wiped.\n\n'
+          'Your Health Age history stays on your server; switch off Health Age '
+          'in Run to remove it.'
     : '';

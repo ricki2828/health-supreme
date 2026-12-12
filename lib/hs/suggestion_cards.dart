@@ -60,6 +60,9 @@ class _HsSuggestionSectionState extends State<HsSuggestionSection> {
         .showSnackBar(
           SnackBar(
             duration: const Duration(seconds: 4),
+            // With an action a SnackBar stays until tapped by default; the
+            // undo window must close on its own.
+            persist: false,
             content: Text(
               'Not a workout. Similar efforts around '
               '${_hm(p.verdict.facts.start)} will not be flagged.',
