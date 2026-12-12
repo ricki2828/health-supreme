@@ -143,7 +143,9 @@ class _HsTodayProgressState extends State<HsTodayProgress>
               high: v.usualHi,
               min: 0,
               max: 100,
-              building: 'Building usual · ${v.usualHave}/$kUsualBandMinDays',
+              building: v.usualAnyScored >= kUsualBandMinDays
+                  ? null
+                  : 'Building usual · ${v.usualHave}/$kUsualBandMinDays',
               look: look,
               semanticLabel: v.usualLo == null
                   ? 'Progress $score, building your usual'
@@ -347,7 +349,11 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
   /// When the shown series was read, and when the newest read was asked for.
   late DateTime _readAt, _askedAt;
   late final AppLifecycleListener _life;
-  bool _done = false, _needFallback = false;
+  bool _done = false;
+
+  /// Null until the first build, so the first computed answer is always told
+  /// (a Today that comes back from a past day starts with a stale Home).
+  bool? _needFallback;
 
   @override
   void initState() {

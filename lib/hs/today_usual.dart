@@ -273,13 +273,18 @@ class _WeekCard extends StatelessWidget {
             height: 72,
             look: look,
           ),
-          if (w.building != null) ...[
-            const SizedBox(height: S.x2),
-            Text(w.building!, style: look.label),
-          ] else if (w.usualText.isNotEmpty) ...[
-            const SizedBox(height: S.x2),
-            Text(w.usualText, style: F.cap.copyWith(color: p.ink3)),
-          ],
+          const SizedBox(height: S.x2),
+          Wrap(
+            spacing: S.x3,
+            children: [
+              if (w.todayText != null)
+                Text(w.todayText!, style: F.cap.copyWith(color: p.ink)),
+              if (w.building != null)
+                Text(w.building!, style: F.cap.copyWith(color: p.ink3))
+              else if (w.usualText.isNotEmpty)
+                Text(w.usualText, style: F.cap.copyWith(color: p.ink3)),
+            ],
+          ),
         ],
       ),
     );

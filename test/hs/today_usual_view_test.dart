@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/progress_inputs.dart';
+import 'package:openstrap_edge/hs/progress_score.dart' show HsProgress;
 import 'package:openstrap_edge/hs/progress_view.dart';
 import 'package:openstrap_edge/hs/today_usual.dart';
 import 'package:openstrap_edge/hs/today_usual_view.dart';
@@ -156,6 +157,84 @@ void main() {
       tileOf(hsUsualViewOf(s, today), HsUsualKey.recovery).valueText,
       '88',
     );
+  });
+
+  HsProgress parts({double? r, double? l, double? h}) => HsProgress(
+    score: 70,
+    parts: [r, l, h].where((e) => e != null).length,
+    of: 3,
+    coverage: 1,
+    recovery: r,
+    load: l,
+    health: h,
+  );
+
+  test('a day missing Load is not a day missing Health', () {
+    final noLoad = parts(r: 70, h: 70);
+    final noHealth = parts(r: 70, l: 70);
+    expect(noLoad.parts, noHealth.parts);
+    expect(hsSameParts(noLoad, noHealth), isFalse);
+    expect(hsSameParts(noLoad, parts(r: 60, h: 80)), isTrue);
+  });
+
+  test('a morning with no recovery has no comparable days, and says nothing '
+      'misleading about it', () {
+    final s = HsProgressSeries(
+      recovery: [...flat(39, 70), null],
+      strain: flat(40, 10),
+      rhr: flat(40, 55),
+      hrv: flat(40, 60),
+      sleepMin: flat(40, 480),
+      rhrBand: const UsualRange(50, 60),
+      hrvBand: const UsualRange(50, 70),
+    );
+    final v = hsProgressViewOf(s, today);
+    expect(v.progress.score, isNotNull);
+    expect(v.progress.recovery, isNull);
+    expect(v.usualLo, isNull);
+    expect(v.usualHave, 0);
+    // Plenty of scored days, just not on this scale: no "0/14" note.
+    expect(v.usualAnyScored, greaterThanOrEqualTo(14));
+  });
+
+  test("today's strain is shown apart from the week", () {
+    final w = hsUsualViewOf(
+      HsProgressSeries(strain: [...flat(39, 10), 11.4]),
+      today,
+    ).week;
+    expect(w.todayText, 'Today 11.4 so far');
+    expect(w.weekText, '70.0');
+    expect(w.semantic, contains('Today 11.4 so far'));
+    final h = hsUsualViewOf(
+      HsProgressSeries(strain: flat(40, 10)),
+      today,
+      home: const HsHomeToday(),
+    ).week;
+    expect(h.todayText, isNull);
+  });
+
+  test('Home holds resting HR though the series read failed', () {
+    final v = hsUsualViewOf(
+      const HsProgressSeries(failed: {'resting_hr'}),
+      today,
+      home: const HsHomeToday(rhr: 52),
+    );
+    final t = tileOf(v, HsUsualKey.rhr);
+    expect(t.valueText, '52');
+    expect(t.building, "Usual couldn't be read");
+    expect(t.deltaText, isNull);
+    expect(v.isEmpty, isFalse);
+    // Neither holds it: the plain "couldn't read".
+    final none = tileOf(
+      hsUsualViewOf(
+        const HsProgressSeries(failed: {'resting_hr'}),
+        today,
+        home: const HsHomeToday(),
+      ),
+      HsUsualKey.rhr,
+    );
+    expect(none.valueText, '—');
+    expect(none.building, "Couldn't read");
   });
 
   test('strain week: the total, the usual, seven columns', () {

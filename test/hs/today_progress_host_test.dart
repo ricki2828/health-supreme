@@ -101,14 +101,15 @@ void main() {
       final never = Completer<HsProgressSeries?>();
       await t.pumpWidget(hostWith(loader: () => never.future, seen: seen));
       await t.pump();
-      expect(seen, isEmpty);
+      // Told "no" at once (nothing to show yet), never "yes".
+      expect(seen, [false]);
     });
 
     testWidgets('a null read asks for them', (t) async {
       final seen = <bool>[];
       await t.pumpWidget(hostWith(loader: () async => null, seen: seen));
       await t.pumpAndSettle();
-      expect(seen, [true]);
+      expect(seen, [false, true]);
     });
 
     testWidgets('a read that throws asks for them', (t) async {
@@ -117,7 +118,7 @@ void main() {
         hostWith(loader: () async => throw StateError('x'), seen: seen),
       );
       await t.pumpAndSettle();
-      expect(seen, [true]);
+      expect(seen, [false, true]);
     });
 
     testWidgets('every key failed: an empty series asks for them', (t) async {
@@ -131,7 +132,7 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      expect(seen, [true]);
+      expect(seen, [false, true]);
     });
 
     testWidgets('a read with readings does not', (t) async {
@@ -143,7 +144,29 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      expect(seen, isEmpty);
+      expect(seen, [false]);
+    });
+
+    testWidgets('fail, past day, back, success: the new Today says no', (
+      t,
+    ) async {
+      final seen = <bool>[];
+      await t.pumpWidget(hostWith(loader: () async => null, seen: seen));
+      await t.pumpAndSettle();
+      expect(seen.last, isTrue);
+      // A past day: the host is gone and Home keeps its stale answer.
+      await t.pumpWidget(const SizedBox());
+      // Today again, now with readings: the first answer is told even though
+      // it is "no", which is what clears the stale one.
+      final back = <bool>[];
+      await t.pumpWidget(
+        hostWith(
+          series: HsProgressSeries(recovery: List<double?>.filled(40, 70)),
+          seen: back,
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(back, [false]);
     });
   });
 }

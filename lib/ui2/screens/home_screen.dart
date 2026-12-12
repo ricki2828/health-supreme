@@ -2633,6 +2633,8 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
             sleepMin: d.sleepMin.isEmpty ? null : d.sleepMin.value!.toDouble(),
             recoveryProvisional: d.recoveryState == 'provisional',
             sleepProvisional: d.sleepProvisional,
+            rhr: d.rhr.isEmpty ? null : d.rhr.value!.toDouble(),
+            strain: d.strain.isEmpty ? null : d.strain.value!.toDouble(),
           ),
           today: widget.progressSeries == null ? null : widget.now,
           stages: d.sleepStages,

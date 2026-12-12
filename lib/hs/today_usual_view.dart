@@ -95,7 +95,7 @@ class HsUsualTile {
   final bool provisional;
 }
 
-/// Today's recovery and sleep as Home's own loader gives them. The loader
+/// Today's recovery, sleep, resting HR and strain as Home's own loader gives them. The loader
 /// refuses a held-over night and flags a provisional one, so where Home
 /// supplies this the tiles say what the old rings said (a dash, or a quiet
 /// number), not what the stored series' last slot holds.
@@ -103,10 +103,12 @@ class HsHomeToday {
   const HsHomeToday({
     this.recovery,
     this.sleepMin,
+    this.rhr,
+    this.strain,
     this.recoveryProvisional = false,
     this.sleepProvisional = false,
   });
-  final double? recovery, sleepMin;
+  final double? recovery, sleepMin, rhr, strain;
   final bool recoveryProvisional, sleepProvisional;
 }
 
@@ -120,7 +122,12 @@ class HsStrainWeek {
     required this.usualText,
     required this.building,
     required this.semantic,
+    this.todayText,
   });
+
+  /// Today's strain so far ("Today 11.4 so far"), apart from the total: today
+  /// is still building. Null with no reading.
+  final String? todayText;
 
   /// The seven complete days before today, oldest first (Progress's Load
   /// reads the same days: today is still building); a day with no reading is
@@ -205,7 +212,8 @@ HsUsualView hsUsualViewOf(
 
     String? building;
     if (failed) {
-      building = "Couldn't read";
+      // Home may still hold today's number: only the usual is missing then.
+      building = v != null ? "Usual couldn't be read" : "Couldn't read";
     } else if (band == null) {
       building = 'Building usual · ${own.have}/$kUsualBandMinDays';
     }
@@ -317,6 +325,7 @@ HsUsualView hsUsualViewOf(
       bandFmt: _int,
       name: 'resting heart rate',
       failedKey: 'resting_hr',
+      given: home == null ? null : (v: home.rhr, provisional: false),
     ),
   ];
 
@@ -338,6 +347,10 @@ HsUsualView hsUsualViewOf(
   final week = hsWeeklyStrain(s.strain, 1);
   final usualWeek = hsUsualWeeklyStrain(s.strain, 1);
   final present28 = hsWindow(s.strain, 1, 28).length;
+  final todayStrain = home != null ? home.strain : day(0);
+  final todayText = todayStrain == null
+      ? null
+      : 'Today ${todayStrain.toStringAsFixed(1)} so far';
   final strainFailed = s.failed.contains('strain') && s.strain.isEmpty;
   final pct = week != null && usualWeek != null && usualWeek > 0
       ? (week / usualWeek * 100).round()
@@ -360,8 +373,10 @@ HsUsualView hsUsualViewOf(
     chipText: chip,
     usualText: usualText,
     building: building,
+    todayText: todayText,
     semantic: [
       '7-day strain',
+      ?todayText,
       week == null
           ? (strainFailed ? "couldn't be read" : 'not enough days yet')
           : weekText,
