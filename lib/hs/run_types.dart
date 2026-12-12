@@ -38,7 +38,12 @@ const Map<String, String> kHsRunTypeAliases = {
   'treadmill_run': 'treadmill',
   'treadmill_running': 'treadmill',
   'running_on_a_treadmill': 'treadmill',
+  'indoor_run': 'treadmill',
+  'indoor_running': 'treadmill',
   'track_interval': 'track_intervals',
+  'interval_run': 'track_intervals',
+  'run_intervals': 'track_intervals',
+  'treadmill_intervals': 'track_intervals',
   'track_intervals_session': 'track_intervals',
 };
 

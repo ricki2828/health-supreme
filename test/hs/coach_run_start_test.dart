@@ -128,6 +128,10 @@ void main() {
     'treadmill run',
     'track intervals',
     'Track-intervals',
+    'indoor run',
+    'interval run',
+    'run intervals',
+    'treadmill intervals',
   ]) {
     test(
       'start_workout $type: nothing starts, the reply points to Run Supreme',
