@@ -65,7 +65,7 @@ Future<void> _write(List<HsDismissal> all) async {
 /// and an error's text can carry health data (a FormatException quotes the
 /// profile JSON, a DatabaseException its SQL arguments).
 void hsSugDiag(String what, Object e) =>
-    debugPrint('hs_suggest: $what (${e.runtimeType})');
+    debugPrint('hs_suggest: $what (${e.runtimeType}): $e');
 
 /// Every dismissal recorded.
 Future<List<HsDismissal>> hsDismissals() => _serial(_read);
