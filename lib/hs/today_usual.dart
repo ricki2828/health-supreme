@@ -201,6 +201,7 @@ class _Tile extends StatelessWidget {
         ? ''
         : ', stages approximate: deep ${stages!.deep} min, REM ${stages!.rem} min, light ${stages!.light} min';
     return Semantics(
+      container: true,
       button: onTap != null,
       label: '${t.semantic}$stageLine',
       child: ExcludeSemantics(
@@ -273,6 +274,7 @@ class _WeekCard extends StatelessWidget {
       ),
     );
     return Semantics(
+      container: true,
       button: onTap != null,
       label: w.semantic,
       child: ExcludeSemantics(
