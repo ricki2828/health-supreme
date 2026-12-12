@@ -16,9 +16,32 @@ const Set<String> kHsRunHandoffTypes = {
 
 /// [type] is free text (the coach's tool argument): normalised the way
 /// `activityByName` keys it, plus trimming and hyphens, so "Running",
-/// "trail running" and " Cross-country " are caught.
-String hsRunTypeKey(String type) =>
-    type.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+/// "trail running" and " Cross-country " are caught; then [kHsRunTypeAliases]
+/// ("jog", "run", "running outside").
+/// Words a person (or the coach's model) uses for a run that are not catalogue
+/// keys, mapped to the key they mean.
+const Map<String, String> kHsRunTypeAliases = {
+  'run': 'running',
+  'runs': 'running',
+  'a_run': 'running',
+  'jog': 'running',
+  'jogging': 'running',
+  'go_for_a_run': 'running',
+  'outdoor_run': 'running',
+  'outdoor_running': 'running',
+  'running_outside': 'running',
+  'run_outside': 'running',
+  'road_run': 'running',
+  'road_running': 'running',
+  'trail_run': 'trail_running',
+  'cross_country_run': 'cross_country',
+  'cross_country_running': 'cross_country',
+};
+
+String hsRunTypeKey(String type) {
+  final k = type.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+  return kHsRunTypeAliases[k] ?? k;
+}
 
 /// Why a live session of [type] is not started in Health, or null when it
 /// can be. For callers with no screen to hand off from (the coach).
