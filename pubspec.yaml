@@ -22,6 +22,10 @@ dependencies:
   # Vendored from run-solo (see tool/ci/check_overlay_parity.py).
   supreme_overlay:
     path: packages/supreme_overlay
+  # Vendored from run-solo packages/supreme_visuals (origin/main eac5951d); the
+  # kit holds no colour, lib/theme/hs_visual_look.dart gives it Health's.
+  supreme_visuals:
+    path: packages/supreme_visuals
   cupertino_icons: ^1.0.8
 
   # The single icon family behind lib/ui2. One pack, one stroke weight, one

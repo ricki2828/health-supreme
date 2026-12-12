@@ -7,6 +7,7 @@ import '../compute/findings.dart' show kReadinessEasyBelow, kReadinessGoodFrom;
 import '../ui2/trend.dart' show Side, UsualRange;
 import 'progress_inputs.dart';
 import 'progress_score.dart';
+import 'today_usual_view.dart' show hsQuartileBand;
 
 class HsProgressView {
   const HsProgressView({
@@ -16,6 +17,9 @@ class HsProgressView {
     required this.loadSub,
     required this.healthSub,
     required this.today,
+    this.usualLo,
+    this.usualHi,
+    this.usualHave = 0,
   });
   final HsProgress progress;
   final int? delta;
@@ -30,6 +34,11 @@ class HsProgressView {
   /// what Health still needs.
   final String healthSub;
   final DateTime today;
+
+  /// Your own usual Progress: the middle half of the last 28 days' scores, or
+  /// null (with [usualHave] days counted) while there are too few to say.
+  final double? usualLo, usualHi;
+  final int usualHave;
 }
 
 String _word(double r) => r < kReadinessEasyBelow
@@ -114,7 +123,16 @@ HsProgressView hsProgressViewOf(
     ].join(' ');
   }
 
+  // Yesterday back to four weeks ago, each as it stood that day.
+  final usual = hsQuartileBand([
+    for (var k = 1; k <= 28; k++)
+      ?hsProgressAt(s, k, weights: weights).score?.toDouble(),
+  ]);
+
   return HsProgressView(
+    usualLo: usual.band?.lo,
+    usualHi: usual.band?.hi,
+    usualHave: usual.have,
     progress: p,
     delta: delta,
     line: line,

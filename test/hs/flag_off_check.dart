@@ -2,6 +2,8 @@
 // suffix, so the shards (which turn the flag on) do not pick it up.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/progress_inputs.dart';
+import 'package:openstrap_edge/ui2/trend.dart' show UsualRange;
 import 'package:openstrap_edge/theme/theme_controller.dart';
 import 'package:openstrap_edge/app.dart';
 import 'package:openstrap_edge/coach/coach_chatgpt.dart';
@@ -135,16 +137,23 @@ void main() {
             calories: m(640),
           ),
           hour: 9,
+          progressSeries: HsProgressSeries(
+            recovery: List<double?>.filled(40, 70),
+            rhr: List<double?>.filled(40, 55),
+            rhrBand: const UsualRange(50, 60),
+          ),
         ),
       ),
     ));
     await t.pump();
-    // Sleep and Recovery are the rings; the hero does not repeat them.
+    // Recovery, sleep, HRV, resting HR and strain are the usual grid's tiles;
+    // the rings are gone on today and the hero does not repeat them.
     expect(find.byKey(const ValueKey('hs-hero-dot-0')), findsNothing);
     expect(find.text('Active energy'), findsNothing);
     expect(find.text('Looking for something?'), findsNothing);
     // Resting heart rate is a daily reading: a dash, not a paragraph.
-    expect(find.text('Heart rate'), findsOneWidget);
+    expect(find.text('RESTING HR'), findsOneWidget);
+    expect(find.text('Heart rate'), findsNothing);
     expect(find.text('—'), findsWidgets);
     expect(find.text('No resting heart rate'), findsNothing);
     expect(find.text("Today's plan"), findsOneWidget);

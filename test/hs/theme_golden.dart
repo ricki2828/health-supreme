@@ -17,6 +17,7 @@ import 'package:provider/provider.dart';
 
 import '../support/bundled_fonts.dart';
 import 'hs_fakes.dart';
+import 'today_usual_fixture.dart';
 
 Metric _m(num v) => Metric(value: v, confidence: .8, tier: MetricTier.high);
 
@@ -28,6 +29,7 @@ final _day = HomeData(
   strain: _m(11.4),
   rhr: _m(52),
   calories: _m(640),
+  sleepStages: stagesSample,
 );
 
 class _Sleep extends HsSleepModel {
@@ -47,6 +49,13 @@ class _Sleep extends HsSleepModel {
   Future<void> load() async {}
 }
 
+HomeScreen _today() => HomeScreen(
+  data: _day,
+  hour: 9,
+  now: DateTime(2026, 11, 24, 9),
+  progressSeries: goodMorning(),
+);
+
 void main() {
   setUpAll(loadFonts);
 
@@ -60,8 +69,8 @@ void main() {
       AppShell(builder: (c, d) => d == ShellDomain.today ? today : const SizedBox());
 
   final screens = <String, Widget Function()>{
-    'theme_today': () => shell(HomeScreen(data: _day, hour: 9)),
-    'theme_today_lower': () => shell(HomeScreen(data: _day, hour: 9)),
+    'theme_today': () => shell(_today()),
+    'theme_today_lower': () => shell(_today()),
     'theme_settings': () => const MoreSettingsView(),
     'theme_gallery': () => const GalleryScreen(),
   };

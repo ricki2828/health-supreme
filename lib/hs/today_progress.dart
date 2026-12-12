@@ -5,9 +5,12 @@ library;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:supreme_visuals/supreme_visuals.dart';
 
 import '../data/local_repository.dart';
+import '../theme/hs_visual_look.dart';
 import '../theme/supreme_theme.dart';
+import '../ui2/sleep_ring_model.dart' show SleepStageMin;
 import '../ui2/screens/home_screen.dart' show denseDays, repoOf, valuesOf;
 import '../ui2/revision.dart';
 import '../ui2/screens/metric_detail.dart' show MetricData;
@@ -15,6 +18,8 @@ import '../ui2/theme.dart';
 import '../ui2/trend.dart' show usualRangeFor;
 import 'progress_inputs.dart';
 import 'progress_view.dart';
+import 'today_usual.dart';
+import 'today_usual_view.dart' show kUsualBandMinDays;
 import 'trend_chart.dart' show hsMonoLabel;
 
 class HsTodayProgress extends StatefulWidget {
@@ -56,6 +61,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
     final v = widget.view;
     final score = v.progress.score;
     final d = v.delta;
+    final look = HsVisualLook.hero(context);
     return Container(
       padding: const EdgeInsets.all(SupremeShapes.heroPad),
       decoration: BoxDecoration(
@@ -103,9 +109,21 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                   ),
                 ),
               ),
-              if (d != null && d != 0) ...[const SizedBox(width: 10), _chip(d)],
             ],
           ),
+          if (d != null && d != 0) ...[
+            const SizedBox(height: S.x2),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: DeltaChip(
+                text: '${d > 0 ? '+$d' : '−${d.abs()}'} vs last week',
+                tone: d > 0 ? DeltaTone.better : DeltaTone.worse,
+                look: look,
+                semanticLabel:
+                    'Progress ${d > 0 ? 'up' : 'down'} ${d.abs()} on a week ago',
+              ),
+            ),
+          ],
           const SizedBox(height: S.x3),
           Text(
             v.line,
@@ -116,6 +134,29 @@ class _HsTodayProgressState extends State<HsTodayProgress>
               color: p.ink,
             ),
           ),
+          if (score != null) ...[
+            const SizedBox(height: S.x3),
+            UsualBandRange(
+              value: score.toDouble(),
+              low: v.usualLo,
+              high: v.usualHi,
+              min: 0,
+              max: 100,
+              building: 'Building usual · ${v.usualHave}/$kUsualBandMinDays',
+              look: look,
+              semanticLabel: v.usualLo == null
+                  ? 'Progress $score, building your usual'
+                  : 'Progress $score; your usual is ${v.usualLo!.round()} to ${v.usualHi!.round()}',
+            ),
+            if (v.usualLo != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  'Usual ${v.usualLo!.round()}–${v.usualHi!.round()}',
+                  style: F.cap.copyWith(color: p.ink2),
+                ),
+              ),
+          ],
           const SizedBox(height: S.x2),
           Semantics(
             button: true,
@@ -134,6 +175,18 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                         style: F.cap.copyWith(color: p.ink2),
                       ),
                     ),
+                    SizedBox(
+                      width: v.progress.of * 14.0 + (v.progress.of - 1) * 4,
+                      child: EvidenceMeter(
+                        filled: v.progress.parts,
+                        of: v.progress.of,
+                        tickWidth: 14,
+                        look: look,
+                        semanticLabel:
+                            '${v.progress.parts} of ${v.progress.of} parts scored',
+                      ),
+                    ),
+                    const SizedBox(width: S.x2),
                     Icon(
                       _open ? Icons.expand_less : Icons.expand_more,
                       color: p.ink2,
@@ -195,30 +248,6 @@ class _HsTodayProgressState extends State<HsTodayProgress>
     ];
     return '${wd[d.weekday - 1]} ${d.day} ${mo[d.month - 1]}';
   }
-
-  Widget _chip(int d) => Container(
-    padding: const EdgeInsets.fromLTRB(7, 5, 11, 5),
-    decoration: BoxDecoration(
-      color: SupremeColors.glintLime,
-      borderRadius: BorderRadius.circular(999),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          d < 0
-              ? Icons.keyboard_arrow_down_rounded
-              : Icons.keyboard_arrow_up_rounded,
-          size: 18,
-          color: SupremeColors.ink900,
-        ),
-        Text(
-          d > 0 ? '+$d' : '–${d.abs()}',
-          style: F.n24.copyWith(fontSize: 17, color: SupremeColors.ink900),
-        ),
-      ],
-    ),
-  );
 }
 
 /// The stored series behind Progress; null without a repository.
@@ -267,7 +296,25 @@ Future<HsProgressSeries> hsProgressSeriesOf(LocalRepository repo) async {
 /// Loads the stored series and shows the card, or nothing while there is
 /// nothing to show. The numbers come only from what the hub already stores.
 class HsTodayProgressHost extends StatefulWidget {
-  const HsTodayProgressHost({super.key, this.series, this.loader});
+  const HsTodayProgressHost({
+    super.key,
+    this.series,
+    this.loader,
+    this.stages,
+    this.onOpen,
+    this.onOpenStrain,
+    this.today,
+  });
+
+  /// The day the series ends on, injected only by tests and goldens.
+  final DateTime? today;
+
+  /// Last night's stages, for the sleep tile's belt.
+  final SleepStageMin? stages;
+
+  /// What a tile of the usual grid opens (Today passes its detail screens).
+  final HsUsualOpen? onOpen;
+  final VoidCallback? onOpenStrain;
 
   /// For tests and goldens.
   final HsProgressSeries? series;
@@ -338,9 +385,23 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
       _askedAt = now;
       WidgetsBinding.instance.addPostFrameCallback((_) => reload());
     }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: S.x3),
-      child: HsTodayProgress(view: hsProgressViewOf(s, _readAt)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: S.x3),
+          child: HsTodayProgress(
+            view: hsProgressViewOf(s, widget.today ?? _readAt),
+          ),
+        ),
+        HsTodayUsualGrid(
+          series: s,
+          today: widget.today ?? _readAt,
+          stages: widget.stages,
+          onOpen: widget.onOpen,
+          onOpenStrain: widget.onOpenStrain,
+        ),
+      ],
     );
   }
 }
