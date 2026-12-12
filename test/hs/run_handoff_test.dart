@@ -11,6 +11,7 @@ import 'package:openstrap_edge/hs/launch.dart';
 import 'package:openstrap_edge/hs/run_handoff.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/state/locale_controller.dart';
+import 'package:openstrap_edge/state/units_controller.dart';
 import 'package:openstrap_edge/ui2/activity/catalogue.dart';
 import 'package:openstrap_edge/ui2/activity/picker.dart';
 import 'package:openstrap_edge/ui2/activity/setup.dart';
@@ -52,16 +53,18 @@ class _Repo extends LocalRepository {
 Widget _frame(Widget child) =>
     MaterialApp(theme: buildTheme(Brightness.light), home: child);
 
-Widget _tab(AppState app) => _frame(
-  MultiProvider(
-    providers: [
-      ChangeNotifierProvider<AppState>.value(value: app),
-      ChangeNotifierProvider<LocaleController>.value(
-        value: LocaleController.seed(null),
-      ),
-    ],
-    child: const Scaffold(body: WorkoutScreen()),
-  ),
+// Providers above the app, so a pushed route (the summary) sees them too.
+Widget _tab(AppState app) => MultiProvider(
+  providers: [
+    ChangeNotifierProvider<AppState>.value(value: app),
+    ChangeNotifierProvider<LocaleController>.value(
+      value: LocaleController.seed(null),
+    ),
+    ChangeNotifierProvider<UnitsController>(
+      create: (_) => UnitsController.seed(UnitSystem.metric),
+    ),
+  ],
+  child: _frame(const Scaffold(body: WorkoutScreen())),
 );
 
 void main() {
