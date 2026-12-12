@@ -50,7 +50,7 @@ import '../guides/help_entry.dart';
 import '../screens/slot_scrub.dart';
 import '../activity/catalogue.dart';
 import '../activity/live.dart';
-import '../activity/picker.dart' show ActivityPicker, ActivityRow;
+import '../activity/picker.dart' show ActivityPicker, ActivityRow, PickerQuick;
 import '../activity/poster.dart'
     show PosterCard, PosterFormat, PosterStatRow, kPosterMapH, kPosterMapW;
 import '../activity/setup.dart' show ActivitySetup;
@@ -1687,6 +1687,26 @@ Map<String, Widget> _listCases() => {
         const Activity('Weight training', LucideIcons.dumbbell,
             C.purple, Track.sets, 6.0),
         () {},
+      ),
+      // A run chip opens Run Supreme: the arrow says so.
+      'picker_quick': SizedBox(
+        height: 96,
+        child: Row(children: [
+          PickerQuick(
+            const Activity('Running', LucideIcons.footprints, C.green,
+                Track.distance, 9.8,
+                gps: true, gait: true),
+            () {},
+            handoff: true,
+          ),
+          const SizedBox(width: S.x3),
+          PickerQuick(
+            const Activity('Cycling', LucideIcons.bike, C.blue,
+                Track.distance, 8.0,
+                gps: true),
+            () {},
+          ),
+        ]),
       ),
       'activity_row': Surface(
         pad: const EdgeInsets.symmetric(horizontal: S.x4),

@@ -9597,5 +9597,12 @@
   "hsLogPastRunTitle": "Добавить прошедшую пробежку",
   "hsLogPastRunBody": "Укажите время; оценка по вашему пульсу",
   "hsOpensRunSupreme": "{name}, открывает Run Supreme",
+  "@hsOpensRunSupreme": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "hsCouldNotOpenRunSupreme": "Не удалось открыть Run Supreme."
 }
