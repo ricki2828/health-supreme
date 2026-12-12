@@ -280,7 +280,9 @@ void main() {
       ], now);
       final reviewed = <String>[];
       var reloads = 0;
+      // Tall enough that the lazy list builds every row.
       t.view.physicalSize = const Size(800, 3000);
+      t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
       await t.pumpWidget(
         MaterialApp(
