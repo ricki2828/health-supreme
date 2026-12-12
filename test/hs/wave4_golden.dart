@@ -177,4 +177,44 @@ void main() {
       });
     }
   }
+
+  // Run rows and chips in the picker open Run Supreme and say so (card
+  // b_1d1ebb8ecc80): searched rows, and the quick-start chips.
+  for (final scale in [1.0, 1.3]) {
+    for (final view in ['runs', 'chips']) {
+      final suffix = scale == 1 ? '' : '_x13';
+      testWidgets('picker_$view$suffix', (t) async {
+        t.view.physicalSize = const Size(360 * 2, 800 * 2);
+        t.view.devicePixelRatio = 2;
+        addTearDown(t.view.reset);
+        await t.pumpWidget(
+          MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: buildTheme(Brightness.light),
+            builder: (c, child) => MediaQuery(
+              data: MediaQuery.of(c).copyWith(
+                textScaler: TextScaler.linear(scale),
+                disableAnimations: true,
+              ),
+              child: child!,
+            ),
+            home: const ActivityPicker(weightKg: 70),
+          ),
+        );
+        await t.pump(const Duration(milliseconds: 200));
+        if (view == 'runs') {
+          await t.enterText(find.byType(TextField), 'run');
+        }
+        for (var i = 0; i < 10; i++) {
+          await t.pump(const Duration(milliseconds: 200));
+        }
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/w4_picker_$view$suffix.png'),
+        );
+        await t.pumpWidget(const SizedBox());
+        await t.pump(const Duration(seconds: 30));
+      });
+    }
+  }
 }

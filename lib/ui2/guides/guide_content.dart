@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../l10n/app_localizations.dart';
 
-import '../activity/picker.dart' show ActivityRow;
+import '../activity/picker.dart' show ActivityRow, PickerQuick;
 import '../grammar.dart' show Pressable;
 import 'guide.dart';
 import 'guide_labels.dart';
@@ -116,6 +116,8 @@ class ReviewRowButtons implements GuideContent {
 }
 
 /// The recent / quick-start chips of the activity picker (left to right).
+/// Not the ones that open Run Supreme: following the hand there would leave
+/// the app, and the next step waits for a setup screen.
 class PickerChips implements GuideContent {
   const PickerChips();
 
@@ -125,7 +127,7 @@ class PickerChips implements GuideContent {
     if (rootBox == null) return const [];
     return [
       for (final e in onstageElements(root))
-        if (e.widget.runtimeType.toString() == '_Quick')
+        if (e.widget case PickerQuick(handoff: false))
           if (_visibleFound(e, rootBox) case final TargetFound found) found,
     ];
   }
@@ -171,7 +173,8 @@ class PickerOpenGroup implements GuideContent {
   }
 }
 
-/// The first [count] activity rows the picker shows (those of the open group).
+/// The first [count] activity rows the picker shows (those of the open group),
+/// skipping rows that open Run Supreme, for the same reason as [PickerChips].
 class PickerRows implements GuideContent {
   final int count;
   const PickerRows(this.count);
@@ -182,7 +185,8 @@ class PickerRows implements GuideContent {
     if (rootBox == null) return const [];
     final out = <TargetFound>[];
     for (final e in onstageElements(root)) {
-      if (e.widget is! ActivityRow) continue;
+      final w = e.widget;
+      if (w is! ActivityRow || w.handoff) continue;
       final found = _visibleFound(e, rootBox);
       if (found != null) out.add(found);
       if (out.length >= count) break;

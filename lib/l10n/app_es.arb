@@ -4196,5 +4196,9 @@
       }
     }
   },
-  "dayStrainInputsZoneSettingsNote": "La barra de zonas sigue tus ajustes de zonas de frecuencia cardiaca. El esfuerzo no, así que las puntuaciones de esfuerzo que ya has visto no cambian."
+  "dayStrainInputsZoneSettingsNote": "La barra de zonas sigue tus ajustes de zonas de frecuencia cardiaca. El esfuerzo no, así que las puntuaciones de esfuerzo que ya has visto no cambian.",
+  "hsLogPastRunTitle": "Registrar una carrera pasada",
+  "hsLogPastRunBody": "Introduce las horas; se puntúa con tu frecuencia cardiaca",
+  "hsOpensRunSupreme": "{name}, abre Run Supreme",
+  "hsCouldNotOpenRunSupreme": "No se pudo abrir Run Supreme."
 }

@@ -25,6 +25,7 @@ import '../../data/activity_store.dart';
 import '../../data/db.dart';
 import '../../data/local_repository.dart' show LocalRepository;
 import '../../hs/detection_gate.dart';
+import '../../hs/run_handoff.dart';
 import '../../hs/suggest_policy.dart' show HsPlaced;
 import '../../hs/suggestion_cards.dart';
 import '../../hs/run_strain.dart';
@@ -49,7 +50,6 @@ import '../activity/ghost.dart' show GhostCandidate;
 import '../activity/live.dart';
 import '../activity/picker.dart';
 import '../activity/poster.dart' show PosterStatRow;
-import '../activity/setup.dart';
 import '../activity/summary.dart';
 import 'slot_scrub.dart';
 import '../charts.dart';
@@ -205,14 +205,27 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
             Expanded(
               child: WorkoutQuickTile(
               quickStart[i],
-              () => Navigator.of(c).push(MaterialPageRoute(
-                  builder: (_) => ActivitySetup(quickStart[i],
-                      weightKg: d.weightKg, host: _host(d)))),
+              () => hsStartActivity(c, quickStart[i],
+                  weightKg: d.weightKg, host: _host(d)),
             ),
             ),
           ],
         ],
       ),
+      // Runs are recorded in Run Supreme; a run it never saw can still be
+      // entered here and scored from the band's heart rate.
+      const SizedBox(height: S.x3),
+      detailLinkRow(
+          c,
+          LucideIcons.calendarPlus,
+          loc?.hsLogPastRunTitle ?? 'Log a past run',
+          loc?.hsLogPastRunBody ??
+              'Enter the times; scored from your heart rate',
+          () => _push(
+              c,
+              LogWorkout(
+                  activity: activityByName('running'),
+                  title: loc?.hsLogPastRunTitle ?? 'Log a past run'))),
       // Steps and food, which used to be a Home tile and a tab of their own.
       // Doors, not cards: the numbers live one tap down.
       Section(
@@ -552,9 +565,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
               Expanded(
                 child: WorkoutQuickTile(
                 quickStart[i],
-                () => Navigator.of(c).push(MaterialPageRoute(
-                    builder: (_) => ActivitySetup(quickStart[i],
-                        weightKg: d.weightKg, host: _host(d)))),
+                () => hsStartActivity(c, quickStart[i],
+                    weightKg: d.weightKg, host: _host(d)),
               ),
               ),
             ],
@@ -570,9 +582,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
               for (var i = 0; i < g.items.length; i++) ...[
                 ActivityRow(g.items[i],
                     weightKg: d.weightKg,
-                    onTap: () => Navigator.of(c).push(MaterialPageRoute(
-                        builder: (_) => ActivitySetup(g.items[i],
-                            weightKg: d.weightKg, host: _host(d))))),
+                    handoff: hsIsRunHandoff(g.items[i]),
+                    onTap: () => hsStartActivity(c, g.items[i],
+                        weightKg: d.weightKg, host: _host(d))),
                 if (i < g.items.length - 1) Divider(color: p.line, height: 1),
               ],
             ]),
@@ -1115,10 +1127,14 @@ class WorkoutQuickTile extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
+    // A run opens Run Supreme: the tile keeps its (localized) name and swaps
+    // its icon for the open-elsewhere arrow.
+    final handoff = hsIsRunHandoff(a);
     return Surface(
       pad: const EdgeInsets.symmetric(vertical: S.x4, horizontal: S.x2),
       onTap: onTap,
-      semanticLabel: a.displayName(c),
+      semanticLabel:
+          handoff ? hsOpensRunSupremeLabel(c, a.displayName(c)) : a.displayName(c),
       child: Column(
         children: [
         Container(
@@ -1126,7 +1142,8 @@ class WorkoutQuickTile extends StatelessWidget {
           height: 40,
           decoration:
               BoxDecoration(color: p.wash(a.color), borderRadius: R.rMd),
-          child: Icon(a.icon, size: 19, color: p.on(a.color)),
+          child: Icon(handoff ? LucideIcons.arrowUpRight : a.icon,
+              size: 19, color: p.on(a.color)),
         ),
           const SizedBox(height: S.x2),
           Text(

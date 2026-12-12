@@ -17771,5 +17771,9 @@
       }
     }
   },
-  "dayStrainInputsZoneSettingsNote": "แถบโซนใช้การตั้งค่าโซนอัตราการเต้นหัวใจของคุณ แต่ค่าความหนักไม่ใช้ คะแนนที่คุณเห็นไปแล้วจึงยังเท่าเดิม"
+  "dayStrainInputsZoneSettingsNote": "แถบโซนใช้การตั้งค่าโซนอัตราการเต้นหัวใจของคุณ แต่ค่าความหนักไม่ใช้ คะแนนที่คุณเห็นไปแล้วจึงยังเท่าเดิม",
+  "hsLogPastRunTitle": "บันทึกการวิ่งที่ผ่านมา",
+  "hsLogPastRunBody": "ใส่เวลา แล้วให้คะแนนจากอัตราการเต้นของหัวใจ",
+  "hsOpensRunSupreme": "{name}, เปิด Run Supreme",
+  "hsCouldNotOpenRunSupreme": "เปิด Run Supreme ไม่ได้"
 }
