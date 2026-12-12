@@ -264,8 +264,8 @@ void main() {
       ),
     );
     await t.pump();
-    t.semantics.tap(find.bySemanticsLabel(RegExp('^resting heart rate')));
-    t.semantics.tap(find.bySemanticsLabel(RegExp('^7-day strain')));
+    t.semantics.tap(find.semantics.byLabel(RegExp('^resting heart rate')));
+    t.semantics.tap(find.semantics.byLabel(RegExp('^7-day strain')));
     expect(opened, [HsUsualKey.rhr]);
     expect(strain, 1);
     sem.dispose();
