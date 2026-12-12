@@ -109,15 +109,16 @@ void main() {
 
     testWidgets('a run opens Run Supreme, not the setup screen', (t) async {
       await search(t, 'Trail');
-      await t.tap(find.text('Trail running').first);
+      await t.tap(find.text('Trail running'));
       await t.pumpAndSettle();
       expect(find.byType(ActivitySetup), findsNothing);
       expect(launcher.opened, ['app.runsupreme']);
     });
 
     testWidgets('cycling still opens the in-app setup screen', (t) async {
-      await search(t, 'Cycling');
-      await t.tap(find.text('Cycling').first);
+      // Not the full name: find.text also matches the field's own text.
+      await search(t, 'Cycl');
+      await t.tap(find.text('Cycling'));
       await t.pumpAndSettle();
       expect(find.byType(ActivitySetup), findsOneWidget);
       expect(launcher.opened, isEmpty);
