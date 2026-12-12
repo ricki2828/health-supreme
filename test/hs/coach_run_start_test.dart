@@ -109,7 +109,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  for (final type in ['running', 'trail_running', 'cross_country']) {
+  // The tool's type is free text from the model: any case, spaces or a hyphen.
+  for (final type in [
+    'running',
+    'trail_running',
+    'cross_country',
+    'Running',
+    'trail running',
+    ' Cross Country ',
+    'Cross-country',
+  ]) {
     test(
       'start_workout $type: nothing starts, the reply points to Run Supreme',
       () async {
