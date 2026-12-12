@@ -74,6 +74,8 @@ const _mustStay = {
   // Health Supreme: the Run/Gym cache and bouts waiting to be announced.
   'hs_known_sessions', 'hs_known_at', 'hs_held_bouts', 'hs_kept_doubles',
   'hs_run_strain',
+  // H2: "Not a workout" times of day, learned again on a new install.
+  'hs_suggestion_routines',
   'device_alerts.low_armed',
   'install_device_id', 'paired_remote_id', 'paired_serial', 'paired_generation',
   'paired_worn_on', 'ble.ask_add_pending',
