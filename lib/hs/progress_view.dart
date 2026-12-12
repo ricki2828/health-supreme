@@ -140,11 +140,11 @@ HsProgressView hsProgressViewOf(
   // days scored from the same parts as today: a day with no Load behind it is
   // not on the same scale. (The stored series is 40 days, so the oldest days
   // here have no Load behind them and drop out.)
-  final past = [
+  final earlier = [
     for (var k = 1; k <= 28; k++) hsProgressAt(s, k, weights: weights),
   ];
   final own = hsQuartileBand([
-    for (final h in past)
+    for (final h in earlier)
       if (h.score != null && hsSameParts(h, p)) h.score!.toDouble(),
   ]);
 
@@ -152,7 +152,7 @@ HsProgressView hsProgressViewOf(
     usualLo: own.band?.lo,
     usualHi: own.band?.hi,
     usualHave: own.have,
-    usualAnyScored: past.where((h) => h.score != null).length,
+    usualAnyScored: earlier.where((h) => h.score != null).length,
     progress: p,
     delta: delta,
     line: line,
