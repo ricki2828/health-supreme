@@ -1,8 +1,10 @@
 // What Today's usual grid says, as data (pure Dart, no widgets): four tiles
 // that each put today's reading on your own usual, and the 7 days of strain
 // on your usual line. Every figure comes from the stored series Progress
-// already reads; a missing reading is a dash and a missing usual is "building",
-// never a made-up band.
+// already reads. Usual = the stored band for HRV and resting HR (the pipeline's
+// centre ± spread) and the middle half of your last 28 days for recovery,
+// sleep and Progress. A missing reading is a dash, a missing usual is
+// "building", an unreadable series is "Couldn't read": never a made-up band.
 library;
 
 import 'package:supreme_visuals/supreme_visuals.dart' show DeltaTone, signed;
@@ -60,6 +62,7 @@ class HsUsualTile {
     required this.tone,
     required this.usualText,
     required this.semantic,
+    this.provisional = false,
   });
   final HsUsualKey key;
   final String kicker;
@@ -86,6 +89,25 @@ class HsUsualTile {
 
   /// One line saying every figure, for the screen reader.
   final String semantic;
+
+  /// Today's night is still arriving (the number can move): drawn quiet, no
+  /// delta.
+  final bool provisional;
+}
+
+/// Today's recovery and sleep as Home's own loader gives them. The loader
+/// refuses a held-over night and flags a provisional one, so where Home
+/// supplies this the tiles say what the old rings said (a dash, or a quiet
+/// number), not what the stored series' last slot holds.
+class HsHomeToday {
+  const HsHomeToday({
+    this.recovery,
+    this.sleepMin,
+    this.recoveryProvisional = false,
+    this.sleepProvisional = false,
+  });
+  final double? recovery, sleepMin;
+  final bool recoveryProvisional, sleepProvisional;
 }
 
 class HsStrainWeek {
@@ -100,15 +122,17 @@ class HsStrainWeek {
     required this.semantic,
   });
 
-  /// Seven days, oldest first, today last; a day with no reading is 0 (a
-  /// ghost rail), not a quiet day.
+  /// The seven complete days before today, oldest first (Progress's Load
+  /// reads the same days: today is still building); a day with no reading is
+  /// 0 (a ghost rail), not a quiet day.
   final List<double> values;
   final List<String> labels;
 
   /// Your usual day's strain (usual week / 7), or null while building.
   final double? usualDay;
 
-  /// The week's strain so far, "64.2", or '—'.
+  /// A week's strain from those days: the mean of the days with a reading
+  /// times 7 (a day with no strap is not a zero day), "64.2", or '—'.
   final String weekText;
 
   /// "88% of usual", or null.
@@ -136,7 +160,11 @@ String _hm(double min) {
 
 String _int(double v) => v.round().toString();
 
-HsUsualView hsUsualViewOf(HsProgressSeries s, DateTime today) {
+HsUsualView hsUsualViewOf(
+  HsProgressSeries s,
+  DateTime today, {
+  HsHomeToday? home,
+}) {
   double? last(List<double?> v) =>
       v.isEmpty || v.last == null || !v.last!.isFinite ? null : v.last;
 
@@ -154,11 +182,15 @@ HsUsualView hsUsualViewOf(HsProgressSeries s, DateTime today) {
     String Function(double)? bandFmt,
     String? bandUnit,
     String name = '',
+    required String failedKey,
+    ({double? v, bool provisional})? given,
   }) {
     final own = hsOwnUsual(series);
     final band = stored ?? own.band;
     final centre = stored?.usual ?? own.median;
-    final v = last(series);
+    final v = given != null ? given.v : last(series);
+    final provisional = given?.provisional ?? false;
+    final failed = s.failed.contains(failedKey) && series.isEmpty;
     final present = hsWindow(series, 0, 28);
     // The scale covers the month, the band and today, padded a little, so a
     // dot never sits on the very end.
@@ -172,14 +204,17 @@ HsUsualView hsUsualViewOf(HsProgressSeries s, DateTime today) {
     if (ceil != null && hi > ceil) hi = ceil;
 
     String? building;
-    if (band == null) {
+    if (failed) {
+      building = "Couldn't read";
+    } else if (band == null) {
       building = 'Building usual · ${own.have}/$kUsualBandMinDays';
     }
     String? deltaText;
     var tone = DeltaTone.neutral;
-    if (v != null && band != null && centre != null) {
+    if (v != null && band != null && centre != null && !provisional) {
       final d = v - centre;
-      deltaText = signed(deltaFmt(d.abs()), d.roundToDouble() == 0 ? 0 : d);
+      deltaText =
+          '${signed(deltaFmt(d.abs()), d.roundToDouble() == 0 ? 0 : d)}${unit.isEmpty ? '' : ' $unit'}';
       tone = switch (band.side(v)) {
         Side.inside => DeltaTone.neutral,
         Side.above => lowerIsBetter ? DeltaTone.worse : DeltaTone.better,
@@ -187,15 +222,17 @@ HsUsualView hsUsualViewOf(HsProgressSeries s, DateTime today) {
       };
     }
     final fb = bandFmt ?? fmt;
+    final u = bandUnit ?? unit;
     final usualText = band == null
         ? ''
-        : 'Usual ${fb(band.lo)}–${fb(band.hi)}${(bandUnit ?? unit).isEmpty ? '' : ' ${bandUnit ?? unit}'}';
+        : 'Usual ${fb(band.lo) == fb(band.hi) ? fb(band.lo) : '${fb(band.lo)}–${fb(band.hi)}'}${u.isEmpty ? '' : ' $u'}';
     final valueText = v == null ? '—' : fmt(v);
     final semantic = [
       name.isEmpty ? kicker.toLowerCase() : name,
       v == null
-          ? 'no reading today'
+          ? (failed ? "couldn't be read" : 'no reading today')
           : '$valueText${unit.isEmpty ? '' : ' $unit'}',
+      if (provisional) 'still arriving',
       if (deltaText != null)
         '$deltaText against your usual, ${tone == DeltaTone.neutral ? 'inside your range' : (tone == DeltaTone.better ? 'better than usual' : 'worse than usual')}'
       else if (building != null)
@@ -218,6 +255,7 @@ HsUsualView hsUsualViewOf(HsProgressSeries s, DateTime today) {
       tone: tone,
       usualText: usualText,
       semantic: semantic,
+      provisional: provisional,
     );
   }
 
@@ -232,6 +270,10 @@ HsUsualView hsUsualViewOf(HsProgressSeries s, DateTime today) {
       floor: 0,
       ceil: 100,
       name: 'recovery',
+      failedKey: 'readiness',
+      given: home == null
+          ? null
+          : (v: home.recovery, provisional: home.recoveryProvisional),
     ),
     tile(
       HsUsualKey.sleep,
@@ -244,6 +286,10 @@ HsUsualView hsUsualViewOf(HsProgressSeries s, DateTime today) {
       bandFmt: (m) => (m / 60).toStringAsFixed(1),
       floor: 0,
       name: 'sleep',
+      failedKey: 'sleep',
+      given: home == null
+          ? null
+          : (v: home.sleepMin, provisional: home.sleepProvisional),
     ),
     tile(
       HsUsualKey.hrv,
@@ -256,6 +302,7 @@ HsUsualView hsUsualViewOf(HsProgressSeries s, DateTime today) {
       floor: 0,
       bandFmt: _int,
       name: 'overnight HRV',
+      failedKey: 'hrv',
     ),
     tile(
       HsUsualKey.rhr,
@@ -269,27 +316,29 @@ HsUsualView hsUsualViewOf(HsProgressSeries s, DateTime today) {
       floor: 0,
       bandFmt: _int,
       name: 'resting heart rate',
+      failedKey: 'resting_hr',
     ),
   ];
 
-  // Strain: the last 7 days as columns, on your usual day.
+  // Strain: the seven complete days before today as columns (today is still
+  // building, and Progress's Load reads the same days), on your usual day.
   final n = s.strain.length;
-  final vals = <double>[
-    for (var i = 6; i >= 0; i--)
-      n - 1 - i >= 0 &&
-              s.strain[n - 1 - i] != null &&
-              s.strain[n - 1 - i]!.isFinite
-          ? s.strain[n - 1 - i]!
-          : 0,
-  ];
+  double? day(int back) =>
+      n - 1 - back >= 0 &&
+          s.strain[n - 1 - back] != null &&
+          s.strain[n - 1 - back]!.isFinite
+      ? s.strain[n - 1 - back]
+      : null;
+  final vals = <double>[for (var i = 7; i >= 1; i--) day(i) ?? 0];
   const initials = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   final labels = [
-    for (var i = 6; i >= 0; i--)
+    for (var i = 7; i >= 1; i--)
       initials[today.subtract(Duration(days: i)).weekday - 1],
   ];
-  final week = hsWeeklyStrain(s.strain, 0);
-  final usualWeek = hsUsualWeeklyStrain(s.strain, 0);
-  final present28 = hsWindow(s.strain, 0, 28).length;
+  final week = hsWeeklyStrain(s.strain, 1);
+  final usualWeek = hsUsualWeeklyStrain(s.strain, 1);
+  final present28 = hsWindow(s.strain, 1, 28).length;
+  final strainFailed = s.failed.contains('strain') && s.strain.isEmpty;
   final pct = week != null && usualWeek != null && usualWeek > 0
       ? (week / usualWeek * 100).round()
       : null;
@@ -298,7 +347,9 @@ HsUsualView hsUsualViewOf(HsProgressSeries s, DateTime today) {
   final usualText = usualWeek == null
       ? ''
       : 'Usual ${usualWeek.toStringAsFixed(1)}';
-  final building = usualWeek == null
+  final building = strainFailed
+      ? "Couldn't read"
+      : usualWeek == null
       ? 'Building usual · $present28/$kProgressLoadMinDays'
       : null;
   final strain = HsStrainWeek(
@@ -311,7 +362,9 @@ HsUsualView hsUsualViewOf(HsProgressSeries s, DateTime today) {
     building: building,
     semantic: [
       '7-day strain',
-      week == null ? 'not enough days yet' : weekText,
+      week == null
+          ? (strainFailed ? "couldn't be read" : 'not enough days yet')
+          : weekText,
       ?chip,
       if (usualText.isNotEmpty) usualText.toLowerCase(),
       ?building?.toLowerCase(),

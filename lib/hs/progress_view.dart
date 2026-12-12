@@ -123,10 +123,15 @@ HsProgressView hsProgressViewOf(
     ].join(' ');
   }
 
-  // Yesterday back to four weeks ago, each as it stood that day.
+  // Yesterday back to four weeks ago, each as it stood that day, counting only
+  // days scored from the same parts as today: a day with no Load behind it is
+  // not on the same scale. (The stored series is 40 days, so the oldest days
+  // here have no Load behind them and drop out.)
   final own = hsQuartileBand([
     for (var k = 1; k <= 28; k++)
-      ?hsProgressAt(s, k, weights: weights).score?.toDouble(),
+      if (hsProgressAt(s, k, weights: weights) case final h
+          when h.score != null && h.parts == p.parts)
+        h.score!.toDouble(),
   ]);
 
   return HsProgressView(

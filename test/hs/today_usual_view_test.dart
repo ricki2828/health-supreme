@@ -55,7 +55,7 @@ void main() {
     );
     final t = tileOf(hsUsualViewOf(s, today), HsUsualKey.rhr);
     expect(t.tone, DeltaTone.better);
-    expect(t.deltaText, signed('7', -7));
+    expect(t.deltaText, '${signed('7', -7)} bpm');
     expect(t.usualText, 'Usual 50–60 bpm');
     expect(t.semantic, contains('48 bpm'));
     expect(t.semantic, contains('better than usual'));
@@ -95,7 +95,67 @@ void main() {
     final s = HsProgressSeries(sleepMin: [...flat(39, 440), 444]);
     final t = tileOf(hsUsualViewOf(s, today), HsUsualKey.sleep);
     expect(t.valueText, '7h 24m');
-    expect(t.usualText, 'Usual 7.3–7.3 h');
+    expect(t.usualText, 'Usual 7.3 h');
+  });
+
+  test('today is not in the strain week: a half day does not drag it down', () {
+    final w = hsUsualViewOf(
+      HsProgressSeries(strain: [...flat(39, 10), 1]),
+      today,
+    ).week;
+    expect(w.values, flat(7, 10));
+    expect(w.weekText, '70.0');
+  });
+
+  test('a read that failed says so, not "building"', () {
+    final v = hsUsualViewOf(
+      const HsProgressSeries(failed: {'hrv', 'strain'}),
+      today,
+    );
+    final t = tileOf(v, HsUsualKey.hrv);
+    expect(t.building, "Couldn't read");
+    expect(t.semantic, contains("couldn't be read"));
+    expect(v.week.building, "Couldn't read");
+    expect(tileOf(v, HsUsualKey.rhr).building, startsWith('Building'));
+  });
+
+  test('units ride the delta chip where the tile has one', () {
+    final s = HsProgressSeries(
+      hrv: [...flat(39, 56), 62],
+      hrvBand: const UsualRange(46, 64),
+    );
+    expect(tileOf(hsUsualViewOf(s, today), HsUsualKey.hrv).deltaText, '+7 ms');
+  });
+
+  test('provisional sleep: the number stays, quiet, with no delta', () {
+    final s = HsProgressSeries(sleepMin: [...flat(39, 440), 421]);
+    final t = tileOf(
+      hsUsualViewOf(
+        s,
+        today,
+        home: const HsHomeToday(sleepMin: 421, sleepProvisional: true),
+      ),
+      HsUsualKey.sleep,
+    );
+    expect(t.valueText, '7h 01m');
+    expect(t.provisional, isTrue);
+    expect(t.deltaText, isNull);
+    expect(t.semantic, contains('still arriving'));
+  });
+
+  test('Home says no night today: a dash, whatever the series holds', () {
+    final s = HsProgressSeries(
+      recovery: [...flat(39, 60), 88],
+      sleepMin: [...flat(39, 440), 444],
+    );
+    final v = hsUsualViewOf(s, today, home: const HsHomeToday());
+    expect(tileOf(v, HsUsualKey.sleep).valueText, '—');
+    expect(tileOf(v, HsUsualKey.recovery).valueText, '—');
+    // Without Home's word the series' last slot is shown.
+    expect(
+      tileOf(hsUsualViewOf(s, today), HsUsualKey.recovery).valueText,
+      '88',
+    );
   });
 
   test('strain week: the total, the usual, seven columns', () {
@@ -104,16 +164,20 @@ void main() {
     expect(w.chipText, '100% of usual');
     expect(w.usualDay, 10.0);
     expect(w.values, flat(7, 10));
-    expect(w.labels, ['T', 'F', 'S', 'S', 'M', 'T', 'W']);
+    expect(w.labels, ['W', 'T', 'F', 'S', 'S', 'M', 'T']);
   });
 
-  test('a day with no strap is a ghost rail, not a quiet day', () {
-    final w = hsUsualViewOf(
-      HsProgressSeries(strain: [...flat(37, 10), null, null, null]),
-      today,
-    ).week;
-    expect(w.values.sublist(4), [0, 0, 0]);
-  });
+  test(
+    'a day with no strap is a ghost rail, not a quiet day (today is left out)',
+    () {
+      final w = hsUsualViewOf(
+        HsProgressSeries(strain: [...flat(37, 10), null, null, null]),
+        today,
+      ).week;
+      // Today (null too) is not one of the seven; the two before it are.
+      expect(w.values.sublist(5), [0, 0]);
+    },
+  );
 
   test('nothing recorded draws nothing', () {
     expect(hsUsualViewOf(const HsProgressSeries(), today).isEmpty, isTrue);
@@ -131,7 +195,9 @@ void main() {
       hrvBand: const UsualRange(50, 70),
     );
     final v = hsProgressViewOf(full, today);
-    expect(v.usualHave, 28);
+    // Only days scored from the same three parts count; the oldest have no
+    // Load behind them.
+    expect(v.usualHave, inInclusiveRange(14, 28));
     expect(v.usualLo, isNotNull);
     expect(v.usualLo!, lessThanOrEqualTo(v.usualHi!));
     final early = hsProgressViewOf(earlyDays(), today);
@@ -177,6 +243,31 @@ void main() {
     );
     expect(find.bySemanticsLabel(RegExp('stages approximate')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^7-day strain')), findsOneWidget);
+    sem.dispose();
+  });
+
+  testWidgets('a screen reader can open a tile', (t) async {
+    final sem = t.ensureSemantics();
+    t.view.physicalSize = const Size(360 * 2, 1600 * 2);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final opened = <HsUsualKey>[];
+    var strain = 0;
+    await t.pumpWidget(
+      host(
+        HsTodayUsualGrid(
+          series: goodMorning(),
+          today: today,
+          onOpen: opened.add,
+          onOpenStrain: () => strain++,
+        ),
+      ),
+    );
+    await t.pump();
+    t.semantics.tap(find.bySemanticsLabel(RegExp('^resting heart rate')));
+    t.semantics.tap(find.bySemanticsLabel(RegExp('^7-day strain')));
+    expect(opened, [HsUsualKey.rhr]);
+    expect(strain, 1);
     sem.dispose();
   });
 

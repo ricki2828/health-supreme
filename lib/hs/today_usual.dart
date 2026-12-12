@@ -24,6 +24,7 @@ class HsTodayUsualGrid extends StatelessWidget {
     required this.series,
     required this.today,
     this.stages,
+    this.home,
     this.onOpen,
     this.onOpenStrain,
   });
@@ -33,12 +34,15 @@ class HsTodayUsualGrid extends StatelessWidget {
 
   /// Last night's stage minutes, for the sleep tile's belt.
   final SleepStageMin? stages;
+
+  /// Today's recovery and sleep as Home's loader has them (see [HsHomeToday]).
+  final HsHomeToday? home;
   final HsUsualOpen? onOpen;
   final VoidCallback? onOpenStrain;
 
   @override
   Widget build(BuildContext context) {
-    final v = hsUsualViewOf(series, today);
+    final v = hsUsualViewOf(series, today, home: home);
     if (v.isEmpty) return const SizedBox.shrink();
     final look = HsVisualLook.card(context);
     HsUsualTile t(HsUsualKey k) => v.tiles.firstWhere((e) => e.key == k);
@@ -134,7 +138,10 @@ class _Tile extends StatelessWidget {
     final p = P.of(context);
     final t = tile;
     final belt = _belt(stages);
-    final number = F.n34.copyWith(fontSize: 34, color: p.ink);
+    final number = F.n34.copyWith(
+      fontSize: 34,
+      color: t.provisional ? p.ink3 : p.ink,
+    );
     final body = Container(
       padding: const EdgeInsets.all(S.x4),
       decoration: _cardBox(p),
@@ -183,6 +190,8 @@ class _Tile extends StatelessWidget {
             ),
           ],
           const SizedBox(height: S.x2),
+          if (t.provisional)
+            Text('Still arriving', style: F.cap.copyWith(color: p.ink3)),
           if (t.deltaText != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
@@ -203,6 +212,7 @@ class _Tile extends StatelessWidget {
     return Semantics(
       container: true,
       button: onTap != null,
+      onTap: onTap,
       label: '${t.semantic}$stageLine',
       child: ExcludeSemantics(
         child: onTap == null
@@ -276,6 +286,7 @@ class _WeekCard extends StatelessWidget {
     return Semantics(
       container: true,
       button: onTap != null,
+      onTap: onTap,
       label: w.semantic,
       child: ExcludeSemantics(
         child: onTap == null

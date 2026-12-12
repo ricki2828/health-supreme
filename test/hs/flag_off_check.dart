@@ -159,6 +159,33 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('no series to read: the rings and the heart-rate tile stay', (t) async {
+    t.view.physicalSize = const Size(412, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Metric m(num v) => Metric(value: v, confidence: .8, tier: MetricTier.high);
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Scaffold(
+        body: HomeScreen(
+          data: HomeData(
+            dayId: todayLabel(),
+            readiness: m(74),
+            sleepMin: m(438),
+            rhr: m(52),
+          ),
+          hour: 9,
+        ),
+      ),
+    ));
+    await t.pump();
+    await t.pump();
+    expect(find.byType(RingTrio), findsOneWidget);
+    expect(find.text('Heart rate'), findsOneWidget);
+    expect(find.text('RESTING HR'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a plan with no rows draws no heading', (t) async {
     t.view.physicalSize = const Size(412, 3000);
     t.view.devicePixelRatio = 1;

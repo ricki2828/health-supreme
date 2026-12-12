@@ -31,7 +31,7 @@ HsProgressSeries goodMorning() => HsProgressSeries(
   hrvBand: const UsualRange(46, 64),
 );
 
-/// Fourteen days in: no usual yet for most things, today's readings present.
+/// Ten days in: no usual yet, today's readings present.
 HsProgressSeries earlyDays() => HsProgressSeries(
   recovery: usualWave(10, 64, 6, last: 70),
   strain: usualWave(10, 9, 2, last: 8.2),

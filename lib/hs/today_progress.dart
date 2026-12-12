@@ -19,7 +19,8 @@ import '../ui2/trend.dart' show usualRangeFor;
 import 'progress_inputs.dart';
 import 'progress_view.dart';
 import 'today_usual.dart';
-import 'today_usual_view.dart' show kUsualBandMinDays;
+import 'today_usual_view.dart'
+    show HsHomeToday, hsUsualViewOf, kUsualBandMinDays;
 import 'trend_chart.dart' show hsMonoLabel;
 
 class HsTodayProgress extends StatefulWidget {
@@ -151,9 +152,12 @@ class _HsTodayProgressState extends State<HsTodayProgress>
             if (v.usualLo != null)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  'Usual ${v.usualLo!.round()}–${v.usualHi!.round()}',
-                  style: F.cap.copyWith(color: p.ink2),
+                // The band above reads the figures out once, in its label.
+                child: ExcludeSemantics(
+                  child: Text(
+                    'Usual ${v.usualLo!.round()}–${v.usualHi!.round()}',
+                    style: F.cap.copyWith(color: p.ink2),
+                  ),
                 ),
               ),
           ],
@@ -304,7 +308,17 @@ class HsTodayProgressHost extends StatefulWidget {
     this.onOpen,
     this.onOpenStrain,
     this.today,
+    this.home,
+    this.onFallback,
   });
+
+  /// Today's recovery and sleep as Home's loader has them.
+  final HsHomeToday? home;
+
+  /// Told when the usual grid cannot stand in for the old rings and the
+  /// resting-HR tile: the read finished with nothing (null, failed, empty).
+  /// False while the read is still going, so a slow read does not flash them.
+  final ValueChanged<bool>? onFallback;
 
   /// The day the series ends on, injected only by tests and goldens.
   final DateTime? today;
@@ -333,11 +347,13 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
   /// When the shown series was read, and when the newest read was asked for.
   late DateTime _readAt, _askedAt;
   late final AppLifecycleListener _life;
+  bool _done = false, _needFallback = false;
 
   @override
   void initState() {
     super.initState();
     _s = widget.series;
+    _done = _s != null;
     _readAt = _askedAt = clock.now();
     _life = AppLifecycleListener(onResume: reload);
     if (_s == null) {
@@ -365,11 +381,21 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
     final token = beginRead(#progress);
     _askedAt = clock.now();
     final at = _askedAt;
-    final s = await (widget.loader ?? () => hsReadProgressSeries(context))();
-    if (s == null || !stillNewest(#progress, token)) return;
+    HsProgressSeries? s;
+    try {
+      s = await (widget.loader ?? () => hsReadProgressSeries(context))();
+    } catch (_) {
+      s = null;
+    }
+    if (!mounted || !stillNewest(#progress, token)) return;
     setState(() {
-      _s = s;
-      _readAt = at;
+      _done = true;
+      // A read that came back empty keeps what was shown: it is the last
+      // good read, and the grid said so when it was drawn.
+      if (s != null) {
+        _s = s;
+        _readAt = at;
+      }
     });
   }
 
@@ -378,6 +404,16 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
   @override
   Widget build(BuildContext context) {
     final s = _s;
+    final today = widget.today ?? _readAt;
+    final need =
+        _done &&
+        (s == null || hsUsualViewOf(s, today, home: widget.home).isEmpty);
+    if (need != _needFallback) {
+      _needFallback = need;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => mounted ? widget.onFallback?.call(need) : null,
+      );
+    }
     if (s == null) return const SizedBox.shrink();
     // The slots are dated from the read, so a new day needs a new read.
     final now = clock.now();
@@ -396,7 +432,8 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
         ),
         HsTodayUsualGrid(
           series: s,
-          today: widget.today ?? _readAt,
+          today: today,
+          home: widget.home,
           stages: widget.stages,
           onOpen: widget.onOpen,
           onOpenStrain: widget.onOpenStrain,
