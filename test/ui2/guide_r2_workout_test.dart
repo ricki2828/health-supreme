@@ -8,7 +8,7 @@ import '../support/guide_r2_scenes.dart'; import '../support/live_guide_harness.
   testWidgets('r2 choose-activity list row pointer advances without callback workaround', (t) async {
     final m = await pumpR2Scene(t, r2Scenes.firstWhere((s) => s.step == 'choose-activity')); try { await settleLiveGuide(t, frames: 18);
       await t.tapAt(t.state<LiveGuideOverlayState>(find.byType(LiveGuideOverlay)).targetRect!.center);
-      await t.enterText(find.descendant(of: find.byType(ActivityPicker), matching: find.byType(TextField)), 'Running');
+      await t.enterText(find.descendant(of: find.byType(ActivityPicker), matching: find.byType(TextField)), 'Cycling');
       await settleLiveGuide(t); final row = find.byType(ActivityRow).first; expect(row, findsOneWidget, reason: 'search built a real result');
       await t.tapAt(t.getRect(row).center); // Deliberately no .onTap invocation.
       await settleLiveGuide(t, frames: 16); expect(find.byType(ActivitySetup), findsOneWidget); expect(m.run.currentStep?.id, 'start'); } finally { await disposeR2(t, m); } });

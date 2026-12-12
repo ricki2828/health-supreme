@@ -15,7 +15,7 @@ import '../guides/guide_accordion.dart';
 import '../theme.dart';
 import 'catalogue.dart';
 import 'live.dart';
-import 'setup.dart';
+import '../../hs/run_handoff.dart';
 
 class ActivityPicker extends StatefulWidget {
   /// Body weight for the per-row calorie hint. Null hides it rather than
@@ -30,7 +30,8 @@ class ActivityPicker extends StatefulWidget {
   /// own honest heading.
   final List<Activity> mostUsed;
 
-  /// Where a chosen activity goes. Defaults to [ActivitySetup].
+  /// Where a chosen activity goes. Defaults to [hsStartActivity]: the setup
+  /// screen, or Run Supreme for a run.
   final void Function(BuildContext c, Activity a)? onPick;
 
   const ActivityPicker({
@@ -58,9 +59,8 @@ class _ActivityPickerState extends State<ActivityPicker> {
 
   void _pick(BuildContext c, Activity a) {
     if (widget.onPick != null) return widget.onPick!(c, a);
-    Navigator.of(c).push(MaterialPageRoute(
-        builder: (_) =>
-            ActivitySetup(a, weightKg: widget.weightKg, host: widget.host)));
+    // A run opens Run Supreme; everything else, the setup screen.
+    hsStartActivity(c, a, weightKg: widget.weightKg, host: widget.host);
   }
 
   @override
@@ -279,7 +279,12 @@ class ActivityRow extends StatelessWidget {
     // An unpriced row (the catch-all, Padel) has neither: no weight means no
     // kcal, and there is no MET to fall back to. It gets no trailing number
     // rather than a placeholder standing in for one.
-    final trailing = kcal != null
+    // A run is recorded in Run Supreme: the row says where the tap goes
+    // instead of a calorie hint for a session this app will not record.
+    final handoff = hsIsRunHandoff(a);
+    final trailing = handoff
+        ? null
+        : kcal != null
         ? '$kcal kcal / 30 min'
         : metStr == null
             ? null
@@ -325,8 +330,13 @@ class ActivityRow extends StatelessWidget {
                         '$kcal kcal / 30 min'),
                 style: F.over.copyWith(color: p.ink3)),
           ],
+          if (handoff && !bigText(c)) ...[
+            const SizedBox(width: S.x2),
+            Text('Run Supreme', style: F.over.copyWith(color: p.ink3)),
+          ],
           const SizedBox(width: S.x2),
-          Icon(LucideIcons.chevronRight, size: 16, color: p.ink3),
+          Icon(handoff ? LucideIcons.arrowUpRight : LucideIcons.chevronRight,
+              size: 16, color: p.ink3),
         ]),
       ),
     );
