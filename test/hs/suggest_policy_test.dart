@@ -189,6 +189,20 @@ void main() {
       expect([for (final t in l) t.minute], [0]);
     });
 
+    test('dismissals older than 60 days no longer teach', () {
+      final pair = [d('a', '2026-10-01', 7, 10), d('b', '2026-10-02', 7, 20)];
+      expect(hsLearnedTimes(pair, now: DateTime(2026, 11, 30)), hasLength(1));
+      expect(hsLearnedTimes(pair, now: DateTime(2026, 12, 2)), isEmpty);
+      // One fresh day and one aged one: no longer two days.
+      expect(
+        hsLearnedTimes([
+          d('a', '2026-10-01', 7, 10),
+          d('c', '2026-12-08', 7, 10),
+        ], now: DateTime(2026, 12, 8)),
+        isEmpty,
+      );
+    });
+
     test('a dismissal round-trips; junk is skipped', () {
       final x = HsDismissal.of('id|with|bars', DateTime(2026, 12, 8, 7, 5));
       final y = HsDismissal.decode(x.encode())!;

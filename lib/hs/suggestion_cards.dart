@@ -85,7 +85,8 @@ class _HsSuggestionSectionState extends State<HsSuggestionSection> {
           : 'Not a workout. One more around ${_hm(start)} on another day and '
                 'those won\'t notify.';
     }
-    if (!mounted) return;
+    // Gone while the copy was worked out: no undo to offer, so it stands.
+    if (!mounted) return commit();
     final reason = await messenger
         .showSnackBar(
           SnackBar(

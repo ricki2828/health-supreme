@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart' show Database;
 
@@ -58,25 +59,33 @@ Future<void> _write(List<HsDismissal> all) async {
   ]);
 }
 
+/// A failure the suggestion path survives by failing open or closed, in the
+/// debug log, so a path that keeps failing can be found. The error only, never
+/// a reading.
+void hsSugDiag(String what, Object e) =>
+    debugPrint('hs_suggest: $what: ${e.runtimeType}: $e');
+
 /// Every dismissal recorded.
 Future<List<HsDismissal>> hsDismissals() => _serial(_read);
 
 /// The times of day learned so far.
 Future<List<HsLearnedTime>> hsLearned() async =>
-    hsLearnedTimes(await hsDismissals());
+    hsLearnedTimes(await hsDismissals(), now: DateTime.now());
 
 /// Records "Not a workout" on bout [id]. Returns the learned time it falls
 /// in, or null while it is the only day.
 Future<HsLearnedTime?> hsRecordDismissal(String id, DateTime start) =>
     _serial(() async {
       final d = HsDismissal.of(id, start);
+      final now = DateTime.now();
+      // Aged-out ones are dropped from storage as well as from learning.
       final all = [
         for (final e in await _read())
-          if (e.id != id) e,
+          if (e.id != id && !hsDismissalAged(e, now)) e,
         d,
       ];
       await _write(all);
-      for (final t in hsLearnedTimes(all)) {
+      for (final t in hsLearnedTimes(all, now: now)) {
         if (t.from.any((e) => e.id == id)) return t;
       }
       return null;
@@ -89,7 +98,7 @@ Future<HsLearnedTime?> hsWouldLearn(String id, DateTime start) async {
       if (e.id != id) e,
     HsDismissal.of(id, start),
   ];
-  for (final t in hsLearnedTimes(all)) {
+  for (final t in hsLearnedTimes(all, now: DateTime.now())) {
     if (t.from.any((e) => e.id == id)) return t;
   }
   return null;
@@ -126,7 +135,9 @@ class HsSuggestionReview {
         executor: db,
       );
       if (vals.isNotEmpty) rhr = vals.last.round();
-    } catch (_) {}
+    } catch (e) {
+      hsSugDiag('resting HR read failed', e);
+    }
     int? max;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -138,7 +149,9 @@ class HsSuggestionReview {
         age: p?['age'] as num?,
         typedMaxHr: HrZoneSettings.fromProfile(p).typedMaxHr,
       ).maxHr;
-    } catch (_) {}
+    } catch (e) {
+      hsSugDiag('max HR read failed', e);
+    }
     return (rhr: rhr, max: max);
   }
 
@@ -252,7 +265,8 @@ class HsSuggestionReview {
         for (final s in all)
           if (s.kind != ActivityKind.workout || ok.contains(s.id)) s,
       ];
-    } catch (_) {
+    } catch (e) {
+      hsSugDiag('list filter failed, showing everything', e);
       return all;
     }
   }
@@ -277,7 +291,8 @@ class HsSuggestionReview {
         for (final p in await place(db, byId.values.toList(), at: at))
           if (p.shown && p.verdict.tier == HsTier.strong) p.id,
       };
-    } catch (_) {
+    } catch (e) {
+      hsSugDiag('notify filter failed, no workout notifies', e);
       ok = const {};
     }
     return [

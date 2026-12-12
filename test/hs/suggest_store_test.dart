@@ -2,6 +2,7 @@
 // decoded_onehz and metric_series rows, made up here), the notification cap
 // matches the list, and a broken filter fails the way each consumer needs.
 // Synthetic data only.
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/activity_store.dart';
 import 'package:openstrap_edge/data/db.dart';
@@ -158,6 +159,10 @@ void main() {
       await beat(a, 40, 150);
       final created = await detect([(a, 40)]);
       ActivityStore.review = const _Broken();
+      final logged = <String>[];
+      final print0 = debugPrint;
+      debugPrint = (m, {wrapWidth}) => logged.add('$m');
+      addTearDown(() => debugPrint = print0);
       expect((await store.pending(nowTs: nowTs)).map((s) => s.id), [
         created.single.id,
       ], reason: 'a broken filter must not empty the list');
@@ -166,6 +171,10 @@ void main() {
         isEmpty,
         reason: 'nor may it notify unfiltered bouts',
       );
+      expect(logged.where((m) => m.startsWith('hs_suggest')), [
+        startsWith('hs_suggest: list filter failed'),
+        startsWith('hs_suggest: notify filter failed'),
+      ], reason: 'a dead path leaves a trace');
     },
   );
 }

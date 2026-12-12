@@ -1,10 +1,16 @@
 // H2: facts read from synthetic 1 Hz heart rate, and the filter every
 // suggestion consumer goes through. No real health data.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/types.dart';
 import 'package:sqflite/sqflite.dart' show Database;
 
 import 'package:openstrap_edge/hs/suggest_policy.dart';
@@ -14,6 +20,38 @@ import 'package:openstrap_edge/models/activity_suggestion.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
 int sec(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
+
+/// Prefs whose reads wait for [gate].
+class _Gated extends SharedPreferencesStorePlatform {
+  _Gated(this.inner, this.gate);
+  final SharedPreferencesStorePlatform inner;
+  final Future<void> gate;
+  @override
+  Future<Map<String, Object>> getAll() => getAllWithParameters(
+    GetAllParameters(filter: PreferencesFilter(prefix: 'flutter.')),
+  );
+
+  @override
+  Future<Map<String, Object>> getAllWithParameters(
+    GetAllParameters parameters,
+  ) async {
+    await gate;
+    return inner.getAllWithParameters(parameters);
+  }
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) =>
+      inner.setValue(valueType, key, value);
+  @override
+  Future<bool> remove(String key) => inner.remove(key);
+  @override
+  Future<bool> clear() => clearWithParameters(
+    ClearParameters(filter: PreferencesFilter(prefix: 'flutter.')),
+  );
+  @override
+  Future<bool> clearWithParameters(ClearParameters parameters) =>
+      inner.clearWithParameters(parameters);
+}
 
 /// Never touched: the fake review below answers every read itself.
 class _NoDb implements Database {
@@ -219,6 +257,25 @@ void main() {
       await runOut(t);
       // 18:10 and 18:15: the learned time is their middle, rounded.
       expect([for (final l in await hsLearned()) l.minute], [18 * 60 + 13]);
+    });
+
+    testWidgets('the section goes away before the SnackBar: the tap stands', (
+      t,
+    ) async {
+      final discarded = await pump(t, [placed('a', evening)]);
+      // Holds the dismissal-list read the SnackBar copy waits on.
+      final inner = SharedPreferencesStorePlatform.instance;
+      final gate = Completer<void>();
+      SharedPreferencesStorePlatform.instance = _Gated(inner, gate.future);
+      addTearDown(() => SharedPreferencesStorePlatform.instance = inner);
+      await t.tap(find.text('Not a workout'));
+      await t.pump();
+      expect(discarded, isEmpty, reason: 'fixture: still waiting on the read');
+      await t.pumpWidget(const SizedBox());
+      gate.complete();
+      await t.pumpAndSettle();
+      expect(discarded, ['a']);
+      expect([for (final d in await hsDismissals()) d.id], ['a']);
     });
 
     testWidgets('the Maybe x dismisses and teaches nothing', (t) async {

@@ -647,7 +647,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
               ),
             );
           },
+          // The why screen's Remove also refreshes this tab underneath.
           reload: () async {
+            if (mounted) reload();
             final repo = context.read<AppState>().repo;
             return repo == null ? const <HsPlaced>[] : _placed(repo);
           },

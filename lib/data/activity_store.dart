@@ -214,8 +214,9 @@ class ActivityStore {
     final List<ActivitySuggestion> all;
     try {
       all = await _pendingAll(nowTs: nowTs);
-    } catch (_) {
+    } catch (e) {
       // Fails closed, like [HsSuggestionReview.announce].
+      hsSugDiag('pending read for notifications failed', e);
       return [for (final s in out) if (s.kind != ActivityKind.workout) s];
     }
     return r.announce(db, out, all, at: _at(nowTs));

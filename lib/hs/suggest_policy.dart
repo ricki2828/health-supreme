@@ -49,6 +49,9 @@ const int kSugRoutineMinDays = 2;
 /// fails the time check: it can still show as a "Maybe", never notifies.
 const int kSugRoutineWindowMin = 30;
 
+/// A dismissal older than this many days no longer counts: habits change.
+const int kSugRoutineMaxAgeDays = 60;
+
 /// Score out of 4 for a strong suggestion (card), and for a moderate one
 /// (one-line "Maybe" chip). Lower is hidden behind "N weak signals hidden".
 const double kSugStrongScore = 3.5;
@@ -206,17 +209,29 @@ class HsLearnedTime {
   final List<HsDismissal> from;
 }
 
+/// Whether [d]'s day is more than [kSugRoutineMaxAgeDays] before [now].
+bool hsDismissalAged(HsDismissal d, DateTime now) {
+  final day = DateTime.tryParse(d.day);
+  if (day == null) return true;
+  final today = DateTime(now.year, now.month, now.day);
+  return today.difference(day).inDays > kSugRoutineMaxAgeDays;
+}
+
 /// Groups [all] by time of day (each group within [kSugRoutineWindowMin] of
 /// its earliest-clock member) and keeps the groups seen on enough different
 /// days. Several dismissals on one day count once.
-List<HsLearnedTime> hsLearnedTimes(List<HsDismissal> all) {
-  final left = [...all]
-    ..sort((a, b) {
-      final m = a.minute.compareTo(b.minute);
-      if (m != 0) return m;
-      final d = a.day.compareTo(b.day);
-      return d != 0 ? d : a.id.compareTo(b.id);
-    });
+/// With [now], dismissals past [kSugRoutineMaxAgeDays] are ignored.
+List<HsLearnedTime> hsLearnedTimes(List<HsDismissal> all, {DateTime? now}) {
+  final left =
+      [
+        for (final d in all)
+          if (now == null || !hsDismissalAged(d, now)) d,
+      ]..sort((a, b) {
+        final m = a.minute.compareTo(b.minute);
+        if (m != 0) return m;
+        final d = a.day.compareTo(b.day);
+        return d != 0 ? d : a.id.compareTo(b.id);
+      });
   final out = <HsLearnedTime>[];
   while (left.isNotEmpty) {
     final anchor = left.first;
