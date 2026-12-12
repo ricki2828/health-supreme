@@ -3,7 +3,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/progress_inputs.dart';
-import 'package:openstrap_edge/ui2/trend.dart' show UsualRange;
 import 'package:openstrap_edge/theme/theme_controller.dart';
 import 'package:openstrap_edge/app.dart';
 import 'package:openstrap_edge/coach/coach_chatgpt.dart';

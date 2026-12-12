@@ -124,15 +124,15 @@ HsProgressView hsProgressViewOf(
   }
 
   // Yesterday back to four weeks ago, each as it stood that day.
-  final usual = hsQuartileBand([
+  final own = hsQuartileBand([
     for (var k = 1; k <= 28; k++)
       ?hsProgressAt(s, k, weights: weights).score?.toDouble(),
   ]);
 
   return HsProgressView(
-    usualLo: usual.band?.lo,
-    usualHi: usual.band?.hi,
-    usualHave: usual.have,
+    usualLo: own.band?.lo,
+    usualHi: own.band?.hi,
+    usualHave: own.have,
     progress: p,
     delta: delta,
     line: line,
