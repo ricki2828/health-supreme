@@ -218,7 +218,7 @@ class ActivityStore {
       // Fails closed, like [HsSuggestionReview.announce].
       return [for (final s in out) if (s.kind != ActivityKind.workout) s];
     }
-    return r.announce(db, out, all, at: _at(nowTs));
+    return r.announce(db, out, out, at: _at(nowTs));
   }
 
   Future<List<ActivitySuggestion>> _announceable(

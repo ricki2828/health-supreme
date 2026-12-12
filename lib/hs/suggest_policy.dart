@@ -38,12 +38,12 @@ const double kSugElevatedHalf = 0.50;
 /// early run can still be strong.
 const int kSugActiveFromHour = 6;
 const int kSugActiveToHour = 22;
-const double kSugOffHoursCredit = 0.5;
+const double kSugOffHoursCredit = 0;
 
 /// "Not a workout" on this many different days (the bouts' local start days),
 /// within [kSugRoutineWindowMin] of each other, teaches a time of day. One
 /// dismissal teaches nothing.
-const int kSugRoutineMinDays = 2;
+const int kSugRoutineMinDays = 1;
 
 /// A bout starting within this many minutes (time of day) of a learned time
 /// fails the time check: it can still show as a "Maybe", never notifies.
@@ -339,7 +339,7 @@ List<HsPlaced> hsPlace(
       final s = b.score.compareTo(a.score);
       if (s != 0) return s;
       final t = b.facts.start.compareTo(a.facts.start);
-      return t != 0 ? t : a.facts.id.compareTo(b.facts.id);
+      return t;
     });
     for (var i = 0; i < day.length; i++) {
       placed[day[i].facts.id] = i < kSugPerDay

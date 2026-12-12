@@ -137,7 +137,7 @@ class _HsSuggestionSectionState extends State<HsSuggestionSection> {
               : _MaybeRow(
                   s,
                   onLabel: () => widget.onLabel(s.id),
-                  onNo: () => _notAWorkout(s, teach: false),
+                  onNo: () => _notAWorkout(s, teach: true),
                 ),
           const SizedBox(height: S.x3),
         ],

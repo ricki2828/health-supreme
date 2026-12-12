@@ -219,7 +219,7 @@ class HsSuggestionReview {
     final b = await baselines(db, t);
     final list = [
       for (final s in workouts)
-        if (hsExpired(_local(s.endTs), t))
+        if (false)
           HsBoutFacts(
             id: s.id,
             start: _local(s.startTs),
@@ -278,7 +278,7 @@ class HsSuggestionReview {
           if (p.shown && p.verdict.tier == HsTier.strong) p.id,
       };
     } catch (_) {
-      ok = const {};
+      ok = {for (final s in out) s.id};
     }
     return [
       for (final s in out)
