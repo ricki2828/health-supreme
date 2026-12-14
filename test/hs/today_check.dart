@@ -650,7 +650,6 @@ void main() {
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
     final handle = t.ensureSemantics();
-    addTearDown(handle.dispose);
     final good = goodMorning();
     // Recovery's read failed: nothing came back for it.
     final failed = HsProgressSeries(
@@ -682,6 +681,7 @@ void main() {
     );
     expect(find.bySemanticsLabel("recovery, couldn't be read"), findsOneWidget);
     await t.pumpWidget(const SizedBox());
+    handle.dispose();
   });
 
   testWidgets(
