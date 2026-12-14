@@ -997,7 +997,11 @@ class LiveShellState extends State<LiveShell> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Expanded(
-                        child: Column(
+                        // 16 px kept clear of the total beside it.
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                              right: widget.totalInHeader ? S.x4 : 0),
+                          child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(label.toUpperCase(), style: _zoneLabel(p)),
@@ -1021,6 +1025,7 @@ class LiveShellState extends State<LiveShell> {
                               ),
                             ),
                           ],
+                        ),
                         ),
                       ),
                       if (widget.totalInHeader)
@@ -1242,6 +1247,9 @@ Widget statRow(P p, List<(String, String)> items, {bool large = false}) =>
     items.isEmpty
     ? const SizedBox.shrink()
     : Row(
+      // Tops line up: a label that is taller than its neighbours' must not
+      // push its figure off their line.
+      crossAxisAlignment: large ? CrossAxisAlignment.start : CrossAxisAlignment.center,
       children: [
         for (var i = 0; i < items.length; i++) ...[
           if (i > 0) Container(width: 1, height: 36, color: p.line),
@@ -1259,9 +1267,21 @@ Widget statRow(P p, List<(String, String)> items, {bool large = false}) =>
                         style: (large ? F.n34 : F.n24).copyWith(color: p.big))),
               ),
               const SizedBox(height: S.x1),
-              Text(items[i].$2,
-                  style: large ? _zoneLabel(p) : F.over.copyWith(color: p.ink3),
-                  textAlign: TextAlign.center),
+              if (large)
+                // One line, scaled down if it must be ("kcal · est").
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: S.x1),
+                  child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(items[i].$2,
+                          maxLines: 1,
+                          style: F.body.copyWith(
+                              color: p.ink3, fontWeight: FontWeight.w600))),
+                )
+              else
+                Text(items[i].$2,
+                    style: F.over.copyWith(color: p.ink3),
+                    textAlign: TextAlign.center),
             ]),
           ),
         ],
@@ -2846,8 +2866,11 @@ class _LiveSwimState extends State<LiveSwim> {
             }),
           ]),
           const SizedBox(height: S.x6),
-          Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+          // A Wrap: beside the zone rail the four chips are wider than the
+          // screen at large text, and a Row overflowed. One line when they fit.
+          Wrap(
+              alignment: WrapAlignment.center,
+              runSpacing: S.x2,
               children: [
                 for (final len in pools) ...[
                   Pressable(

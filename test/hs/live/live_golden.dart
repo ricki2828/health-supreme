@@ -260,10 +260,7 @@ Map<String, _Case> _zoneCases() {
       act: _held,
       height: 640,
     ),
-    'zone5_interval': _case(
-      () => on(Arch.interval, _zoneFeed(5)),
-      act: _held,
-    ),
+    'zone5_interval': _case(() => on(Arch.interval, _zoneFeed(5)), act: _held),
     'zone5_swim': _case(
       () => on(Arch.laps, _zoneFeed(5)),
       draft: const {
@@ -501,6 +498,7 @@ void main() {
       final c = entry.value;
       testWidgets(name, (t) async {
         await _open(t, c, scale);
+        expect(t.takeException(), isNull, reason: '$name: layout error');
 
         final file = File.fromUri(
           (goldenFileComparator as LocalFileComparator).basedir.resolve(

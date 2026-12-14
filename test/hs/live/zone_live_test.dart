@@ -201,6 +201,62 @@ void main() {
     });
   }
 
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('percent keeps 12 px from the total, over an hour x$scale', (
+      t,
+    ) async {
+      await run(t, () async {
+        feed = fed(180, 5);
+        await open(t, scale);
+        await advance(t, 2);
+        t.state<LiveShellState>(find.byType(LiveShell)).clock.value = 3727;
+        await t.pump();
+        final pct = t.getRect(find.text('95%'));
+        final total = t.getRect(
+          find.textContaining(RegExp(r'^\d+:\d\d')).first,
+        );
+        expect(
+          total.left - pct.right,
+          greaterThanOrEqualTo(12),
+          reason: 'pct $pct total $total',
+        );
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+      });
+    });
+
+    testWidgets('interval figures share one top and stay apart x$scale', (
+      t,
+    ) async {
+      await run(t, () async {
+        feed = fed(150, 4);
+        final a = allActivities.firstWhere((a) => archOf(a) == Arch.interval);
+        await open(
+          t,
+          scale,
+          screen: LiveInterval(a, feed: () => feed, weightKg: 75),
+        );
+        await advance(t, 2);
+        final r = [
+          for (final x in ['214', '8.4', '3120']) t.getRect(find.text(x)),
+        ];
+        expect(r[1].top, r[0].top);
+        expect(r[2].top, r[0].top);
+        expect(find.text('kcal · est'), findsOneWidget);
+        expect(t.getSize(find.text('kcal · est')).height, lessThan(30 * scale));
+        for (var i = 0; i < 2; i++) {
+          expect(
+            r[i + 1].left - r[i].right,
+            greaterThanOrEqualTo(12),
+            reason: 'figures $i and ${i + 1}',
+          );
+        }
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+      });
+    });
+  }
+
   testWidgets('pause, score and stop work as before', (t) async {
     await run(t, () async {
       feed = fed(150, 4);
