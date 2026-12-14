@@ -341,8 +341,9 @@ class _DayStrainDetailState extends State<DayStrainDetail> {
   List<Widget> _target(P p, AppLocalizations? l) {
     final t = widget.target;
     final aim = t?['value'];
-    // The target is today's: gone once the page has stepped to another day.
-    final onToday = _shownDay == null || _shownDay == todayLabel();
+    // The target is today's: gone the moment the page steps to another day, not
+    // when that day finishes loading.
+    final onToday = _day == null || _day == todayLabel();
     if (t == null || aim is! num || widget.day != null || !onToday) {
       return const [];
     }

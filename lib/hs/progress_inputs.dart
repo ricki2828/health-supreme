@@ -46,8 +46,27 @@ class HsProgressSeries {
 
   /// This read, but a key that failed this time keeps what [old] had for it
   /// (list and band): one bad read must not blank a tile that was good.
-  HsProgressSeries keepingFailed(HsProgressSeries? old) {
-    if (old == null || failed.isEmpty) return this;
+  ///
+  /// [daysPassed] is how many calendar days the old read is behind this one:
+  /// its lists end on an earlier day, so each is padded with one empty slot per
+  /// day passed, or yesterday's value would show as today's.
+  HsProgressSeries keepingFailed(
+    HsProgressSeries? older, {
+    int daysPassed = 0,
+  }) {
+    if (older == null || failed.isEmpty) return this;
+    List<double?> pad(List<double?> v) => daysPassed <= 0 || v.isEmpty
+        ? v
+        : [...v, ...List<double?>.filled(daysPassed, null)];
+    final old = HsProgressSeries(
+      recovery: pad(older.recovery),
+      strain: pad(older.strain),
+      rhr: pad(older.rhr),
+      hrv: pad(older.hrv),
+      sleepMin: pad(older.sleepMin),
+      rhrBand: older.rhrBand,
+      hrvBand: older.hrvBand,
+    );
     bool keep(String k) => failed.contains(k);
     List<double?> olderOf(String k) => switch (k) {
       'readiness' => old.recovery,

@@ -164,10 +164,12 @@ class HsUsualView {
   final List<HsUsualTile> tiles;
   final HsStrainWeek week;
 
-  /// Nothing recorded in any of the five series: the grid stays away.
+  /// Nothing recorded in any of the five series: the grid stays away. A read
+  /// that failed is not "nothing recorded": the tiles stay and say so.
   bool get isEmpty =>
       tiles.every((t) => t.value == null && t.lo == null) &&
-      week.values.every((v) => v == 0);
+      week.values.every((v) => v == 0) &&
+      !tiles.any((t) => t.building?.contains("ouldn't") ?? false);
 }
 
 String _hm(double min) {

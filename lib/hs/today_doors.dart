@@ -90,7 +90,8 @@ class _HsTodayDoorsState extends State<HsTodayDoors>
         name = w == null ? null : wearableName(w.$2);
       }
     } catch (_) {
-      name = null;
+      // A read that fails says nothing about the wearable: keep the door.
+      return;
     }
     if (mounted && name != _wearable) setState(() => _wearable = name);
   }

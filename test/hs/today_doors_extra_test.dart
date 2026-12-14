@@ -7,6 +7,7 @@ import 'package:openstrap_edge/hs/simple_parts.dart';
 import 'package:openstrap_edge/hs/sleep_card.dart';
 import 'package:openstrap_edge/hs/sleep_model.dart';
 import 'package:openstrap_edge/hs/today_doors.dart';
+import 'package:openstrap_edge/hs/today_section.dart' show HsTodaySection;
 import 'package:openstrap_edge/ui2/profile/wearable_numbers.dart'
     show WearableCells;
 import 'package:openstrap_edge/ui2/theme.dart';
@@ -103,6 +104,46 @@ void main() {
     ]);
     await t.pump();
     expect(find.text('Sleep signal'), findsNothing);
+  });
+
+  testWidgets('a failed re-probe keeps the wearable door', (t) async {
+    var calls = 0;
+    await t.pumpWidget(
+      _app(
+        HsTodayDoors(
+          doors: base,
+          wearableProbe: () async {
+            if (++calls > 1) throw StateError('read failed');
+            return 'Test ring';
+          },
+        ),
+      ),
+    );
+    await t.pump();
+    expect(find.byKey(const ValueKey('hs-door-wearable')), findsOneWidget);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    await t.pump();
+    expect(calls, 2);
+    expect(find.byKey(const ValueKey('hs-door-wearable')), findsOneWidget);
+  });
+
+  testWidgets('a past day does not carry last night\'s sleep warning', (
+    t,
+  ) async {
+    HsSleepModel.instance.value = _Nights(const [
+      HsNight('2026-11-23', coveragePct: 90, midMin: 190),
+      HsNight('2026-11-24', coveragePct: 40, midMin: 178),
+    ]);
+    addTearDown(() => HsSleepModel.instance.value = null);
+    await t.pumpWidget(
+      _app(const HsTodaySection(checkinOnly: true, sleepWarning: false)),
+    );
+    await t.pump();
+    expect(find.text('Sleep signal'), findsNothing);
+    await t.pumpWidget(_app(const HsTodaySection(checkinOnly: true)));
+    await t.pump();
+    expect(find.text('Sleep signal'), findsOneWidget);
   });
 
   testWidgets('on a past day the wearable door opens the readings of that day', (

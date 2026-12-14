@@ -81,7 +81,8 @@ void main() {
     expect(t.value, isNull);
     expect(t.valueText, '—');
     expect(t.deltaText, isNull);
-    expect(t.semantic, contains('no reading today'));
+    expect(t.semantic, contains('no reading'));
+    expect(t.semantic, isNot(contains('today')));
   });
 
   test('early days: building, counted, and no invented band', () {

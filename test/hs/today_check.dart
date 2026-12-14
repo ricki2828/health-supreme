@@ -82,10 +82,20 @@ Future<_Pushed> _pumpRepoHome(WidgetTester t, _Repo repo) async {
   addTearDown(app.dispose);
   final seen = _Pushed();
   await t.pumpWidget(
-    ChangeNotifierProvider<AppState>.value(
-      value: app,
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AppState>.value(value: app),
+        ChangeNotifierProvider<ThemeController>.value(
+          value: ThemeController.seed(AppThemeChoice.light, Brightness.light),
+        ),
+        ChangeNotifierProvider<ClockFormatController>.value(
+          value: ClockFormatController.seed(ClockFormat.h24),
+        ),
+      ],
       child: MaterialApp(
         theme: buildTheme(Brightness.light),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         navigatorObservers: [seen],
         home: Scaffold(
           body: HomeScreen(
@@ -310,15 +320,25 @@ void main() {
     t,
   ) async {
     final seen = await _pumpRepoHome(t, _Repo());
-    // Today: the tiles open the trend page, as they did.
-    await t.tap(find.text('RECOVERY'));
-    expect(_builtLast(t, seen), isA<HsTrendPage>());
-
     await t.tap(find.byKey(const ValueKey('hs-day-back')));
     await _settleHome(t);
     // The tiles are that day's (42 from that day's overview), not today's.
     expect(find.text('42'), findsWidgets);
     expect(find.text('70'), findsNothing);
+    // The Strain door says something about the seven days, not a blank.
+    final sub = find.descendant(
+      of: find.byKey(const ValueKey('hs-door-strain')),
+      matching: find.byType(Text),
+    );
+    expect(sub, findsAtLeastNWidgets(2));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('hs-door-strain')),
+        matching: find.textContaining("Couldn't"),
+      ),
+      findsNothing,
+    );
+    expect(find.text('Strain, 7 days before'), findsOneWidget);
 
     String? dayOf(Widget w) => switch (w) {
       ReadinessDetail() => w.day,
@@ -353,5 +373,73 @@ void main() {
     await _settleHome(t);
     expect(find.text('Back to today'), findsNothing);
     expect(find.text('PROGRESS'), findsOneWidget);
+  });
+
+  testWidgets(
+    'today: a tile opens the trend page, the strain door the target page',
+    (t) async {
+      final seen = await _pumpRepoHome(t, _Repo());
+      expect(find.text('Strain, last 7 days'), findsOneWidget);
+      await t.tap(find.text('RECOVERY'));
+      expect(_builtLast(t, seen), isA<HsTrendPage>());
+      final door = find.descendant(
+        of: find.byKey(const ValueKey('hs-door-strain')),
+        matching: find.byType(Text),
+      );
+      expect(door, findsAtLeastNWidgets(2));
+      // Ends here: the pushed page is never built.
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('a bare today still has its Strain door', (t) async {
+    t.view.physicalSize = const Size(360 * 2, 2400 * 2);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final app = AppState.forTesting();
+    addTearDown(app.dispose);
+    await t.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppState>.value(value: app),
+          ChangeNotifierProvider<ThemeController>.value(
+            value: ThemeController.seed(AppThemeChoice.light, Brightness.light),
+          ),
+          ChangeNotifierProvider<ClockFormatController>.value(
+            value: ClockFormatController.seed(ClockFormat.h24),
+          ),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: HomeScreen(
+              data: HomeData(dayId: _today),
+              hour: 9,
+              now: DateTime(2026, 11, 24, 9),
+              progressSeries: goodMorning(),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byKey(const ValueKey('hs-door-strain')), findsOneWidget);
+    expect(find.byKey(const ValueKey('hs-door-steps')), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the date picker opens when the day on screen has left the list', (
+    t,
+  ) async {
+    // Today is not in the record: the screen's day is not in the picker's list.
+    await _pumpRepoHome(t, _Repo(days: const [_yesterday, _older]));
+    await t.tap(find.byKey(const ValueKey('hs-day-pick')));
+    await _settleHome(t);
+    expect(t.takeException(), isNull);
+    expect(find.byType(DatePickerDialog), findsOneWidget);
   });
 }

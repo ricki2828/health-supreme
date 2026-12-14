@@ -2664,8 +2664,8 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
           ),
           today: widget.progressSeries == null ? null : widget.now,
           stages: d.sleepStages,
-          // All four open the trend page on that measure: one tap. The detail
-          // screens they used to open are linked from it.
+          // Today: all four open the trend page on that measure, one tap. A
+          // past day opens that day's own screen, as its ring did.
           onOpen: (k) => go(
             c,
             isToday
@@ -2925,8 +2925,6 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     await _load();
   }
 
-  /// The date with a way to yesterday in one tap: a back arrow, the date (which
-  /// opens a picker of the days with data), and a forward arrow on a past day.
   /// What a tile opens on a past day: that day's own screen, as its ring did.
   Widget _pastTileScreen(HsUsualKey k) => switch (k) {
     HsUsualKey.recovery => ReadinessDetail(day: _day),
@@ -2960,6 +2958,8 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     return n < 0 ? 0 : n;
   }
 
+  /// The date with a way to yesterday in one tap: a back arrow, the date (which
+  /// opens a picker of the days with data), and a forward arrow on a past day.
   Widget _hsDayBar(BuildContext c, HomeData d, AppLocalizations? l, bool isToday) {
     final p = P.of(c);
     final cur = _day ?? d.dayId ?? '';
@@ -3030,8 +3030,10 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     bool bareDay = false,
   }) {
     final w = _week;
+    // No week at all means the history could not be read (or there is no
+    // repository): say so rather than leave the line blank.
     final strainSub = w == null
-        ? ''
+        ? (_gridFallback ? "Couldn't read" : '')
         : w.weekText == '—'
         ? (w.building ?? '')
         : w.usualText.isNotEmpty
@@ -3054,7 +3056,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       doors: [
         HsDoor(
           key: const ValueKey('hs-door-strain'),
-          title: 'Strain, last 7 days',
+          title: isToday ? 'Strain, last 7 days' : 'Strain, 7 days before',
           sub: strainSub,
           // Today's strain target is the top row of this page.
           onTap: () => go(

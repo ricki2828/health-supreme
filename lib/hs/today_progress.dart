@@ -12,6 +12,7 @@ import '../theme/hs_visual_look.dart';
 import '../theme/supreme_theme.dart';
 import '../ui2/sleep_ring_model.dart' show SleepStageMin;
 import '../ui2/screens/home_screen.dart' show denseDays, repoOf, valuesOf;
+import 'trend_measure.dart' show hsSpanOf;
 import '../ui2/revision.dart';
 import '../ui2/screens/metric_detail.dart' show MetricData;
 import '../ui2/theme.dart';
@@ -247,27 +248,31 @@ class _HsTodayProgressState extends State<HsTodayProgress>
 /// The stored series behind Progress; null without a repository.
 Future<HsProgressSeries?> hsReadProgressSeries(
   BuildContext context, {
-  int days = 40,
+  int? days = kHsScoreDays,
 }) async {
   final repo = repoOf(context);
   return repo == null ? null : hsProgressSeriesOf(repo, days: days);
 }
 
-/// Today's page reads this many days: the 40 the rule and the score work from,
-/// plus up to [kHsPastReach] days back for a past day to look at its own 40.
-const int kHsScoreDays = 40, kHsPastReach = 60;
+/// The score sent to the server reads this many days, and so does Progress.
+/// Today's tiles read the whole history ([days] null), like the trend page.
+const int kHsScoreDays = 40;
 
 /// The same read without a screen, for the score sent to the server.
-/// [days] is 40 for the score sent to the server; Today reads more for past days.
+/// [days] is 40 for the score sent to the server; null reads every stored day
+/// (at least 40), the way the trend page does, so a past day or a long gap says
+/// what the trend page says.
 Future<HsProgressSeries> hsProgressSeriesOf(
   LocalRepository repo, {
-  int days = kHsScoreDays,
+  int? days = kHsScoreDays,
 }) async {
   final failed = <String>{};
   Future<(List<double?>, MetricData?)> one(String key) async {
     try {
       final d = await MetricData.load(repo, key);
-      return (denseDays(d.series, days), d);
+      final span = hsSpanOf(d.series);
+      final n = days ?? (span > kHsScoreDays ? span : kHsScoreDays);
+      return (denseDays(d.series, n), d);
     } catch (_) {
       failed.add(key);
       return (const <double?>[], null);
@@ -408,10 +413,7 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
     try {
       s =
           await (widget.loader ??
-              () => hsReadProgressSeries(
-                context,
-                days: kHsScoreDays + kHsPastReach,
-              ))();
+              () => hsReadProgressSeries(context, days: null))();
     } catch (_) {
       s = null;
     }
@@ -421,7 +423,10 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
       // A read that came back empty keeps what was shown: it is the last
       // good read, and the grid said so when it was drawn.
       if (s != null) {
-        _s = s.keepingFailed(_s);
+        final passed = _s == null
+            ? 0
+            : _day(at).difference(_day(_readAt)).inDays;
+        _s = s.keepingFailed(_s, daysPassed: passed < 0 ? 0 : passed);
         _readAt = at;
       }
     });
@@ -431,9 +436,9 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
 
   @override
   Widget build(BuildContext context) {
-    // The score and the rule read the newest 40 slots; a past day's 40 end on
-    // that day.
-    final s = _s?.endingBack(widget.back).lastDays(kHsScoreDays);
+    // The tiles read the whole history up to the day shown, as the trend page
+    // does; only Progress (and the score) read its newest 40 days.
+    final s = _s?.endingBack(widget.back);
     final dayNow = widget.today ?? _readAt;
     final today = widget.back == 0
         ? dayNow
@@ -473,7 +478,9 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
         if (widget.back == 0)
           Padding(
             padding: const EdgeInsets.only(bottom: S.x3),
-            child: HsTodayProgress(view: hsProgressViewOf(s, today)),
+            child: HsTodayProgress(
+              view: hsProgressViewOf(s.lastDays(kHsScoreDays), today),
+            ),
           ),
         HsTodayUsualGrid(
           series: s,
