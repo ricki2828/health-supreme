@@ -146,8 +146,8 @@ class HsStartButtons extends StatelessWidget {
   final String runLabel, weightsLabel, otherLabel;
 
   static const double _gap = S.x2;
-  static const double _padX = S.x3;
-  static const double _arrow = 20;
+  static const double _padX = S.x2;
+  static const double _arrow = 16;
 
   static TextStyle _style() =>
       F.title.copyWith(fontSize: 21, color: Colors.white);

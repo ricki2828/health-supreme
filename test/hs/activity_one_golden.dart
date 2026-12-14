@@ -108,7 +108,7 @@ void main() {
     double? weight = 70.0,
     Widget home = const Scaffold(body: WorkoutScreen()),
   }) async {
-    t.view.physicalSize = const Size(360 * 2, 2600 * 2);
+    t.view.physicalSize = const Size(360 * 2, 1500 * 2);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
     final app = AppState.forTesting();
