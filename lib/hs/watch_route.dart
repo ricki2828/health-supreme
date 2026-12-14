@@ -17,9 +17,8 @@ const MethodChannel kHsRouteChannel = MethodChannel('hs/route');
 /// Known from startup, so "Delete everything" can remove it without waiting.
 Directory? hsRouteRoot;
 
-Future<Directory> hsRouteDir() async => hsRouteRoot ??= Directory(
-  '${(await getApplicationSupportDirectory()).path}/hs_routes',
-);
+Future<Directory> hsRouteDir() async =>
+    hsRouteRoot ??= Directory('${(await getApplicationSupportDirectory()).path}/hs_routes');
 
 /// "Delete everything" only.
 void hsDeleteRoutes() {
@@ -36,8 +35,7 @@ class HsWatchRoutes {
   /// Every row of Edge's `imported_workout` (uuid, start_ts, end_ts).
   final Future<List<Map<String, dynamic>>> Function() imports;
 
-  File _file(String uuid) =>
-      File('${dir.path}/${base64Url.encode(utf8.encode(uuid))}.json');
+  File _file(String uuid) => File('${dir.path}/${base64Url.encode(utf8.encode(uuid))}.json');
 
   /// A route (or a refusal) goes once its imported workout has gone: checked at
   /// app start and when a session is opened.
@@ -68,11 +66,7 @@ class HsWatchRoutes {
   /// The watch route for [from, to). Empty when there is none; null when it was
   /// not shared. Asks for consent once, and only while [mayAsk] (the session is
   /// still on screen).
-  Future<List<HsFix>?> forSession(
-    int from,
-    int to, {
-    bool Function()? mayAsk,
-  }) async {
+  Future<List<HsFix>?> forSession(int from, int to, {bool Function()? mayAsk}) async {
     try {
       // The same game can arrive from two apps, only one of them with a route.
       for (final uuid in await _matching(from, to)) {
@@ -81,16 +75,10 @@ class HsWatchRoutes {
           final saved = jsonDecode(await file.readAsString()) as Map;
           return saved['declined'] == true ? null : _fixes(saved['points']);
         }
-        var reply = await kHsRouteChannel.invokeMapMethod<String, Object?>(
-          'read',
-          {'id': uuid},
-        );
+        var reply = await kHsRouteChannel.invokeMapMethod<String, Object?>('read', {'id': uuid});
         if (reply?['state'] == 'consent') {
           if (mayAsk != null && !mayAsk()) return const [];
-          reply = await kHsRouteChannel.invokeMapMethod<String, Object?>(
-            'ask',
-            {'id': uuid},
-          );
+          reply = await kHsRouteChannel.invokeMapMethod<String, Object?>('ask', {'id': uuid});
         }
         switch (reply?['state']) {
           case 'data':
@@ -113,8 +101,7 @@ class HsWatchRoutes {
   Future<void> forgetRefusal(int from, int to) async {
     for (final uuid in await _matching(from, to)) {
       final file = _file(uuid);
-      if (await file.exists() &&
-          (jsonDecode(await file.readAsString()) as Map)['declined'] == true) {
+      if (await file.exists() && (jsonDecode(await file.readAsString()) as Map)['declined'] == true) {
         await file.delete();
       }
     }
@@ -135,12 +122,7 @@ class HsWatchRoutes {
       final ms = p[0], lat = p[1], lng = p[2], accuracy = p[3];
       if (ms is! int || lat is! num || lng is! num) continue;
       if (!(lat.abs() <= 90 && lng.abs() <= 180)) continue;
-      out.add((
-        ms: ms,
-        lat: lat.toDouble(),
-        lng: lng.toDouble(),
-        accuracy: accuracy is num ? accuracy.toDouble() : null,
-      ));
+      out.add((ms: ms, lat: lat.toDouble(), lng: lng.toDouble(), accuracy: accuracy is num ? accuracy.toDouble() : null));
     }
     return out..sort((a, b) => a.ms.compareTo(b.ms));
   }

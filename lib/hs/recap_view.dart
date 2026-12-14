@@ -107,7 +107,9 @@ HsRecapChapter _runs(
     return HsRecapChapter(
       value: '$n',
       unit: n == 1 ? 'run' : 'runs',
-      lead: failed ? '${_length(time)} loaded.' : '${_length(time)} in total.',
+      lead: failed
+          ? '${_length(time)} loaded.'
+          : '${_length(time)} in total.',
       rest: failed ? _partial : 'Distance is not recorded for every run.',
       rows: rows,
     );
@@ -231,7 +233,9 @@ HsRecapChapter _together(HsProgressSeries series, {required bool compare}) {
   // The same figure and the same comparison as Today's Progress card.
   final p = hsProgressAt(series, 0);
   final score = p.score;
-  final delta = compare ? hsProgressDelta(p, hsProgressAt(series, 7)) : null;
+  final delta = compare
+      ? hsProgressDelta(p, hsProgressAt(series, 7))
+      : null;
   final parts = '${p.parts} of ${p.of} parts scored.';
   final (lead, rest) = score == null
       ? ('No number yet.', parts)
@@ -277,9 +281,11 @@ HsRecap hsRecapOf({
       compare: compare,
     ),
     gym: _gym(week.where(_isGym).toList(), failed: sessionsFailed),
-    sleep: _sleep(series.sleepMin, [
-      for (var i = 6; i >= 0; i--) back(i),
-    ], failed: series.failed.contains('sleep')),
+    sleep: _sleep(
+      series.sleepMin,
+      [for (var i = 6; i >= 0; i--) back(i)],
+      failed: series.failed.contains('sleep'),
+    ),
     together: _together(series, compare: compare),
   );
 }

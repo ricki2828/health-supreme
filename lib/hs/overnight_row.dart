@@ -81,8 +81,9 @@ class _HsOvernightRowState extends State<HsOvernightRow> {
     try {
       final mode = await overnightMode();
       if (mounted) setState(() => _mode = mode);
-      final night = await OvernightStore(await overnightDir())
-          .night(todayLabel(), await overnightWindow(todayLabel()));
+      final night = await OvernightStore(
+        await overnightDir(),
+      ).night(todayLabel(), await overnightWindow(todayLabel()));
       final prefs = await SharedPreferences.getInstance();
       final force = prefs.getBool(kOvernightForcePref) ?? false;
       if (mounted) setState(() => _force = force);

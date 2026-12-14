@@ -20,9 +20,7 @@ class HsStats {
 /// [zoneLower] is the lower bpm of zones 1..5, or null.
 HsStats hsStats(Iterable<HsBeat> beats, List<int>? zoneLower) {
   var n = 0, sum = 0, peak = 0;
-  final zones = zoneLower == null || zoneLower.length != 5
-      ? null
-      : List<int>.filled(5, 0);
+  final zones = zoneLower == null || zoneLower.length != 5 ? null : List<int>.filled(5, 0);
   for (final b in beats) {
     n++;
     sum += b.hr;
@@ -36,9 +34,7 @@ HsStats hsStats(Iterable<HsBeat> beats, List<int>? zoneLower) {
       }
     }
   }
-  return n == 0
-      ? const HsStats()
-      : HsStats(avg: (sum / n).round(), peak: peak, zoneSecs: zones);
+  return n == 0 ? const HsStats() : HsStats(avg: (sum / n).round(), peak: peak, zoneSecs: zones);
 }
 
 class HsPeriod {
@@ -89,9 +85,7 @@ HsMatch? hsFindQuarters(List<HsBeat> beats, {int minContrast = 15}) {
     sum[i] += b.hr;
     count[i]++;
   }
-  final mean = [
-    for (var i = 0; i < bins; i++) count[i] == 0 ? null : sum[i] / count[i],
-  ];
+  final mean = [for (var i = 0; i < bins; i++) count[i] == 0 ? null : sum[i] / count[i]];
   // Prefix sums over the bins that have any heart rate.
   final value = List<double>.filled(bins + 1, 0);
   final have = List<int>.filled(bins + 1, 0);
@@ -106,17 +100,11 @@ HsMatch? hsFindQuarters(List<HsBeat> beats, {int minContrast = 15}) {
   }
 
   bool holds(int s, int q, int q2, int q3, int q4, double rest) {
-    final quarters = [
-      part(s, s + q),
-      part(q2, q2 + q),
-      part(q3, q3 + q),
-      part(q4, q4 + q),
-    ];
+    final quarters = [part(s, s + q), part(q2, q2 + q), part(q3, q3 + q), part(q4, q4 + q)];
     final breaks = [part(s + q, q2), part(q2 + q, q3), part(q3 + q, q4)];
     if (quarters.contains(null) || breaks.contains(null)) return false;
     for (var i = 0; i < 3; i++) {
-      if (breaks[i]! > math.min(quarters[i]!, quarters[i + 1]!) - _dip)
-        return false;
+      if (breaks[i]! > math.min(quarters[i]!, quarters[i + 1]!) - _dip) return false;
     }
     // Half time, less the minute either side, never climbs back to play.
     final ceiling = math.min(quarters[1]!, quarters[2]!) - _dip;
@@ -144,39 +132,13 @@ HsMatch? hsFindQuarters(List<HsBeat> beats, {int minContrast = 15}) {
           final length = 4 * q + b1 + half + b3;
           for (var s = 0; s + length <= bins; s++) {
             final q2 = s + q + b1, q3 = q2 + q + half, q4 = q3 + q + b3;
-            final playN =
-                have[s + q] -
-                have[s] +
-                have[q2 + q] -
-                have[q2] +
-                have[q3 + q] -
-                have[q3] +
-                have[q4 + q] -
-                have[q4];
-            final restN =
-                have[q2] -
-                have[s + q] +
-                have[q3] -
-                have[q2 + q] +
-                have[q4] -
-                have[q3 + q];
+            final playN = have[s + q] - have[s] + have[q2 + q] - have[q2] +
+                have[q3 + q] - have[q3] + have[q4 + q] - have[q4];
+            final restN = have[q2] - have[s + q] + have[q3] - have[q2 + q] + have[q4] - have[q3 + q];
             if (playN == 0 || restN == 0) continue;
-            final play =
-                value[s + q] -
-                value[s] +
-                value[q2 + q] -
-                value[q2] +
-                value[q3 + q] -
-                value[q3] +
-                value[q4 + q] -
-                value[q4];
-            final restV =
-                value[q2] -
-                value[s + q] +
-                value[q3] -
-                value[q2 + q] +
-                value[q4] -
-                value[q3 + q];
+            final play = value[s + q] - value[s] + value[q2 + q] - value[q2] +
+                value[q3 + q] - value[q3] + value[q4 + q] - value[q4];
+            final restV = value[q2] - value[s + q] + value[q3] - value[q2 + q] + value[q4] - value[q3 + q];
             final rest = restV / restN, score = play / playN - rest;
             // The costly checks only for a placing that would win.
             if (score < best || !holds(s, q, q2, q3, q4, rest)) continue;
@@ -190,14 +152,9 @@ HsMatch? hsFindQuarters(List<HsBeat> beats, {int minContrast = 15}) {
   if (at == null) return null;
   final q = at[1] * _step;
   final quarters = [
-    for (final a in [at[0], at[2], at[3], at[4]])
-      HsPeriod(t0 + a * _step, t0 + a * _step + q),
+    for (final a in [at[0], at[2], at[3], at[4]]) HsPeriod(t0 + a * _step, t0 + a * _step + q),
   ];
-  return HsMatch(
-    quarters,
-    contrast: best.round(),
-    recoveryBpm: _recovery(beats, quarters),
-  );
+  return HsMatch(quarters, contrast: best.round(), recoveryBpm: _recovery(beats, quarters));
 }
 
 int? _recovery(List<HsBeat> beats, List<HsPeriod> quarters) {
@@ -215,7 +172,5 @@ int? _recovery(List<HsBeat> beats, List<HsPeriod> quarters) {
     }
     if (n > 0 && low < 1 << 30) falls.add(sum / n - low);
   }
-  return falls.isEmpty
-      ? null
-      : (falls.reduce((a, b) => a + b) / falls.length).round();
+  return falls.isEmpty ? null : (falls.reduce((a, b) => a + b) / falls.length).round();
 }

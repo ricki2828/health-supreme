@@ -31,18 +31,14 @@ class HsImportCheck {
 Future<HsCounts> _count(Database db) async {
   Future<int> one(String table, String sql) async {
     final has = await db.rawQuery(
-      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
-      [table],
-    );
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]);
     if (has.isEmpty) return 0;
     return (await db.rawQuery(sql)).single.values.single as int;
   }
 
   return HsCounts(
-    await one(
-      'day_result',
-      'SELECT COUNT(DISTINCT day_id) FROM day_result WHERE rhr IS NOT NULL',
-    ),
+    await one('day_result',
+        'SELECT COUNT(DISTINCT day_id) FROM day_result WHERE rhr IS NOT NULL'),
     await one('sessions', 'SELECT COUNT(*) FROM sessions'),
   );
 }
@@ -52,8 +48,7 @@ class HsImportGuard {
 
   Future<HsImportCheck> check(String path) async {
     const unknown = HsImportCheck.refused(
-      'Could not read the version of that database, so it was not imported.',
-    );
+        'Could not read the version of that database, so it was not imported.');
     Directory? work;
     try {
       var file = path;
@@ -64,11 +59,7 @@ class HsImportGuard {
         file = inflated;
       }
       if (await sniffFile(file) != ImportContainer.sqlite) return unknown;
-      final src = await openDatabase(
-        file,
-        readOnly: true,
-        singleInstance: false,
-      );
+      final src = await openDatabase(file, readOnly: true, singleInstance: false);
       final int version;
       final HsCounts counts;
       try {
@@ -80,19 +71,17 @@ class HsImportGuard {
       if (version <= 0) return unknown;
       if (version > LocalDb.schemaVersion) {
         return HsImportCheck.refused(
-          'That database is newer (version $version) than this app reads '
-          '(${LocalDb.schemaVersion}). Update this app first.',
-        );
+            'That database is newer (version $version) than this app reads '
+            '(${LocalDb.schemaVersion}). Update this app first.');
       }
       final db = await LocalDb.instance;
       for (final table in const ['day_result', 'sessions', 'journal']) {
         final rows = await db.rawQuery('SELECT COUNT(*) AS n FROM $table');
         if (rows.single['n'] != 0) {
           return const HsImportCheck.refused(
-            'This app already holds days, workouts or journal entries. Import '
-            "merges, so clear this app's data first and import before "
-            'anything else.',
-          );
+              'This app already holds days, workouts or journal entries. Import '
+              "merges, so clear this app's data first and import before "
+              'anything else.');
         }
       }
       return HsImportCheck.ok(counts);

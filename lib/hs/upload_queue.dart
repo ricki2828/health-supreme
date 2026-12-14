@@ -73,7 +73,6 @@ class HsUploadQueue {
   final OverlayTransport transport;
   final String? Function() token;
   final Future<void> Function() onUnauthorized;
-
   /// Called before the queue is cleared; must not fail or wait.
   final void Function()? onGateStop;
   final Future<void> Function()? onGateOff;
@@ -96,10 +95,8 @@ class HsUploadQueue {
       final f = file;
       if (f == null || !await f.exists()) return;
       for (final e in (jsonDecode(await f.readAsString()) as List)) {
-        _items['${e['key']}'] = (
-          path: '${e['path']}',
-          body: Map<String, Object?>.from(e['body'] as Map),
-        );
+        _items['${e['key']}'] =
+            (path: '${e['path']}', body: Map<String, Object?>.from(e['body'] as Map));
       }
     } catch (_) {
       // A damaged queue is dropped, and the collector told to send again.
@@ -115,21 +112,17 @@ class HsUploadQueue {
       if (await f.exists()) await f.delete();
       return;
     }
-    await f.writeAsString(
-      jsonEncode([
-        for (final e in _items.entries)
-          {'key': e.key, 'path': e.value.path, 'body': e.value.body},
-      ]),
-    );
+    await f.writeAsString(jsonEncode([
+      for (final e in _items.entries)
+        {'key': e.key, 'path': e.value.path, 'body': e.value.body},
+    ]));
   }
 
   /// Queued only while linked: nothing is collected for later backfill.
   Future<bool> addMeasured(HsMeasured m) async {
     if (token() == null || _stopped) return false;
-    _items['measured:${m.day}:${m.source}'] = (
-      path: '/v1/overlay/measured',
-      body: m.toJson(),
-    );
+    _items['measured:${m.day}:${m.source}'] =
+        (path: '/v1/overlay/measured', body: m.toJson());
     await _persist();
     return true;
   }
@@ -140,25 +133,21 @@ class HsUploadQueue {
   /// An add or slot confirm. `op_id` makes a retry safe.
   Future<bool> addActivity(Map<String, Object?> body) async {
     if (token() == null || _stopped) return false;
-    _items['activity:${body['op_id']}'] = (
-      path: '/v1/overlay/activities',
-      body: body,
-    );
+    _items['activity:${body['op_id']}'] = (path: '/v1/overlay/activities', body: body);
     await _persist();
     return true;
   }
 
   Iterable<Map<String, Object?>> get pendingActivities => [
-    for (final e in _items.entries)
-      if (e.key.startsWith('activity:')) e.value.body,
-  ];
+        for (final e in _items.entries)
+          if (e.key.startsWith('activity:')) e.value.body,
+      ];
 
   Future<void> dropActivity(String opId) async {
     if (_items.remove('activity:$opId') != null) await _persist();
   }
 
-  Future<void> flush() =>
-      _flushing ??= _flush().whenComplete(() => _flushing = null);
+  Future<void> flush() => _flushing ??= _flush().whenComplete(() => _flushing = null);
 
   Future<void> _flush() async {
     final epoch = _epoch;
@@ -168,18 +157,16 @@ class HsUploadQueue {
       if (_stopped || epoch != _epoch || item == null || bearer == null) return;
       final OverlayReply reply;
       try {
-        reply = await transport.send(
-          OverlayRequest(
-            method: 'POST',
-            path: item.path,
-            headers: {
-              'Authorization': 'Bearer $bearer',
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode(item.body),
-          ),
-        );
+        reply = await transport.send(OverlayRequest(
+          method: 'POST',
+          path: item.path,
+          headers: {
+            'Authorization': 'Bearer $bearer',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(item.body),
+        ));
       } on OverlayNetworkError {
         return;
       }
@@ -189,8 +176,7 @@ class HsUploadQueue {
           if (key.startsWith('activity:')) {
             final j = reply.status == 200 ? reply.json : null;
             if (reply.status != 200) refused = 'invalid';
-            if (j is Map && j['status'] == 'rejected')
-              refused = '${j['reason']}';
+            if (j is Map && j['status'] == 'rejected') refused = '${j['reason']}';
           }
           // Sent, or never acceptable. A newer value under the key stays.
           if (identical(_items[key]?.body, item.body)) _items.remove(key);

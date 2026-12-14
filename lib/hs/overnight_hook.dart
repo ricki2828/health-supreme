@@ -45,8 +45,9 @@ HsMeasured? hsApproxMeasured(
 Future<HsMeasured?> hsHrOnlyNight(String day) async {
   final mode = await overnightMode();
   if (mode == OvernightMode.off) return null;
-  final night = await OvernightStore(await overnightDir())
-      .night(day, await overnightWindow(day));
+  final night = await OvernightStore(
+    await overnightDir(),
+  ).night(day, await overnightWindow(day));
   return night == null
       ? null
       : hsApproxMeasured(day, night, DateTime.now(), mode);

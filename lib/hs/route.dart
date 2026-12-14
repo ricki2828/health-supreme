@@ -27,13 +27,8 @@ const double _moveM = 5;
 const int _gapMs = 5000;
 
 class HsMove {
-  const HsMove({
-    required this.metres,
-    required this.sprints,
-    required this.topMps,
-    required this.coveredMs,
-    this.sparse = false,
-  });
+  const HsMove(
+      {required this.metres, required this.sprints, required this.topMps, required this.coveredMs, this.sparse = false});
 
   /// Fixes more than 1.5 s apart on average.
   final bool sparse;
@@ -46,29 +41,26 @@ class HsMove {
 
 double _metres(HsFix a, HsFix b) {
   const r = 6371000.0, d = math.pi / 180;
-  final x = (b.lng - a.lng) * d * math.cos((a.lat + b.lat) * d / 2),
-      y = (b.lat - a.lat) * d;
+  final x = (b.lng - a.lng) * d * math.cos((a.lat + b.lat) * d / 2), y = (b.lat - a.lat) * d;
   return math.sqrt(x * x + y * y) * r;
 }
 
 HsFix _mean(List<HsFix> f) => (
-  ms: f.fold(0, (a, b) => a + b.ms) ~/ f.length,
-  lat: f.fold(0.0, (a, b) => a + b.lat) / f.length,
-  lng: f.fold(0.0, (a, b) => a + b.lng) / f.length,
-  // Of the fixes that say; a missing figure is not a perfect one.
-  accuracy: f.every((x) => x.accuracy == null)
-      ? null
-      : f.fold(0.0, (a, b) => a + (b.accuracy ?? 0)) /
-            f.where((x) => x.accuracy != null).length,
-);
+      ms: f.fold(0, (a, b) => a + b.ms) ~/ f.length,
+      lat: f.fold(0.0, (a, b) => a + b.lat) / f.length,
+      lng: f.fold(0.0, (a, b) => a + b.lng) / f.length,
+      // Of the fixes that say; a missing figure is not a perfect one.
+      accuracy: f.every((x) => x.accuracy == null)
+          ? null
+          : f.fold(0.0, (a, b) => a + (b.accuracy ?? 0)) / f.where((x) => x.accuracy != null).length,
+    );
 
 /// Unbroken stretches of the window, at most one fix a second.
 List<List<HsFix>> _stretches(Iterable<HsFix> fixes, int fromMs, int toMs) {
   final seconds = <HsFix>[];
   var second = <HsFix>[];
   for (final f in fixes) {
-    if (f.ms < fromMs || f.ms >= toMs || (f.accuracy ?? 0) > _maxErrorM)
-      continue;
+    if (f.ms < fromMs || f.ms >= toMs || (f.accuracy ?? 0) > _maxErrorM) continue;
     if (second.isNotEmpty && f.ms ~/ 1000 != second.first.ms ~/ 1000) {
       seconds.add(_mean(second));
       second = [];
@@ -79,9 +71,7 @@ List<List<HsFix>> _stretches(Iterable<HsFix> fixes, int fromMs, int toMs) {
   final out = <List<HsFix>>[];
   for (final f in seconds) {
     final a = out.isEmpty ? null : out.last.last;
-    if (a == null ||
-        f.ms - a.ms > _gapMs ||
-        _metres(a, f) / ((f.ms - a.ms) / 1000) > _maxMps) {
+    if (a == null || f.ms - a.ms > _gapMs || _metres(a, f) / ((f.ms - a.ms) / 1000) > _maxMps) {
       out.add([f]);
     } else {
       out.last.add(f);
@@ -123,10 +113,9 @@ HsMove hsMove(Iterable<HsFix> fixes, {int fromMs = 0, int toMs = 1 << 62}) {
     }
   }
   return HsMove(
-    metres: metres,
-    sprints: sprints,
-    topMps: top,
-    coveredMs: covered,
-    sparse: steps > 0 && covered / steps > 1500,
-  );
+      metres: metres,
+      sprints: sprints,
+      topMps: top,
+      coveredMs: covered,
+      sparse: steps > 0 && covered / steps > 1500);
 }

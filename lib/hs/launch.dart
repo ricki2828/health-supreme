@@ -8,10 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 /// Installed builds first; the last one is what the store page is for. Each
 /// must also be listed under `<queries>` in the manifest.
 const List<String> kHsRunPackages = ['app.runsolo.dogfood', 'app.runsupreme'];
-const List<String> kHsGymPackages = [
-  'app.gymsupreme.dogfood',
-  'app.gymsupreme',
-];
+const List<String> kHsGymPackages = ['app.gymsupreme.dogfood', 'app.gymsupreme'];
 
 abstract class HsLauncher {
   /// False when [package] is not installed.

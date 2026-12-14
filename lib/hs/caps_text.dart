@@ -9,14 +9,7 @@ import '../hs_flags.dart';
 /// builds, like the other Ledger cuts). A screen reader hears it as written, so
 /// short words are not spelled out.
 class CapsText extends StatelessWidget {
-  const CapsText(
-    this.text, {
-    super.key,
-    this.style,
-    this.textAlign,
-    this.maxLines,
-    this.overflow,
-  });
+  const CapsText(this.text, {super.key, this.style, this.textAlign, this.maxLines, this.overflow});
   final String text;
   final TextStyle? style;
   final TextAlign? textAlign;
@@ -25,11 +18,11 @@ class CapsText extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) => Text(
-    kHsDarkOnly ? text.toUpperCase() : text,
-    semanticsLabel: kHsDarkOnly ? text : null,
-    style: style,
-    textAlign: textAlign,
-    maxLines: maxLines,
-    overflow: overflow,
-  );
+        kHsDarkOnly ? text.toUpperCase() : text,
+        semanticsLabel: kHsDarkOnly ? text : null,
+        style: style,
+        textAlign: textAlign,
+        maxLines: maxLines,
+        overflow: overflow,
+      );
 }

@@ -18,24 +18,10 @@ String hsUuid4() {
 }
 
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /// "Sun 22 Nov".
-String hsShortDay(DateTime d) =>
-    '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
+String hsShortDay(DateTime d) => '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
 
 enum HsFrom { run, gym, slot, manual, strapAuto, strap, watch }
 
@@ -78,8 +64,7 @@ const _from = {
 };
 
 HsSession? _session(Map j, {String? source, bool pending = false}) {
-  final start = DateTime.tryParse('${j['start']}'),
-      end = DateTime.tryParse('${j['end']}');
+  final start = DateTime.tryParse('${j['start']}'), end = DateTime.tryParse('${j['end']}');
   if (start == null || end == null || !end.isAfter(start)) return null;
   final from = _from[source ?? j['source']];
   final strain = j['strain'], hr = j['avg_hr'];
@@ -107,8 +92,7 @@ List<HsSession>? hsParseActivities(Object? j) {
 }
 
 /// A queued `POST /v1/overlay/activities` body.
-HsSession? hsPendingSession(Map<String, Object?> body) =>
-    _session(body, pending: true);
+HsSession? hsPendingSession(Map<String, Object?> body) => _session(body, pending: true);
 
 String hsKindOf(String edgeType) {
   final t = edgeType.toLowerCase();
@@ -116,18 +100,15 @@ String hsKindOf(String edgeType) {
   if (t.contains('padel')) return 'padel';
   if (t.contains('run')) return 'run';
   if (t.contains('walk') || t.contains('hik')) return 'walk';
-  if (t.contains('cycl') || t.contains('bik') || t.contains('ride'))
-    return 'cycle';
-  if (t.contains('strength') || t.contains('weight') || t.contains('lift'))
-    return 'gym';
+  if (t.contains('cycl') || t.contains('bik') || t.contains('ride')) return 'cycle';
+  if (t.contains('strength') || t.contains('weight') || t.contains('lift')) return 'gym';
   return 'other';
 }
 
 /// One finished row of Edge's `sessions` table.
 HsSession? hsStrapSession(Map<String, dynamic> row) {
   final start = row['start_ts'], end = row['end_ts'];
-  if (row['status'] != 'done' || start is! int || end is! int || end <= start)
-    return null;
+  if (row['status'] != 'done' || start is! int || end is! int || end <= start) return null;
   final strain = row['strain'];
   return HsSession(
     start: DateTime.fromMillisecondsSinceEpoch(start * 1000),
@@ -189,9 +170,7 @@ List<HsSession> hsMergeTimeline({
     var covered = Duration.zero;
     for (final s in out) {
       if (!s.overlaps(w)) continue;
-      covered += (s.end.isBefore(w.end) ? s.end : w.end).difference(
-        s.start.isAfter(w.start) ? s.start : w.start,
-      );
+      covered += (s.end.isBefore(w.end) ? s.end : w.end).difference(s.start.isAfter(w.start) ? s.start : w.start);
     }
     if (covered * 2 < w.length) out.add(w);
   }

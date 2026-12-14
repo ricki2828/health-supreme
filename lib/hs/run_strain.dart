@@ -24,10 +24,7 @@ const double _kWhole = 0.98;
 /// Below this cover a measured figure keeps its `~`.
 const double _kUnmarked = 0.95;
 
-Future<List<HsRecorded>> hsMeasuredRecorded(
-  List<HsRecorded> sessions,
-  HsWindowScorer? score,
-) async {
+Future<List<HsRecorded>> hsMeasuredRecorded(List<HsRecorded> sessions, HsWindowScorer? score) async {
   final measured = await _measure([
     for (final s in sessions)
       if (s.app == 'run') (start: s.start, end: s.end),
@@ -47,10 +44,7 @@ Future<List<HsRecorded>> hsMeasuredRecorded(
   ];
 }
 
-Future<List<HsSession>> hsMeasuredTimeline(
-  List<HsSession> sessions,
-  HsWindowScorer? score,
-) async {
+Future<List<HsSession>> hsMeasuredTimeline(List<HsSession> sessions, HsWindowScorer? score) async {
   int sec(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
   String key(HsSession s) => '${sec(s.start)}-${sec(s.end)}';
   bool isRun(HsSession s) => s.from == HsFrom.run;
@@ -83,20 +77,14 @@ typedef _Measured = ({double strain, bool estimated});
 /// Window to strain. Kept as `{s: strain or null, c: cover, f: final}`: the raw
 /// heart rate is pruned after a few days. A figure is scored again while the
 /// strap may still be syncing the window (under 98% cover and nothing later).
-Future<Map<String, _Measured>> _measure(
-  List<HsSpan> runs,
-  HsWindowScorer? score,
-) async {
+Future<Map<String, _Measured>> _measure(List<HsSpan> runs, HsWindowScorer? score) async {
   if (runs.isEmpty) return const {};
   try {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final saved = <String, Map<String, Object?>>{
-      for (final e in (jsonDecode(
-        prefs.getString(kHsRunStrainPref) ?? '{}',
-      ) as Map).entries)
-        if (e.value is Map)
-          '${e.key}': Map<String, Object?>.from(e.value as Map),
+      for (final e in (jsonDecode(prefs.getString(kHsRunStrainPref) ?? '{}') as Map).entries)
+        if (e.value is Map) '${e.key}': Map<String, Object?>.from(e.value as Map),
     };
     var changed = false;
     for (final r in runs) {
@@ -125,9 +113,7 @@ Future<Map<String, _Measured>> _measure(
     if (changed) {
       // The lists look back 31 days.
       final oldest = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 32 * 86400;
-      saved.removeWhere(
-        (k, _) => (int.tryParse(k.split('-').first) ?? 0) < oldest,
-      );
+      saved.removeWhere((k, _) => (int.tryParse(k.split('-').first) ?? 0) < oldest);
       await prefs.setString(kHsRunStrainPref, jsonEncode(saved));
     }
     return {

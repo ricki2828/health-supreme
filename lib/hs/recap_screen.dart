@@ -53,8 +53,7 @@ Future<HsRecapData> hsLoadRecap(BuildContext context) async {
         );
     await model.load(takeRefused: false);
     final sessions = [
-      for (final s in model.sessions)
-        hsRecapSession(s, model.localRow(s), model.watchRows),
+      for (final s in model.sessions) hsRecapSession(s, model.localRow(s), model.watchRows),
     ];
     return (
       recap: hsRecapOf(

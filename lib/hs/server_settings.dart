@@ -25,32 +25,28 @@ class HsServerGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) => ValueListenableBuilder(
-    valueListenable: HsOverlayHost.instance,
-    builder: (c, instance, _) {
-      final h = host ?? instance;
-      if (h == null) return const SizedBox.shrink();
-      return ListenableBuilder(
-        listenable: Listenable.merge([h, h.controller]),
-        builder: (c, _) => !h.loaded
-            ? const SizedBox.shrink()
-            : settingsGroup(c, 'Your server', [
-                SetRow(
-                  LucideIcons.cloud,
-                  C.indigo,
-                  'Health Age and check-in',
-                  value: !h.linked
-                      ? 'Not linked'
-                      : h.backfillNights > 0
-                      ? 'Nights to send'
-                      : h.controller.visible
-                      ? 'Linked'
-                      : 'Off',
-                  onTap: () => goto(c, HsServerScreen(host: h)),
-                ),
-              ]),
+        valueListenable: HsOverlayHost.instance,
+        builder: (c, instance, _) {
+          final h = host ?? instance;
+          if (h == null) return const SizedBox.shrink();
+          return ListenableBuilder(
+            listenable: Listenable.merge([h, h.controller]),
+            builder: (c, _) => !h.loaded
+                ? const SizedBox.shrink()
+                : settingsGroup(c, 'Your server', [
+                    SetRow(LucideIcons.cloud, C.indigo, 'Health Age and check-in',
+                        value: !h.linked
+                            ? 'Not linked'
+                            : h.backfillNights > 0
+                                ? 'Nights to send'
+                                : h.controller.visible
+                                    ? 'Linked'
+                                    : 'Off',
+                        onTap: () => goto(c, HsServerScreen(host: h))),
+                  ]),
+          );
+        },
       );
-    },
-  );
 }
 
 class HsServerScreen extends StatefulWidget {
@@ -64,8 +60,7 @@ class HsServerScreen extends StatefulWidget {
   State<HsServerScreen> createState() => _HsServerScreenState();
 }
 
-class _HsServerScreenState extends State<HsServerScreen>
-    with WidgetsBindingObserver {
+class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObserver {
   final _code = TextEditingController();
 
   @override
@@ -91,8 +86,7 @@ class _HsServerScreenState extends State<HsServerScreen>
     await h.startLink();
     final e = h.enrolment;
     if (e == null) return;
-    await (widget.open ??
-        (u) => launchUrl(u, mode: LaunchMode.externalApplication))(e.link);
+    await (widget.open ?? (u) => launchUrl(u, mode: LaunchMode.externalApplication))(e.link);
   }
 
   Future<void> _confirmOff(BuildContext c, HsOverlayHost h) async {
@@ -102,26 +96,17 @@ class _HsServerScreenState extends State<HsServerScreen>
         title: dialogTitle(d, Text('Switch off?')),
         scrollable: true,
         content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Removes what only this app sent to your server. '
-              'Check-in answers and Health Age stay: Run Supreme shares them.',
-            ),
-            SizedBox(height: 12),
-            Text(kHsLinkKept),
-          ],
-        ),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Removes what only this app sent to your server. '
+                  'Check-in answers and Health Age stay: Run Supreme shares them.'),
+              SizedBox(height: 12),
+              Text(kHsLinkKept),
+            ]),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Keep on'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Switch off'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Keep on')),
+          TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Switch off')),
         ],
       ),
     );
@@ -141,10 +126,7 @@ class _HsServerScreenState extends State<HsServerScreen>
           return ListView(
             padding: const EdgeInsets.all(S.x4),
             children: [
-              if (on && h.backfillNights > 0) ...[
-                _backfillCard(h, t),
-                const SizedBox(height: S.x3),
-              ],
+              if (on && h.backfillNights > 0) ...[_backfillCard(h, t), const SizedBox(height: S.x3)],
               if (!on)
                 _linkCard(h, t)
               else ...[
@@ -153,24 +135,19 @@ class _HsServerScreenState extends State<HsServerScreen>
                     t,
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        'Send workouts',
-                        style: t.label.copyWith(color: t.ink),
-                      ),
+                      title: Text('Send workouts', style: t.label.copyWith(color: t.ink)),
                       value: w.enabled,
                       activeThumbColor: t.accent,
                       onChanged: h.setSendWorkouts,
                     ),
                   ),
-                if (h.problem != null)
-                  Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
+                if (h.problem != null) Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
                 const SizedBox(height: S.x3),
                 FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: t.surfaceSunken,
-                    foregroundColor: t.habitBad,
-                    minimumSize: const Size.fromHeight(48),
-                  ),
+                      backgroundColor: t.surfaceSunken,
+                      foregroundColor: t.habitBad,
+                      minimumSize: const Size.fromHeight(48)),
                   onPressed: h.busy ? null : () => _confirmOff(c, h),
                   child: const CapsText('Switch off'),
                 ),
@@ -178,16 +155,11 @@ class _HsServerScreenState extends State<HsServerScreen>
               const SizedBox(height: S.x5),
               Text('Gym sessions arrive with Gym 0.5.', style: t.label),
               const SizedBox(height: S.x2),
-              Text(
-                'Watch workouts appear once workout import is allowed (Workouts screen, refresh).',
-                style: t.label,
-              ),
+              Text('Watch workouts appear once workout import is allowed (Workouts screen, refresh).',
+                  style: t.label),
               if (!h.linked) ...[
                 const SizedBox(height: S.x2),
-                Text(
-                  'Link your server to add or confirm sessions.',
-                  style: t.label,
-                ),
+                Text('Link your server to add or confirm sessions.', style: t.label),
               ],
             ],
           );
@@ -197,15 +169,11 @@ class _HsServerScreenState extends State<HsServerScreen>
   }
 
   Widget _card(OverlayTheme t, Widget child) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(S.x4),
-    decoration: BoxDecoration(
-      color: t.surface,
-      borderRadius: R.rLg,
-      boxShadow: P.of(context).cardEdge,
-    ),
-    child: Material(type: MaterialType.transparency, child: child),
-  );
+        width: double.infinity,
+        padding: const EdgeInsets.all(S.x4),
+        decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg, boxShadow: P.of(context).cardEdge),
+        child: Material(type: MaterialType.transparency, child: child),
+      );
 
   /// Asked once per link. Nothing earlier is sent without "Send".
   Widget _backfillCard(HsOverlayHost h, OverlayTheme t) {
@@ -226,10 +194,7 @@ class _HsServerScreenState extends State<HsServerScreen>
             children: [
               FilledButton(
                 autofocus: true,
-                style: FilledButton.styleFrom(
-                  backgroundColor: t.accent,
-                  foregroundColor: t.onAccent,
-                ),
+                style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: t.onAccent),
                 onPressed: h.busy ? null : () => h.answerBackfill(send: true),
                 child: const CapsText('Send'),
               ),
@@ -246,51 +211,44 @@ class _HsServerScreenState extends State<HsServerScreen>
   }
 
   Widget _linkCard(HsOverlayHost h, OverlayTheme t) => _card(
-    t,
-    Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Health Age and daily check-in', style: t.title),
-        const SizedBox(height: S.x2),
-        Text(
-          'Links to your own server through Telegram. Once linked it gets '
-          'your nights, workouts you record or accept, and activities you add.',
-          style: t.label,
+        t,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Health Age and daily check-in', style: t.title),
+            const SizedBox(height: S.x2),
+            Text(
+                'Links to your own server through Telegram. Once linked it gets '
+                'your nights, workouts you record or accept, and activities you add.',
+                style: t.label),
+            if (h.problem != null) ...[
+              const SizedBox(height: S.x2),
+              Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
+            ],
+            const SizedBox(height: S.x3),
+            if (h.enrolment != null) ...[
+              TextField(
+                controller: _code,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Code from Telegram'),
+              ),
+              const SizedBox(height: S.x2),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: t.onAccent),
+                onPressed: h.busy ? null : () => h.confirm(_code.text),
+                child: const CapsText('Confirm code'),
+              ),
+              TextButton(
+                onPressed: h.busy ? null : () => _link(h),
+                child: const Text('Start again'),
+              ),
+            ] else
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: t.onAccent),
+                onPressed: h.busy ? null : (h.linked ? h.retryOn : () => _link(h)),
+                child: CapsText(h.linked ? 'Turn on' : 'Link'),
+              ),
+          ],
         ),
-        if (h.problem != null) ...[
-          const SizedBox(height: S.x2),
-          Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
-        ],
-        const SizedBox(height: S.x3),
-        if (h.enrolment != null) ...[
-          TextField(
-            controller: _code,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Code from Telegram'),
-          ),
-          const SizedBox(height: S.x2),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: t.accent,
-              foregroundColor: t.onAccent,
-            ),
-            onPressed: h.busy ? null : () => h.confirm(_code.text),
-            child: const CapsText('Confirm code'),
-          ),
-          TextButton(
-            onPressed: h.busy ? null : () => _link(h),
-            child: const Text('Start again'),
-          ),
-        ] else
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: t.accent,
-              foregroundColor: t.onAccent,
-            ),
-            onPressed: h.busy ? null : (h.linked ? h.retryOn : () => _link(h)),
-            child: CapsText(h.linked ? 'Turn on' : 'Link'),
-          ),
-      ],
-    ),
-  );
+      );
 }
