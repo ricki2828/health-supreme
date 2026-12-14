@@ -1604,8 +1604,11 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
       final window = _userWindowEmpty(_d?.night ?? const <String, dynamic>{}, l);
       final msg = failed ??
           window ??
-          l?.sleepDetailReanalyseFailed ??
-          _kReanalyseFailed;
+          // "Your data" is another page in this build: no directions here, the
+          // Sleep page offers Try again.
+          (kHsDarkOnly
+              ? kSleepNotReworked
+              : l?.sleepDetailReanalyseFailed ?? _kReanalyseFailed);
       setState(() => _overrideFailed = msg);
       // The Sleep page says it shorter; its Try again runs the re-analysis.
       sleepCorrectionFailures.fail(
