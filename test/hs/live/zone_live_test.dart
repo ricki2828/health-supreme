@@ -550,7 +550,7 @@ void main() {
           expect(find.text('$hr'), findsOneWidget, reason: why);
           expect(find.textContaining('ZONE $z'), findsOneWidget, reason: why);
           expect(railFilled(z!), findsOneWidget, reason: why);
-          expect(_bg(t), kHsZoneColors[z! - 1], reason: why);
+          expect(_bg(t), kHsZoneColors[z - 1], reason: why);
           expect(find.text('No heart rate yet'), findsNothing, reason: why);
         }
       }
@@ -621,11 +621,15 @@ void main() {
           feed = fed(null, null);
           await open(t, scale, locale: Locale(tag));
           await advance(t, 1);
-          // Every tappable thing on the screen, by position.
+          // Everything that answers a tap, by position. A plain card is a
+          // Pressable with no onTap: the "No heart rate yet" one below the
+          // buttons goes away when a reading arrives.
           List<double> tops() => [
             for (final e in find.byType(Pressable).evaluate())
-              (e.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
+              if ((e.widget as Pressable).onTap != null)
+                (e.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
           ];
+          expect(tops().length, greaterThan(2));
           List<double>? first;
           for (final r in [null, 98, 163, 188]) {
             feed = r == null ? fed(null, null) : fed(r, r < 100 ? 1 : 5);
