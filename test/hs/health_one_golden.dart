@@ -306,7 +306,7 @@ void main() {
         await t.pump();
         await t.pump(const Duration(milliseconds: 400));
         expect(ci('Add a result'), findsOneWidget);
-        expect(find.text('Lab results'), findsWidgets);
+        expect(ci('Lab results'), findsWidgets);
       });
     });
 
