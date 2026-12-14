@@ -526,6 +526,7 @@ void main() {
     testWidgets('the shell bar resumes it on the strength screen and it can '
         'be finished', (t) async {
       tolerateKnownNextOverflows();
+      final semantics = t.ensureSemantics();
       final app = await pumpLiveGuideApp(t, home: const AppMainShell());
       final state = app.state;
       // The row an older build left behind: live, ten minutes old.
@@ -557,6 +558,7 @@ void main() {
       expect(state.activeWorkout, isNull);
       final live = await t.runAsync(() => LocalDb.liveSessions());
       expect(live, isEmpty, reason: 'finished, not left open');
+      semantics.dispose();
     });
   });
 }
