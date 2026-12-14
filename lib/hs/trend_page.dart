@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import '../hs_flags.dart';
 import '../l10n/date_text.dart' show dateCodeOf, localizedDate;
 import '../theme/supreme_theme.dart';
+import '../ui2/revision.dart';
 import '../ui2/screens/home_screen.dart' show go, repoOf;
 import '../ui2/screens/metric_detail.dart'
     show MetricData, MetricDetail, specOf;
@@ -22,11 +23,10 @@ import 'today_usual_view.dart' show HsUsualKey;
 import 'trend_chart.dart';
 import 'trend_measure.dart';
 import 'trend_rule.dart';
+import 'trend_segments.dart';
 
 /// The read behind the page, by measure key. Tests and goldens pass their own.
 typedef HsTrendLoader = Future<MetricData> Function(String key);
-
-const Color _locked = Color(0xFF767A84);
 
 BoxDecoration _card(P p) => BoxDecoration(
   color: p.card,
@@ -41,12 +41,19 @@ class HsTrendPage extends StatefulWidget {
     super.key,
     this.metricKey = 'hrv',
     this.data,
+    this.seed,
     this.loader,
     this.onTick,
   });
 
   final String metricKey;
+
+  /// Fixed nights (tests, goldens): shown as given, never re-read.
   final Map<String, MetricData>? data;
+
+  /// Nights already read (the list hands its own over): shown at once, then
+  /// re-read when a new sync lands or the day turns, like any live page.
+  final Map<String, MetricData>? seed;
   final HsTrendLoader? loader;
   final VoidCallback? onTick;
 
@@ -54,7 +61,7 @@ class HsTrendPage extends StatefulWidget {
   State<HsTrendPage> createState() => _HsTrendPageState();
 }
 
-class _HsTrendPageState extends State<HsTrendPage> {
+class _HsTrendPageState extends State<HsTrendPage> with RevisionReload {
   late String _key = kHsTrendKeys.contains(widget.metricKey)
       ? widget.metricKey
       : 'hrv';
@@ -64,34 +71,80 @@ class _HsTrendPageState extends State<HsTrendPage> {
   int? _pick;
   String? _msg;
 
+  final Map<String, GlobalKey> _pillKeys = {
+    for (final k in kHsTrendKeys) k: GlobalKey(),
+  };
+
+  /// The calendar day this page's reading was worked out for.
+  late int _day = _dayNow();
+
+  static int _dayNow() {
+    final n = pc.clock.now();
+    return n.year * 10000 + n.month * 100 + n.day;
+  }
+
+  @override
+  bool get revisionReloads => widget.data == null;
+
   @override
   void initState() {
     super.initState();
+    _data.addAll(widget.seed ?? const {});
     _data.addAll(widget.data ?? const {});
-    WidgetsBinding.instance.addPostFrameCallback((_) => _ensure(_key));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _ensure(_key);
+      _showPill();
+    });
   }
 
-  Future<void> _ensure(String key) async {
+  /// Keep the selected pill whole on screen (Recovery and Breathing sit past
+  /// the right edge when the row opens at its start).
+  void _showPill() {
+    final ctx = _pillKeys[_key]?.currentContext;
+    if (ctx != null && ctx.mounted) {
+      Scrollable.ensureVisible(ctx, alignment: .5, duration: Duration.zero);
+    }
+  }
+
+  /// A new sync, or the day turned: read again. The page on screen stays until
+  /// the new read lands, and the other measures are read when their pill is on.
+  @override
+  void reload() {
+    _day = _dayNow();
+    _data.removeWhere((k, _) => k != _key);
+    _failed.clear();
+    _load(_key);
+  }
+
+  void _ensure(String key) {
     if (!mounted || _data.containsKey(key) || _loading.contains(key)) return;
+    _load(key);
+  }
+
+  Future<void> _load(String key) async {
     final loader = widget.loader;
     final repo = loader == null ? repoOf(context) : null;
     if (loader == null && repo == null) {
       setState(() => _data[key] = const MetricData());
       return;
     }
-    setState(() => _loading.add(key));
+    final token = beginRead(key);
+    setState(() {
+      _failed.remove(key);
+      _loading.add(key);
+    });
     try {
       final d = loader != null
           ? await loader(key)
           : await MetricData.load(repo!, key);
-      if (mounted) {
+      if (stillNewest(key, token)) {
         setState(() {
           _data[key] = d;
           _loading.remove(key);
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (stillNewest(key, token)) {
         setState(() {
           _failed.add(key);
           _loading.remove(key);
@@ -108,6 +161,7 @@ class _HsTrendPageState extends State<HsTrendPage> {
       _msg = null;
     });
     _ensure(key);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showPill());
   }
 
   @override
@@ -115,6 +169,16 @@ class _HsTrendPageState extends State<HsTrendPage> {
     final p = P.of(c);
     final m = HsMeasure.of(_key);
     final d = _data[_key];
+    if (_dayNow() != _day) {
+      // Open across midnight: the nights move one place along. Re-read live
+      // pages; fixed ones just re-work the view for the new day.
+      _day = _dayNow();
+      if (revisionReloads) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) reload();
+        });
+      }
+    }
     return Scaffold(
       appBar: AppBar(title: const CapsText('Trends')),
       body: ListView(
@@ -123,20 +187,69 @@ class _HsTrendPageState extends State<HsTrendPage> {
           _pills(p),
           const SizedBox(height: S.x3),
           if (_failed.contains(_key))
-            _note(p, 'Couldn’t load ${m.name}.')
+            ..._noData(c, p, m, 'Couldn’t load ${m.name}.', retry: true)
           else if (d == null)
             const Padding(
               padding: EdgeInsets.only(top: S.x8),
               child: Center(child: CircularProgressIndicator()),
             )
           else if (d.series.isEmpty)
-            _note(p, 'No ${m.name} yet. It appears after your first night.')
+            ..._noData(
+              c,
+              p,
+              m,
+              'No ${m.name} yet. It appears after your first night.',
+            )
           else
             ..._body(c, p, m, d),
         ],
       ),
     );
   }
+
+  /// No nights to draw (none yet, or the read failed): the note, a way to try
+  /// again when it failed, and the links that do not need a series.
+  List<Widget> _noData(
+    BuildContext c,
+    P p,
+    HsMeasure m,
+    String text, {
+    bool retry = false,
+  }) => [
+    _note(p, text),
+    if (retry)
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          onPressed: () => _load(m.key),
+          child: const Text('Try again'),
+        ),
+      ),
+    const SizedBox(height: S.x3),
+    ..._detailLinks(c, p, m),
+    Container(
+      padding: const EdgeInsets.symmetric(horizontal: S.x4),
+      decoration: _card(p),
+      child: _row(
+        p,
+        'All the detail',
+        null,
+        onTap: () => go(c, MetricDetail(m.key)),
+      ),
+    ),
+  ];
+
+  /// The one extra link a measure has under its number.
+  List<Widget> _detailLinks(BuildContext c, P p, HsMeasure m) => [
+    if (m.key == 'readiness')
+      _linkCard(
+        p,
+        'What made up last night’s score',
+        () => go(c, const ReadinessDetail()),
+      ),
+    if (m.key == 'sleep')
+      _linkCard(p, 'Last night’s sleep', () => go(c, const SleepDetail())),
+  ];
 
   Widget _note(P p, String text) => Container(
     padding: const EdgeInsets.all(S.x5),
@@ -150,6 +263,7 @@ class _HsTrendPageState extends State<HsTrendPage> {
       children: [
         for (final k in kHsTrendKeys) ...[
           Semantics(
+            key: _pillKeys[k],
             button: true,
             selected: k == _key,
             label: HsMeasure.of(k).name,
@@ -187,16 +301,19 @@ class _HsTrendPageState extends State<HsTrendPage> {
   MetricData? _memoData;
   String? _memoKey;
   int _memoDays = -1;
+  int _memoDay = -1;
 
   HsTrendView _viewOf(HsMeasure m, MetricData d, int days) {
     if (_memo == null ||
         !identical(_memoData, d) ||
         _memoKey != m.key ||
-        _memoDays != days) {
+        _memoDays != days ||
+        _memoDay != _day) {
       _memo = HsTrendView(m, d, days);
       _memoData = d;
       _memoKey = m.key;
       _memoDays = days;
+      _memoDay = _day;
     }
     return _memo!;
   }
@@ -215,19 +332,25 @@ class _HsTrendPageState extends State<HsTrendPage> {
     final r = v.readings[sel];
     return [
       _hero(c, v, r, sel),
-      if (m.key == 'readiness')
-        _linkCard(
-          p,
-          'What made up last night’s score',
-          () => go(c, const ReadinessDetail()),
-        ),
-      if (m.key == 'sleep')
-        _linkCard(p, 'Last night’s sleep', () => go(c, const SleepDetail())),
-      _segments(p, ranges, ri, span),
+      ..._detailLinks(c, p, m),
+      HsRangeSegments(
+        ranges: ranges,
+        on: ri,
+        span: span,
+        onOpen: (i) => setState(() {
+          _range = i;
+          _pick = null;
+          _msg = null;
+        }),
+        onLocked: (t) => setState(() => _msg = t),
+      ),
       if (_msg != null)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, S.x3),
-          child: Text(_msg!, style: F.cap.copyWith(color: p.ink2)),
+        Semantics(
+          liveRegion: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, S.x3),
+            child: Text(_msg!, style: F.cap.copyWith(color: p.ink2)),
+          ),
         ),
       _against(p, v),
       _facts(c, p, v),
@@ -259,9 +382,11 @@ class _HsTrendPageState extends State<HsTrendPage> {
           'It needs $kTrendHeadlineMin nights in the last $kTrendHeadlineNights.';
     } else if (u == null) {
       verdict = 'BUILDING YOUR USUAL';
-      say =
-          'Your usual appears after $kHsUsualAppearsAfter nights. '
-          '${v.recordedAll} so far.';
+      final pr = v.progressAt(sel);
+      say = pr.fresh
+          ? 'Your usual appears after $kHsUsualAppearsAfter nights. '
+                '${pr.soFar} so far.'
+          : 'Not enough nights before this one for a usual.';
     } else {
       final range = '${m.format(u.lo)} to ${m.format(u.hi)}';
       switch (r.side!) {
@@ -335,6 +460,10 @@ class _HsTrendPageState extends State<HsTrendPage> {
             onTick: widget.onTick,
             yLabel: m.axis,
             xLabel: (i) => _dateOf(c, v.days - 1 - i),
+            readingLabel: (i) => v.line[i] == null
+                ? ''
+                : '${_dateOf(c, v.days - 1 - i)}, '
+                      '${m.withUnit(v.line[i]!)} average',
             onSelect: (i) => setState(() => _pick = i),
           ),
         ],
@@ -347,60 +476,6 @@ class _HsTrendPageState extends State<HsTrendPage> {
     padding: const EdgeInsets.symmetric(horizontal: S.x4),
     decoration: _card(p),
     child: _row(p, label, null, onTap: onTap),
-  );
-
-  Widget _segments(P p, List<HsRange> ranges, int on, int span) => Container(
-    margin: const EdgeInsets.only(bottom: S.x3),
-    padding: const EdgeInsets.all(3),
-    decoration: BoxDecoration(
-      color: p.card2,
-      borderRadius: BorderRadius.circular(999),
-    ),
-    child: Row(
-      children: [
-        for (var i = 0; i < ranges.length; i++)
-          Expanded(
-            child: Semantics(
-              button: true,
-              selected: i == on,
-              enabled: ranges[i].open,
-              label: ranges[i].label,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() {
-                  if (ranges[i].open) {
-                    _range = i;
-                    _pick = null;
-                    _msg = null;
-                  } else {
-                    _msg = hsLockedText(ranges[i], span);
-                  }
-                }),
-                child: Container(
-                  alignment: Alignment.center,
-                  constraints: const BoxConstraints(minHeight: S.tap),
-                  decoration: i == on
-                      ? BoxDecoration(
-                          color: p.card,
-                          borderRadius: BorderRadius.circular(999),
-                        )
-                      : null,
-                  child: Text(
-                    ranges[i].label,
-                    style: F.cap.copyWith(
-                      fontSize: 13,
-                      fontWeight: ranges[i].open
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                      color: ranges[i].open ? p.ink : _locked,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
   );
 
   /// This week against the one before and against your usual, as bars.
@@ -532,6 +607,7 @@ class _HsTrendPageState extends State<HsTrendPage> {
     VoidCallback? onTap,
   }) {
     final row = Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
       constraints: const BoxConstraints(minHeight: S.tap + 8),
       decoration: rule
           ? BoxDecoration(

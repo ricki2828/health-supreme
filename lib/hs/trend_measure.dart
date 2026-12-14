@@ -136,9 +136,13 @@ List<HsRange> hsRangesFor(int span) => [
 int hsDefaultRange(List<HsRange> r) => r[1].open ? 1 : 0;
 
 /// Why a closed range is closed, in one line.
-String hsLockedText(HsRange r, int span) => r.days == 0
-    ? 'ALL opens after 7 nights. You have $span.'
-    : '${r.label} opens after ${r.days} nights. You have $span.';
+///
+/// The history is counted in calendar days from the first record, so it says
+/// "days of history". ALL opens past a week, so at 8 days.
+String hsLockedText(HsRange r, int span) {
+  final need = r.days == 0 ? 8 : r.days;
+  return '${r.label} opens at $need days of history. You have $span.';
+}
 
 /// One measure over one range, worked out once.
 class HsTrendView {
@@ -147,7 +151,11 @@ class HsTrendView {
       full = denseDays(d.series, _fullLength(d, days)) {
     final from = full.length - days;
     raw = full.sublist(from);
-    readings = trendReadings(full, from: from);
+    readings = trendReadings(
+      full,
+      from: from,
+      minMove: trendMinMoveFor(measure.key),
+    );
     line = [for (final r in readings) r.headline];
     bands = [for (final r in readings) r.usual];
   }
@@ -176,6 +184,11 @@ class HsTrendView {
 
   /// Last night's own reading, or null when there is none.
   double? get lastNight => raw.last;
+
+  /// Where the usual stands at slot [sel] of the range: nights recorded so
+  /// far, and whether this is a new history rather than a long gap.
+  ({int soFar, bool fresh}) progressAt(int sel) =>
+      trendUsualProgress(full, full.length - days + sel);
 
   bool? get good => trendGood(now.side, measure.key);
 }

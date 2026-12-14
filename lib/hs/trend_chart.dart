@@ -53,6 +53,26 @@ int? hsSnapSlot(
   return null;
 }
 
+/// The stretches of slots that have a usual, each as the slot indexes to
+/// draw. A slot with none ends the stretch. Past 180 days one slot in 14 is
+/// drawn (counting back from today), and a stretch is still ended by any slot
+/// with none between two drawn ones.
+List<List<int>> hsBandRuns(List<TrendBand?> bands) {
+  final days = bands.length;
+  final runs = <List<int>>[];
+  var cur = <int>[];
+  for (var i = 0; i < days; i++) {
+    if (bands[i] == null) {
+      if (cur.isNotEmpty) runs.add(cur);
+      cur = <int>[];
+      continue;
+    }
+    if (days <= 180 || (days - 1 - i) % 14 == 0) cur.add(i);
+  }
+  if (cur.isNotEmpty) runs.add(cur);
+  return runs;
+}
+
 /// Does moving the cursor from [prev] to [next] earn a haptic tick? One tick
 /// per move that crosses a data point whose value differs; none when the
 /// value under the cursor is unchanged.
@@ -82,6 +102,7 @@ class HsTrendChart extends StatelessWidget {
     this.onTick,
     this.yLabel,
     this.xLabel,
+    this.readingLabel,
     this.compact = false,
     this.height = 210,
   });
@@ -108,6 +129,9 @@ class HsTrendChart extends StatelessWidget {
   final String Function(double)? yLabel;
   final String Function(int slot)? xLabel;
 
+  /// What a screen reader says for a night: its date and reading.
+  final String Function(int slot)? readingLabel;
+
   /// The list's strip: no axis, no labels, no cursor, not draggable.
   final bool compact;
   final double height;
@@ -122,6 +146,15 @@ class HsTrendChart extends StatelessWidget {
       }
       onSelect?.call(i);
     }
+  }
+
+  /// The next night with a reading, [dir] steps from the cursor, or null.
+  int? _step(int dir) {
+    final from = selected ?? line.length - 1;
+    for (var i = from + dir; i >= 0 && i < line.length; i += dir) {
+      if (line[i] != null) return i;
+    }
+    return null;
   }
 
   @override
@@ -162,13 +195,36 @@ class HsTrendChart extends StatelessWidget {
           ),
         );
         if (compact) return paint;
+        // A touch alone selects nothing: a vertical scroll that starts on the
+        // chart must not move the cursor. A finished tap or a horizontal drag does.
+        final now =
+            selected != null && selected! >= 0 && selected! < line.length
+            ? selected!
+            : line.length - 1;
+        void step(int dir) {
+          final i = _step(dir);
+          if (i != null) _pick(i, line);
+        }
+
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapDown: (d) => at(d.localPosition),
+          onTapUp: (d) => at(d.localPosition),
           onHorizontalDragStart: (d) => at(d.localPosition),
           onHorizontalDragUpdate: (d) => at(d.localPosition),
           child: Semantics(
-            label: 'Trend chart. Drag to read each night.',
+            label: 'Trend chart',
+            hint: 'Swipe up or down to step through the nights.',
+            value: line.isEmpty || line[now] == null
+                ? null
+                : readingLabel?.call(now),
+            increasedValue: _step(1) == null
+                ? null
+                : readingLabel?.call(_step(1)!),
+            decreasedValue: _step(-1) == null
+                ? null
+                : readingLabel?.call(_step(-1)!),
+            onIncrease: _step(1) == null ? null : () => step(1),
+            onDecrease: _step(-1) == null ? null : () => step(-1),
             child: paint,
           ),
         );
@@ -253,15 +309,12 @@ class _TrendPainter extends CustomPainter {
       }
     }
 
-    // Your usual, as it was at each night. Past 180 days one point in 14.
-    final up = <Offset>[], dn = <Offset>[];
-    for (var i = 0; i < days; i++) {
-      final b = bands[i];
-      if (b == null || !(days <= 180 || (days - 1 - i) % 14 == 0)) continue;
-      up.add(Offset(x(i), y(b.hi)));
-      dn.add(Offset(x(i), y(b.lo)));
-    }
-    if (up.length > 1) {
+    // Your usual, as it was at each night, one shape per stretch that HAS a
+    // usual: nothing is shaded across a stretch with none.
+    for (final run in hsBandRuns(bands)) {
+      final up = [for (final i in run) Offset(x(i), y(bands[i]!.hi))];
+      final dn = [for (final i in run) Offset(x(i), y(bands[i]!.lo))];
+      if (up.length < 2) continue;
       final path = Path()..moveTo(up.first.dx, up.first.dy);
       for (final o in up.skip(1)) {
         path.lineTo(o.dx, o.dy);

@@ -27,7 +27,9 @@ OverlayTheme hsOverlayTheme(BuildContext c) {
     surface: p.card,
     surfaceSunken: p.card2,
     hair: p.line,
-    accent: const Color(0xFF7A5FD6), // lilac is 1.4:1 on white: dots, bars, chips
+    accent: const Color(
+      0xFF7A5FD6,
+    ), // lilac is 1.4:1 on white: dots, bars, chips
     onAccent: const Color(0xFFFFFFFF),
     habitGood: cyan,
     habitMid: const Color(0xFFBE8500),
@@ -44,7 +46,8 @@ class HsTodaySection extends StatefulWidget {
   State<HsTodaySection> createState() => _HsTodaySectionState();
 }
 
-class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObserver {
+class _HsTodaySectionState extends State<HsTodaySection>
+    with WidgetsBindingObserver {
   HsOverlayHost? get _host => widget.host ?? HsOverlayHost.instance.value;
 
   @override
@@ -61,65 +64,81 @@ class _HsTodaySectionState extends State<HsTodaySection> with WidgetsBindingObse
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_host?.resume() ?? Future.value());
+    if (state == AppLifecycleState.resumed)
+      unawaited(_host?.resume() ?? Future.value());
   }
 
   @override
   Widget build(BuildContext c) => ValueListenableBuilder(
-        valueListenable: HsOverlayHost.instance,
-        builder: (c, _, _) {
-          final h = _host;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (h != null) _checkin(h),
-              // Local only: shown whether or not anything is linked.
-              const HsSleepSection(),
-              ValueListenableBuilder(
-                valueListenable: HsSleepModel.instance,
-                builder: (c, sleep, _) => h == null
-                    ? _menu(c, activity: false, daybook: sleep != null)
-                    : ListenableBuilder(
-                        listenable: h,
-                        builder: (c, _) => _menu(c, activity: h.loaded, daybook: sleep != null),
-                      ),
-              ),
-            ],
-          );
-        },
+    valueListenable: HsOverlayHost.instance,
+    builder: (c, _, _) {
+      final h = _host;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (h != null) _checkin(h),
+          // Local only: shown whether or not anything is linked.
+          const HsSleepSection(),
+          ValueListenableBuilder(
+            valueListenable: HsSleepModel.instance,
+            builder: (c, sleep, _) => h == null
+                ? _menu(c, activity: false, daybook: sleep != null)
+                : ListenableBuilder(
+                    listenable: h,
+                    builder: (c, _) =>
+                        _menu(c, activity: h.loaded, daybook: sleep != null),
+                  ),
+          ),
+        ],
       );
+    },
+  );
 
   Widget _checkin(HsOverlayHost h) => ListenableBuilder(
-        listenable: Listenable.merge([h, h.controller]),
-        builder: (c, _) {
-          if (!h.loaded || !h.controller.visible) return const SizedBox.shrink();
-          return Theme(
-            data: Theme.of(c).copyWith(extensions: [hsOverlayTheme(c)]),
-            child: Padding(
-              padding: const EdgeInsets.only(top: S.x3),
-              child: CheckinCard(controller: h.controller),
-            ),
-          );
-        },
+    listenable: Listenable.merge([h, h.controller]),
+    builder: (c, _) {
+      if (!h.loaded || !h.controller.visible) return const SizedBox.shrink();
+      return Theme(
+        data: Theme.of(c).copyWith(extensions: [hsOverlayTheme(c)]),
+        child: Padding(
+          padding: const EdgeInsets.only(top: S.x3),
+          child: CheckinCard(controller: h.controller),
+        ),
       );
+    },
+  );
 
   /// Places this tab leads to, as rows rather than buttons.
-  Widget _menu(BuildContext c, {required bool activity, required bool daybook}) {
+  Widget _menu(
+    BuildContext c, {
+    required bool activity,
+    required bool daybook,
+  }) {
     if (!activity && !daybook) return const SizedBox.shrink();
     final p = P.of(c);
     return Padding(
       padding: const EdgeInsets.only(top: S.x3),
       child: Surface(
         pad: const EdgeInsets.symmetric(horizontal: S.x4),
-        child: Column(children: [
-          if (activity)
-            SetRow(LucideIcons.activity, C.green, 'Activity',
-                onTap: () => goto(c, const HsActivityScreen())),
-          if (activity && daybook) Divider(color: p.line, height: 1),
-          if (daybook)
-            SetRow(LucideIcons.notebookPen, C.blue, 'Daybook',
-                onTap: () => goto(c, const HsDaybookScreen())),
-        ]),
+        child: Column(
+          children: [
+            if (activity)
+              SetRow(
+                LucideIcons.activity,
+                C.green,
+                'Activity',
+                onTap: () => goto(c, const HsActivityScreen()),
+              ),
+            if (activity && daybook) Divider(color: p.line, height: 1),
+            if (daybook)
+              SetRow(
+                LucideIcons.notebookPen,
+                C.blue,
+                'Daybook',
+                onTap: () => goto(c, const HsDaybookScreen()),
+              ),
+          ],
+        ),
       ),
     );
   }

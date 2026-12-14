@@ -19,7 +19,13 @@ typedef HsSpan = ({int start, int end});
 
 /// A session Run or Gym sent to the server; [app] is 'run' or 'gym'. [strain]
 /// is the server's, the figure the Activity list adds up.
-typedef HsRecorded = ({int start, int end, String app, double? strain, bool estimated});
+typedef HsRecorded = ({
+  int start,
+  int end,
+  String app,
+  double? strain,
+  bool estimated,
+});
 
 /// The last good server answer, without asking again.
 Future<List<HsRecorded>> hsCachedSessions() async {
@@ -59,7 +65,8 @@ bool hsAlreadyListed(int start, int end, List<HsSpan> rows) =>
 int _shared(int start, int end, List<HsSpan> known) {
   final cut = [
     for (final k in known)
-      if (k.start < end && k.end > start) (start: math.max(k.start, start), end: math.min(k.end, end)),
+      if (k.start < end && k.end > start)
+        (start: math.max(k.start, start), end: math.min(k.end, end)),
   ]..sort((a, b) => a.start.compareTo(b.start));
   var shared = 0, until = start;
   for (final c in cut) {
@@ -70,15 +77,18 @@ int _shared(int start, int end, List<HsSpan> known) {
 }
 
 /// Accepted copies the user chose to keep beside the recorded session.
-Future<Set<String>> hsKeptDoubles() async =>
-    {...?(await SharedPreferences.getInstance()).getStringList(kHsKeptPref)};
+Future<Set<String>> hsKeptDoubles() async => {
+  ...?(await SharedPreferences.getInstance()).getStringList(kHsKeptPref),
+};
 
 /// [listed]: the ids still on screen; older choices are dropped with this write.
 Future<void> hsKeepBoth(String id, {Set<String>? listed}) async {
   final kept = await hsKeptDoubles();
   if (listed != null) kept.retainAll(listed);
-  await (await SharedPreferences.getInstance())
-      .setStringList(kHsKeptPref, {...kept, id}.toList());
+  await (await SharedPreferences.getInstance()).setStringList(
+    kHsKeptPref,
+    {...kept, id}.toList(),
+  );
 }
 
 /// Everything cached about Run and Gym: goes with the link and with a reset.
@@ -87,7 +97,12 @@ Future<void> hsForgetKnown() async {
   HsStoredGate._seen = null;
   try {
     final prefs = await SharedPreferences.getInstance();
-    for (final k in const [kHsKnownPref, kHsKnownAtPref, kHsHeldPref, kHsRunStrainPref]) {
+    for (final k in const [
+      kHsKnownPref,
+      kHsKnownAtPref,
+      kHsHeldPref,
+      kHsRunStrainPref,
+    ]) {
       await prefs.remove(k);
     }
   } catch (_) {}
@@ -115,7 +130,11 @@ const String kHsKeptPref = 'hs_kept_doubles';
 /// Server runs (cached, so a background pass and an offline phone still have
 /// them) plus the Run and Gym workouts already imported from Health Connect.
 class HsStoredGate implements HsDetectionGate {
-  const HsStoredGate({this.tokens = const HsSecureTokenStore(), this.transport, this.now = DateTime.now});
+  const HsStoredGate({
+    this.tokens = const HsSecureTokenStore(),
+    this.transport,
+    this.now = DateTime.now,
+  });
   final HsTokenStore tokens;
   final OverlayTransport? transport;
   final DateTime Function() now;
@@ -158,15 +177,22 @@ class HsStoredGate implements HsDetectionGate {
   Future<List<HsSpan>?> known(DatabaseExecutor db, {bool wait = false}) async {
     final link = await _link();
     final imported = <HsSpan>[
-      for (final r in await db.query('imported_workout', columns: ['start_ts', 'end_ts', 'source']))
-        if (_packages.any('${r['source']}'.startsWith)) (start: r['start_ts'] as int, end: r['end_ts'] as int),
+      for (final r in await db.query(
+        'imported_workout',
+        columns: ['start_ts', 'end_ts', 'source'],
+      ))
+        if (_packages.any('${r['source']}'.startsWith))
+          (start: r['start_ts'] as int, end: r['end_ts'] as int),
     ];
     final token = link.token;
     final server = token != null
         ? await _server(token, wait)
         : link.failed && await _wasLinked()
-            ? [for (final s in await hsCachedSessions()) (start: s.start, end: s.end)]
-            : null;
+        ? [
+            for (final s in await hsCachedSessions())
+              (start: s.start, end: s.end),
+          ]
+        : null;
     if (server == null) return imported.isEmpty ? null : imported;
     return [...server, ...imported];
   }
@@ -181,14 +207,22 @@ class HsStoredGate implements HsDetectionGate {
   Future<List<HsSpan>> _server(String token, bool wait) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    final at = prefs.getInt(kHsKnownAtPref) ?? 0, nowMs = now().millisecondsSinceEpoch;
+    final at = prefs.getInt(kHsKnownAtPref) ?? 0,
+        nowMs = now().millisecondsSinceEpoch;
     if (nowMs - at >= 120000 || nowMs < at) {
       await prefs.setInt(kHsKnownAtPref, nowMs);
       final fetch = _fetch(token, prefs);
       // A slow answer still lands in the cache for the next look.
-      await (wait ? fetch : fetch.timeout(const Duration(milliseconds: 1500), onTimeout: () {}));
+      await (wait
+          ? fetch
+          : fetch.timeout(
+              const Duration(milliseconds: 1500),
+              onTimeout: () {},
+            ));
     }
-    return [for (final s in await hsCachedSessions()) (start: s.start, end: s.end)];
+    return [
+      for (final s in await hsCachedSessions()) (start: s.start, end: s.end),
+    ];
   }
 
   /// The 31 days the Activity list shows. Never throws.
@@ -196,11 +230,19 @@ class HsStoredGate implements HsDetectionGate {
     try {
       final today = now();
       final reply = await (transport ?? (_http ??= HsTransport()))
-          .send(OverlayRequest(
-            method: 'GET',
-            path: hsActivitiesPath(DateTime(today.year, today.month, today.day - 31), today),
-            headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json'},
-          ))
+          .send(
+            OverlayRequest(
+              method: 'GET',
+              path: hsActivitiesPath(
+                DateTime(today.year, today.month, today.day - 31),
+                today,
+              ),
+              headers: {
+                'Authorization': 'Bearer $token',
+                'Accept': 'application/json',
+              },
+            ),
+          )
           .timeout(const Duration(seconds: 6));
       final sessions = reply.ok ? hsParseActivities(reply.json) : null;
       // Unlinked while it was in flight: nothing is written back.
@@ -233,5 +275,8 @@ class HsStoredGate implements HsDetectionGate {
 
   @override
   Future<void> setHeldIds(Set<String> ids) async =>
-      (await SharedPreferences.getInstance()).setStringList(kHsHeldPref, ids.toList());
+      (await SharedPreferences.getInstance()).setStringList(
+        kHsHeldPref,
+        ids.toList(),
+      );
 }

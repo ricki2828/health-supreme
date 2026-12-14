@@ -18,10 +18,9 @@ const int kTrendUsualMin = 14;
 /// of the usual's width.
 const double kTrendMovedFraction = 0.25;
 
-/// STAGED RED: declared, not yet used by the rule.
-/// A headline has only MOVED when it is also at least this far outside the
-/// usual, in the unit the page shows (1 bpm, 1 ms, 1 min, 1 point; 0.1 breaths
-/// a minute), so a page never says "0 bpm over".
+/// The unit each measure is shown in (1 bpm, 1 ms, 1 min, 1 point; 0.1 breaths
+/// a minute). A headline has only MOVED when its distance outside the usual
+/// still reads as at least one such unit once rounded, i.e. at least half of it.
 const Map<String, double> kTrendMinMove = {
   'hrv': 1,
   'resting_hr': 1,
@@ -74,10 +73,13 @@ TrendReading trendReadingAt(List<double?> slots, int i, {double minMove = 0}) {
   final usual = _usualAt(slots, i);
   TrendSide? side;
   if (head != null && usual != null) {
+    // Outside by more than a quarter of the band AND by at least one displayed
+    // unit once rounded (half a unit or more), so "0 bpm over" cannot happen.
     final margin = usual.width * kTrendMovedFraction;
-    side = head < usual.lo - margin
+    bool far(double d) => d > margin && d >= minMove / 2 - 1e-9;
+    side = far(usual.lo - head)
         ? TrendSide.below
-        : head > usual.hi + margin
+        : far(head - usual.hi)
         ? TrendSide.above
         : TrendSide.inside;
   }
@@ -143,4 +145,29 @@ bool? trendGood(TrendSide? side, String metricKey) {
     return null;
   }
   return (side == TrendSide.above) == (dir > 0);
+}
+
+/// How far the usual has got at slot [i]: the nights recorded from the first
+/// record to [i], and whether the history starts inside the 35 nights the
+/// usual reads (headline plus usual window), i.e. a genuinely new user. A
+/// returning user after a long gap is not "new": their old nights are not
+/// counted towards a usual that cannot see them.
+({int soFar, bool fresh}) trendUsualProgress(List<double?> slots, int i) {
+  var first = -1, n = 0;
+  for (var k = 0; k <= i && k < slots.length; k++) {
+    if (slots[k] != null) {
+      first = first < 0 ? k : first;
+      n++;
+    }
+  }
+  final reach = i - (kTrendHeadlineNights + kTrendUsualNights) + 1;
+  // Fresh only while the count is still short of what a usual needs, so the
+  // page never says "21 needed, 25 so far".
+  return (
+    soFar: n,
+    fresh:
+        first >= 0 &&
+        first >= reach &&
+        n < kTrendHeadlineNights + kTrendUsualMin,
+  );
 }

@@ -10,8 +10,9 @@ import 'package:path_provider/path_provider.dart';
 /// Known from startup, so "Delete everything" can remove it without waiting.
 Directory? hsDaybookRoot;
 
-Future<Directory> hsDaybookDir() async => hsDaybookRoot ??=
-    Directory('${(await getApplicationSupportDirectory()).path}/hs_daybook');
+Future<Directory> hsDaybookDir() async => hsDaybookRoot ??= Directory(
+  '${(await getApplicationSupportDirectory()).path}/hs_daybook',
+);
 
 /// "Delete everything" only; switching off or unlinking keeps the notes.
 void hsDeleteDaybook() {
@@ -46,14 +47,17 @@ class HsDaybook {
   }
 
   /// Kept under its own name, never overwritten.
-  Future<void> _setAside() =>
-      _file.rename('${_file.path}.bad-${DateTime.now().microsecondsSinceEpoch}');
+  Future<void> _setAside() => _file.rename(
+    '${_file.path}.bad-${DateTime.now().microsecondsSinceEpoch}',
+  );
 
   Future<void>? _writing;
 
   /// An empty note removes the day. One write at a time.
   Future<void> save(String day, String text) {
-    final next = (_writing ?? Future<void>.value()).then((_) => _write(day, text));
+    final next = (_writing ?? Future<void>.value()).then(
+      (_) => _write(day, text),
+    );
     _writing = next.catchError((_) {});
     return next;
   }

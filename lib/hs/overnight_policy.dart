@@ -23,8 +23,7 @@ class OvernightWindow {
   int get lengthMin => (endMin - startMin) % _day;
 
   /// The start is inside, the end is not.
-  bool contains(int minuteOfDay) =>
-      (minuteOfDay - startMin) % _day < lengthMin;
+  bool contains(int minuteOfDay) => (minuteOfDay - startMin) % _day < lengthMin;
 }
 
 /// Whether history offload looks dead: nothing banked for 12 hours on locked
@@ -63,8 +62,13 @@ OvernightWindow overnightWindowForAlarm(int? wakeMin) =>
 (int, int) overnightSpan(String day, OvernightWindow window) {
   final d = DateTime.parse(day);
   final end =
-      DateTime(d.year, d.month, d.day, 0, window.endMin)
-          .millisecondsSinceEpoch ~/
+      DateTime(
+        d.year,
+        d.month,
+        d.day,
+        0,
+        window.endMin,
+      ).millisecondsSinceEpoch ~/
       1000;
   return (end - window.lengthMin * 60, end);
 }

@@ -1,5 +1,7 @@
 // Health > Trends: the five measures on one screen. Synthetic nights; today is
 // pinned to 24 Nov 2026.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage;
@@ -89,7 +91,7 @@ void main() {
       await t.tap(find.text('1Y'));
       await t.pump();
       expect(
-        find.text('1Y opens after 365 nights. You have 90.'),
+        find.text('1Y opens at 365 days of history. You have 90.'),
         findsOneWidget,
       );
     });
@@ -136,6 +138,59 @@ void main() {
       app.insightsRevision.value++;
       await t.pump();
       await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('2 OF 5 HAVE MOVED'), findsOneWidget);
+    });
+  });
+
+  testWidgets('loading stays one steady state until all five have settled', (
+    t,
+  ) async {
+    await atFixtureDay(() async {
+      final gates = {
+        for (final k in [
+          'hrv',
+          'resting_hr',
+          'sleep',
+          'readiness',
+          'resp_rate',
+        ])
+          k: Completer<MetricData>(),
+      };
+      t.view.physicalSize = const Size(412, 2600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        ChangeNotifierProvider<ThemeController>.value(
+          value: ThemeController.seed(AppThemeChoice.light, Brightness.light),
+          child: MaterialApp(
+            theme: buildTheme(Brightness.light),
+            home: Scaffold(
+              body: ListView(
+                children: [HsTrendsList(loader: (k) => gates[k]!.future)],
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pump();
+      final all = fixtureAll(90);
+      void steady() {
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.text('No nights yet'), findsNothing);
+        expect(find.textContaining(' OF '), findsNothing);
+        expect(find.text('BUILDING YOUR USUAL'), findsNothing);
+      }
+
+      steady();
+      for (final k in ['hrv', 'sleep', 'resp_rate', 'readiness']) {
+        gates[k]!.complete(all[k]!);
+        await t.pump();
+        steady();
+      }
+      gates['resting_hr']!.complete(all['resting_hr']!);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text('2 OF 5 HAVE MOVED'), findsOneWidget);
     });
   });

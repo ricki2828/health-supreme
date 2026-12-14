@@ -23,7 +23,8 @@ class HsNight {
   /// A heart-rate-only night too short or patchy to be sent as measured.
   final bool thin;
 
-  bool get low => thin || (coveragePct != null && coveragePct! < kHsLowCoverage);
+  bool get low =>
+      thin || (coveragePct != null && coveragePct! < kHsLowCoverage);
 
   /// Null when there is no night, or today's has not settled.
   final double? coveragePct;
@@ -66,10 +67,12 @@ class HsSleepModel extends ChangeNotifier {
   int _epoch = 0;
 
   /// A burst of calls costs one more pass, not one each.
-  Future<void> load() => _next ??= _running = (_running ?? Future<void>.value()).then((_) {
+  Future<void> load() => _next ??= _running = (_running ?? Future<void>.value())
+      .then((_) {
         _next = null;
         return _load();
-      }).catchError((_) {});
+      })
+      .catchError((_) {});
 
   /// "Delete everything": drop what was read.
   void clear() {
@@ -82,7 +85,10 @@ class HsSleepModel extends ChangeNotifier {
   Future<void> _load() async {
     final epoch = _epoch;
     final at = now(), today = hsDay(at);
-    final meta = {for (final r in await days.recent(kHsSleepNights + 1)) '${r['day_id']}': r};
+    final meta = {
+      for (final r in await days.recent(kHsSleepNights + 1))
+        '${r['day_id']}': r,
+    };
     final out = <HsNight>[];
     for (var back = kHsSleepNights - 1; back >= 0; back--) {
       final id = hsDay(at, back);
@@ -97,13 +103,22 @@ class HsSleepModel extends ChangeNotifier {
           final row = await days.day(id);
           if (row != null && hsEdgeHasNight(row)) {
             final x = hsMeasuredFromDay(row, today: today, now: at);
-            night = HsNight(id, coveragePct: x?.coveragePct, midMin: x?.sleepMidMin);
+            night = HsNight(
+              id,
+              coveragePct: x?.coveragePct,
+              midMin: x?.sleepMidMin,
+            );
           }
           if (id != today) _edge[id] = (stamp, night);
         }
       }
       // Today's heart-rate-only night waits until noon, as the upload does.
-      out.add(night ?? (id == today && at.hour < 12 ? HsNight(id) : await _fromHeartRate(id)));
+      out.add(
+        night ??
+            (id == today && at.hour < 12
+                ? HsNight(id)
+                : await _fromHeartRate(id)),
+      );
     }
     if (epoch != _epoch) return;
     nights = out;
@@ -117,14 +132,20 @@ class HsSleepModel extends ChangeNotifier {
       n = await hrNight(day);
     } catch (_) {}
     if (n == null) return HsNight(day);
-    final mid = DateTime.fromMillisecondsSinceEpoch((n.onsetSec + n.offsetSec) ~/ 2 * 1000);
-    return HsNight(day,
-        coveragePct: n.coveragePct, midMin: mid.hour * 60 + mid.minute, thin: !n.sendable);
+    final mid = DateTime.fromMillisecondsSinceEpoch(
+      (n.onsetSec + n.offsetSec) ~/ 2 * 1000,
+    );
+    return HsNight(
+      day,
+      coveragePct: n.coveragePct,
+      midMin: mid.hour * 60 + mid.minute,
+      thin: !n.sendable,
+    );
   }
 
   /// Midpoints good enough to compare, by day.
   Map<String, int> get mids => {
-        for (final n in nights)
-          if (n.midMin != null && n.coveragePct != null && !n.low) n.day: n.midMin!,
-      };
+    for (final n in nights)
+      if (n.midMin != null && n.coveragePct != null && !n.low) n.day: n.midMin!,
+  };
 }

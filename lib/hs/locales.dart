@@ -28,8 +28,10 @@ final List<Locale> hsSupportedLocales = [
 /// language as English with a country, keep the country.
 Locale? hsOverrideLocale(Locale? override, List<Locale> device) {
   if (override?.languageCode != 'en') return override;
-  return device.firstWhere((d) => d.languageCode == 'en',
-      orElse: () => override!);
+  return device.firstWhere(
+    (d) => d.languageCode == 'en',
+    orElse: () => override!,
+  );
 }
 
 /// The first of the phone's languages the app ships; English by country,
@@ -37,8 +39,10 @@ Locale? hsOverrideLocale(Locale? override, List<Locale> device) {
 Locale hsResolveLocale(List<Locale>? device, Iterable<Locale> supported) {
   for (final d in device ?? const <Locale>[]) {
     if (d.languageCode == 'en') {
-      return _english.firstWhere((l) => l.countryCode == d.countryCode,
-          orElse: () => _english.first);
+      return _english.firstWhere(
+        (l) => l.countryCode == d.countryCode,
+        orElse: () => _english.first,
+      );
     }
     for (final s in supported) {
       if (s.languageCode == d.languageCode) return s;

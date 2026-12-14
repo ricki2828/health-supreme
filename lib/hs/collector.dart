@@ -64,7 +64,8 @@ HsMeasured? hsMeasuredFromDay(
   final day = row['day_id'];
   final computedAt = row['computed_at'];
   if (day is! String || computedAt is! num) return null;
-  if (row['skipped'] == 1 || row['partial'] == 1 || row['imported'] == 1) return null;
+  if (row['skipped'] == 1 || row['partial'] == 1 || row['imported'] == 1)
+    return null;
   final payload = SeriesCodec.decodePayloadJson(row['payload_json']);
   if (payload == null || payload['imported'] == true) return null;
 
@@ -77,12 +78,14 @@ HsMeasured? hsMeasuredFromDay(
   final scalars = map(payload['scalars']);
 
   final onset = n(window?['onset_ms']), offset = n(window?['offset_ms']);
-  final inBed = n(acct?['in_bed_sec']), observed = n(acct?['observed_in_bed_sec']);
+  final inBed = n(acct?['in_bed_sec']),
+      observed = n(acct?['observed_in_bed_sec']);
   final tst = n(acct?['tst_sec']);
   // Edge's observed share of the window. Unknown means no night at all: a
   // zero would claim we watched none of it.
   final edge = n(payload['data_edge_sec']);
-  final held = day == today &&
+  final held =
+      day == today &&
       (offset == null ||
           edge == null ||
           !overnightSettled(
@@ -90,8 +93,14 @@ HsMeasured? hsMeasuredFromDay(
             dataEdgeSec: edge.toInt(),
             nowSec: now.millisecondsSinceEpoch ~/ 1000,
           ));
-  final coverage = held || onset == null || offset == null || offset <= onset ||
-          inBed == null || inBed <= 0 || observed == null
+  final coverage =
+      held ||
+          onset == null ||
+          offset == null ||
+          offset <= onset ||
+          inBed == null ||
+          inBed <= 0 ||
+          observed == null
       ? null
       : 100.0 * observed / inBed;
   final night = coverage != null;
@@ -99,16 +108,21 @@ HsMeasured? hsMeasuredFromDay(
   final hrv = night ? n(row['rmssd']) ?? n(scalars?['rmssd']) : null;
   final mid = night ? local(((onset! + offset!) / 2).round()) : null;
   final date = DateTime.tryParse(day);
-  final dayOver = date != null &&
+  final dayOver =
+      date != null &&
       day.compareTo(today) < 0 &&
-      computedAt >= DateTime(date.year, date.month, date.day + 1).millisecondsSinceEpoch;
+      computedAt >=
+          DateTime(date.year, date.month, date.day + 1).millisecondsSinceEpoch;
   final steps = dayOver ? n(scalars?['steps']) : null;
   if (!night && steps == null) return null;
 
   return HsMeasured(
     day: day,
     source: 'strap',
-    computedAt: DateTime.fromMillisecondsSinceEpoch(computedAt.toInt(), isUtc: true),
+    computedAt: DateTime.fromMillisecondsSinceEpoch(
+      computedAt.toInt(),
+      isUtc: true,
+    ),
     coveragePct: coverage,
     rhr: rhr?.round(),
     hrvMs: hrv?.toDouble(),
@@ -151,6 +165,7 @@ class HsCollector {
   int _epoch = 0;
   final Map<String, String> _sent = {};
   bool _loaded = false;
+
   /// Null until used: a future made in the constructor would belong to the
   /// caller's zone, and a widget test's never completes under `runAsync`.
   Future<void>? _running;
@@ -192,7 +207,14 @@ class HsCollector {
       if (await f.exists()) await f.delete();
       return;
     }
-    await f.writeAsString(jsonEncode({'since': _since, 'offer': _offer, 'off': _off, 'sent': _sent}));
+    await f.writeAsString(
+      jsonEncode({
+        'since': _since,
+        'offer': _offer,
+        'off': _off,
+        'sent': _sent,
+      }),
+    );
   }
 
   String get _oldest => hsDay(now(), kHsMaxBackfillDays - 1);
@@ -215,13 +237,17 @@ class HsCollector {
     _off = false;
     _sent.clear();
     var nights = 0;
-    final rows = {for (final r in await _window(_oldest)) r['day_id'] as String};
+    final rows = {
+      for (final r in await _window(_oldest)) r['day_id'] as String,
+    };
     // Today goes either way, so it is not part of the offer.
     for (var back = 1; back < kHsMaxBackfillDays; back++) {
       final id = hsDay(now(), back);
       final row = rows.contains(id) ? await days.day(id) : null;
-      final scored = row != null &&
-          hsMeasuredFromDay(row, today: _since!, now: now())?.coveragePct != null;
+      final scored =
+          row != null &&
+          hsMeasuredFromDay(row, today: _since!, now: now())?.coveragePct !=
+              null;
       if (scored) nights++;
     }
     _offer = nights;
@@ -295,7 +321,9 @@ class HsCollector {
     final today = hsDay(now()), since = _since!, epoch = _epoch;
     final from = since.compareTo(_oldest) > 0 ? since : _oldest;
     var changed = false;
-    final rows = {for (final r in await _window(from)) r['day_id'] as String: r};
+    final rows = {
+      for (final r in await _window(from)) r['day_id'] as String: r,
+    };
     for (var back = 0; back < kHsMaxBackfillDays; back++) {
       final id = hsDay(now(), back);
       if (id.compareTo(from) < 0) break;
@@ -303,12 +331,16 @@ class HsCollector {
       final extra = await approx?.call(id);
       if (meta == null && extra == null) continue;
       // A finished day is sent again once, now with its steps.
-      final stamp = '${meta?['computed_at']}|${id.compareTo(today) < 0}'
+      final stamp =
+          '${meta?['computed_at']}|${id.compareTo(today) < 0}'
           '${extra == null ? '' : '|${extra.computedAt.toUtc().toIso8601String()}'}';
       if (_sent[id] == stamp) continue;
       final row = meta == null ? null : await days.day(id);
-      var m = row == null ? null : hsMeasuredFromDay(row, today: today, now: now());
-      if (extra != null && (row == null || !hsEdgeHasNight(row))) m = _merged(extra, m);
+      var m = row == null
+          ? null
+          : hsMeasuredFromDay(row, today: today, now: now());
+      if (extra != null && (row == null || !hsEdgeHasNight(row)))
+        m = _merged(extra, m);
       if (epoch != _epoch) break;
       if (m == null) {
         // Nothing to send until the row changes; do not decode it every tick.
@@ -326,16 +358,16 @@ class HsCollector {
 
   /// One body per day and source: the approximate night keeps Edge's steps.
   HsMeasured _merged(HsMeasured night, HsMeasured? edge) => HsMeasured(
-        day: night.day,
-        source: night.source,
-        computedAt: edge != null && edge.computedAt.isAfter(night.computedAt)
-            ? edge.computedAt
-            : night.computedAt,
-        coveragePct: night.coveragePct,
-        rhr: night.rhr,
-        hrvMs: night.hrvMs,
-        sleepMin: night.sleepMin,
-        sleepMidMin: night.sleepMidMin,
-        steps: edge?.steps ?? night.steps,
-      );
+    day: night.day,
+    source: night.source,
+    computedAt: edge != null && edge.computedAt.isAfter(night.computedAt)
+        ? edge.computedAt
+        : night.computedAt,
+    coveragePct: night.coveragePct,
+    rhr: night.rhr,
+    hrvMs: night.hrvMs,
+    sleepMin: night.sleepMin,
+    sleepMidMin: night.sleepMidMin,
+    steps: edge?.steps ?? night.steps,
+  );
 }

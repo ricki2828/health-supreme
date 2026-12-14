@@ -53,15 +53,25 @@ class HsDoubleCard extends StatelessWidget {
   Widget build(BuildContext c) {
     final p = P.of(c);
     return Surface(
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Looks like a double', style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w600)),
-        const SizedBox(height: S.x1),
-        Text('You also saved this as a strap workout.', style: F.cap.copyWith(color: p.ink3, height: 1.5)),
-        const SizedBox(height: S.x3),
-        BigButton('Remove strap copy', soft: true, onTap: onRemove),
-        const SizedBox(height: S.x2),
-        BigButton('Keep both', soft: true, onTap: onKeep),
-      ]),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Looks like a double',
+            style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: S.x1),
+          Text(
+            'You also saved this as a strap workout.',
+            style: F.cap.copyWith(color: p.ink3, height: 1.5),
+          ),
+          const SizedBox(height: S.x3),
+          BigButton('Remove strap copy', soft: true, onTap: onRemove),
+          const SizedBox(height: S.x2),
+          BigButton('Keep both', soft: true, onTap: onKeep),
+        ],
+      ),
     );
   }
 }

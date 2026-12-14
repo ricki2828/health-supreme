@@ -30,7 +30,10 @@ Future<HsProgressSeries?> _progressSeries() async {
 
 /// Edge finished deriving something. Cheap when nothing changed.
 void hsOnDayComputed() {
-  unawaited(HsOverlayHost.instance.value?.collect().catchError((_) {}) ?? Future.value());
+  unawaited(
+    HsOverlayHost.instance.value?.collect().catchError((_) {}) ??
+        Future.value(),
+  );
   unawaited(HsSleepModel.instance.value?.load() ?? Future.value());
 }
 
@@ -42,14 +45,21 @@ Future<void> _start() async {
     final support = await getApplicationSupportDirectory();
     hsDaybookRoot = Directory('${support.path}/hs_daybook');
     hsRouteRoot = Directory('${support.path}/hs_routes');
-    unawaited(HsWatchRoutes(hsRouteRoot!, imports: hsImportedWorkouts).prune().then((_) {}, onError: (_) {}));
+    unawaited(
+      HsWatchRoutes(
+        hsRouteRoot!,
+        imports: hsImportedWorkouts,
+      ).prune().then((_) {}, onError: (_) {}),
+    );
     HsSleepModel.instance.value = HsSleepModel(
       days: const HsLocalDays(),
       hrNight: (day) async =>
-          OvernightStore(await overnightDir()).night(day, await overnightWindow(day)),
+          OvernightStore(await overnightDir())
+              .night(day, await overnightWindow(day)),
       now: DateTime.now,
     );
-    final dir = Directory('${support.path}/hs_overlay')..createSync(recursive: true);
+    final dir = Directory('${support.path}/hs_overlay')
+      ..createSync(recursive: true);
     final host = HsOverlayHost(
       transport: HsTransport(),
       tokens: const HsSecureTokenStore(),

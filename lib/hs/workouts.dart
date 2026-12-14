@@ -94,8 +94,15 @@ class HsWorkouts {
     if (f == null) return;
     final tmp = File('${f.path}.tmp');
     await tmp.writeAsString(
-        jsonEncode({'on': enabled, 'from': _from, 'off': _off, 'sent': _sent, 'del': _deletes.toList()}),
-        flush: true);
+      jsonEncode({
+        'on': enabled,
+        'from': _from,
+        'off': _off,
+        'sent': _sent,
+        'del': _deletes.toList(),
+      }),
+      flush: true,
+    );
     await tmp.rename(f.path);
   }
 
@@ -191,10 +198,15 @@ class HsWorkouts {
   }
 
   /// Queues new sessions and sends tombstones through [delete].
-  Future<void> collect(HsUploadQueue queue, Future<bool> Function(String opId) delete) =>
-      _running ??= _collect(queue, delete).whenComplete(() => _running = null);
+  Future<void> collect(
+    HsUploadQueue queue,
+    Future<bool> Function(String opId) delete,
+  ) => _running ??= _collect(queue, delete).whenComplete(() => _running = null);
 
-  Future<void> _collect(HsUploadQueue queue, Future<bool> Function(String) delete) async {
+  Future<void> _collect(
+    HsUploadQueue queue,
+    Future<bool> Function(String) delete,
+  ) async {
     await load();
     if (!_off) await _queueChanges(queue);
     for (final op in _deletes.toList()) {
@@ -213,7 +225,9 @@ class HsWorkouts {
       if (start is int && start < earliest) earliest = start;
     }
     // Throws when the database cannot be read: nothing is then taken as deleted.
-    final rows = await source.since(DateTime.fromMillisecondsSinceEpoch(earliest * 1000));
+    final rows = await source.since(
+      DateTime.fromMillisecondsSinceEpoch(earliest * 1000),
+    );
     if (epoch != _epoch) return;
     final found = {
       for (final r in rows)
@@ -241,7 +255,8 @@ class HsWorkouts {
       // Only a figure appearing counts. One vanishing (Edge hides them when a
       // device flag is off) must not strip the server copy.
       final hasHr = row['avg_hr'] != null, hasStrain = row['strain'] != null;
-      final changed = before != null &&
+      final changed =
+          before != null &&
           (before['sig'] != sig ||
               (hasHr && before['hr'] != true) ||
               (hasStrain && before['strain'] != true));
@@ -275,7 +290,8 @@ class HsWorkouts {
         'kind': _wireKind(session.kind),
         'source': hsUploadSource(row),
         if (hr is num && hr >= 30 && hr <= 230) 'avg_hr': hr.round(),
-        if (strain is num && strain >= 0 && strain <= 21) 'strain': strain.toDouble(),
+        if (strain is num && strain >= 0 && strain <= 21)
+          'strain': strain.toDouble(),
         // Without a strain the server estimates one from the length.
         'estimated': strain is! num,
       });
@@ -291,5 +307,7 @@ class HsWorkouts {
 
   /// The server's kinds; a detected run or lift has no kind of its own there.
   static String _wireKind(String kind) =>
-      const {'hockey', 'walk', 'cycle', 'padel'}.contains(kind) ? kind : 'other';
+      const {'hockey', 'walk', 'cycle', 'padel'}.contains(kind)
+      ? kind
+      : 'other';
 }

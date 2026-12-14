@@ -45,19 +45,22 @@ class _HsTodayHeroState extends State<HsTodayHero> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext c) => ValueListenableBuilder(
-        valueListenable: HsOverlayHost.instance,
-        builder: (c, instance, _) {
-          final h = widget.host ?? instance;
-          if (h == null || !widget.healthAge) return const SizedBox.shrink();
-          return ListenableBuilder(
-            listenable: Listenable.merge([h, h.controller]),
-            builder: (c, _) => h.loaded && h.controller.visible
-                ? Padding(
-                    padding: const EdgeInsets.only(bottom: S.x3),
-                    child: HsHealthAgeTile(controller: h.controller, sources: h.factorSources),
-                  )
-                : const SizedBox.shrink(),
-          );
-        },
+    valueListenable: HsOverlayHost.instance,
+    builder: (c, instance, _) {
+      final h = widget.host ?? instance;
+      if (h == null || !widget.healthAge) return const SizedBox.shrink();
+      return ListenableBuilder(
+        listenable: Listenable.merge([h, h.controller]),
+        builder: (c, _) => h.loaded && h.controller.visible
+            ? Padding(
+                padding: const EdgeInsets.only(bottom: S.x3),
+                child: HsHealthAgeTile(
+                  controller: h.controller,
+                  sources: h.factorSources,
+                ),
+              )
+            : const SizedBox.shrink(),
       );
+    },
+  );
 }

@@ -28,8 +28,13 @@ class HsLocalSessions implements HsSessionSource {
 }
 
 class HsActivities extends ChangeNotifier {
-  HsActivities({required this.host, required this.strap, this.watch, this.score, DateTime Function()? now})
-      : now = now ?? DateTime.now;
+  HsActivities({
+    required this.host,
+    required this.strap,
+    this.watch,
+    this.score,
+    DateTime Function()? now,
+  }) : now = now ?? DateTime.now;
 
   /// Null before the overlay has started; the strap sessions still show.
   final HsOverlayHost? host;
@@ -50,6 +55,7 @@ class HsActivities extends ChangeNotifier {
     }
     return null;
   }
+
   final DateTime Function() now;
 
   List<HsSession> sessions = const [];
@@ -76,7 +82,10 @@ class HsActivities extends ChangeNotifier {
     for (final r in _rows) {
       final mine = hsStrapSession(r);
       // The server has no kind for runs and lifts.
-      if (mine == null || !mine.overlaps(s) || !(mine.kind == s.kind || s.kind == 'other')) continue;
+      if (mine == null ||
+          !mine.overlaps(s) ||
+          !(mine.kind == s.kind || s.kind == 'other'))
+        continue;
       final shared = (mine.end.isBefore(s.end) ? mine.end : s.end)
           .difference(mine.start.isAfter(s.start) ? mine.start : s.start)
           .inSeconds;
@@ -96,7 +105,10 @@ class HsActivities extends ChangeNotifier {
   /// The last seven calendar days, today included.
   List<HsSession> get week {
     final from = daysAgo(6);
-    return [for (final s in sessions) if (!s.start.isBefore(from)) s];
+    return [
+      for (final s in sessions)
+        if (!s.start.isBefore(from)) s,
+    ];
   }
 
   /// Fixed slots up to today with nothing confirming them.
@@ -105,7 +117,8 @@ class HsActivities extends ChangeNotifier {
     final today = daysAgo(0);
     final taken = {for (final s in sessions) ?s.slotId};
     return [
-      for (final s in host!.controller.snapshot?.week?.slots ?? const <WeekSlot>[])
+      for (final s
+          in host!.controller.snapshot?.week?.slots ?? const <WeekSlot>[])
         if (s.kind == SlotKind.fixed &&
             s.state == SlotState.planned &&
             !s.date.isAfter(today) &&
@@ -185,7 +198,12 @@ class HsActivities extends ChangeNotifier {
   /// Queued first, so it survives being offline. No strain: the server
   /// estimates it and marks it estimated.
   /// False when nothing was saved. Sending carries on after this returns.
-  Future<bool> add({required String kind, required DateTime start, required DateTime end, String? slotId}) async {
+  Future<bool> add({
+    required String kind,
+    required DateTime start,
+    required DateTime end,
+    String? slotId,
+  }) async {
     final h = host;
     if (h == null || !h.linked || check(start, end) != null) return false;
     final id = hsUuid4();

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/trend_chart.dart' show HsTrendChart;
 import 'package:openstrap_edge/hs/trend_page.dart';
 import 'package:openstrap_edge/hs/trends_list.dart';
+import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
 import 'package:openstrap_edge/ui2/screens/metric_detail.dart' show MetricData;
 import 'package:openstrap_edge/ui2/theme.dart';
@@ -29,19 +30,22 @@ void main() {
     addTearDown(t.view.reset);
     await atFixtureDay(() async {
       await t.pumpWidget(
-        ChangeNotifierProvider<ThemeController>.value(
-          value: ThemeController.seed(AppThemeChoice.light, Brightness.light),
-          child: MaterialApp(
-            debugShowCheckedModeBanner: false,
-            theme: buildTheme(Brightness.light),
-            builder: (c, child) => MediaQuery(
-              data: MediaQuery.of(c).copyWith(
-                textScaler: TextScaler.linear(scale),
-                disableAnimations: true,
+        ChangeNotifierProvider<AppState>.value(
+          value: AppState.forTesting(),
+          child: ChangeNotifierProvider<ThemeController>.value(
+            value: ThemeController.seed(AppThemeChoice.light, Brightness.light),
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: buildTheme(Brightness.light),
+              builder: (c, child) => MediaQuery(
+                data: MediaQuery.of(c).copyWith(
+                  textScaler: TextScaler.linear(scale),
+                  disableAnimations: true,
+                ),
+                child: child!,
               ),
-              child: child!,
+              home: page,
             ),
-            home: page,
           ),
         ),
       );
@@ -151,6 +155,49 @@ void main() {
           await t.tapAt(tl + const Offset(120, 100));
           await t.pump();
         },
+      ),
+    );
+
+    testWidgets(
+      'trend how this is worked out, text $scale',
+      (t) => shot(
+        t,
+        'trend_how_hrv$tag',
+        HsTrendPage(metricKey: 'hrv', data: all),
+        scale: scale,
+        after: () async {
+          await t.tap(find.text('How this is worked out'));
+          await t.pump();
+          await t.pump(const Duration(milliseconds: 500));
+        },
+      ),
+    );
+
+    testWidgets(
+      'trend all the detail, text $scale',
+      (t) => shot(
+        t,
+        'trend_detail_hrv$tag',
+        HsTrendPage(metricKey: 'hrv', data: all),
+        scale: scale,
+        after: () async {
+          await t.tap(find.text('All the detail'));
+          await t.pump();
+          await t.pump(const Duration(milliseconds: 500));
+        },
+      ),
+    );
+
+    testWidgets(
+      'trend recovery with no nights keeps its links, text $scale',
+      (t) => shot(
+        t,
+        'trend_readiness_empty$tag',
+        HsTrendPage(
+          metricKey: 'readiness',
+          data: {'readiness': const MetricData()},
+        ),
+        scale: scale,
       ),
     );
 

@@ -163,7 +163,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Today\'s HRV tile opens the trend page, with a chart', (t) async {
+  testWidgets('Today\'s four tiles each open the trend page on their own measure', (t) async {
     t.view.physicalSize = const Size(412, 3000);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -199,12 +199,26 @@ void main() {
       ),
     )));
     await t.pump();
-    await t.tap(find.text('HRV').first);
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 400));
-    await t.pump(const Duration(milliseconds: 100));
-    expect(find.byType(HsTrendPage), findsOneWidget);
-    expect(find.byType(HsTrendChart), findsOneWidget);
+    for (final e in {
+      'HRV': 'hrv',
+      'RESTING HR': 'resting_hr',
+      'RECOVERY': 'readiness',
+      'SLEEP': 'sleep',
+    }.entries) {
+      await t.ensureVisible(find.text(e.key).first);
+      await t.pump();
+      await t.tap(find.text(e.key).first);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.byType(HsTrendPage), findsOneWidget, reason: e.key);
+      expect(t.widget<HsTrendPage>(find.byType(HsTrendPage)).metricKey, e.value,
+          reason: e.key);
+      expect(find.byType(HsTrendChart), findsOneWidget, reason: e.key);
+      await t.pageBack();
+      await t.pump(const Duration(milliseconds: 400));
+      expect(find.byType(HsTrendPage), findsNothing, reason: e.key);
+    }
     await t.pumpWidget(const SizedBox());
   });
 

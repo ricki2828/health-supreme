@@ -1,8 +1,13 @@
 // Trend chart logic and behaviour. Fixtures are synthetic: no stored data.
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/trend_chart.dart';
 import 'package:openstrap_edge/hs/trend_measure.dart';
+import 'package:openstrap_edge/hs/trend_rule.dart' show TrendBand;
+import 'package:openstrap_edge/hs/trend_segments.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 
 void main() {
@@ -53,8 +58,21 @@ void main() {
 
   test('a closed range says why, with the one count it was gated on', () {
     final r = hsRangesFor(120);
-    expect(hsLockedText(r[3], 120), '1Y opens after 365 nights. You have 120.');
-    expect(hsLockedText(r[4], 5), 'ALL opens after 7 nights. You have 5.');
+    expect(
+      hsLockedText(r[3], 120),
+      '1Y opens at 365 days of history. You have 120.',
+    );
+    expect(
+      hsLockedText(r[4], 5),
+      'ALL opens at 8 days of history. You have 5.',
+    );
+  });
+
+  test('ALL: the text never says "after 7" to someone who has 7', () {
+    expect(hsRangesFor(7)[4].open, isFalse);
+    expect(hsRangesFor(8)[4].open, isTrue);
+    final t = hsLockedText(hsRangesFor(7)[4], 7);
+    expect(t, 'ALL opens at 8 days of history. You have 7.');
   });
 
   test('the snap respects the plot insets', () {
@@ -164,5 +182,115 @@ void main() {
       t.getTopLeft(find.byType(HsTrendChart)) + const Offset(100, 30),
     );
     expect(sel, isNull);
+  });
+
+  test(
+    'the band is drawn in stretches, never across a stretch with no usual',
+    () {
+      const b = TrendBand(1, 2);
+      final bands = <TrendBand?>[null, null, b, b, b, null, null, b, b, null];
+      expect(hsBandRuns(bands), [
+        [2, 3, 4],
+        [7, 8],
+      ]);
+      expect(hsBandRuns(List<TrendBand?>.filled(4, null)), isEmpty);
+      expect(hsBandRuns(List<TrendBand?>.filled(4, b)), [
+        [0, 1, 2, 3],
+      ]);
+    },
+  );
+
+  testWidgets(
+    'the chart reads out a night and steps by increase and decrease',
+    (t) async {
+      final h = t.ensureSemantics();
+      int? sel;
+      final line = <double?>[
+        for (var i = 0; i < 10; i++) i == 6 ? null : 50.0 + i,
+      ];
+      await t.pumpWidget(
+        host(
+          StatefulBuilder(
+            builder: (c, set) => HsTrendChart(
+              raw: line,
+              line: line,
+              bands: List.filled(10, null),
+              color: Colors.teal,
+              selected: sel,
+              readingLabel: (i) => 'night $i, ${line[i]} average',
+              onSelect: (i) => set(() => sel = i),
+            ),
+          ),
+          still: true,
+        ),
+      );
+      await t.pump(const Duration(milliseconds: 50));
+      final node = t.getSemantics(find.bySemanticsLabel('Trend chart'));
+      expect(node.value, 'night 9, 59.0 average');
+      expect(
+        node.getSemanticsData().hasAction(SemanticsAction.decrease),
+        isTrue,
+      );
+      expect(
+        node.getSemanticsData().hasAction(SemanticsAction.increase),
+        isFalse,
+      );
+      t.semantics.performAction(node.id, SemanticsAction.decrease);
+      await t.pump();
+      expect(sel, 8);
+      t.semantics.performAction(
+        t.getSemantics(find.bySemanticsLabel('Trend chart')).id,
+        SemanticsAction.decrease,
+      );
+      await t.pump();
+      expect(sel, 7);
+      // Night 6 has no reading: the next step down skips it.
+      t.semantics.performAction(
+        t.getSemantics(find.bySemanticsLabel('Trend chart')).id,
+        SemanticsAction.decrease,
+      );
+      await t.pump();
+      expect(sel, 5);
+      h.dispose();
+    },
+  );
+
+  testWidgets('a locked range announces why, and its text clears 4.5:1', (
+    t,
+  ) async {
+    final h = t.ensureSemantics();
+    late P p;
+    await t.pumpWidget(
+      host(
+        Builder(
+          builder: (c) {
+            p = P.of(c);
+            return HsRangeSegments(
+              ranges: hsRangesFor(10),
+              on: 0,
+              span: 10,
+              onOpen: (_) {},
+              onLocked: (_) {},
+            );
+          },
+        ),
+      ),
+    );
+    final node = t.getSemantics(find.bySemanticsLabel('1Y'));
+    expect(node.hint, '1Y opens at 365 days of history. You have 10.');
+    double lum(Color c) {
+      double f(double v) => v <= .03928
+          ? v / 12.92
+          : math.pow((v + .055) / 1.055, 2.4).toDouble();
+      return .2126 * f(c.r) + .7152 * f(c.g) + .0722 * f(c.b);
+    }
+
+    double ratio(Color a, Color b) {
+      final x = lum(a), y = lum(b);
+      return (math.max(x, y) + .05) / (math.min(x, y) + .05);
+    }
+
+    expect(ratio(p.ink3, p.card2), greaterThanOrEqualTo(4.5));
+    h.dispose();
   });
 }

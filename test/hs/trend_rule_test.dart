@@ -190,7 +190,7 @@ void main() {
     expect(trendGood(null, 'hrv'), isNull);
   });
 
-  group('moved needs a whole displayed unit outside the usual', () {
+  group('moved needs one displayed unit outside the usual, once rounded', () {
     // 28 flat nights, then a week at [week].
     List<double?> flat(double usual, double week) => [
       for (var i = 0; i < 35; i++) i >= 28 ? week : usual,
@@ -209,26 +209,27 @@ void main() {
       expect(trendMinMoveFor('resp_rate'), 0.1);
     });
 
-    test('a zero-width band: 0.4 bpm out is not "0 bpm over"', () {
+    test('a zero-width band: under half a bpm out is not "0 bpm over"', () {
       expect(side('resting_hr', 50, 50.4), TrendSide.inside);
       expect(side('resting_hr', 50, 49.6), TrendSide.inside);
     });
 
-    test('a whole bpm out is moved, either way', () {
+    test('a bpm out is moved, either way', () {
       expect(side('resting_hr', 50, 51), TrendSide.above);
       expect(side('resting_hr', 50, 49), TrendSide.below);
     });
 
-    test('just under a whole unit stays inside', () {
-      expect(side('hrv', 50, 50.99), TrendSide.inside);
-      expect(side('sleep', 420, 420.9), TrendSide.inside);
-      expect(side('sleep', 420, 421.1), TrendSide.above);
+    test('just under half a unit stays inside', () {
+      expect(side('hrv', 50, 50.49), TrendSide.inside);
+      expect(side('hrv', 50, 50.51), TrendSide.above);
+      expect(side('sleep', 420, 420.4), TrendSide.inside);
+      expect(side('sleep', 420, 420.6), TrendSide.above);
     });
 
     test('breathing counts in tenths', () {
-      expect(side('resp_rate', 14.6, 14.69), TrendSide.inside);
-      expect(side('resp_rate', 14.6, 14.71), TrendSide.above);
-      expect(side('resp_rate', 14.6, 14.49), TrendSide.below);
+      expect(side('resp_rate', 14.6, 14.64), TrendSide.inside);
+      expect(side('resp_rate', 14.6, 14.66), TrendSide.above);
+      expect(side('resp_rate', 14.6, 14.54), TrendSide.below);
     });
 
     test('with no minimum the old rule still holds', () {

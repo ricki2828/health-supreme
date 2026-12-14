@@ -14,8 +14,9 @@ class HrFeed {
 }
 
 /// Subscribe, calling [onSample] per notification. Null when it could not.
-typedef HrFeedOpener =
-    Future<HrFeed?> Function(void Function(HrSample) onSample);
+typedef HrFeedOpener = Future<HrFeed?> Function(
+  void Function(HrSample) onSample,
+);
 
 /// Minutes to wait after the 1st, 2nd ... failed subscribe. The sixth failure
 /// in a row ends the attempts until capture is next wanted.
@@ -50,7 +51,8 @@ class OvernightCapture {
   bool get capturing => _feed != null;
 
   /// Call about once a minute. Overlapping calls share one run.
-  Future<void> tick() => _running ??= _tick().whenComplete(() => _running = null);
+  Future<void> tick() =>
+      _running ??= _tick().whenComplete(() => _running = null);
 
   Future<void> _tick() async {
     await _flush();

@@ -18,7 +18,8 @@ class HsDaybookScreen extends StatefulWidget {
   State<HsDaybookScreen> createState() => _HsDaybookScreenState();
 }
 
-class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingObserver {
+class _HsDaybookScreenState extends State<HsDaybookScreen>
+    with WidgetsBindingObserver {
   /// Set after a failed save on the way out: the next back leaves anyway.
   bool _leaveAnyway = false;
 
@@ -81,7 +82,12 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
       ok = false;
     }
     if (ok) _leaveAnyway = false;
-    if (mounted) setState(() => _status = ok ? 'Saved on this phone.' : 'Could not save. Try again.');
+    if (mounted)
+      setState(
+        () => _status = ok
+            ? 'Saved on this phone.'
+            : 'Could not save. Try again.',
+      );
     return ok;
   }
 
@@ -113,7 +119,10 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
     }
     _moving = false;
     _leaveAnyway = true;
-    if (mounted) setState(() => _status = 'Could not save. Go back again to leave without it.');
+    if (mounted)
+      setState(
+        () => _status = 'Could not save. Go back again to leave without it.',
+      );
   }
 
   /// For display only: the stored key and the sort stay `yyyy-MM-dd`. A note
@@ -122,7 +131,9 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
     if (day == today) return 'Today';
     final date = DateTime.tryParse(day);
     if (date == null) return day;
-    final year = day.substring(0, 4) == today.substring(0, 4) ? '' : ' ${date.year}';
+    final year = day.substring(0, 4) == today.substring(0, 4)
+        ? ''
+        : ' ${date.year}';
     return '${hsShortDay(date)}$year';
   }
 
@@ -140,56 +151,75 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
         if (!popped) _back();
       },
       child: Scaffold(
-      appBar: AppBar(title: const CapsText('Daybook')),
-      body: ListView(
-        padding: const EdgeInsets.all(S.x4),
-        children: [
-          Text(_dayName(_day, today), style: t.title),
-          const SizedBox(height: S.x3),
-          TextField(
-            controller: _text,
-            enabled: _book != null && !_moving,
-            onChanged: (_) => _leaveAnyway = false,
-            minLines: 4,
-            maxLines: 10,
-            maxLength: 4000,
-            textCapitalization: TextCapitalization.sentences,
-            // Notes are private: the keyboard is asked not to learn them.
-            enableIMEPersonalizedLearning: false,
-            // The limit stays; the running count does not.
-            decoration: const InputDecoration(
-                border: OutlineInputBorder(), hintText: 'How was the day?', counterText: ''),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: t.onAccent),
-              onPressed: _book == null ? null : _save,
-              child: const CapsText('Save'),
-            ),
-          ),
-          const SizedBox(height: S.x2),
-          Text(_status ?? 'Stays on this phone. Not backed up, exported or sent.', style: t.label),
-          for (final d in days) ...[
+        appBar: AppBar(title: const CapsText('Daybook')),
+        body: ListView(
+          padding: const EdgeInsets.all(S.x4),
+          children: [
+            Text(_dayName(_day, today), style: t.title),
             const SizedBox(height: S.x3),
-            InkWell(
-              onTap: () => _show(d),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(S.x4),
-                decoration: BoxDecoration(color: t.surface, borderRadius: R.rLg, boxShadow: P.of(context).cardEdge),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(_dayName(d, today), style: t.label),
-                    Text(notes[d] ?? 'No note yet', maxLines: 3, overflow: TextOverflow.ellipsis),
-                  ],
-                ),
+            TextField(
+              controller: _text,
+              enabled: _book != null && !_moving,
+              onChanged: (_) => _leaveAnyway = false,
+              minLines: 4,
+              maxLines: 10,
+              maxLength: 4000,
+              textCapitalization: TextCapitalization.sentences,
+              // Notes are private: the keyboard is asked not to learn them.
+              enableIMEPersonalizedLearning: false,
+              // The limit stays; the running count does not.
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                hintText: 'How was the day?',
+                counterText: '',
               ),
             ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: t.accent,
+                  foregroundColor: t.onAccent,
+                ),
+                onPressed: _book == null ? null : _save,
+                child: const CapsText('Save'),
+              ),
+            ),
+            const SizedBox(height: S.x2),
+            Text(
+              _status ??
+                  'Stays on this phone. Not backed up, exported or sent.',
+              style: t.label,
+            ),
+            for (final d in days) ...[
+              const SizedBox(height: S.x3),
+              InkWell(
+                onTap: () => _show(d),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(S.x4),
+                  decoration: BoxDecoration(
+                    color: t.surface,
+                    borderRadius: R.rLg,
+                    boxShadow: P.of(context).cardEdge,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_dayName(d, today), style: t.label),
+                      Text(
+                        notes[d] ?? 'No note yet',
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
-    ));
+    );
   }
 }

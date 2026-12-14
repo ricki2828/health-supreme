@@ -15,7 +15,8 @@ import 'route.dart';
 import 'timeline.dart';
 import 'watch_route.dart';
 
-Future<List<Map<String, dynamic>>> hsImportedWorkouts() => LocalDb.importedWorkouts(limit: 1 << 30);
+Future<List<Map<String, dynamic>>> hsImportedWorkouts() =>
+    LocalDb.importedWorkouts(limit: 1 << 30);
 
 /// How many earlier sessions of the same kind are compared with.
 const int kHsCompareWith = 4;
@@ -56,13 +57,14 @@ class HsLocalSessionData implements HsSessionData {
   final bool Function()? onScreen;
 
   @override
-  Future<List<Map<String, dynamic>>> sessions(int from, int to) => LocalDb.sessionsInRange(from, to);
+  Future<List<Map<String, dynamic>>> sessions(int from, int to) =>
+      LocalDb.sessionsInRange(from, to);
 
   @override
   Future<List<HsBeat>> beats(int from, int to) async => [
-        for (final r in await LocalDb.hrSamplesInRange(from, to))
-          (sec: (r['rec_ts'] as num).toInt(), hr: (r['hr'] as num).toInt()),
-      ];
+    for (final r in await LocalDb.hrSamplesInRange(from, to))
+      (sec: (r['rec_ts'] as num).toInt(), hr: (r['hr'] as num).toInt()),
+  ];
 
   @override
   Future<Map<String, dynamic>> workout(String id) => reply(id);
@@ -77,7 +79,8 @@ class HsLocalSessionData implements HsSessionData {
     await health.configure();
     const types = [HealthDataType.HEART_RATE];
     const read = [HealthDataAccess.READ];
-    if (await health.hasPermissions(types, permissions: read) == true) return true;
+    if (await health.hasPermissions(types, permissions: read) == true)
+      return true;
     if (_asked || !(onScreen?.call() ?? true)) return false;
     _asked = true;
     return health.requestAuthorization(types, permissions: read);
@@ -103,13 +106,23 @@ class HsLocalSessionData implements HsSessionData {
   }
 
   @override
-  Future<List<HsFix>?> route(int from, int to) async =>
-      HsWatchRoutes(await hsRouteDir(), imports: hsImportedWorkouts).forSession(from, to, mayAsk: onScreen);
+  Future<List<HsFix>?> route(int from, int to) async => HsWatchRoutes(
+    await hsRouteDir(),
+    imports: hsImportedWorkouts,
+  ).forSession(from, to, mayAsk: onScreen);
 }
 
 /// What Edge says about one session; any part may be unknown.
 class HsFigures {
-  const HsFigures({this.strain, this.avg, this.peak, this.zoneMin, this.zoneLower, this.coveragePct, this.curve = const []});
+  const HsFigures({
+    this.strain,
+    this.avg,
+    this.peak,
+    this.zoneMin,
+    this.zoneLower,
+    this.coveragePct,
+    this.curve = const [],
+  });
 
   final double? strain;
   final int? avg, peak, coveragePct;
@@ -135,15 +148,22 @@ class HsFigures {
   static HsFigures from(Map<String, dynamic> row, Map<String, dynamic> reply) {
     num? n(Object? v) => v is num && v.isFinite ? v : null;
     final bands = reply['zone_bands'];
-    final zoned = bands is List && bands.length == 5 && bands.every((b) => b is Map && b['lo'] is num && b['min'] is num);
+    final zoned =
+        bands is List &&
+        bands.length == 5 &&
+        bands.every((b) => b is Map && b['lo'] is num && b['min'] is num);
     final hr = reply['hr'];
     return HsFigures(
       strain: (n(reply['strain']) ?? n(row['strain']))?.toDouble(),
       avg: n(reply['avg_hr'])?.round(),
       peak: n(reply['max_hr'])?.round(),
       coveragePct: n(reply['trace_coverage_pct'])?.round(),
-      zoneMin: zoned ? [for (final b in bands) ((b as Map)['min'] as num).toDouble()] : null,
-      zoneLower: zoned ? [for (final b in bands) ((b as Map)['lo'] as num).toInt()] : null,
+      zoneMin: zoned
+          ? [for (final b in bands) ((b as Map)['min'] as num).toDouble()]
+          : null,
+      zoneLower: zoned
+          ? [for (final b in bands) ((b as Map)['lo'] as num).toInt()]
+          : null,
       curve: [
         if (hr is List)
           for (final p in hr)
@@ -203,8 +223,12 @@ class HsSessionDetail {
   /// heart rate lowers strain and would read as an easy one. Null otherwise.
   String? get verdict {
     final mine = figures.strain;
-    final theirs = [for (final e in earlier) if (e.comparable) ?e.strain];
-    if (mine == null || !figures.comparable || theirs.length < kHsVerdictMin) return null;
+    final theirs = [
+      for (final e in earlier)
+        if (e.comparable) ?e.strain,
+    ];
+    if (mine == null || !figures.comparable || theirs.length < kHsVerdictMin)
+      return null;
     final gap = mine - theirs.reduce((a, b) => a + b) / theirs.length;
     final noun = switch (kind) {
       'cycle' => 'ride',
@@ -215,8 +239,8 @@ class HsSessionDetail {
     return gap > kHsVerdictBand
         ? 'Harder than your usual $noun'
         : gap < -kHsVerdictBand
-            ? 'Easier than your usual $noun'
-            : 'About your usual $noun';
+        ? 'Easier than your usual $noun'
+        : 'About your usual $noun';
   }
 
   /// 'strain 2nd highest', 'average HR +6', ... against [earlier]. Heart-rate
@@ -226,24 +250,33 @@ class HsSessionDetail {
     final mine = figures.strain;
     final strains = [for (final e in earlier) ?e.strain];
     if (mine != null && strains.isNotEmpty) {
-      final above = strains.where((s) => s > mine).length, below = strains.where((s) => s < mine).length;
+      final above = strains.where((s) => s > mine).length,
+          below = strains.where((s) => s < mine).length;
       const places = ['', '2nd ', '3rd ', '4th '];
-      out.add(above == 0 && below == 0
-          ? 'strain as usual'
-          : below == 0
-              ? 'strain lowest'
-              : 'strain ${places[above]}highest');
+      out.add(
+        above == 0 && below == 0
+            ? 'strain as usual'
+            : below == 0
+            ? 'strain lowest'
+            : 'strain ${places[above]}highest',
+      );
     }
     void change(String name, num? now, List<num> theirs, String unit) {
       if (!figures.comparable || now == null || theirs.isEmpty) return;
       final d = (now - theirs.reduce((a, b) => a + b) / theirs.length).round();
       final of = theirs.length < strains.length ? ' (vs ${theirs.length})' : '';
-      out.add(d == 0 ? '$name as usual$of' : '$name ${d > 0 ? '+' : '−'}${d.abs()}$unit$of');
+      out.add(
+        d == 0
+            ? '$name as usual$of'
+            : '$name ${d > 0 ? '+' : '−'}${d.abs()}$unit$of',
+      );
     }
 
     final full = earlier.where((e) => e.comparable);
     change('average HR', figures.avg, [for (final e in full) ?e.avg], '');
-    change('zone 4-5 share', figures.z45Pct, [for (final e in full) ?e.z45Pct], ' pts');
+    change('zone 4-5 share', figures.z45Pct, [
+      for (final e in full) ?e.z45Pct,
+    ], ' pts');
     return out;
   }
 }
@@ -275,16 +308,23 @@ Future<HsSessionDetail?> hsLoadSession(
   if (session.kind == 'hockey') {
     final beats = await data.beats(start, end);
     fullHr = beats.length >= (end - start) * kHsMinCoveragePct / 100;
-    tooLong = beats.isNotEmpty && beats.last.sec - beats.first.sec > kHsMaxSearchSec;
+    tooLong =
+        beats.isNotEmpty && beats.last.sec - beats.first.sec > kHsMaxSearchSec;
     if (fullHr) match = await find(beats);
     quarters = [
       for (final p in match?.quarters ?? const <HsPeriod>[])
-        hsStats(beats.where((b) => b.sec >= p.start && b.sec < p.end), figures.zoneLower),
+        hsStats(
+          beats.where((b) => b.sec >= p.start && b.sec < p.end),
+          figures.zoneLower,
+        ),
     ];
   }
   final shared = await data.route(start, end);
   // Only the session's own time, whatever the watch recorded around it.
-  final fixes = [for (final f in shared ?? const <HsFix>[]) if (f.ms >= start * 1000 && f.ms < end * 1000) f];
+  final fixes = [
+    for (final f in shared ?? const <HsFix>[])
+      if (f.ms >= start * 1000 && f.ms < end * 1000) f,
+  ];
   final moves = [
     if (fixes.isNotEmpty)
       for (final p in match?.quarters ?? const <HsPeriod>[])
@@ -293,11 +333,16 @@ Future<HsSessionDetail?> hsLoadSession(
   // Unrelated activities share 'other': there, the same Edge type only.
   bool alike(Map<String, dynamic> r) {
     final s = hsStrapSession(r);
-    return s != null && s.kind == session.kind && r['id'] != row['id'] && (s.kind != 'other' || r['type'] == row['type']);
+    return s != null &&
+        s.kind == session.kind &&
+        r['id'] != row['id'] &&
+        (s.kind != 'other' || r['type'] == row['type']);
   }
 
-  final before = [for (final r in await data.sessions(start - 120 * 86400, start)) if (alike(r)) r]
-    ..sort((a, b) => (b['start_ts'] as int).compareTo(a['start_ts'] as int));
+  final before = [
+    for (final r in await data.sessions(start - 120 * 86400, start))
+      if (alike(r)) r,
+  ]..sort((a, b) => (b['start_ts'] as int).compareTo(a['start_ts'] as int));
   return HsSessionDetail(
     kind: session.kind,
     start: session.start,
@@ -316,9 +361,16 @@ Future<HsSessionDetail?> hsLoadSession(
 
 /// One reading a second: each held until the next, for at most [maxHold]
 /// seconds, so a watch that records every few seconds counts like the strap.
-List<HsBeat> hsPerSecond(List<HsBeat> beats, int from, int to, {int maxHold = 15}) {
-  final sorted = [for (final b in beats) if (b.sec >= from && b.sec < to && b.hr > 0) b]
-    ..sort((a, b) => a.sec.compareTo(b.sec));
+List<HsBeat> hsPerSecond(
+  List<HsBeat> beats,
+  int from,
+  int to, {
+  int maxHold = 15,
+}) {
+  final sorted = [
+    for (final b in beats)
+      if (b.sec >= from && b.sec < to && b.hr > 0) b,
+  ]..sort((a, b) => a.sec.compareTo(b.sec));
   final out = <HsBeat>[];
   for (var i = 0; i < sorted.length; i++) {
     final b = sorted[i];
@@ -359,14 +411,20 @@ Future<HsSessionDetail?> hsLoadWatchSession(
   } catch (_) {}
 
   /// The first copy of a game that has heart rate speaks for it.
-  Future<(HsFigures, List<HsBeat>)> read(List<Map<String, dynamic>> copies) async {
+  Future<(HsFigures, List<HsBeat>)> read(
+    List<Map<String, dynamic>> copies,
+  ) async {
     var a = copies.first['start_ts'] as int, b = copies.first['end_ts'] as int;
     var beats = const <HsBeat>[];
     for (final r in allowed ? copies : const <Map<String, dynamic>>[]) {
       a = r['start_ts'] as int;
       b = r['end_ts'] as int;
       try {
-        beats = hsPerSecond(await data.watchBeats(a, b, '${r['source']}'), a, b);
+        beats = hsPerSecond(
+          await data.watchBeats(a, b, '${r['source']}'),
+          a,
+          b,
+        );
       } catch (_) {}
       if (beats.isNotEmpty) break;
     }
@@ -397,7 +455,10 @@ Future<HsSessionDetail?> hsLoadWatchSession(
         zoneMin: zones,
         zoneLower: edges,
         coveragePct: (100 * beats.length / (b - a)).round(),
-        curve: [for (final m in minutes.entries) (sec: m.key, hr: m.value.reduce((p, q) => p + q) ~/ m.value.length)],
+        curve: [
+          for (final m in minutes.entries)
+            (sec: m.key, hr: m.value.reduce((p, q) => p + q) ~/ m.value.length),
+        ],
       ),
       beats,
     );
@@ -410,11 +471,15 @@ Future<HsSessionDetail?> hsLoadWatchSession(
   ];
   final others = [
     for (final r in imported)
-      if (r['uuid'] != row['uuid'] && hsWatchSession(r)?.kind == session.kind) r,
+      if (r['uuid'] != row['uuid'] && hsWatchSession(r)?.kind == session.kind)
+        r,
   ]..sort((a, b) => (b['start_ts'] as int).compareTo(a['start_ts'] as int));
   for (final r in others) {
     bool same(Map<String, dynamic> g) {
-      final a = r['start_ts'] as int, b = r['end_ts'] as int, c = g['start_ts'] as int, d = g['end_ts'] as int;
+      final a = r['start_ts'] as int,
+          b = r['end_ts'] as int,
+          c = g['start_ts'] as int,
+          d = g['end_ts'] as int;
       final shared = (b < d ? b : d) - (a > c ? a : c);
       return shared * 2 >= (b - a < d - c ? b - a : d - c);
     }
@@ -431,7 +496,8 @@ Future<HsSessionDetail?> hsLoadWatchSession(
   HsMatch? match;
   if (session.kind == 'hockey') {
     fullHr = beats.length >= (end - start) * kHsMinCoveragePct / 100;
-    tooLong = beats.isNotEmpty && beats.last.sec - beats.first.sec > kHsMaxSearchSec;
+    tooLong =
+        beats.isNotEmpty && beats.last.sec - beats.first.sec > kHsMaxSearchSec;
     if (fullHr) match = await find(beats);
   }
   final quarters = [
@@ -440,7 +506,10 @@ Future<HsSessionDetail?> hsLoadWatchSession(
   ];
 
   final shared = await data.route(start, end);
-  final fixes = [for (final f in shared ?? const <HsFix>[]) if (f.ms >= start * 1000 && f.ms < end * 1000) f];
+  final fixes = [
+    for (final f in shared ?? const <HsFix>[])
+      if (f.ms >= start * 1000 && f.ms < end * 1000) f,
+  ];
 
   final before = [
     for (final g in games.skip(1))

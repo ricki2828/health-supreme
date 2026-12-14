@@ -35,6 +35,7 @@ class HrOnlyNight {
   /// Median five-minute RMSSD, for display only: not yet checked against a
   /// motion-scored night, so it is not to be uploaded.
   final double? hrvMs;
+
   /// Share with a heart rate of the span from onset to offset; an end that is a
   /// dropout is stretched to the capture window, so it cannot flatter.
   final double coveragePct;
@@ -190,11 +191,8 @@ class OvernightStore {
     await dir.create(recursive: true);
     for (final e in byDay.entries) {
       // The leading newline closes any line a killed process left half written.
-      await _file(e.key).writeAsString(
-        '\n${e.value}',
-        mode: FileMode.append,
-        flush: true,
-      );
+      await _file(e.key)
+          .writeAsString('\n${e.value}', mode: FileMode.append, flush: true);
     }
   }
 

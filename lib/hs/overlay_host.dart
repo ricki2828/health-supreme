@@ -56,15 +56,20 @@ class HsTransport implements OverlayTransport {
       if (request.method == 'DELETE' && path == 'v1/overlay') path += '/app';
       // The week holds only the caller's own rows unless asked: the hub shows
       // Run's slots too.
-      if (request.method == 'GET' && path == 'v1/overlay') path += '?with=others';
-      final r = http.Request(request.method, Uri.parse('$kHsCompanionUrl/$path'))
-        ..followRedirects = false
-        ..headers.addAll(request.headers);
+      if (request.method == 'GET' && path == 'v1/overlay')
+        path += '?with=others';
+      final r =
+          http.Request(request.method, Uri.parse('$kHsCompanionUrl/$path'))
+            ..followRedirects = false
+            ..headers.addAll(request.headers);
       if (request.body != null) r.bodyBytes = utf8.encode(request.body!);
       final res = await http.Response.fromStream(
         await _http.send(r).timeout(const Duration(seconds: 30)),
       ).timeout(const Duration(seconds: 30));
-      return OverlayReply(res.statusCode, utf8.decode(res.bodyBytes, allowMalformed: true));
+      return OverlayReply(
+        res.statusCode,
+        utf8.decode(res.bodyBytes, allowMalformed: true),
+      );
     } catch (_) {
       throw const OverlayNetworkError();
     }
@@ -101,14 +106,18 @@ class HsOverlayHost extends ChangeNotifier {
       transport: transport,
       token: () => _token,
       onUnauthorized: _unlink,
-      file: dataDir == null ? null : File('${dataDir.path}/progress_queue.json'),
+      file: dataDir == null
+          ? null
+          : File('${dataDir.path}/progress_queue.json'),
     );
     workouts = sessions == null
         ? null
         : HsWorkouts(
             source: sessions,
             now: now ?? DateTime.now,
-            file: dataDir == null ? null : File('${dataDir.path}/workouts.json'),
+            file: dataDir == null
+                ? null
+                : File('${dataDir.path}/workouts.json'),
           );
     collector = days == null
         ? null
@@ -116,7 +125,9 @@ class HsOverlayHost extends ChangeNotifier {
             days: days,
             approx: approx,
             now: now ?? DateTime.now,
-            file: dataDir == null ? null : File('${dataDir.path}/upload_ledger.json'),
+            file: dataDir == null
+                ? null
+                : File('${dataDir.path}/upload_ledger.json'),
           );
     controller = OverlayController(
       client: OverlayClient(
@@ -132,7 +143,9 @@ class HsOverlayHost extends ChangeNotifier {
       store: stateStore,
       now: now,
     );
-    _sourcesFile = dataDir == null ? null : File('${dataDir.path}/factor_sources.json');
+    _sourcesFile = dataDir == null
+        ? null
+        : File('${dataDir.path}/factor_sources.json');
     uploads = HsUploadQueue(
       transport: transport,
       token: () => _token,
@@ -167,9 +180,9 @@ class HsOverlayHost extends ChangeNotifier {
   int get backfillNights => linked ? collector?.offer ?? 0 : 0;
 
   Future<void> answerBackfill({required bool send}) => _guard(() async {
-        await collector?.answer(send: send);
-        if (send) await _sendUploads();
-      });
+    await collector?.answer(send: send);
+    if (send) await _sendUploads();
+  });
 
   /// Edge has scored something new.
   Future<void> collect() async {
@@ -193,18 +206,22 @@ class HsOverlayHost extends ChangeNotifier {
   /// would put the wrong chip on a factor.
   Map<String, String> get factorSources =>
       _sourcesOn == controller.snapshot?.healthAge?.computedOn
-          ? _sources
-          : const {};
+      ? _sources
+      : const {};
   Map<String, String> _sources = const {};
   DateTime? _sourcesOn;
   late final File? _sourcesFile;
 
-  Future<void> _saveSources(String? computedOn, Map<String, String> sources) async {
+  Future<void> _saveSources(
+    String? computedOn,
+    Map<String, String> sources,
+  ) async {
     _sources = sources;
     _sourcesOn = DateTime.tryParse(computedOn ?? '');
     try {
-      await _sourcesFile
-          ?.writeAsString(jsonEncode({'on': computedOn, 'sources': sources}));
+      await _sourcesFile?.writeAsString(
+        jsonEncode({'on': computedOn, 'sources': sources}),
+      );
     } on FileSystemException {
       // Chips are then absent after a restart, never wrong.
     }
@@ -229,6 +246,7 @@ class HsOverlayHost extends ChangeNotifier {
       // Never written.
     }
   }
+
   late final OverlayController controller;
   late final HsUploadQueue uploads;
 
@@ -271,7 +289,8 @@ class HsOverlayHost extends ChangeNotifier {
 
   /// Today and the server screen both watch the app lifecycle: one resume at a
   /// time, however many ask.
-  Future<void> resume() => _resuming ??= _resume().whenComplete(() => _resuming = null);
+  Future<void> resume() =>
+      _resuming ??= _resume().whenComplete(() => _resuming = null);
   Future<void>? _resuming;
 
   Future<void> _resume() async {
@@ -313,7 +332,9 @@ class HsOverlayHost extends ChangeNotifier {
       final series = await read();
       // A failed read would send a null over a good number. A read across
       // midnight would file the new day's numbers under yesterday.
-      if (series != null && series.failed.isEmpty && hsDay(at) == hsDay(_now())) {
+      if (series != null &&
+          series.failed.isEmpty &&
+          hsDay(at) == hsDay(_now())) {
         await scores.add(hsDay(at), hsProgressAt(series, 0), at);
       }
     } catch (_) {
@@ -324,12 +345,17 @@ class HsOverlayHost extends ChangeNotifier {
 
   Future<OverlayReply?> _post(String path, Map<String, Object?> body) async {
     try {
-      return await transport.send(OverlayRequest(
-        method: 'POST',
-        path: path,
-        headers: const {'Content-Type': 'application/json', 'Accept': 'application/json'},
-        body: jsonEncode(body),
-      ));
+      return await transport.send(
+        OverlayRequest(
+          method: 'POST',
+          path: path,
+          headers: const {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(body),
+        ),
+      );
     } on OverlayNetworkError {
       return null;
     }
@@ -350,49 +376,60 @@ class HsOverlayHost extends ChangeNotifier {
 
   /// `POST /v1/enrol/start`. The caller opens [HsEnrolment.link].
   Future<void> startLink() => _guard(() async {
-        final r = await _post('v1/enrol/start', const {'app': 'health'});
-        final j = r != null && r.ok ? r.json : null;
-        final links = j is Map ? j['links'] : null;
-        final link = links is Map ? Uri.tryParse('${links['telegram']}') : null;
-        if (j is Map && j['nonce'] is String && j['poll_secret'] is String && link != null && link.hasScheme) {
-          enrolment = HsEnrolment(j['nonce'] as String, j['poll_secret'] as String, link);
-        } else if (r?.status == 422) {
-          // A server from before this app refuses `{"app":"health"}`.
-          problem = 'Your server needs an update. Try again later';
-        } else {
-          problem = 'Could not start. Check the connection and try again.';
-        }
-      });
+    final r = await _post('v1/enrol/start', const {'app': 'health'});
+    final j = r != null && r.ok ? r.json : null;
+    final links = j is Map ? j['links'] : null;
+    final link = links is Map ? Uri.tryParse('${links['telegram']}') : null;
+    if (j is Map &&
+        j['nonce'] is String &&
+        j['poll_secret'] is String &&
+        link != null &&
+        link.hasScheme) {
+      enrolment = HsEnrolment(
+        j['nonce'] as String,
+        j['poll_secret'] as String,
+        link,
+      );
+    } else if (r?.status == 422) {
+      // A server from before this app refuses `{"app":"health"}`.
+      problem = 'Your server needs an update. Try again later';
+    } else {
+      problem = 'Could not start. Check the connection and try again.';
+    }
+  });
 
   /// `POST /v1/enrol/confirm` with the code the bot sent, then switches the
   /// overlay on.
   Future<void> confirm(String code) => _guard(() async {
-        final e = enrolment;
-        if (e == null) return;
-        final r = await _post('v1/enrol/confirm',
-            {'nonce': e.nonce, 'poll_secret': e.pollSecret, 'code': code.trim()});
-        final j = r != null && r.ok ? r.json : null;
-        final token = j is Map ? j['token'] : null;
-        if (token is! String || token.isEmpty) {
-          problem = switch (r?.status) {
-            403 => 'Wrong code.',
-            410 => 'That link expired. Start again.',
-            _ => 'Not linked yet. Tap Start in Telegram, then enter the code.',
-          };
-          if (r?.status == 410) enrolment = null;
-          return;
-        }
-        await tokens.write(token);
-        _token = token;
-        enrolment = null;
-        await _turnOn();
-        try {
-          await workouts?.begin();
-          await collector?.begin();
-          // Today goes at once; earlier nights wait for the answer.
-          await _sendUploads();
-        } catch (_) {}
-      });
+    final e = enrolment;
+    if (e == null) return;
+    final r = await _post('v1/enrol/confirm', {
+      'nonce': e.nonce,
+      'poll_secret': e.pollSecret,
+      'code': code.trim(),
+    });
+    final j = r != null && r.ok ? r.json : null;
+    final token = j is Map ? j['token'] : null;
+    if (token is! String || token.isEmpty) {
+      problem = switch (r?.status) {
+        403 => 'Wrong code.',
+        410 => 'That link expired. Start again.',
+        _ => 'Not linked yet. Tap Start in Telegram, then enter the code.',
+      };
+      if (r?.status == 410) enrolment = null;
+      return;
+    }
+    await tokens.write(token);
+    _token = token;
+    enrolment = null;
+    await _turnOn();
+    try {
+      await workouts?.begin();
+      await collector?.begin();
+      // Today goes at once; earlier nights wait for the answer.
+      await _sendUploads();
+    } catch (_) {}
+  });
 
   Future<void> retryOn() => _guard(_turnOn);
 
@@ -402,20 +439,21 @@ class HsOverlayHost extends ChangeNotifier {
   /// Only the server's own "ok" counts. A 404 can be a proxy or a missing
   /// route, and forgetting the token on one would strand the rows.
   Future<void> switchOff() => _guard(() async {
-        if (_token == null) return;
-        switch (await deleteServerRows()) {
-          case HsServerDelete.done:
-            await _unlink();
-            uploads.start();
-            scores.start();
-          case HsServerDelete.unauthorized:
-            await _unlink();
-            problem = 'Unlinked, but what this app sent may still be on the server. '
-                'Link again, then switch off.';
-          case HsServerDelete.unreachable:
-            problem = 'Could not switch off. Nothing was removed. Try again.';
-        }
-      });
+    if (_token == null) return;
+    switch (await deleteServerRows()) {
+      case HsServerDelete.done:
+        await _unlink();
+        uploads.start();
+        scores.start();
+      case HsServerDelete.unauthorized:
+        await _unlink();
+        problem =
+            'Unlinked, but what this app sent may still be on the server. '
+            'Link again, then switch off.';
+      case HsServerDelete.unreachable:
+        problem = 'Could not switch off. Nothing was removed. Try again.';
+    }
+  });
 
   /// The one server delete the hub makes. Only the server's own "ok" is
   /// [HsServerDelete.done].
@@ -437,11 +475,16 @@ class HsOverlayHost extends ChangeNotifier {
     if (bearer == null) return HsServerDelete.unreachable;
     final OverlayReply reply;
     try {
-      reply = await transport.send(OverlayRequest(
-        method: 'DELETE',
-        path: '/v1/overlay/app',
-        headers: {'Authorization': 'Bearer $bearer', 'Accept': 'application/json'},
-      ));
+      reply = await transport.send(
+        OverlayRequest(
+          method: 'DELETE',
+          path: '/v1/overlay/app',
+          headers: {
+            'Authorization': 'Bearer $bearer',
+            'Accept': 'application/json',
+          },
+        ),
+      );
     } on OverlayNetworkError {
       return HsServerDelete.unreachable;
     }
@@ -457,11 +500,16 @@ class HsOverlayHost extends ChangeNotifier {
     if (bearer == null) return null;
     final OverlayReply reply;
     try {
-      reply = await transport.send(OverlayRequest(
-        method: method,
-        path: path,
-        headers: {'Authorization': 'Bearer $bearer', 'Accept': 'application/json'},
-      ));
+      reply = await transport.send(
+        OverlayRequest(
+          method: method,
+          path: path,
+          headers: {
+            'Authorization': 'Bearer $bearer',
+            'Accept': 'application/json',
+          },
+        ),
+      );
     } on OverlayNetworkError {
       return null;
     }
@@ -494,7 +542,10 @@ class HsOverlayHost extends ChangeNotifier {
 
   Future<bool> _tombstone(String opId) async {
     await uploads.dropActivity(opId);
-    final r = await _authed('DELETE', '/v1/overlay/activities/${Uri.encodeComponent(opId)}');
+    final r = await _authed(
+      'DELETE',
+      '/v1/overlay/activities/${Uri.encodeComponent(opId)}',
+    );
     return r != null && r.ok;
   }
 
@@ -548,7 +599,8 @@ class _SourceTap implements OverlayTransport {
   _SourceTap(this.inner, this.token, this.onSources);
   final OverlayTransport inner;
   final String? Function() token;
-  final Future<void> Function(String? computedOn, Map<String, String>) onSources;
+  final Future<void> Function(String? computedOn, Map<String, String>)
+  onSources;
 
   @override
   Future<OverlayReply> send(OverlayRequest request) async {
@@ -557,7 +609,9 @@ class _SourceTap implements OverlayTransport {
     // Only a reply the controller will accept, for the link that is still on:
     // one landing after an unlink must not write the file back.
     final bearer = token();
-    if (j is! Map || j['v'] != 1 || bearer == null ||
+    if (j is! Map ||
+        j['v'] != 1 ||
+        bearer == null ||
         request.headers['Authorization'] != 'Bearer $bearer') {
       return reply;
     }
@@ -568,7 +622,8 @@ class _SourceTap implements OverlayTransport {
       if (factors is List)
         for (final f in factors)
           if (f is Map && f['key'] is String) ...{
-            if (f['source'] is String) f['key'] as String: f['source'] as String,
+            if (f['source'] is String)
+              f['key'] as String: f['source'] as String,
             // The date of the VO2 figure used; kept beside the sources.
             if (f['key'] == 'vo2' && f['vo2_as_of'] is String)
               kHsVo2AsOf: f['vo2_as_of'] as String,

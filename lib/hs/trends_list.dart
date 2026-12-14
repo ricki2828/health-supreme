@@ -3,18 +3,20 @@
 // rule as the trend page (trend_rule.dart). Tapping a card opens that page.
 library;
 
+import 'package:clock/clock.dart' as pc;
 import 'package:flutter/material.dart';
 
 import '../ui2/screens/home_screen.dart' show go, repoOf;
 import '../ui2/screens/metric_detail.dart' show MetricData;
+import '../ui2/revision.dart';
 import '../ui2/theme.dart';
 import 'trend_chart.dart';
 import 'trend_measure.dart';
 import 'trend_page.dart';
 import 'trend_rule.dart';
+import 'trend_segments.dart';
 
 const Color _rest = Color(0xFFB9B5A8);
-const Color _locked = Color(0xFF767A84);
 
 class HsTrendsList extends StatefulWidget {
   /// [data] is for tests and goldens (measure key to its nights); live, the
@@ -28,54 +30,98 @@ class HsTrendsList extends StatefulWidget {
   State<HsTrendsList> createState() => _HsTrendsListState();
 }
 
-class _HsTrendsListState extends State<HsTrendsList> {
+class _HsTrendsListState extends State<HsTrendsList> with RevisionReload {
   final Map<String, MetricData> _data = {};
   final Set<String> _failed = {};
+
+  /// False until all five reads have settled (read or failed): until then the
+  /// list shows one steady loading state, never a part-filled count.
+  bool _settled = false;
   int _range = -1;
   String? _msg;
   final Map<String, HsTrendView> _views = {};
+  late int _day = _dayNow();
+
+  static int _dayNow() {
+    final n = pc.clock.now();
+    return n.year * 10000 + n.month * 100 + n.day;
+  }
+
+  @override
+  bool get revisionReloads => widget.data == null;
 
   @override
   void initState() {
     super.initState();
-    _data.addAll(widget.data ?? const {});
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadAll());
+    final given = widget.data;
+    if (given != null) {
+      _data.addAll(given);
+      _settled = true;
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => reload());
+    }
+  }
+
+  /// A new sync, or the day turned. All five are read together; the list on
+  /// screen stays as it is until the last one has settled, then swaps once.
+  @override
+  void reload() {
+    _day = _dayNow();
+    _loadAll();
   }
 
   Future<void> _loadAll() async {
     final loader = widget.loader;
     final repo = loader == null ? repoOf(context) : null;
-    for (final key in kHsTrendKeys) {
-      if (!mounted) return;
-      if (_data.containsKey(key)) continue;
-      if (loader == null && repo == null) {
-        setState(() => _data[key] = const MetricData());
-        continue;
-      }
-      try {
-        final d = loader != null
-            ? await loader(key)
-            : await MetricData.load(repo!, key);
-        if (mounted) setState(() => _data[key] = d);
-      } catch (_) {
-        if (mounted) setState(() => _failed.add(key));
-      }
-    }
+    final token = beginRead(#all);
+    final got = <String, MetricData>{};
+    final failed = <String>{};
+    await Future.wait([
+      for (final key in kHsTrendKeys)
+        () async {
+          if (loader == null && repo == null) {
+            got[key] = const MetricData();
+            return;
+          }
+          try {
+            got[key] = loader != null
+                ? await loader(key)
+                : await MetricData.load(repo!, key);
+          } catch (_) {
+            failed.add(key);
+          }
+        }(),
+    ]);
+    if (!stillNewest(#all, token)) return;
+    setState(() {
+      _data
+        ..clear()
+        ..addAll(got);
+      _failed
+        ..clear()
+        ..addAll(failed);
+      _views.clear();
+      _settled = true;
+    });
   }
 
   HsTrendView _view(String key, int days) => _views.putIfAbsent(
-    '$key|$days|${identityHashCode(_data[key])}',
+    '$key|$days|$_day|${identityHashCode(_data[key])}',
     () => HsTrendView(HsMeasure.of(key), _data[key]!, days),
   );
 
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
-    final waiting = [
-      for (final k in kHsTrendKeys)
-        if (!_data.containsKey(k) && !_failed.contains(k)) k,
-    ];
-    if (waiting.length == kHsTrendKeys.length) {
+    if (_dayNow() != _day) {
+      _day = _dayNow();
+      if (revisionReloads) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) reload();
+        });
+      }
+    }
+    if (!_settled) {
       return const Padding(
         padding: EdgeInsets.only(top: S.x8),
         child: Center(child: CircularProgressIndicator()),
@@ -117,11 +163,23 @@ class _HsTrendsListState extends State<HsTrendsList> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _segments(p, ranges, ri, span),
+        HsRangeSegments(
+          ranges: ranges,
+          on: ri,
+          span: span,
+          onOpen: (i) => setState(() {
+            _range = i;
+            _msg = null;
+          }),
+          onLocked: (t) => setState(() => _msg = t),
+        ),
         if (_msg != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, S.x3),
-            child: Text(_msg!, style: F.cap.copyWith(color: p.ink2)),
+          Semantics(
+            liveRegion: true,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, S.x3),
+              child: Text(_msg!, style: F.cap.copyWith(color: p.ink2)),
+            ),
           ),
         const SizedBox(height: S.x2),
         Text(heading, style: F.n34.copyWith(fontSize: 30, color: p.ink)),
@@ -135,59 +193,6 @@ class _HsTrendsListState extends State<HsTrendsList> {
       ],
     );
   }
-
-  Widget _segments(P p, List<HsRange> ranges, int on, int span) => Container(
-    margin: const EdgeInsets.only(bottom: S.x3),
-    padding: const EdgeInsets.all(3),
-    decoration: BoxDecoration(
-      color: p.card2,
-      borderRadius: BorderRadius.circular(999),
-    ),
-    child: Row(
-      children: [
-        for (var i = 0; i < ranges.length; i++)
-          Expanded(
-            child: Semantics(
-              button: true,
-              selected: i == on,
-              enabled: ranges[i].open,
-              label: ranges[i].label,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() {
-                  if (ranges[i].open) {
-                    _range = i;
-                    _msg = null;
-                  } else {
-                    _msg = hsLockedText(ranges[i], span);
-                  }
-                }),
-                child: Container(
-                  alignment: Alignment.center,
-                  constraints: const BoxConstraints(minHeight: S.tap),
-                  decoration: i == on
-                      ? BoxDecoration(
-                          color: p.card,
-                          borderRadius: BorderRadius.circular(999),
-                        )
-                      : null,
-                  child: Text(
-                    ranges[i].label,
-                    style: F.cap.copyWith(
-                      fontSize: 13,
-                      fontWeight: ranges[i].open
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                      color: ranges[i].open ? p.ink : _locked,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
 
   Widget _card(BuildContext c, P p, String key, HsTrendView? v) {
     final m = HsMeasure.of(key);
@@ -223,7 +228,7 @@ class _HsTrendsListState extends State<HsTrendsList> {
                 c,
                 HsTrendPage(
                   metricKey: key,
-                  data: Map.of(_data),
+                  seed: Map.of(_data),
                   loader: widget.loader,
                 ),
               ),
@@ -241,42 +246,48 @@ class _HsTrendsListState extends State<HsTrendsList> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: 112,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(m.name.toUpperCase(), style: hsMonoLabel(p.ink2)),
-                        const SizedBox(height: 6),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Text(
-                                h == null ? '–' : m.format(h),
-                                style: F.n48.copyWith(
-                                  fontSize: 38,
-                                  height: .95,
-                                  color: p.ink,
-                                ),
-                              ),
-                              if (h != null && m.unit.isNotEmpty) ...[
-                                const SizedBox(width: 4),
+                    width: 124,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            m.name.toUpperCase(),
+                            style: hsMonoLabel(p.ink2),
+                          ),
+                          const SizedBox(height: 6),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
                                 Text(
-                                  m.unit,
+                                  h == null ? '–' : m.format(h),
                                   style: F.n48.copyWith(
-                                    fontSize: 18,
+                                    fontSize: 38,
+                                    height: .95,
                                     color: p.ink,
                                   ),
                                 ),
+                                if (h != null && m.unit.isNotEmpty) ...[
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    m.unit,
+                                    style: F.n48.copyWith(
+                                      fontSize: 18,
+                                      color: p.ink,
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   Expanded(

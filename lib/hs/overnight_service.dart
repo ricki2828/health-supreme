@@ -109,12 +109,7 @@ Future<void> _logBattery(String event) async {
   final dir = await overnightDir();
   await dir.create(recursive: true);
   await File('${dir.path}/battery.jsonl').writeAsString(
-    '${jsonEncode({
-      't': DateTime.now().millisecondsSinceEpoch ~/ 1000,
-      'event': event,
-      'band_pct': hsEngine?.state.batteryPct,
-      'engine': hsEngine == null ? 'hsEngine null' : 'set',
-    })}\n',
+    '${jsonEncode({'t': DateTime.now().millisecondsSinceEpoch ~/ 1000, 'event': event, 'band_pct': hsEngine?.state.batteryPct, 'engine': hsEngine == null ? 'hsEngine null' : 'set'})}\n',
     mode: FileMode.append,
   );
 }
