@@ -258,30 +258,40 @@ void main() {
   }
 
   for (final scale in [1.0, 1.3]) {
-    testWidgets(
-      'score, buttons and PAUSE never move: any reading, any total x$scale',
-      (t) async {
-        await run(t, () async {
-          feed = fed(null, null);
-          await open(t, scale);
-          await advance(t, 1);
-          Map<String, double> tops() => {
-            for (final l in [
-              'Pause',
-              'Finish session',
-              'YOU point',
-              'OPPONENT point',
-              'YOU up',
-              'YOU down',
-              'OPPONENT up',
-              'OPPONENT down',
-              'End set',
-            ])
-              l: t.getTopLeft(_tap(l).first).dy, isNull);
-          await t.pumpWidget(const SizedBox());
-        });
-      },
-    );
+    testWidgets('score, buttons and PAUSE never move, any reading, any total x$scale',
+        (t) async {
+      await run(t, () async {
+        feed = fed(null, null);
+        await open(t, scale);
+        await advance(t, 1);
+        const labels = [
+          'Pause', 'Finish session', 'YOU point', 'OPPONENT point',
+          'YOU up', 'YOU down', 'OPPONENT up', 'OPPONENT down', 'End set',
+        ];
+        Map<String, double> tops() => {
+              for (final l in labels) l: t.getTopLeft(_tap(l).first).dy,
+            };
+        Map<String, double>? first;
+        for (final reading in [null, 98, 163, 188, 55]) {
+          for (final total in [7, 3727]) {
+            feed = reading == null
+                ? fed(null, null)
+                : fed(reading, reading < 100 ? 1 : 4);
+            await advance(t, 1);
+            t.state<LiveShellState>(find.byType(LiveShell)).clock.value = total;
+            await t.pump();
+            final now = tops();
+            first ??= now;
+            for (final k in now.keys) {
+              expect(now[k], first[k],
+                  reason: '$k moved at hr $reading total $total');
+            }
+          }
+        }
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+      });
+    });
   }
 
   testWidgets('pause, score and stop work as before', (t) async {
