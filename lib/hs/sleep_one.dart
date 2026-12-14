@@ -176,6 +176,17 @@ class _HsSleepPageState extends State<HsSleepPage>
   }
 
   @override
+  void didUpdateWidget(HsSleepPage old) {
+    super.didUpdateWidget(old);
+    // Fixed data handed in anew (a golden, a test) replaces what is drawn.
+    if (widget.data != null && !identical(widget.data, old.data)) {
+      _d = _nav = widget.data;
+      _loading = false;
+      _failed = false;
+    }
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

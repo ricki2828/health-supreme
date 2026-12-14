@@ -312,10 +312,13 @@ void main() {
       ],
       child: MaterialApp(
         theme: buildTheme(Brightness.light),
-        home: const Scaffold(
+        home: Scaffold(
           body: HsSleepPage(
             embedded: true,
-            data: SleepData(day: '2026-11-24', latestDay: '2026-11-24'),
+            data: SleepData(
+                day: '2026-11-24',
+                latestDay: '2026-11-24',
+                night: const {'duration_min': 400}),
           ),
         ),
       ),
