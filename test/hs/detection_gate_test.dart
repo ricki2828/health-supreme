@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/activity_store.dart';
 import 'package:openstrap_edge/data/db.dart';
+import 'package:openstrap_edge/hs/activity_changed.dart';
 import 'package:openstrap_edge/hs/detection_gate.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
 import 'package:openstrap_edge/hs/reset.dart';
@@ -185,7 +186,10 @@ void main() {
       final server = _Server()..body = reply();
       var clock = DateTime(2026, 11, 24, 12);
       final stored = HsStoredGate(tokens: _Tokens('t'), transport: server, now: () => clock);
+      final moved = hsActivityChanged.value;
       expect(await stored.known(db), [(start: 1000, end: 1600)]);
+      // A new list tells the open pages once.
+      expect(hsActivityChanged.value, moved + 1);
       // The same route the hub's own list reads, over the 31 days it shows.
       expect(server.last!.method, 'GET');
       expect(server.last!.path, '/v1/overlay/activities?from=2026-10-24&to=2026-11-24');
@@ -197,6 +201,12 @@ void main() {
       // Not asked again straight away.
       await stored.known(db);
       expect(server.calls, 2);
+      // The same answer again tells nobody, or pages would read for ever.
+      server.body = reply();
+      clock = clock.add(const Duration(minutes: 3));
+      await stored.known(db);
+      expect(server.calls, 3);
+      expect(hsActivityChanged.value, moved + 1);
     });
 
     test('a screen is not kept waiting by a slow server', () async {

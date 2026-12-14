@@ -25,6 +25,7 @@ import 'package:provider/provider.dart';
 import '../../data/activity_store.dart';
 import '../../data/db.dart';
 import '../../data/local_repository.dart' show LocalRepository;
+import '../../hs/activity_changed.dart';
 import '../../hs/activity_one.dart';
 import '../../hs/detection_gate.dart';
 import '../../hs/run_handoff.dart';
@@ -72,11 +73,6 @@ import 'start_card.dart';
 /// two it opens. The upstream build keeps its three sub-tabs.
 enum HsActivityPage { home, load, sessions }
 
-/// A workout import that failed or needs a permission, kept here (not in a
-/// screen's state) so the Activity page can say so after the page that ran the
-/// import is closed. Null when there is nothing to answer.
-final ValueNotifier<String?> hsImportProblem = ValueNotifier<String?>(null);
-
 /// How a workout import gets its importer. Tests swap it for one that waits.
 @visibleForTesting
 HealthWorkoutImporter Function() hsWorkoutImporter = HealthWorkoutImporter.new;
@@ -117,7 +113,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   _WorkoutData? _lastGood;
   DateTime? _goodDay;
   bool _readFailed = false;
-  Timer? _dayTimer;
+  Timer? _dayTimer, _lateCheck;
 
   DateTime _today() {
     final n = pc.clock.now();
@@ -129,15 +125,19 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   Future<_WorkoutData> _read(AppState app) {
     if (!kHsDarkOnly) return _loadWorkoutData(app);
     final day = _today();
+    // Two reads can overlap; only the newest says what is on screen.
+    final token = beginRead(#activity);
     return _loadWorkoutData(app).then((d) {
-      _lastGood = d;
-      _goodDay = day;
-      _readFailed = false;
+      if (stillNewest(#activity, token)) {
+        _lastGood = d;
+        _goodDay = day;
+        _readFailed = false;
+      }
       return d;
     }, onError: (Object e, StackTrace st) {
       final good = _lastGood;
       if (good != null && _goodDay == day) {
-        _readFailed = true;
+        if (stillNewest(#activity, token)) _readFailed = true;
         return good;
       }
       throw e;
@@ -150,6 +150,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     if (kHsDarkOnly) {
       WidgetsBinding.instance.addObserver(this);
       _dayTimer = Timer.periodic(Motion.tick * 60, (_) => _checkDay());
+      hsActivityChanged.addListener(_onActivityChanged);
+      hsImportProblem.addListener(_onImportState);
+      hsImportRunning.addListener(_onImportState);
     }
     () async {
       final on = await AutoWorkoutImport.isEnabled();
@@ -162,6 +165,10 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   @override
   void dispose() {
     _dayTimer?.cancel();
+    _lateCheck?.cancel();
+    hsActivityChanged.removeListener(_onActivityChanged);
+    hsImportProblem.removeListener(_onImportState);
+    hsImportRunning.removeListener(_onImportState);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -170,7 +177,31 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// finished is there and a day that turned is a new day.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) reload();
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    reload();
+    // Run and Gym may still be sending the session as this page comes back,
+    // and the server is asked at most every two minutes. One more look once
+    // that window has passed.
+    _lateCheck?.cancel();
+    _lateCheck = Timer(Motion.tick * 125, () {
+      if (mounted) reload();
+    });
+  }
+
+  /// The server's list changed, or an automatic import read workouts.
+  void _onActivityChanged() {
+    if (mounted) reload();
+  }
+
+  /// An import started, ended or was answered, perhaps from another page.
+  void _onImportState() {
+    if (!mounted) return;
+    setState(() {
+      if (hsImportProblem.value == null && _importFailed) {
+        _importNote = null;
+        _importFailed = false;
+      }
+    });
   }
 
   /// The calendar day is not the one on screen: read again (not on a clock
@@ -477,12 +508,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       HsLoadHero(days: days, letters: letters),
       if (d.importReadFailed) ...[
         const SizedBox(height: S.x2),
-        Text(
-          'Sessions from $storeName could not be read, so this may be missing '
-          'some.',
-          key: const ValueKey('hs-act-import-read-failed'),
-          style: F.cap.copyWith(color: p.ink2, height: 1.5),
-        ),
+        _importReadFailedNote(p),
       ],
       const SizedBox(height: S.x3),
       ..._hsStarts(c, d),
@@ -547,7 +573,13 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       const HsHeading('Sessions'),
       HsDoorList(
         doors: [
-          if (recent.isEmpty)
+          if (recent.isEmpty && counted.any((w) => w.live))
+            const HsDoor(
+              key: ValueKey('hs-act-session-running'),
+              title: 'Session in progress',
+              sub: 'It is listed here when it ends.',
+            )
+          else if (recent.isEmpty)
             HsDoor(
               key: const ValueKey('hs-act-no-sessions'),
               title: loc?.workoutNoSessionsTitle ?? 'No sessions recorded yet',
@@ -609,6 +641,14 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       ..._hsMore(c),
     ];
   }
+
+  /// The stored imports could not be read: the total and the list are short.
+  Widget _importReadFailedNote(P p) => Text(
+    'Sessions from $storeName could not be read, so this may be missing '
+    'some.',
+    key: const ValueKey('hs-act-import-read-failed'),
+    style: F.cap.copyWith(color: p.ink2, height: 1.5),
+  );
 
   /// Steps, Food, Training load and Log a past session.
   List<Widget> _hsMore(BuildContext c) {
@@ -686,10 +726,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       if (d.weekImported > 0) ...[
         const SizedBox(height: S.x3),
         Text(
-          // Its own words: this page has no "weekly load" or session count.
+          // True whatever app recorded it: these three come from the band's
+          // heart rate over the whole day, not from a session's own.
           '${d.weekImported} of this week’s sessions came from $storeName. '
-          'They arrived without heart rate, so they are not in fitness, '
-          'fatigue or form.',
+          'Fitness, fatigue and form use your band’s heart rate, so time '
+          'without the band is not in them.',
           key: const ValueKey('hs-act-load-imported'),
           style: F.cap.copyWith(color: p.ink2, height: 1.5),
         ),
@@ -1204,8 +1245,16 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           },
           onLabel: (id) => _push(c, WorkoutSuggestionScreen(focusId: id)),
           onDiscard: (id) async {
-            await LocalDb.dismissWorkoutSuggestion(id);
-            _pendingGone.remove(id);
+            try {
+              await LocalDb.dismissWorkoutSuggestion(id);
+            } catch (_) {
+              // Not saved, so it is still waiting: show it again.
+              _pendingGone.remove(id);
+              if (mounted) setState(() {});
+              rethrow;
+            }
+            // Stays in [_pendingGone]: until the read below lands, the old
+            // data would draw the card again.
             if (mounted) reload();
           },
           // Hidden ones are not in the review screen's list: open the bout.
@@ -1273,6 +1322,10 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     if (d.workouts.isEmpty) {
       return [
         ..._suggestionCards(c, d),
+        if (hs && d.importReadFailed) ...[
+          _importReadFailedNote(p),
+          const SizedBox(height: S.x3),
+        ],
         StatusCard(
           loc?.workoutNoSessionsTitle ?? 'No sessions recorded yet',
           loc?.workoutNoSessionsBody ?? 'Sessions appear here once you start one.',
@@ -1288,6 +1341,10 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final importedThisWeek = d.weekImported;
     return [
       ..._suggestionCards(c, d),
+      if (hs && d.importReadFailed) ...[
+        _importReadFailedNote(p),
+        const SizedBox(height: S.x3),
+      ],
       Row(children: [
         Expanded(child: _sum(p, '${d.workoutsTracked ?? d.workouts.length}',
             loc?.workoutTrackedLabel ?? 'Tracked')),
@@ -1505,13 +1562,19 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     ];
   }
 
-  bool _importing = false;
+  bool get _importing => hsImportRunning.value;
   bool _autoImport = false;
   String? _importNote;
   bool _importFailed = false;
 
   Future<void> _setAutoImport(bool v) async {
-    setState(() => _autoImport = v);
+    setState(() {
+      _autoImport = v;
+      if (!v && _importFailed) {
+        _importNote = null;
+        _importFailed = false;
+      }
+    });
     // Turned off: nothing is trying to import, so there is nothing to answer.
     if (!v) hsImportProblem.value = null;
     await AutoWorkoutImport.setEnabled(v);
@@ -1535,8 +1598,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     // still has to land (on the Activity page, through [hsImportProblem]).
     final app = context.read<AppState>();
     final loc = AppLocalizations.of(context);
+    hsImportRunning.value = true;
     setState(() {
-      _importing = true;
       // The auto path shares this body but must not speak over it: no note
       // clearing, and its outcomes are silent by design.
       if (!silent) _importNote = null;
@@ -1586,6 +1649,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       failed = true;
     }
     // Before the mounted check: this is what survives the page being closed.
+    hsImportRunning.value = false;
     hsImportProblem.value = failed ? note : null;
     // Pages that are still open (the Activity page under this one) read again.
     if (ok) app.insightsRevision.value = app.insightsRevision.value + 1;
@@ -1593,7 +1657,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     setState(() {
       _importNote = note;
       _importFailed = failed;
-      _importing = false;
       _load = _read(app);
     });
   }

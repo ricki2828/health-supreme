@@ -13,6 +13,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/health/health_workout_import.dart';
+import 'package:openstrap_edge/hs/activity_changed.dart';
 import 'package:openstrap_edge/hs/activity_one.dart';
 import 'package:openstrap_edge/hs/suggest_policy.dart';
 import 'package:openstrap_edge/hs/suggestion_cards.dart';
@@ -159,6 +160,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     hsImportProblem.value = null;
+    hsImportRunning.value = false;
   });
   tearDown(() async {
     hsImportProblem.value = null;
@@ -306,7 +308,53 @@ void main() {
     await _end(t);
   });
 
-  fixTest('the same on Training load and All sessions', (t) async {
+  fixTest('a session that lands after the resume shows with no tap', (t) async {
+    final repo = _Repo([_row('a', 'cycling', _at(1, 18), 30, 5.0)]);
+    await mount(t, repo);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(t);
+    // The server answers late: the list changed after this page had read.
+    repo.rows = [...repo.rows, _row('b', 'walking', _at(0, 9), 20, 2.0)];
+    await _settle(t);
+    expect(find.text('Today, 20 min'), findsNothing);
+    hsActivityChanged.value++;
+    await _settle(t);
+    expect(find.text('Today, 20 min'), findsOneWidget);
+    await _end(t);
+  });
+
+  fixTest('one more look two minutes after a resume', (t) async {
+    final repo = _Repo([_row('a', 'cycling', _at(1, 18), 30, 5.0)]);
+    await mount(t, repo);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(t);
+    repo.rows = [...repo.rows, _row('b', 'walking', _at(0, 9), 20, 2.0)];
+    await t.pump(const Duration(seconds: 100));
+    await _settle(t);
+    expect(find.text('Today, 20 min'), findsNothing);
+    await t.pump(const Duration(seconds: 30));
+    await _settle(t);
+    expect(find.text('Today, 20 min'), findsOneWidget);
+    await _end(t);
+  });
+
+  fixTest('the day turns with the page open: it reads again', (t) async {
+    _clockNow = DateTime(2026, 11, 24, 23, 59);
+    await mount(
+      t,
+      _Repo([_row('late', 'cycling', DateTime(2026, 11, 24, 23, 0), 30, 5.0)]),
+    );
+    expect(find.text('Today, 30 min'), findsOneWidget);
+    _clockNow = DateTime(2026, 11, 25, 0, 1);
+    await t.pump(const Duration(seconds: 61));
+    await _settle(t);
+    expect(find.text('Yesterday, 30 min'), findsOneWidget);
+    await _end(t);
+  });
+
+  fixTest('the same on All sessions', (t) async {
     _clockNow = DateTime(2026, 11, 24, 23, 50);
     final repo = _Repo([
       _row('late', 'cycling', DateTime(2026, 11, 24, 23, 0), 30, 5.0),
@@ -437,6 +485,18 @@ void main() {
     await _end(t);
   });
 
+  fixTest('only a running session: the page says so, not "none yet"', (
+    t,
+  ) async {
+    await mount(
+      t,
+      _Repo([_row('live', 'running', _at(0, 11), null, null, status: 'live')]),
+    );
+    expect(find.text('Session in progress'), findsOneWidget);
+    expect(_text('no sessions recorded'), findsNothing);
+    await _end(t);
+  });
+
   fixTest('"Not a workout" then a trip to All sessions: the card stays gone', (
     t,
   ) async {
@@ -461,6 +521,11 @@ void main() {
     await t.pump();
     await _open(t, 'hs-act-door-sessions');
     _back(t);
+    await _settle(t);
+    expect(find.text('Not a workout'), findsNothing);
+    // The undo window closes and the dismissal is saved. The repository here
+    // still hands back the old list, as a read that began earlier would.
+    await t.pump(const Duration(seconds: 5));
     await _settle(t);
     expect(find.text('Not a workout'), findsNothing);
     await _end(t);

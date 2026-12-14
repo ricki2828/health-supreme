@@ -301,6 +301,8 @@ void main() {
         await mount(t, repo, scale);
         expect(find.byType(HsSuggestionSection), findsOneWidget);
         expect(find.text('Looks like a double'), findsOneWidget);
+        // 78 minutes of cycling and the run's 30, the strap's copy not added.
+        expect(find.text('1h 48'), findsOneWidget);
         expect(find.text('Add weight in profile'), findsOneWidget);
         // All three sit above Sessions.
         final sessions = t.getTopLeft(_text('sessions').first).dy;
