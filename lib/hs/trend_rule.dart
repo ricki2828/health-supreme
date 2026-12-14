@@ -32,8 +32,15 @@ const Map<String, double> kTrendStep = {
 
 double trendStepFor(String key) => kTrendStep[key] ?? 0;
 
-/// [v] in whole steps of [step], the way it is shown.
-int trendSteps(double v, double step) => (v / step + 1e-9).round();
+/// [v] in whole steps of [step], rounded the way it is shown: a whole unit as
+/// `round()`, a tenth as the number format does it (whole part, then the
+/// fraction), so a tie such as 14.45 cannot read 14.4 on screen and 14.5 here.
+int trendSteps(double v, double step) {
+  if (step >= 1) return (v / step).round();
+  final perUnit = (1 / step).round();
+  final whole = v.floor();
+  return whole * perUnit + ((v - whole) * perUnit).round();
+}
 
 /// Which way is good, per metric: 1 up, -1 down, 0 neither.
 const Map<String, int> kTrendGoodDirection = {

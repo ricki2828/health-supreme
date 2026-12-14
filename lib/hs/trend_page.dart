@@ -165,8 +165,9 @@ class _HsTrendPageState extends State<HsTrendPage>
     if (loader == null && repo == null) {
       // Nothing to read from: keep what we were given.
       _stale.remove(key);
-      if (!_data.containsKey(key))
+      if (!_data.containsKey(key)) {
         setState(() => _data[key] = const MetricData());
+      }
       return;
     }
     final token = beginRead(key);
@@ -229,7 +230,7 @@ class _HsTrendPageState extends State<HsTrendPage>
         children: [
           _pills(p),
           const SizedBox(height: S.x3),
-          if (_failed.contains(_key))
+          if (_failed.contains(_key) && (d == null || d.series.isEmpty))
             ..._noData(c, p, m, 'Couldn’t load ${m.name}.', retry: true)
           else if (d == null)
             const Padding(
@@ -238,12 +239,26 @@ class _HsTrendPageState extends State<HsTrendPage>
             )
           else if (d.series.isEmpty)
             ..._noData(c, p, m, _emptyText(m))
-          else
+          else ...[
+            // A re-read that failed must not hide the nights already here.
+            if (_failed.contains(_key)) ...[
+              _note(p, 'Couldn’t refresh ${m.name}. These nights may be old.'),
+              _retry(m),
+            ],
             ..._body(c, p, m, d),
+          ],
         ],
       ),
     );
   }
+
+  Widget _retry(HsMeasure m) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton(
+      onPressed: () => _load(m.key),
+      child: const Text('Try again'),
+    ),
+  );
 
   /// No nights to draw (none yet, or the read failed): the note, a way to try
   /// again when it failed, and the links that do not need a series.
@@ -255,14 +270,7 @@ class _HsTrendPageState extends State<HsTrendPage>
     bool retry = false,
   }) => [
     _note(p, text),
-    if (retry)
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton(
-          onPressed: () => _load(m.key),
-          child: const Text('Try again'),
-        ),
-      ),
+    if (retry) _retry(m),
     const SizedBox(height: S.x3),
     ..._detailLinks(c, p, m),
     Container(

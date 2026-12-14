@@ -375,6 +375,36 @@ void main() {
     expect(find.text('LAST 7 NIGHTS, AVERAGE'), findsOneWidget);
   });
 
+  testWidgets('a failed re-read keeps the nights already shown', (t) async {
+    await atFixtureDay(() async {
+      var fail = true;
+      await t.pumpWidget(
+        host(
+          HsTrendPage(
+            seed: fixtureAll(90),
+            loader: (k) async =>
+                fail ? throw StateError('synthetic') : fixtureData(k, 90),
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('Couldn’t load HRV.'), findsNothing);
+      expect(
+        find.text('Couldn’t refresh HRV. These nights may be old.'),
+        findsOneWidget,
+      );
+      expect(find.text('LAST 7 NIGHTS, AVERAGE'), findsOneWidget);
+      expect(find.byType(HsTrendChart), findsOneWidget);
+      fail = false;
+      await t.tap(find.text('Try again'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.textContaining('Couldn’t refresh'), findsNothing);
+      expect(find.text('LAST 7 NIGHTS, AVERAGE'), findsOneWidget);
+    });
+  });
+
   testWidgets('a new sync reads the page again', (t) async {
     await atFixtureDay(() async {
       var nights = 11;
