@@ -321,10 +321,14 @@ class _HsTrendsListState extends State<HsTrendsList> {
                   if (u != null) ...[
                     const SizedBox(width: S.x2),
                     Expanded(
-                      child: Text(
-                        'Usual ${m.format(u.lo)}–${m.format(u.hi)}',
-                        textAlign: TextAlign.end,
-                        style: F.cap.copyWith(color: p.ink2),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          'Usual ${m.format(u.lo)}–${m.format(u.hi)}',
+                          maxLines: 1,
+                          style: F.cap.copyWith(color: p.ink2),
+                        ),
                       ),
                     ),
                   ],

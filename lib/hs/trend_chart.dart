@@ -272,7 +272,7 @@ class _TrendPainter extends CustomPainter {
       path.close();
       canvas.drawPath(
         path,
-        Paint()..color = color.withValues(alpha: onFlood ? .24 : .14),
+        Paint()..color = ink.withValues(alpha: onFlood ? .24 : .14),
       );
     }
 

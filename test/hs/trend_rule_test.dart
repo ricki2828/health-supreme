@@ -164,7 +164,7 @@ void main() {
       }
     });
     test('an early night does not read before the first slot', () {
-      final s = _flat(30, 55);
+      final s = List<double?>.filled(30, 55);
       expect(trendReadingAt(s, 2).headline, isNull);
       expect(trendReadingAt(s, 3).headline, closeTo(55, 1e-9));
       expect(trendReadingAt(s, 3).previous, isNull);
