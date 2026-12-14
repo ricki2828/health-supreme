@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/simple_parts.dart';
 
@@ -72,8 +73,15 @@ void main() {
   });
 
   testWidgets('heading is a semantics header', (t) async {
+    final handle = t.ensureSemantics();
     await t.pumpWidget(_app(const HsHeading('More')));
-    expect(t.getSemantics(find.byType(HsHeading).first).label, isNotNull);
+    final h = t.getSemantics(
+      find.text('MORE').evaluate().isEmpty
+          ? find.text('More')
+          : find.text('MORE'),
+    );
+    expect(h.hasFlag(SemanticsFlag.isHeader), isTrue);
     expect(find.byType(HsHeading), findsOneWidget);
+    handle.dispose();
   });
 }
