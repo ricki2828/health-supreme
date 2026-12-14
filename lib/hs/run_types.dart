@@ -74,7 +74,13 @@ const String kHsGymAppName = 'Gym Supreme';
 /// every catalogue activity tracked in sets (`Track.sets`). A test pins this
 /// to the catalogue. CrossFit, HIIT, Circuit training and Kettlebell are
 /// interval timers and stay in Health.
-const Set<String> kHsGymHandoffTypes = {}; // STAGED RED
+const Set<String> kHsGymHandoffTypes = {
+  'weight_training',
+  'powerlifting',
+  'bodyweight',
+  'calisthenics',
+  'functional',
+};
 
 /// Words a person (or the coach's model) uses for a lifting session that are
 /// not catalogue keys, mapped to the key they mean.

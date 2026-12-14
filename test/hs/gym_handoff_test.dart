@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:openstrap_edge/app.dart' show AppMainShell;
 import 'package:openstrap_edge/coach/coach_config.dart';
 import 'package:openstrap_edge/coach/coach_engine.dart';
+import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/hs/launch.dart';
 import 'package:openstrap_edge/hs/run_handoff.dart';
@@ -29,6 +30,7 @@ import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import '../support/guide_r2_scenes.dart' show r2OpenDb;
 import '../support/live_guide_harness.dart';
 
 class _Launcher implements HsLauncher {
@@ -518,17 +520,30 @@ void main() {
   });
 
   group('a strength session already running when the app updates', () {
+    setUpAll(() => r2OpenDb('gym_handoff.db'));
+    tearDownAll(LocalDb.close);
+
     testWidgets('the shell bar resumes it on the strength screen and it can '
         'be finished', (t) async {
       tolerateKnownNextOverflows();
       final app = await pumpLiveGuideApp(t, home: const AppMainShell());
       final state = app.state;
+      // The row an older build left behind: live, ten minutes old.
       await t.runAsync(() async {
-        state.startWorkout(type: 'weight_training');
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await LocalDb.putSession({
+          'id': 'w-gym-resume',
+          'start_ts': DateTime.now().millisecondsSinceEpoch ~/ 1000 - 600,
+          'end_ts': null,
+          'type': 'weight_training',
+          'status': 'live',
+          'source': 'manual',
+          'created_at': DateTime.now().millisecondsSinceEpoch - 600000,
+        });
+        await state.debugReconcileOrphanedLiveWorkout();
       });
       await t.pump(const Duration(milliseconds: 200));
       expect(state.activeWorkout?.type, 'weight_training');
+      expect(state.activeWorkout?.workoutId, 'w-gym-resume');
       final bar = find.bySemanticsLabel('Back to your weight training session');
       expect(bar, findsOneWidget);
       await t.tap(bar);
@@ -540,6 +555,8 @@ void main() {
       await t.runAsync(() => state.stopWorkout());
       await t.pump(const Duration(milliseconds: 200));
       expect(state.activeWorkout, isNull);
+      final live = await t.runAsync(() => LocalDb.liveSessions());
+      expect(live, isEmpty, reason: 'finished, not left open');
     });
   });
 }
