@@ -11,8 +11,9 @@ import 'package:openstrap_edge/data/day_label.dart' show todayLabel;
 import 'package:openstrap_edge/data/off_lookup.dart';
 import 'package:openstrap_edge/hs/today_hero.dart';
 import 'package:openstrap_edge/hs/trend_chart.dart' show HsTrendChart;
-import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage;
-import 'package:openstrap_edge/ui2/screens/metric_detail.dart' show MetricData;
+import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage, hsMetricScreen;
+import 'package:openstrap_edge/ui2/screens/metric_detail.dart'
+    show MetricData, MetricDetail;
 import 'package:openstrap_edge/hs/today_progress.dart';
 import 'package:openstrap_edge/ui2/screens/home_screen.dart';
 import 'package:openstrap_edge/ui2/activity/catalogue.dart';
@@ -178,7 +179,10 @@ void main() {
       ],
       daysAvailable: 40,
     );
-    await t.pumpWidget(MaterialApp(
+    // A pushed route reads the theme controller, as in the app.
+    await t.pumpWidget(ChangeNotifierProvider<ThemeController>.value(
+      value: ThemeController.seed(AppThemeChoice.light, Brightness.light),
+      child: MaterialApp(
       theme: buildTheme(Brightness.light),
       home: Scaffold(
         body: HomeScreen(
@@ -193,7 +197,7 @@ void main() {
           ),
         ),
       ),
-    ));
+    )));
     await t.pump();
     await t.tap(find.text('HRV').first);
     await t.pump();
@@ -202,6 +206,16 @@ void main() {
     expect(find.byType(HsTrendPage), findsOneWidget);
     expect(find.byType(HsTrendChart), findsOneWidget);
     await t.pumpWidget(const SizedBox());
+  });
+
+  test('Health rows open the trend page for the five, the detail for the rest', () {
+    for (final k in ['hrv', 'resting_hr', 'sleep', 'readiness', 'resp_rate']) {
+      expect(hsMetricScreen(k), isA<HsTrendPage>(), reason: k);
+      expect((hsMetricScreen(k) as HsTrendPage).metricKey, k);
+    }
+    for (final k in ['steps', 'stress', 'efficiency', 'skin_temp']) {
+      expect(hsMetricScreen(k), isA<MetricDetail>(), reason: k);
+    }
   });
 
   testWidgets('no series to read: the rings and the heart-rate tile stay', (t) async {
