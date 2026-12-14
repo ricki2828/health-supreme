@@ -13,6 +13,8 @@
 // heading in the visual order and can jump by heading.
 
 import 'package:flutter/material.dart';
+
+import '../../hs_flags.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
@@ -64,11 +66,16 @@ class _HelpScreenState extends State<HelpScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context) ?? lookupAppLocalizations(const Locale('en'));
     final p = P.of(context);
-    final groups = helpGroups(widget.guides ?? hsGuideEntries(kGuideCatalogue), widget.band)
-        .where((group) => _showAll || widget.topic == null || group.topic == widget.topic).toList();
+    final every = helpGroups(widget.guides ?? hsGuideEntries(kGuideCatalogue), widget.band);
+    // Health Supreme: a tab with no guides of its own (Activity, once its three
+    // are hidden) opens the whole list, not a page saying there are none.
+    final showAll = _showAll ||
+        (kHsDarkOnly && widget.topic != null && !every.any((g) => g.topic == widget.topic));
+    final groups = every
+        .where((group) => showAll || widget.topic == null || group.topic == widget.topic).toList();
     return detailScaffold(context, l.profileHelpRow, [
       const SizedBox(height: S.x2),
-      if (widget.topic != null && !_showAll)
+      if (widget.topic != null && !showAll)
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
@@ -79,7 +86,7 @@ class _HelpScreenState extends State<HelpScreen> {
       if (groups.isEmpty)
         Surface(
           key: HelpScreen.emptyKey,
-          child: Text(widget.topic != null && !_showAll ? l.helpTopicEmpty : l.helpEmpty, style: F.body.copyWith(color: p.ink2)),
+          child: Text(widget.topic != null && !showAll ? l.helpTopicEmpty : l.helpEmpty, style: F.body.copyWith(color: p.ink2)),
         )
       else
         for (final group in groups) ...[

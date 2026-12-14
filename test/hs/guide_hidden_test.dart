@@ -1,7 +1,8 @@
 // The three guides that lead through the Activity sub-tabs are left out of
 // Help in the Health Supreme build, and listed in full upstream. Runs in the
-// suite (cloud flag on) and the flag-off check; the parameter makes both
-// builds testable from either.
+// suite only (a _test file, cloud flag on); the `hsBuild` parameter makes both
+// builds testable there. The flag-off page is covered by the Help test in
+// activity_one_fix_golden.dart.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/ui2/guides/guide_catalogue.dart';
 

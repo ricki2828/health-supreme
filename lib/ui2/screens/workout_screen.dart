@@ -13,7 +13,7 @@ import '../../l10n/display_text.dart';
 // need fourteen days — the card is a StatusCard that says which, why and what
 // fixes it.
 
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 import 'dart:convert' show utf8;
 import 'dart:math' as math;
 
@@ -77,6 +77,10 @@ enum HsActivityPage { home, load, sessions }
 /// import is closed. Null when there is nothing to answer.
 final ValueNotifier<String?> hsImportProblem = ValueNotifier<String?>(null);
 
+/// How a workout import gets its importer. Tests swap it for one that waits.
+@visibleForTesting
+HealthWorkoutImporter Function() hsWorkoutImporter = HealthWorkoutImporter.new;
+
 class WorkoutScreen extends StatefulWidget {
   const WorkoutScreen({
     super.key,
@@ -94,7 +98,8 @@ class WorkoutScreen extends StatefulWidget {
   State<WorkoutScreen> createState() => _WorkoutScreenState();
 }
 
-class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
+class _WorkoutScreenState extends State<WorkoutScreen>
+    with RevisionReload, WidgetsBindingObserver {
   int tab = 0;
   List<String> _tabs(AppLocalizations? loc) => [
         loc?.workoutTabForYou ?? 'For you',
@@ -104,6 +109,78 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
 
   Future<_WorkoutData>? _load;
 
+  /// "Not a workout" taps whose undo window has not closed.
+  final Set<String> _pendingGone = {};
+
+  /// Health Supreme: the last read that worked, the day it was read, and
+  /// whether the newest read failed and this is what is still on screen.
+  _WorkoutData? _lastGood;
+  DateTime? _goodDay;
+  bool _readFailed = false;
+  Timer? _dayTimer;
+
+  DateTime _today() {
+    final n = pc.clock.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  /// One read. In the Health Supreme build a failed re-read keeps the last
+  /// good page (same day only) and says so; the first read still fails loud.
+  Future<_WorkoutData> _read(AppState app) {
+    if (!kHsDarkOnly) return _loadWorkoutData(app);
+    final day = _today();
+    return _loadWorkoutData(app).then((d) {
+      _lastGood = d;
+      _goodDay = day;
+      _readFailed = false;
+      return d;
+    }, onError: (Object e, StackTrace st) {
+      final good = _lastGood;
+      if (good != null && _goodDay == day) {
+        _readFailed = true;
+        return good;
+      }
+      throw e;
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (kHsDarkOnly) {
+      WidgetsBinding.instance.addObserver(this);
+      _dayTimer = Timer.periodic(const Duration(minutes: 1), (_) => _checkDay());
+    }
+    () async {
+      final on = await AutoWorkoutImport.isEnabled();
+      if (!mounted) return;
+      setState(() => _autoImport = on);
+      if (on) unawaited(AutoWorkoutImport.maybeRun());
+    }();
+  }
+
+  @override
+  void dispose() {
+    _dayTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Back from Run, Gym or the background: read again, so a session just
+  /// finished is there and a day that turned is a new day.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) reload();
+  }
+
+  /// The calendar day is not the one on screen: read again (not on a clock
+  /// that has not turned).
+  void _checkDay() {
+    if (!mounted) return;
+    final good = _goodDay;
+    if (good != null && good != _today()) reload();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -112,14 +189,14 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
     // from History, "This week", "Tracked" and the weekly load until the app
     // was restarted. `RevisionReload` re-reads when the data moves: the manual
     // finish, the gesture path, the Live Activity and an import alike.
-    _load ??= _loadWorkoutData(context.read<AppState>());
+    _load ??= _read(context.read<AppState>());
   }
 
   @override
   // Block bodies, not `=>`: the arrow form returns the assigned Future, which
   // setState asserts against (debug builds throw and skip the rebuild).
   void reload() => setState(() {
-        _load = _loadWorkoutData(context.read<AppState>());
+        _load = _read(context.read<AppState>());
       });
 
   @override
@@ -217,22 +294,33 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
           final List<Widget> body;
           if (snap.hasData) {
             final d = snap.data!;
-            body = switch (page) {
-              HsActivityPage.home => _hsHome(c, d),
-              HsActivityPage.load => _hsLoad(c, d),
-              HsActivityPage.sessions => _history(c, d, hs: true),
-            };
-          } else if (snap.hasError) {
             body = [
-              StatusCard(
-                loc?.workoutLoadFailedTitle ?? 'Activity could not be read',
+              if (_readFailed) ...[
+                _retryCard(c, 'This is the last page that was read.'),
+                const SizedBox(height: S.x3),
+              ],
+              ...switch (page) {
+                HsActivityPage.home => _hsHome(c, d),
+                HsActivityPage.load => _hsLoad(c, d),
+                HsActivityPage.sessions => _history(c, d, hs: true),
+              },
+            ];
+          } else if (snap.hasError) {
+            // The read failed and there is nothing earlier to show. The page
+            // still starts a session and opens Steps, Food and Training load.
+            body = [
+              _retryCard(
+                c,
                 loc?.workoutLoadFailedBody ??
                     'Your sessions failed to load. Nothing was deleted — this '
                         'is a read that went wrong, not missing data.',
-                icon: LucideIcons.triangleAlert,
-                fix: loc?.homeTryAgain ?? 'Try again',
-                onFix: reload,
+                title: loc?.workoutLoadFailedTitle ??
+                    'Activity could not be read',
               ),
+              if (page == HsActivityPage.home) ...[
+                const SizedBox(height: S.x3),
+                ..._hsStartAndMore(c, null),
+              ],
             ];
           } else {
             body = const [
@@ -265,11 +353,23 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
     );
   }
 
+  /// One line and one retry, for a read that failed.
+  Widget _retryCard(BuildContext c, String body, {String? title}) {
+    final loc = AppLocalizations.of(c);
+    return StatusCard(
+      title ?? 'Could not refresh',
+      body,
+      icon: LucideIcons.triangleAlert,
+      fix: loc?.homeTryAgain ?? 'Try again',
+      onFix: reload,
+    );
+  }
+
   /// "Mon", "Yesterday", "3/12": the day of a session, without its clock time.
   String _dayWord(AppLocalizations? loc, DateTime start) {
     final days = calendarDaysBetween(start, pc.clock.now());
-    if (days == 0) return 'Today';
-    if (days == 1) return 'Yesterday';
+    if (days == 0) return loc?.logWorkoutToday ?? 'Today';
+    if (days == 1) return loc?.logWorkoutYesterday ?? 'Yesterday';
     if (days < 7) {
       return [
         loc?.workoutWeekdayAbbrMon ?? 'Mon',
@@ -311,36 +411,10 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
     };
   }
 
-  /// The Activity page: last 7 days, the three starts, anything to answer,
-  /// the newest sessions, and the doors to everything else.
-  List<Widget> _hsHome(BuildContext c, _WorkoutData d) {
+  /// The three starts and the line under them.
+  List<Widget> _hsStarts(BuildContext c, _WorkoutData d) {
     final p = P.of(c);
-    final loc = AppLocalizations.of(c);
-    final end = d.trimpEnd ?? pc.clock.now();
-    // A strap copy of a session you also saved elsewhere is not a second
-    // session: it waits on its question and is counted once.
-    final counted = [
-      for (final w in d.workouts)
-        if (!d.askDoubles.contains(w.id)) w,
-    ];
-    final days = List<Duration>.filled(7, Duration.zero);
-    for (final w in counted) {
-      final slot = _daySlot(w.start, end);
-      if (slot != null) days[slot] += w.duration;
-    }
-    final letters = [
-      for (var i = 6; i >= 0; i--)
-        _weekdayLetter(c, DateTime(end.year, end.month, end.day - i)),
-    ];
-    final suggestions = _suggestionCards(c, d);
-    final doubles = [
-      for (final w in d.workouts)
-        if (d.askDoubles.contains(w.id)) w,
-    ];
-    final recent = counted.take(3).toList();
     return [
-      HsLoadHero(days: days, letters: letters),
-      const SizedBox(height: S.x3),
       HsStartButtons(
         runLabel: hsOpensLabel(c, quickStart[0]),
         weightsLabel: hsOpensLabel(c, quickStart[1]),
@@ -365,10 +439,57 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
         textAlign: TextAlign.center,
         style: F.cap.copyWith(color: p.ink2),
       ),
-      // Only when there is something to answer, above Sessions.
+    ];
+  }
+
+  List<Widget> _hsStartAndMore(BuildContext c, _WorkoutData? d) {
+    final data = d ?? const _WorkoutData.empty();
+    return [..._hsStarts(c, data), ..._hsMore(c)];
+  }
+
+  /// The Activity page: last 7 days, the three starts, anything to answer,
+  /// the newest sessions, and the doors to everything else.
+  List<Widget> _hsHome(BuildContext c, _WorkoutData d) {
+    final p = P.of(c);
+    final loc = AppLocalizations.of(c);
+    final end = d.trimpEnd ?? pc.clock.now();
+    // A strap copy of a session you also saved elsewhere is not a second
+    // session: it waits on its question and is counted once.
+    final counted = [
+      for (final w in d.workouts)
+        if (!d.askDoubles.contains(w.id)) w,
+    ];
+    final days = hsDayTimes([
+      for (final w in counted)
+        if (!w.live) (start: w.start, duration: w.duration),
+    ], end);
+    final letters = [
+      for (var i = 6; i >= 0; i--)
+        _weekdayLetter(c, DateTime(end.year, end.month, end.day - i)),
+    ];
+    final suggestions = _suggestionCards(c, d);
+    final doubles = [
+      for (final w in d.workouts)
+        if (d.askDoubles.contains(w.id)) w,
+    ];
+    final recent = [for (final w in counted) if (!w.live) w].take(3).toList();
+    return [
+      HsLoadHero(days: days, letters: letters),
+      if (d.importReadFailed) ...[
+        const SizedBox(height: S.x2),
+        Text(
+          'Sessions from $storeName could not be read, so this may be missing '
+          'some.',
+          key: const ValueKey('hs-act-import-read-failed'),
+          style: F.cap.copyWith(color: p.ink2, height: 1.5),
+        ),
+      ],
+      const SizedBox(height: S.x3),
+      ..._hsStarts(c, d),
+      // Only when there is something to answer, above Sessions. The section
+      // ends with its own gap; the one above is here.
+      if (suggestions.isNotEmpty) const SizedBox(height: S.x4),
       ...suggestions,
-      if (suggestions.isNotEmpty && d.placed.isNotEmpty)
-        const SizedBox(height: S.x3),
       for (final w in doubles) ...[
         const SizedBox(height: S.x3),
         _doubleCardFor(d, w),
@@ -379,22 +500,40 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
             ? const SizedBox.shrink()
             : Padding(
                 padding: const EdgeInsets.only(top: S.x3),
-                child: StatusCard(
-                  'Workout import needs you',
-                  note,
-                  icon: LucideIcons.triangleAlert,
-                  fix: 'Open import',
-                  onFix: () => _push(
-                    c,
-                    const WorkoutScreen(
-                      page: HsActivityPage.sessions,
-                      pushed: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    StatusCard(
+                      'Workout import needs you',
+                      note,
+                      icon: LucideIcons.triangleAlert,
+                      fix: 'Open import',
+                      key: const ValueKey('hs-act-import-open'),
+                      onFix: () => _push(
+                        c,
+                        const WorkoutScreen(
+                          page: HsActivityPage.sessions,
+                          pushed: true,
+                        ),
+                      ),
                     ),
-                  ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        key: const ValueKey('hs-act-import-dismiss'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          foregroundColor: p.ink2,
+                        ),
+                        onPressed: () => hsImportProblem.value = null,
+                        child: const Text('Dismiss'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
       ),
-      if (d.weightKg == null) ...[
+      if (d.weightKg == null && !d.profileFailed) ...[
         const SizedBox(height: S.x3),
         StatusCard(
           loc?.workoutCalorieNeedWeightTitle ??
@@ -418,26 +557,42 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
             ),
           for (final w in recent)
             HsDoor(
-              key: ValueKey('hs-act-session-${w.startSec}'),
+              // An import of the same session shares its start second.
+              key: ValueKey(
+                'hs-act-session-${w.startSec}'
+                '${w.importedFrom == null ? '' : '-${w.importedFrom}-${w.id}'}',
+              ),
               title: w.importedTitle ?? w.activity.displayName(c),
-              sub: '${_dayWord(loc, w.start)}, ${hsLoadTime(w.duration)}',
+              sub: '${_dayWord(loc, w.start)}, ${hsLoadTime(w.duration)}'
+                  '${w.importedFrom == null ? '' : ' · ${w.importedFrom}'}',
               onTap: _sessionTap(c, d, w),
-              trailing: w.strain == null
+              trailing: (w.strain == null && !w.private)
                   ? null
                   : Row(
                       mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Text(
-                          displayFixed(w.strain!, 1),
-                          style: F.n17.copyWith(color: p.ink),
-                        ),
-                        const SizedBox(width: S.x1),
-                        Text(
-                          loc?.workoutStrainLabel ?? 'strain',
-                          style: F.cap.copyWith(color: p.ink2),
-                        ),
+                        if (w.private) ...[
+                          Icon(LucideIcons.lock, size: 16, color: p.ink3),
+                          const SizedBox(width: S.x2),
+                        ],
+                        if (w.strain != null)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                displayFixed(w.strain!, 1),
+                                style: F.n17.copyWith(color: p.ink),
+                              ),
+                              const SizedBox(width: S.x1),
+                              Text(
+                                loc?.workoutStrainLabel ?? 'strain',
+                                style: F.cap.copyWith(color: p.ink2),
+                              ),
+                            ],
+                          ),
                       ],
                     ),
             ),
@@ -451,6 +606,14 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
           ),
         ],
       ),
+      ..._hsMore(c),
+    ];
+  }
+
+  /// Steps, Food, Training load and Log a past session.
+  List<Widget> _hsMore(BuildContext c) {
+    final loc = AppLocalizations.of(c);
+    return [
       const HsHeading('More'),
       HsDoorList(
         doors: [
@@ -523,10 +686,11 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
       if (d.weekImported > 0) ...[
         const SizedBox(height: S.x3),
         Text(
-          loc?.workoutImportedThisWeekNote(d.weekImported, storeName) ??
-              '${d.weekImported} of this week’s sessions came from $storeName. '
-                  'They count here, but not in weekly load: they arrived '
-                  'without heart rate.',
+          // Its own words: this page has no "weekly load" or session count.
+          '${d.weekImported} of this week’s sessions came from $storeName. '
+          'They arrived without heart rate, so they are not in fitness, '
+          'fatigue or form.',
+          key: const ValueKey('hs-act-load-imported'),
           style: F.cap.copyWith(color: p.ink2, height: 1.5),
         ),
       ],
@@ -1022,13 +1186,26 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
   List<Widget> _suggestionCards(BuildContext c, _WorkoutData d) {
     // Health Supreme: each effort judged on four checks (H2), loud only when
     // the band is sure; hidden ones listed with why behind one link.
+    // A dismissed card whose undo is still running stays hidden, also after a
+    // trip to another page and back.
+    final placed = [
+      for (final x in d.placed)
+        if (!_pendingGone.contains(x.id)) x,
+    ];
     if (d.placed.isNotEmpty) {
+      if (placed.isEmpty) return const [];
       return [
         HsSuggestionSection(
-          placed: d.placed,
+          placed: placed,
+          onPending: _pendingGone.add,
+          onRestore: (id) {
+            _pendingGone.remove(id);
+            if (mounted) setState(() {});
+          },
           onLabel: (id) => _push(c, WorkoutSuggestionScreen(focusId: id)),
           onDiscard: (id) async {
             await LocalDb.dismissWorkoutSuggestion(id);
+            _pendingGone.remove(id);
             if (mounted) reload();
           },
           // Hidden ones are not in the review screen's list: open the bout.
@@ -1103,6 +1280,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
           onFix: () => _openPicker(c, d),
           icon: LucideIcons.dumbbell,
         ),
+        if (hs) ...[const SizedBox(height: S.x3), ..._importCard(c, d)],
         const SizedBox(height: S.x5),
         _logPastCard(c),
       ];
@@ -1255,7 +1433,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
     }
     if (!mounted) return;
     setState(() {
-      _load = _loadWorkoutData(context.read<AppState>());
+      _load = _read(context.read<AppState>());
     });
   }
 
@@ -1309,12 +1487,17 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
               ),
             ],
           ),
-          if (_importNote != null) ...[
+          if ((_importNote ?? hsImportProblem.value) != null) ...[
             const SizedBox(height: S.x3),
             Text(
-              _importNote!,
+              // The note of an import that ran while this page was closed
+              // lives in [hsImportProblem].
+              _importNote ?? hsImportProblem.value!,
               style: F.cap.copyWith(
-                  color: _importFailed ? p.on(C.red) : p.ink2, height: 1.5),
+                  color: (_importNote == null || _importFailed)
+                      ? p.on(C.red)
+                      : p.ink2,
+                  height: 1.5),
             ),
           ],
         ]),
@@ -1327,19 +1510,10 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
   String? _importNote;
   bool _importFailed = false;
 
-  @override
-  void initState() {
-    super.initState();
-    () async {
-      final on = await AutoWorkoutImport.isEnabled();
-      if (!mounted) return;
-      setState(() => _autoImport = on);
-      if (on) unawaited(AutoWorkoutImport.maybeRun());
-    }();
-  }
-
   Future<void> _setAutoImport(bool v) async {
     setState(() => _autoImport = v);
+    // Turned off: nothing is trying to import, so there is nothing to answer.
+    if (!v) hsImportProblem.value = null;
     await AutoWorkoutImport.setEnabled(v);
     // Silent by design: the tick only arms the hourly sweep. The refresh
     // icon beside it is what asks for access.
@@ -1356,82 +1530,72 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
   /// after the fact, which a "since last time" cursor would miss forever.
   Future<void> _importWorkouts({bool silent = false}) async {
     if (_importing) return;
+    // Everything this needs from the context is taken BEFORE the first await:
+    // the person may leave the page while the store answers, and the result
+    // still has to land (on the Activity page, through [hsImportProblem]).
+    final app = context.read<AppState>();
+    final loc = AppLocalizations.of(context);
     setState(() {
       _importing = true;
       // The auto path shares this body but must not speak over it: no note
       // clearing, and its outcomes are silent by design.
       if (!silent) _importNote = null;
     });
-    final importer = HealthWorkoutImporter();
+    final importer = hsWorkoutImporter();
+    String? note;
+    var failed = false;
+    var ok = false;
     try {
       // Asked HERE, on the tap, and for WORKOUT alone. Nothing at launch and
       // nothing in onboarding — a sheet asking for data the user has not asked
       // us to read is how the whole set gets denied in one go.
       if (!await importer.requestPermission()) {
-        if (!mounted) return;
-        final loc = AppLocalizations.of(context);
-        setState(() {
-          _importNote = loc?.workoutImportDenied(storeName) ??
-              '$storeName did not grant workouts. Nothing was read.';
-          _importFailed = true;
-        });
-        hsImportProblem.value = _importNote;
-        return;
-      }
-      final res = await importer.sync(prompt: true);
-      if (res.workouts == 0) {
-        if (!mounted) return;
-        final loc = AppLocalizations.of(context);
-        setState(() {
-          _importNote = loc?.workoutImportEmpty(storeName) ??
+        note = loc?.workoutImportDenied(storeName) ??
+            '$storeName did not grant workouts. Nothing was read.';
+        failed = true;
+      } else {
+        final res = await importer.sync(prompt: true);
+        if (res.workouts == 0) {
+          note = loc?.workoutImportEmpty(storeName) ??
               'Nothing came back. $storeName holds no workouts '
                   'inside the window it will share.';
-          _importFailed = false;
-        });
-        hsImportProblem.value = null;
-        return;
+        } else {
+          // Only now. A denied read on iOS comes back as an empty list rather
+          // than as an error, so marking a zero-row read as done would put
+          // "Refresh" on the button for someone who said no.
+          await markImported(HealthImport.workouts);
+          final route = !res.routesSupported
+              // Said with the result rather than near it: this is the moment
+              // the user is looking for their map.
+              ? (loc?.workoutImportNoRoutes(storeName) ??
+                  ' $storeName will not share routes, so none have coordinates.')
+              : res.withRoutes == 0
+                  ? (loc?.workoutImportNoneWithRoute ??
+                      ' None of them had a route recorded.')
+                  : (loc?.workoutImportSomeWithRoute(res.withRoutes) ??
+                      ' ${res.withRoutes} came with a route.');
+          note = (loc?.workoutImportBroughtIn(res.workouts) ??
+                  '${res.workouts} workout'
+                      '${res.workouts == 1 ? '' : 's'} brought in.') +
+              route;
+          ok = true;
+        }
       }
-      // Only now. A denied read on iOS comes back as an empty list rather than
-      // as an error, so marking a zero-row read as done would put "Refresh" on
-      // the button for someone who said no.
-      await markImported(HealthImport.workouts);
-      if (!mounted) return;
-      final loc = AppLocalizations.of(context);
-      final route = !res.routesSupported
-          // Said with the result rather than near it: this is the moment the
-          // user is looking for their map.
-          ? (loc?.workoutImportNoRoutes(storeName) ??
-              ' $storeName will not share routes, so none have coordinates.')
-          : res.withRoutes == 0
-              ? (loc?.workoutImportNoneWithRoute ??
-                  ' None of them had a route recorded.')
-              : (loc?.workoutImportSomeWithRoute(res.withRoutes) ??
-                  ' ${res.withRoutes} came with a route.');
-      if (!mounted) return;
-      setState(() {
-        _importNote = (loc?.workoutImportBroughtIn(res.workouts) ??
-                '${res.workouts} workout'
-                    '${res.workouts == 1 ? '' : 's'} brought in.') +
-            route;
-        _importFailed = false;
-      });
-      hsImportProblem.value = null;
     } catch (e) {
-      if (!mounted) return;
-      final loc = AppLocalizations.of(context);
-      setState(() {
-        _importNote = loc?.workoutImportFailed(e.toString()) ?? 'Failed: $e';
-        _importFailed = true;
-      });
-      hsImportProblem.value = _importNote;
-    } finally {
-      if (mounted) {
-        setState(() {
-          _importing = false;
-          _load = _loadWorkoutData(context.read<AppState>());
-        });
-      }
+      note = loc?.workoutImportFailed(e.toString()) ?? 'Failed: $e';
+      failed = true;
     }
+    // Before the mounted check: this is what survives the page being closed.
+    hsImportProblem.value = failed ? note : null;
+    // Pages that are still open (the Activity page under this one) read again.
+    if (ok) app.insightsRevision.value = app.insightsRevision.value + 1;
+    if (!mounted) return;
+    setState(() {
+      _importNote = note;
+      _importFailed = failed;
+      _importing = false;
+      _load = _read(app);
+    });
   }
 
   /// TS-11 — what each session type actually cost you the next morning.
@@ -2529,6 +2693,9 @@ class _PastWorkout {
   /// import.
   final bool server;
 
+  /// A session still running: no end time, no length yet.
+  final bool live;
+
   int get startSec => start.millisecondsSinceEpoch ~/ 1000;
   int get endSec => start.add(duration).millisecondsSinceEpoch ~/ 1000;
 
@@ -2545,7 +2712,8 @@ class _PastWorkout {
       this.importedFrom,
       this.importedTitle,
       this.distanceM,
-      this.server = false});
+      this.server = false,
+      this.live = false});
 
   String when(AppLocalizations? loc) {
     final days = calendarDaysBetween(start, pc.clock.now());
@@ -2655,6 +2823,12 @@ class _WorkoutData {
   /// one — see health_import_state.dart for why the store cannot be asked.
   final DateTime? importedLast;
 
+  /// The profile read threw: a missing weight is not known to be missing.
+  final bool profileFailed;
+
+  /// The imported-workouts read threw: the time may leave imports out.
+  final bool importReadFailed;
+
   const _WorkoutData({
     this.weightKg,
     this.load,
@@ -2678,6 +2852,8 @@ class _WorkoutData {
     this.placed = const [],
     this.askDoubles = const {},
     this.importedLast,
+    this.profileFailed = false,
+    this.importReadFailed = false,
   });
 
   const _WorkoutData.empty() : this();
@@ -2691,10 +2867,12 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     if (repo == null) return const _WorkoutData.empty();
 
     double? weight;
+    var profileFailed = false;
     try {
       weight = (await repo.getProfile())['weight_kg'] as double?;
     } catch (_) {
       weight = null;
+      profileFailed = true;
     }
 
     // ONE crossday read for the three blocks that come out of it: `load`
@@ -2775,10 +2953,12 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
             steps: (r['steps'] as num?)?.toInt(),
             zoneMinutes: _decodeZoneMinutes(r['zone_min']),
             private: r['private'] == true,
+            live: r['status'] == 'live',
           ));
         }
       }
     }
+    var importReadFailed = false;
     // Workouts another app recorded, on the SAME window the band's own list
     // uses. The store is read 90 days back (30 on Android) because that is the
     // most history worth carrying, but showing three months of imports beside
@@ -2824,6 +3004,7 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     } catch (_) {
       // Nothing imported is the normal state, and an unreadable table must not
       // take the band's own history down with it.
+      importReadFailed = true;
     }
 
     // Health Supreme: accepted detections that Run or Gym had also recorded.
@@ -3027,6 +3208,8 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
       suggestions: placed.isEmpty ? await activeSuggestions(repo) : const [],
       askDoubles: doubles.difference(kept),
       importedLast: await lastImportAt(HealthImport.workouts),
+      profileFailed: profileFailed,
+      importReadFailed: importReadFailed,
     );
 }
 

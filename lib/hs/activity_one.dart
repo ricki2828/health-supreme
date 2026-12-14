@@ -30,6 +30,39 @@ String hsLoadSpoken(Duration d) {
   return '${unit(h, 'hour')} ${unit(r, 'minute')}';
 }
 
+/// Time per day for the seven days ending on [end]'s day, oldest first, today
+/// last. A session counts on the day it starts, and time that two rows share
+/// (an import over your own session, a kept double) is counted once.
+List<Duration> hsDayTimes(
+  Iterable<({DateTime start, Duration duration})> spans,
+  DateTime end,
+) {
+  final byDay = List<List<({int s, int e})>>.generate(7, (_) => []);
+  for (final s in spans) {
+    final slot =
+        6 -
+        DateTime.utc(end.year, end.month, end.day)
+            .difference(DateTime.utc(s.start.year, s.start.month, s.start.day))
+            .inDays;
+    if (slot < 0 || slot > 6) continue;
+    final a = s.start.millisecondsSinceEpoch ~/ 1000;
+    byDay[slot].add((s: a, e: a + s.duration.inSeconds));
+  }
+  return [
+    for (final day in byDay)
+      () {
+        day.sort((x, y) => x.s.compareTo(y.s));
+        var total = 0, until = -1 << 62;
+        for (final r in day) {
+          final from = r.s > until ? r.s : until;
+          if (r.e > from) total += r.e - from;
+          if (r.e > until) until = r.e;
+        }
+        return Duration(seconds: total);
+      }(),
+  ];
+}
+
 /// The green card: the last seven days of active time, and one bar per day.
 /// [days] holds each day's time, oldest first, today last; [letters] names
 /// them. A bar is that day's time against the biggest day; the biggest day is
