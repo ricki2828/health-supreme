@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -91,10 +92,11 @@ Widget _tab(AppState app) => MultiProvider(
 /// Every catalogue activity tracked in sets, by stored key and shown name.
 final Map<String, String> _gymTypes = {
   for (final a in allActivities)
-    if (a.track == Track.sets) a.typeKey: a.name,
+    // Kettlebell is weights though the catalogue times it as an interval.
+    if (a.track == Track.sets || a.typeKey == 'kettlebell') a.typeKey: a.name,
 };
 
-const _intervalTypes = ['crossfit', 'hiit', 'circuit_training', 'kettlebell'];
+const _intervalTypes = ['crossfit', 'hiit', 'circuit_training'];
 
 /// Replies with the tool call, then a plain answer.
 class _StubClient extends http.BaseClient {
@@ -216,7 +218,7 @@ void main() {
       find.byWidgetPredicate((w) => w is PickerQuick && w.a.typeKey == type);
 
   group('which types hand off', () {
-    test('exactly the catalogue activities tracked in sets', () {
+    test('the catalogue activities tracked in sets, plus Kettlebell', () {
       expect(_gymTypes.keys, isNotEmpty);
       expect(kHsGymHandoffTypes, equals(_gymTypes.keys.toSet()));
       expect([
@@ -232,6 +234,8 @@ void main() {
         expect(hsIsHandoff(a), isFalse, reason: k);
       }
       expect(hsIsGymHandoff(activityByName('running')!), isFalse);
+      expect(activityByName('kettlebell')!.track, Track.interval);
+      expect(hsIsGymHandoff(activityByName('kettlebell')!), isTrue);
       expect(hsIsRunHandoff(activityByName('weight_training')!), isFalse);
       expect(hsIsHandoff(activityByName('weight_training')!), isTrue);
       expect(hsIsHandoff(activityByName('running')!), isTrue);
@@ -273,6 +277,53 @@ void main() {
       );
       expect(find.text('Run Supreme'), findsNothing);
     });
+
+    for (final e in {
+      'weight_training': 'Weight training',
+      'trail_running': 'Trail running',
+      'kettlebell': 'Kettlebell',
+    }.entries) {
+      testWidgets(
+        '${e.value} at 1.3 and 360 wide: whole name, app name under it',
+        (t) async {
+          t.view.physicalSize = const Size(360 * 3, 3000 * 3);
+          t.view.devicePixelRatio = 3;
+          addTearDown(t.view.reset);
+          await t.pumpWidget(
+            MaterialApp(
+              theme: buildTheme(Brightness.light),
+              builder: (c, child) => MediaQuery(
+                data: MediaQuery.of(c)
+                    .copyWith(textScaler: const TextScaler.linear(1.3)),
+                child: child!,
+              ),
+              home: const ActivityPicker(weightKg: 70),
+            ),
+          );
+          await t.pumpAndSettle();
+          await t.enterText(find.byType(TextField), e.value);
+          await t.pumpAndSettle();
+          final name = find.descendant(
+            of: row(e.key),
+            matching: find.text(e.value),
+          );
+          expect(name, findsOneWidget);
+          final para = t.renderObject<RenderParagraph>(name);
+          expect(para.didExceedMaxLines, isFalse, reason: 'name cut off');
+          final app = e.key == 'trail_running' ? 'Run Supreme' : 'Gym Supreme';
+          final appText = find.descendant(
+            of: row(e.key),
+            matching: find.text(app),
+          );
+          expect(appText, findsOneWidget);
+          expect(
+            t.getTopLeft(appText).dy,
+            greaterThan(t.getBottomLeft(name).dy - 1),
+            reason: 'app name sits under the name',
+          );
+        },
+      );
+    }
 
     for (final k in _intervalTypes) {
       testWidgets('$k still opens the in-app setup screen', (t) async {
@@ -499,6 +550,8 @@ void main() {
       'body weight',
       'calisthenic',
       'functional training',
+      'Kettlebell',
+      'kettlebells',
     ]) {
       test(
         'start_workout $type: nothing starts, the reply names Gym Supreme',
@@ -524,7 +577,7 @@ void main() {
       expect('${tool['content']}', isNot(contains('Gym Supreme')));
     });
 
-    for (final type in ['HIIT', 'CrossFit', 'circuit training', 'Kettlebell']) {
+    for (final type in ['HIIT', 'CrossFit', 'circuit training']) {
       test('start_workout $type still starts after the confirmation', () async {
         final r = await _coach(type);
         expect(r.confirmed, hasLength(1));

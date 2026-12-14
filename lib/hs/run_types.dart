@@ -71,15 +71,17 @@ String? hsRunStartRefusal(String type) =>
 const String kHsGymAppName = 'Gym Supreme';
 
 /// Stored `sessions.type` keys that open Gym Supreme instead of a live screen:
-/// every catalogue activity tracked in sets (`Track.sets`). A test pins this
-/// to the catalogue. CrossFit, HIIT, Circuit training and Kettlebell are
-/// interval timers and stay in Health.
+/// every catalogue activity tracked in sets (`Track.sets`), plus Kettlebell
+/// (weights, though the catalogue times it as an interval). A test pins this
+/// to the catalogue. CrossFit, HIIT and Circuit training are interval timers
+/// and stay in Health.
 const Set<String> kHsGymHandoffTypes = {
   'weight_training',
   'powerlifting',
   'bodyweight',
   'calisthenics',
   'functional',
+  'kettlebell',
 };
 
 /// Words a person (or the coach's model) uses for a lifting session that are
@@ -110,6 +112,9 @@ const Map<String, String> kHsGymTypeAliases = {
   'calisthenic': 'calisthenics',
   'functional_training': 'functional',
   'functional_fitness': 'functional',
+  'kettlebells': 'kettlebell',
+  'kettle_bell': 'kettlebell',
+  'kettle_bells': 'kettlebell',
 };
 
 /// [hsRunTypeKey] for the lifting words.
@@ -123,8 +128,9 @@ String hsGymTypeKey(String type) {
 String? hsGymStartRefusal(String type) =>
     kHsGymHandoffTypes.contains(hsGymTypeKey(type))
     ? 'Nothing was started: weights are recorded in $kHsGymAppName now. Open '
-          '$kHsGymAppName to start a workout; Health imports it when it is '
-          'saved. A session that already happened can be logged in Activity.'
+          '$kHsGymAppName to start a workout. Health shows it once '
+          '$kHsGymAppName sends it to Health Connect. A session that already '
+          'happened can be logged in Activity.'
     : null;
 
 /// The refusal for either sibling, or null: what the coach's `start_workout`

@@ -86,12 +86,16 @@ void main() {
             child: frame(scale, const Scaffold(body: WorkoutScreen())),
           ),
         );
-        await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 200)),
-        );
-        for (var i = 0; i < 10; i++) {
+        // The tab reads its data in real async time: give it that, then
+        // pump until the spinner is gone.
+        for (var i = 0; i < 6; i++) {
+          await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 200)),
+          );
           await t.pump(const Duration(milliseconds: 200));
         }
+        // The spinner is gone and the quick tiles are drawn.
+        expect(find.byType(WorkoutQuickTile), findsWidgets);
         if (tab == 'activities') {
           await t.tap(find.text('Activities'));
           for (var i = 0; i < 10; i++) {

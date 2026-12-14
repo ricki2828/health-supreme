@@ -289,6 +289,9 @@ class ActivityRow extends StatelessWidget {
     final kcal = a.kcal(weightKg, 30);
     final met = a.met;
     final metStr = met?.toStringAsFixed(1);
+    // 1.15 and up: a sibling-app row stacks its app name under the name.
+    final large = bigText(c) || MediaQuery.textScalerOf(c).scale(100) >= 115;
+    final appName = hsIsGymHandoff(a) ? kHsGymAppName : kHsRunAppName;
     // An unpriced row (the catch-all, Padel) has neither: no weight means no
     // kcal, and there is no MET to fall back to. It gets no trailing number
     // rather than a placeholder standing in for one.
@@ -310,24 +313,34 @@ class ActivityRow extends StatelessWidget {
             Icon(a.icon, size: 18, color: p.on(a.color)),
             const SizedBox(width: S.x3),
             Expanded(
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Flexible(
-                    child: Text(
-                      a.displayName(c),
-                      style: F.body.copyWith(color: p.ink),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis)),
-              if (a.private) ...[
-                const SizedBox(width: S.x2),
-                Icon(LucideIcons.lock, size: 12, color: p.ink3),
-              ],
-              if (a.gps) ...[
-                const SizedBox(width: S.x2),
-                Icon(LucideIcons.mapPin, size: 12, color: p.ink3),
-              ],
-            ]),
-          ),
+                  Row(children: [
+                    Flexible(
+                      child: Text(
+                        a.displayName(c),
+                        style: F.body.copyWith(color: p.ink),
+                        // A hand-off row at large text wraps its name rather
+                        // than cutting it; the app name sits under it.
+                        maxLines: handoff && large ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (a.private) ...[
+                      const SizedBox(width: S.x2),
+                      Icon(LucideIcons.lock, size: 12, color: p.ink3),
+                    ],
+                    if (a.gps) ...[
+                      const SizedBox(width: S.x2),
+                      Icon(LucideIcons.mapPin, size: 12, color: p.ink3),
+                    ],
+                  ]),
+                  if (handoff && large)
+                    Text(appName, style: F.over.copyWith(color: p.ink3)),
+                ],
+              ),
+            ),
           // THE ROW RULE: the name is the only flexible part, so the calorie
           // estimates line up down the list. At an accessibility size the
           // estimate drops off the row rather than overflowing it — the name
@@ -342,10 +355,9 @@ class ActivityRow extends StatelessWidget {
                         '$kcal kcal / 30 min'),
                 style: F.over.copyWith(color: p.ink3)),
           ],
-          if (handoff && !bigText(c)) ...[
+          if (handoff && !large) ...[
             const SizedBox(width: S.x2),
-            Text(hsIsGymHandoff(a) ? kHsGymAppName : kHsRunAppName,
-                style: F.over.copyWith(color: p.ink3)),
+            Text(appName, style: F.over.copyWith(color: p.ink3)),
           ],
           const SizedBox(width: S.x2),
           Icon(handoff ? LucideIcons.arrowUpRight : LucideIcons.chevronRight,
