@@ -29,6 +29,16 @@ import 'settings.dart';
 
 // ══════════════════ shared list furniture ══════════════════
 
+/// Health Supreme's settings pages: rows under it draw their sub-line and value
+/// in the body style, as the top page does, not the small bold one.
+class PlainRows extends InheritedWidget {
+  const PlainRows({super.key, required super.child});
+  static bool of(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<PlainRows>() != null;
+  @override
+  bool updateShouldNotify(PlainRows old) => false;
+}
+
 /// One row in a settings list. Shared by all three profile screens.
 class SetRow extends StatelessWidget {
   final IconData? icon;
@@ -69,6 +79,10 @@ class SetRow extends StatelessWidget {
   Widget build(BuildContext c) {
     final p = P.of(c);
     final accent = danger ? C.red : p.chrome(color);
+    final plain = PlainRows.of(c);
+    final valueStyle = plain
+        ? F.body.copyWith(color: p.ink2)
+        : F.cap.copyWith(color: p.ink3);
     return Pressable(
       onTap: onTap,
       semanticLabel: sub.isEmpty ? title : '$title. $sub',
@@ -93,10 +107,15 @@ class SetRow extends StatelessWidget {
                   style: F.body.copyWith(color: danger ? p.on(C.red) : p.ink)),
               if (value.isNotEmpty && bigText(c))
                 Text(value,
-                    style: F.cap.copyWith(
-                        color: p.ink3, fontWeight: FontWeight.w600)),
+                    style: plain
+                        ? valueStyle
+                        : F.cap.copyWith(
+                            color: p.ink3, fontWeight: FontWeight.w600)),
               if (sub.isNotEmpty)
-                Text(sub, style: F.over.copyWith(color: p.ink3)),
+                Text(sub,
+                    style: plain
+                        ? F.body.copyWith(color: p.ink2)
+                        : F.over.copyWith(color: p.ink3)),
             ]),
           ),
           // THE ROW RULE (see MetricRow): the title is the only flexible part,
@@ -111,7 +130,7 @@ class SetRow extends StatelessWidget {
           ],
           if (trailing == null && value.isNotEmpty && !bigText(c)) ...[
             const SizedBox(width: S.x2),
-            Text(value, style: F.cap.copyWith(color: p.ink3)),
+            Text(value, style: valueStyle),
           ],
           if (trailing == null && chevron && !danger) ...[
             const SizedBox(width: S.x2),

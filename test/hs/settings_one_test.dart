@@ -422,6 +422,122 @@ void main() {
       expect(find.textContaining('sharing'), findsNothing);
     });
 
+    testWidgets('every word in a sub-line has its row on that page', (t) async {
+      _phone(t);
+      // sub-line word -> row title, per page
+      const alerts = {
+        'Wake alarm': 'Alarm',
+        'zone alert': 'HR zone alert',
+        'otifications': 'Manage notifications',
+      };
+      const advanced = {
+        'Double-tap': 'Double-tap',
+        'HR broadcast': 'HR broadcast',
+        'hortcuts': 'Tasker and Shortcuts',
+        'sleep staging': 'Experimental sleep staging (HMM)',
+      };
+      const privacy = {
+        'Crash reports': 'Crash reports',
+        'food lookup': 'Look barcodes up online',
+        'sharing': 'Contribute my health data',
+        'update checks': 'Check for updates',
+      };
+      for (final band in [false, true]) {
+        for (final hr in [false, true]) {
+          for (final share in [false, true]) {
+            for (final upd in [false, true]) {
+              final f = (
+                hasBand: band,
+                hrBroadcast: band && hr,
+                healthShare: share,
+                updateChecks: upd,
+              );
+              await t.pumpWidget(
+                _app(
+                  HsSettingsTop(
+                    band: const HsBandInfo(kind: HsBandKind.none),
+                    facts: f,
+                    tick: false,
+                  ),
+                ),
+              );
+              String? subOf(String door) {
+                final d = find.descendant(
+                  of: find.byKey(Key(door)),
+                  matching: find.byType(Text),
+                );
+                if (d.evaluate().length < 2) return null;
+                return (d.evaluate().elementAt(1).widget as Text).data;
+              }
+
+              Future<Set<String>> titles(HsSettingsPage page) async {
+                final probe = _Probe();
+                await t.pumpWidget(
+                  _app(
+                    MoreSettingsView(
+                      simple: true,
+                      page: page,
+                      hasBand: band,
+                      showHrBroadcast: band && hr,
+                      zoneAlertEnabled: true,
+                      showHealthShare: share,
+                      showUpdateChecks: upd,
+                      open: probe.open,
+                    ),
+                  ),
+                );
+                await t.pump();
+                return {
+                  for (final w in t.widgetList<SetRow>(find.byType(SetRow)))
+                    w.title,
+                };
+              }
+
+              final subs =
+                  <String, (String?, Map<String, String>, HsSettingsPage)>{
+                    'hs-settings-alerts': (
+                      subOf('hs-settings-alerts'),
+                      alerts,
+                      HsSettingsPage.alerts,
+                    ),
+                    'hs-settings-advanced': (
+                      subOf('hs-settings-advanced'),
+                      advanced,
+                      HsSettingsPage.advanced,
+                    ),
+                    'hs-settings-privacy': (
+                      subOf('hs-settings-privacy'),
+                      privacy,
+                      HsSettingsPage.privacy,
+                    ),
+                  };
+              for (final e in subs.entries) {
+                final (sub, words, page) = e.value;
+                if (sub == null) {
+                  continue;
+                }
+                final have = await titles(page);
+                for (final w in words.entries) {
+                  if (sub.contains(w.key)) {
+                    expect(
+                      have,
+                      contains(w.value),
+                      reason: '$sub on ${page.name} ($f)',
+                    );
+                  }
+                }
+                // Cloud-only words are not claimed in a build without them.
+                if (!kHsCloudFeatures) {
+                  expect(sub, isNot(contains('food lookup')));
+                }
+              }
+              // Re-draw the top page for the next state.
+            }
+          }
+        }
+      }
+    });
+
     testWidgets('Privacy is drawn only when a row would be on it', (t) async {
       _phone(t);
       await t.pumpWidget(
@@ -465,8 +581,9 @@ void main() {
         }
         await t.pumpWidget(_app(probe.view(page)));
         await t.pumpAndSettle();
-        if (hit == null && type == null)
+        if (hit == null && type == null) {
           return; // a value row; found is the check
+        }
         await t.tap(find.text(title));
         await t.pump();
         if (hit != null) {

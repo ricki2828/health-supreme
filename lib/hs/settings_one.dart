@@ -71,14 +71,14 @@ class HsBandInfo {
   final bool timeUnknown;
 
   @override
-  bool operator ==(Object o) =>
-      o is HsBandInfo &&
-      o.kind == kind &&
-      o.faultTitle == faultTitle &&
-      o.battery == battery &&
-      o.charging == charging &&
-      o.lastData == lastData &&
-      o.timeUnknown == timeUnknown;
+  bool operator ==(Object other) =>
+      other is HsBandInfo &&
+      other.kind == kind &&
+      other.faultTitle == faultTitle &&
+      other.battery == battery &&
+      other.charging == charging &&
+      other.lastData == lastData &&
+      other.timeUnknown == timeUnknown;
 
   @override
   int get hashCode =>
@@ -551,7 +551,13 @@ class _HsGroupPage extends StatelessWidget {
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(S.x4, S.x2, S.x4, S.x10),
-                children: [if (main.isNotEmpty) _card(c, main), ...extra],
+                children: [
+                  PlainRows(
+                    child: Column(
+                      children: [if (main.isNotEmpty) _card(c, main), ...extra],
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

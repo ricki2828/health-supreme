@@ -6,12 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
 import 'package:openstrap_edge/hs/settings_one.dart';
+import 'package:openstrap_edge/health/health_export.dart' show HealthLinkState;
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/state/clock_format.dart';
 import 'package:openstrap_edge/state/locale_controller.dart';
 import 'package:openstrap_edge/state/units_controller.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
+import 'package:openstrap_edge/ui2/profile/profile.dart';
 import 'package:openstrap_edge/ui2/profile/settings.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
@@ -69,6 +71,7 @@ MoreSettingsView _page(HsSettingsPage p) => MoreSettingsView(
   showUpdateChecks: true,
   healthStore: 'Health Connect',
   healthSync: true,
+  healthState: HealthLinkState.ready,
   units: 'Metric',
 );
 
@@ -106,7 +109,14 @@ void main() {
             HsSettingsTop(
               version: '0.13.0 (1357)',
               band: e.value,
-              facts: _facts,
+              facts: e.key == 'noband'
+                  ? (
+                      hasBand: false,
+                      hrBroadcast: false,
+                      healthShare: true,
+                      updateChecks: true,
+                    )
+                  : _facts,
               tick: false,
               now: () => _now,
             ),
@@ -161,5 +171,38 @@ void main() {
         );
       });
     }
+  }
+
+  for (final scale in [1.0, 1.3]) {
+    final suffix = scale == 1 ? '' : '_x13';
+    testWidgets('settings_profile$suffix', (t) async {
+      t.view.physicalSize = Size(360 * 2, (scale == 1 ? 700 : 1000) * 2);
+      t.view.devicePixelRatio = 2;
+      addTearDown(t.view.reset);
+      final app = AppState.forTesting();
+      addTearDown(app.dispose);
+      await t.pumpWidget(
+        _app(
+          const ProfileHomeView(
+            simple: true,
+            stats: ProfileStats(
+              name: 'Sam',
+              sources: 2,
+              storageBytes: 48 * 1024 * 1024,
+            ),
+          ),
+          scale,
+          app,
+        ),
+      );
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('My devices'), findsOneWidget);
+      expect(find.text('48 MB'), findsOneWidget);
+      expect(find.text('Help'), findsNothing);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/settings_profile$suffix.png'),
+      );
+    });
   }
 }
