@@ -3,7 +3,6 @@
 // without a heart rate, and the controls that must not change. Synthetic data.
 import 'package:clock/clock.dart' as pc;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs_zone_colors.dart';
@@ -394,7 +393,7 @@ void main() {
     });
   });
 
-  Finder _railFilled(int n) => find.byKey(ValueKey('zone-rail-$n-filled'));
+  Finder railFilled(int n) => find.byKey(ValueKey('zone-rail-$n-filled'));
 
   testWidgets('the rail fills the live zone, and nothing without one', (
     t,
@@ -403,18 +402,18 @@ void main() {
       feed = fed(150, 4);
       await open(t, 1.0);
       await advance(t, 1);
-      expect(_railFilled(4), findsOneWidget);
+      expect(railFilled(4), findsOneWidget);
       for (final n in [1, 2, 3, 5]) {
-        expect(_railFilled(n), findsNothing, reason: 'step $n');
+        expect(railFilled(n), findsNothing, reason: 'step $n');
       }
       feed = fed(120, 2); // follows at once, before the colour does
       await advance(t, 1);
-      expect(_railFilled(2), findsOneWidget);
-      expect(_railFilled(4), findsNothing);
+      expect(railFilled(2), findsOneWidget);
+      expect(railFilled(4), findsNothing);
       feed = fed(null, null);
       await advance(t, 1);
       for (var n = 1; n <= 5; n++) {
-        expect(_railFilled(n), findsNothing);
+        expect(railFilled(n), findsNothing);
       }
       expect(find.byKey(const ValueKey('zone-rail-3')), findsOneWidget);
       await t.pumpWidget(const SizedBox());
@@ -433,7 +432,7 @@ void main() {
       expect(_bg(t), plain);
       expect(find.text('150'), findsOneWidget);
       for (var n = 1; n <= 5; n++) {
-        expect(_railFilled(n), findsNothing);
+        expect(railFilled(n), findsNothing);
       }
       await t.pumpWidget(const SizedBox());
     });
@@ -446,7 +445,7 @@ void main() {
       await open(t, 1.0, screen: LiveFlow(a, feed: () => feed, weightKg: 75));
       await advance(t, 6);
       expect(find.byKey(const ValueKey('live-zone-bg')), findsNothing);
-      expect(_railFilled(5), findsNothing);
+      expect(railFilled(5), findsNothing);
       await t.pumpWidget(const SizedBox());
     });
   });
