@@ -143,19 +143,20 @@ class SetRow extends StatelessWidget {
 }
 
 /// A titled card of [SetRow]s, hairline-separated.
-Widget settingsGroup(BuildContext c, String title, List<Widget> rows) {
+Widget settingsGroup(BuildContext c, String title, List<Widget> rows) =>
+    Section(title, settingsCard(c, rows));
+
+/// The card of [settingsGroup] without its title.
+Widget settingsCard(BuildContext c, List<Widget> rows) {
   final p = P.of(c);
-  return Section(
-    title,
-    Surface(
-      pad: const EdgeInsets.symmetric(horizontal: S.x4),
-      child: Column(children: [
-        for (var i = 0; i < rows.length; i++) ...[
-          rows[i],
-          if (i < rows.length - 1) Divider(color: p.line, height: 1),
-        ],
-      ]),
-    ),
+  return Surface(
+    pad: const EdgeInsets.symmetric(horizontal: S.x4),
+    child: Column(children: [
+      for (var i = 0; i < rows.length; i++) ...[
+        rows[i],
+        if (i < rows.length - 1) Divider(color: p.line, height: 1),
+      ],
+    ]),
   );
 }
 
@@ -405,7 +406,7 @@ class ProfileHomeView extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x4, S.x10),
               children: [
-                const SizedBox(height: S.x4),
+                if (!simple) const SizedBox(height: S.x4),
                 if (simple) ..._simpleGroups(c, l, s) else ...[
                 settingsGroup(c, l?.profileQuickAccessGroup ?? 'Quick access', [
                   // The band's battery rides the devices row: Profile is
@@ -502,7 +503,9 @@ class ProfileHomeView extends StatelessWidget {
   /// The Health Supreme look: what Settings does not hold. Help, Connected
   /// apps, Export and Language are in Settings; each setting has one place.
   List<Widget> _simpleGroups(BuildContext c, AppLocalizations? l, ProfileStats? s) => [
-        settingsGroup(c, l?.profileQuickAccessGroup ?? 'Quick access', [
+        // One card, no headings: "Your data" is a page in Settings now.
+        PlainRows(
+          child: settingsCard(c, [
           Builder(builder: (c) {
             final battery = deviceBatteryOf(c);
             return SetRow(LucideIcons.watch, C.blue,
@@ -521,8 +524,6 @@ class ProfileHomeView extends StatelessWidget {
               l?.profileEditProfile ?? 'Edit profile',
               sub: l?.profileEditProfileSub ?? 'Sex, age, height, weight',
               onTap: onEdit),
-        ]),
-        settingsGroup(c, l?.profileYourDataGroup ?? 'Your data', [
           SetRow(LucideIcons.database, C.green,
               l?.profileStorage ?? 'Storage',
               value: s?.storageBytes == null ? '' : formatBytes(s!.storageBytes!),
@@ -531,7 +532,8 @@ class ProfileHomeView extends StatelessWidget {
               l?.profileSettingsRow ?? 'Settings',
               sub: 'Alarm, display, your data, help and advanced',
               onTap: onSettings),
-        ]),
+          ]),
+        ),
       ];
 
 }

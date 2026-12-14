@@ -742,6 +742,8 @@ void main() {
           'Help',
           'Export and backup',
           'Connected apps',
+          // A page in Settings has this name now.
+          'Your data',
         ]) {
           expect(find.text(gone), findsNothing, reason: gone);
         }
