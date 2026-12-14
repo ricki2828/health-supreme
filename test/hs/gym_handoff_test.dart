@@ -569,6 +569,10 @@ void main() {
       expect(bar, findsOneWidget);
       expect(find.text('Weight training'), findsWidgets);
       await t.tap(bar);
+      // The resume reads the lifter's history first: real async time.
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
       await t.pump(const Duration(milliseconds: 500));
       await t.pump(const Duration(milliseconds: 500));
       expect(find.byType(LiveStrength), findsOneWidget);
