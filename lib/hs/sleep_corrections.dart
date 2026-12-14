@@ -25,16 +25,27 @@ class SleepCorrectionFailures extends ValueNotifier<Map<String, String>> {
 
   final Map<String, int> _newest = {};
 
+  /// Never goes back, not even on [clearAll]: a correction still running from
+  /// before must not match one started after.
+  int _tickets = 0;
+
   /// A correction of [day] starts: it is now the newest, and the note of the
   /// one before it goes. Returns its ticket.
   int begin(String day, {bool clearNote = true}) {
-    final t = (_newest[day] ?? 0) + 1;
+    final t = ++_tickets;
     _newest[day] = t;
     if (clearNote) clear(day);
     return t;
   }
 
-  bool isNewest(String day, int ticket) => _newest[day] == ticket;
+  bool isNewest(String day, int? ticket) => _newest[day] == ticket;
+
+  /// The nights whose warning a re-analysis can answer, each with the ticket
+  /// of its newest correction (null when none started in this run).
+  Map<String, int?> get waiting => {
+    for (final e in value.entries)
+      if (sleepCorrectionCanRetry(e.value)) e.key: _newest[e.key],
+  };
 
   /// The newest correction of [day] failed.
   void fail(String day, int ticket, String message) {
@@ -42,7 +53,7 @@ class SleepCorrectionFailures extends ValueNotifier<Map<String, String>> {
   }
 
   /// The newest correction of [day] took.
-  void took(String day, int ticket) {
+  void took(String day, int? ticket) {
     if (isNewest(day, ticket)) clear(day);
   }
 
@@ -50,16 +61,6 @@ class SleepCorrectionFailures extends ValueNotifier<Map<String, String>> {
 
   void clear(String day) {
     if (value.containsKey(day)) value = {...value}..remove(day);
-  }
-
-  /// A full re-analysis worked out every day: the notes it can answer go.
-  void clearRetryable() {
-    if (value.values.any(sleepCorrectionCanRetry)) {
-      value = {
-        for (final e in value.entries)
-          if (!sleepCorrectionCanRetry(e.value)) e.key: e.value,
-      };
-    }
   }
 
   void clearAll() {

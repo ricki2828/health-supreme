@@ -1309,12 +1309,22 @@ void main() {
     sleepCorrectionFailures.clearAll();
   });
 
-  test('a full re-analysis with no failed day clears the retryable notes', () {
+  test('only a warning a re-analysis can answer waits for one', () {
     sleepCorrectionFailures.clearAll();
     sleepCorrectionFailures.set(_today, kSleepNotReworked);
     sleepCorrectionFailures.set(_yesterday, kSleepNotSaved);
-    sleepCorrectionFailures.clearRetryable();
-    expect(sleepCorrectionFailures.value.keys, [_yesterday]);
+    expect(sleepCorrectionFailures.waiting.keys, [_today]);
+    sleepCorrectionFailures.clearAll();
+  });
+
+  test('a correction from before a reset cannot answer for one after it', () {
+    sleepCorrectionFailures.clearAll();
+    final old = sleepCorrectionFailures.begin(_today);
+    sleepCorrectionFailures.clearAll();
+    final now = sleepCorrectionFailures.begin(_today);
+    sleepCorrectionFailures.fail(_today, now, kSleepNotReworked);
+    sleepCorrectionFailures.took(_today, old);
+    expect(sleepCorrectionFailures.value, {_today: kSleepNotReworked});
     sleepCorrectionFailures.clearAll();
   });
 

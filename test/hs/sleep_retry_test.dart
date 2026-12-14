@@ -89,17 +89,24 @@ void main() {
   });
 
   test(
-    're-analysing everything clears a warning only when no day failed',
+    're-analysing everything answers only the nights it worked out',
     () async {
       final app = AppState.forTesting();
       addTearDown(app.dispose);
-      sleepCorrectionFailures.set(_day, kSleepNotReworked);
-      await _breakDay(_day);
+      const gone = '2026-08-01'; // no recordings: skipped, not a failed day
+      sleepCorrectionFailures
+        ..set(_day, kSleepNotReworked)
+        ..set(_other, kSleepNotReworked)
+        ..set(gone, kSleepNotReworked);
+      await _breakDay(_other);
       expect((await app.reanalyzeAll()).failedDays, greaterThan(0));
-      expect(sleepCorrectionFailures.value, {_day: kSleepNotReworked});
+      expect(sleepCorrectionFailures.value, {
+        _other: kSleepNotReworked,
+        gone: kSleepNotReworked,
+      });
       await _mend();
       expect((await app.reanalyzeAll()).failedDays, 0);
-      expect(sleepCorrectionFailures.value, isEmpty);
+      expect(sleepCorrectionFailures.value, {gone: kSleepNotReworked});
     },
   );
 }

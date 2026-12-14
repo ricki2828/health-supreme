@@ -723,6 +723,7 @@ class AppState extends ChangeNotifier {
     String path, {
     void Function(int days)? onProgress,
   }) async {
+    final waiting = await _waitingCorrections();
     final res = await NoopImporter.importFile(
       path,
       _profile,
@@ -730,7 +731,7 @@ class AppState extends ChangeNotifier {
       onProgress: onProgress,
     );
     lastNoopImport = res;
-    sleepCorrectionFailures.clearAll();
+    await _settleCorrections(waiting);
     // The rows are durable — tell the screens that read them. Without this an
     // import landed days, sessions and journal rows into a database every live
     // tab had already finished reading, and the only way to see them was to
@@ -757,6 +758,7 @@ class AppState extends ChangeNotifier {
     List<String> paths, {
     void Function(int days)? onProgress,
   }) async {
+    final waiting = await _waitingCorrections();
     final res = await WhoopImporter.importFiles(
       paths,
       engine: _derive,
@@ -764,7 +766,7 @@ class AppState extends ChangeNotifier {
       onProgress: onProgress,
     );
     lastWhoopImport = res;
-    sleepCorrectionFailures.clearAll();
+    await _settleCorrections(waiting);
     bumpInsights(); // see importNoopCsv — imported rows have to reach the tabs
     notifyListeners();
     return res.days;
@@ -830,6 +832,7 @@ class AppState extends ChangeNotifier {
     // Invalidated however the import ends: it commits page by page, so a later
     // page that throws can still leave merged calibration runs behind, and the
     // refit can fail after a clean import. The cache holds runs, not profiles.
+    final waiting = await _waitingCorrections();
     final ImportSummary counts;
     try {
       counts = await LocalDb.importFromDbFile(path);
@@ -840,7 +843,7 @@ class AppState extends ChangeNotifier {
       if (isConnected) await _armNextAlarmOccurrence();
       rethrow;
     }
-    sleepCorrectionFailures.clearAll();
+    await _settleCorrections(waiting);
     // Rows are committed from here on. A later failure must not discard the
     // day count, so it is surfaced through importRollupError instead.
     try {
@@ -3148,6 +3151,7 @@ class AppState extends ChangeNotifier {
       // the new one. The re-derive below re-pins once the night is final.
       // run() drops a call while another pass holds the latch, so wait it out
       // and release right before ours takes it (as _reanalyzeForOverride).
+      final waiting = await _waitingCorrections();
       do {
         while (_derive.running) {
           await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -3179,9 +3183,7 @@ class AppState extends ChangeNotifier {
       );
       await LocalDb.refreshComputeFreshness();
       bumpInsights();
-      if (failedDays == 0 && runError == null) {
-        sleepCorrectionFailures.clearRetryable();
-      }
+      await _settleCorrections(waiting);
       return (
         days: n,
         failedDays: failedDays,
@@ -3391,6 +3393,37 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     }
     return ok;
+  }
+
+  /// The nights with a correction still to be worked out, as they stand before
+  /// a pass or an import over many days.
+  Future<Map<String, ({int? ticket, int? at})>> _waitingCorrections() async {
+    try {
+      return {
+        for (final e in sleepCorrectionFailures.waiting.entries)
+          e.key: (ticket: e.value, at: await _derivedAt(e.key)),
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// Takes away the warning of each of [before] that really was worked out
+  /// again. The others keep it: such a pass skips a night without calling it
+  /// a failure, and an import leaves a night the band measured alone.
+  Future<void> _settleCorrections(
+    Map<String, ({int? ticket, int? at})> before,
+  ) async {
+    for (final e in before.entries) {
+      try {
+        final at = await _derivedAt(e.key);
+        if (at != null && at != e.value.at) {
+          sleepCorrectionFailures.took(e.key, e.value.ticket);
+        }
+      } catch (_) {
+        // Not known: the warning stays.
+      }
+    }
   }
 
   /// When [day]'s stored result was worked out; null without a real one. A
