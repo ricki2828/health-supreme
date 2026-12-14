@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/today_usual_view.dart' show HsUsualKey;
 import 'package:openstrap_edge/hs/trend_chart.dart' show HsTrendChart;
 import 'package:openstrap_edge/hs/trend_page.dart';
+import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
 import 'package:openstrap_edge/ui2/screens/metric_detail.dart'
     show MetricData, MetricDetail;
@@ -12,9 +13,14 @@ import 'package:provider/provider.dart';
 
 import 'trend_fixtures.dart';
 
-Widget host(Widget page) => ChangeNotifierProvider<ThemeController>.value(
-  value: ThemeController.seed(AppThemeChoice.light, Brightness.light),
-  child: MaterialApp(theme: buildTheme(Brightness.light), home: page),
+AppState? _app;
+
+Widget host(Widget page) => ChangeNotifierProvider<AppState>.value(
+  value: _app!,
+  child: ChangeNotifierProvider<ThemeController>.value(
+    value: ThemeController.seed(AppThemeChoice.light, Brightness.light),
+    child: MaterialApp(theme: buildTheme(Brightness.light), home: page),
+  ),
 );
 
 HsTrendChart chart(WidgetTester t) =>
@@ -37,6 +43,9 @@ Future<void> open(
 }
 
 void main() {
+  setUp(() => _app = AppState.forTesting());
+  tearDown(() => _app?.dispose());
+
   testWidgets('opens on the measure asked for, with a chart', (t) async {
     await atFixtureDay(() async {
       await open(t, fixtureAll(120), key: 'resting_hr');
@@ -53,10 +62,14 @@ void main() {
     await atFixtureDay(() async {
       await open(t, fixtureAll(120));
       expect(find.text('What made up last night’s score'), findsNothing);
+      await t.ensureVisible(find.text('Recovery'));
+      await t.pump();
       await t.tap(find.text('Recovery'));
       await t.pump();
       expect(find.text('What made up last night’s score'), findsOneWidget);
       expect(find.byType(HsTrendPage), findsOneWidget);
+      await t.ensureVisible(find.text('Sleep'));
+      await t.pump();
       await t.tap(find.text('Sleep'));
       await t.pump();
       expect(find.text('Last night’s sleep'), findsOneWidget);
