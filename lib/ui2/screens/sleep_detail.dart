@@ -1542,6 +1542,9 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
     final repo = repoOf(context);
     // Only the newest correction of this day may write to the store.
     final ticket = sleepCorrectionFailures.begin(day);
+    // Read now, while the edited night is the one on screen: after the write
+    // the person may have stepped to another night.
+    final before = _source;
     String? failed;
     // The Sleep page's own words for [failed]: never a raw error.
     String? pageFailed;
@@ -1566,7 +1569,6 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    final before = _source;
     // Opened without a day, the screen reloads onto whichever night Home
     // treats as last night, and an edit (Not sleep above all) can change
     // that answer to another night. Pin the edited night unless the user has

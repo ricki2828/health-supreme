@@ -967,6 +967,7 @@ void main() {
       );
       expect(_drawn('FIX TIMES'), isTrue);
       expect(find.text('Not sleep'), findsOneWidget);
+      expect(find.text('Set the times myself'), findsOneWidget);
       expect(find.text('Back to automatic'), findsNothing);
       await _pump(
         t,
@@ -979,7 +980,7 @@ void main() {
       );
       expect(find.text('Change the times'), findsOneWidget);
       expect(find.text('Back to automatic'), findsOneWidget);
-      expect(find.text('Set the times myself'), findsOneWidget);
+      expect(find.text('Set the times myself'), findsNothing);
     });
   });
 
