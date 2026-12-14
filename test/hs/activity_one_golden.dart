@@ -376,13 +376,18 @@ void main() {
       findsOneWidget,
     );
     await _end(t);
-    // The Activity page's own Help shows the Activity topic: empty for now.
+    // The Activity page's own Help has no guide of its own left, so it opens
+    // the whole list instead of a page saying there are none.
     await mount(
       t,
       const [],
       home: const HelpScreen(topic: GuideTopic.activity),
     );
-    expect(find.byKey(HelpScreen.emptyKey), findsOneWidget);
+    expect(find.byKey(HelpScreen.emptyKey), findsNothing);
+    expect(
+      find.byKey(HelpScreen.guideRowKey('heart-rate-zones')),
+      findsOneWidget,
+    );
     await _end(t);
   });
 

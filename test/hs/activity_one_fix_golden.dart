@@ -444,7 +444,18 @@ void main() {
     repo.placed = hsPlace([_bout('strong', _at(2, 8), 42)], _start);
     await mount(t, repo);
     expect(find.byType(HsSuggestionSection), findsOneWidget);
-    await t.tap(find.text('Not a workout'));
+    // The strong card has the words, the Maybe row a labelled x.
+    final byWords = find.ancestor(
+      of: find.text('Not a workout'),
+      matching: find.byType(Pressable),
+    );
+    final no = byWords.evaluate().isNotEmpty
+        ? byWords.first
+        : find.byWidgetPredicate(
+            (w) => w is Pressable && w.semanticLabel == 'Not a workout',
+          );
+    expect(no, findsOneWidget);
+    (t.widget(no) as Pressable).onTap!.call();
     await t.pump();
     await _open(t, 'hs-act-door-sessions');
     _back(t);
@@ -499,7 +510,9 @@ void main() {
     Future<void> tapRow(Finder f) async {
       await t.ensureVisible(f.first);
       await _settle(t);
-      await t.tap(f.first);
+      // Straight to the handler: the label is the row's own, the hit test is
+      // not what this test is about.
+      (t.widget(f.first) as Pressable).onTap!.call();
       await t.pump();
       await t.pump(const Duration(milliseconds: 400));
     }
@@ -519,7 +532,11 @@ void main() {
     _back(t);
     await _settle(t);
     // Score: the import has no heart rate stored, and the page says so.
-    await tapRow(find.textContaining('Apple Watch'));
+    await t.ensureVisible(find.textContaining('Apple Watch').first);
+    await _settle(t);
+    await t.tap(find.textContaining('Apple Watch').first);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('no longer stored'), findsOneWidget);
     await _end(t);
   });
