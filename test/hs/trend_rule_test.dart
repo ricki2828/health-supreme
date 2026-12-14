@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/today_usual_view.dart' show hsQuartileBand;
 import 'package:openstrap_edge/hs/trend_rule.dart';
+import 'package:openstrap_edge/l10n/decimal_text.dart' show displayFixed;
 
 const _keyOf = {
   'hrv': 'hrv',
@@ -244,6 +245,18 @@ void main() {
   });
 
   group('the minimum move is worked out on what is displayed', () {
+    test('a tie rounds the way the page prints it', () {
+      const step = 0.1;
+      for (final v in [14.45, 14.55, 14.4, 14.5, 14.96, 9.95]) {
+        expect(
+          trendSteps(v, step) / 10,
+          double.parse(displayFixed(v, 1)),
+          reason: '$v',
+        );
+      }
+      expect(trendSteps((14.4 + 14.4 + 14.5 + 14.5) / 4, step), 144);
+    });
+
     test('breathing: usual 14.6, a week of 14.55 reads in your usual', () {
       final s = [for (var i = 0; i < 35; i++) i >= 28 ? 14.55 : 14.6];
       final r = trendReadingAt(s, 34, step: trendStepFor('resp_rate'));
