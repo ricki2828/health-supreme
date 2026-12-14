@@ -64,8 +64,18 @@ import 'metric_detail.dart' show MetricDetail, detailLinkRow;
 import 'nutrition_screen.dart';
 import 'start_card.dart';
 
+enum HsActivityPage { home, load, sessions }
+
+final ValueNotifier<String?> hsImportProblem = ValueNotifier<String?>(null);
+
 class WorkoutScreen extends StatefulWidget {
-  const WorkoutScreen({super.key});
+  const WorkoutScreen({
+    super.key,
+    this.page = HsActivityPage.home,
+    this.pushed = false,
+  });
+  final HsActivityPage page;
+  final bool pushed;
 
   @override
   State<WorkoutScreen> createState() => _WorkoutScreenState();
