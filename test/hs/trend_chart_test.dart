@@ -235,18 +235,21 @@ void main() {
         node.getSemanticsData().hasAction(SemanticsAction.increase),
         isFalse,
       );
-      t.semantics.performAction(node.id, SemanticsAction.decrease);
+      t.semantics.performAction(
+        find.bySemanticsLabel('Trend chart'),
+        SemanticsAction.decrease,
+      );
       await t.pump();
       expect(sel, 8);
       t.semantics.performAction(
-        t.getSemantics(find.bySemanticsLabel('Trend chart')).id,
+        find.bySemanticsLabel('Trend chart'),
         SemanticsAction.decrease,
       );
       await t.pump();
       expect(sel, 7);
       // Night 6 has no reading: the next step down skips it.
       t.semantics.performAction(
-        t.getSemantics(find.bySemanticsLabel('Trend chart')).id,
+        find.bySemanticsLabel('Trend chart'),
         SemanticsAction.decrease,
       );
       await t.pump();

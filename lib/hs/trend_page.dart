@@ -461,7 +461,7 @@ class _HsTrendPageState extends State<HsTrendPage> with RevisionReload {
             yLabel: m.axis,
             xLabel: (i) => _dateOf(c, v.days - 1 - i),
             readingLabel: (i) => v.line[i] == null
-                ? ''
+                ? '${_dateOf(c, v.days - 1 - i)}, no reading'
                 : '${_dateOf(c, v.days - 1 - i)}, '
                       '${m.withUnit(v.line[i]!)} average',
             onSelect: (i) => setState(() => _pick = i),

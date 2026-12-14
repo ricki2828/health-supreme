@@ -348,7 +348,7 @@ void main() {
       ];
       await open(t, {'resting_hr': fixtureFrom(nights, 35)}, key: 'resting_hr');
       expect(find.text('IN YOUR USUAL'), findsOneWidget);
-      expect(find.textContaining('0 bpm'), findsNothing);
+      expect(find.textContaining(RegExp(r'(^|\D)0 bpm')), findsNothing);
     });
   });
 

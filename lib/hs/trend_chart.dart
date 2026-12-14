@@ -214,9 +214,7 @@ class HsTrendChart extends StatelessWidget {
           child: Semantics(
             label: 'Trend chart',
             hint: 'Swipe up or down to step through the nights.',
-            value: line.isEmpty || line[now] == null
-                ? null
-                : readingLabel?.call(now),
+            value: line.isEmpty ? null : readingLabel?.call(now),
             increasedValue: _step(1) == null
                 ? null
                 : readingLabel?.call(_step(1)!),
