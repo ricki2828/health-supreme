@@ -14,7 +14,6 @@ import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/sync/paired_device.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
-import 'package:openstrap_edge/ui2/charts.dart' show SleepStage;
 import 'package:openstrap_edge/ui2/profile/alarm.dart';
 import 'package:openstrap_edge/ui2/screens/circadian_detail.dart';
 import 'package:openstrap_edge/ui2/screens/home_screen.dart'
@@ -34,6 +33,25 @@ const _older = '2026-11-22';
 final _clock = Clock.fixed(DateTime(2026, 11, 24, 9));
 final _onset = DateTime(2026, 11, 23, 23, 7).millisecondsSinceEpoch ~/ 1000;
 
+/// The picture's night, in order: light, deep, light, REM, light, deep, a wake,
+/// light, REM, a wake, light, REM (minutes).
+const _segments = [
+  ('light', 18), ('deep', 42), ('light', 50), ('rem', 22), ('light', 58),
+  ('deep', 46), ('wake', 8), ('light', 56), ('rem', 34), ('wake', 12),
+  ('light', 50), ('rem', 40),
+];
+
+List<Map<String, dynamic>> _hypno() {
+  var t = _onset;
+  final out = <Map<String, dynamic>>[];
+  for (final (stage, min) in _segments) {
+    out.add({'t': t, 'stage': stage});
+    t += min * 60;
+  }
+  out.add({'t': t, 'stage': 'wake'});
+  return out;
+}
+
 Map<String, dynamic> night({
   int tst = 416,
   String source = 'auto',
@@ -49,13 +67,7 @@ Map<String, dynamic> night({
   'deep_min': 88,
   'rem_min': 96,
   'sleep_source': source,
-  'hypnogram': [
-    {'t': _onset, 'stage': 'light'},
-    {'t': _onset + 3600, 'stage': 'deep'},
-    {'t': _onset + 7200, 'stage': 'rem'},
-    {'t': _onset + 10800, 'stage': 'light'},
-    {'t': _onset + 436 * 60, 'stage': 'awake'},
-  ],
+  'hypnogram': _hypno(),
   ...extra,
 };
 
@@ -210,8 +222,45 @@ void main() {
         findsOneWidget,
       );
       expect(_key('hs-sleep-strip'), findsOneWidget);
+      // The strip is the night in its real order, one run per change.
+      expect(
+        hsStripRuns(data(_today).stages).map((r) => r.stage).toList(),
+        [
+          SleepStage.light, SleepStage.deep, SleepStage.light, SleepStage.rem,
+          SleepStage.light, SleepStage.deep, SleepStage.awake, SleepStage.light,
+          SleepStage.rem, SleepStage.awake, SleepStage.light, SleepStage.rem,
+        ],
+      );
     });
     sem.dispose();
+  });
+
+  testWidgets('a night with totals and no timeline: blocks, and it says so', (
+    t,
+  ) async {
+    final sem = t.ensureSemantics();
+    await withClock(_clock, () async {
+      final n = night()..remove('hypnogram');
+      await _pump(t, HsSleepPage(data: data(_today, n: n), embedded: true));
+      expect(_key('hs-sleep-strip'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('not the order of the night')),
+          findsOneWidget);
+    });
+    sem.dispose();
+  });
+
+  testWidgets('a day with no night has no More about this night door', (
+    t,
+  ) async {
+    await withClock(_clock, () async {
+      await _pump(
+        t,
+        HsSleepPage(
+            data: data(_today, n: {'sleep_source': 'rejected'}), embedded: true),
+      );
+      expect(_key('hs-sleep-door-more'), findsNothing);
+      expect(_key('hs-sleep-door-clock'), findsOneWidget);
+    });
   });
 
   testWidgets('one night against the usual: shorter, longer, building', (
@@ -297,6 +346,27 @@ void main() {
       ];
       expect(fractions.length, 4);
       expect(fractions.fold<double>(0, (a, b) => a + b), closeTo(1, 1e-9));
+      // Drawn, not only asked for: each fill is that share of its track, in the
+      // stage's own colour, on one scale.
+      final track = t.getSize(find.descendant(
+        of: _key('hs-sleep-stages'),
+        matching: find.byWidgetPredicate(
+            (w) => w is ColoredBox && w.color == const Color(0xFFECEAE2)),
+      ).first).width;
+      final want = {
+        SleepStage.deep: const Color(0xFF1B3FA0),
+        SleepStage.light: const Color(0xFF7FA4F2),
+        SleepStage.rem: const Color(0xFF6D3FE0),
+        SleepStage.awake: const Color(0xFFE86A1C),
+      };
+      final total = rows.fold<double>(0, (a, r) => a + r.minutes);
+      for (final r in rows) {
+        final f = _key('hs-sleep-bar-${r.stage.name}');
+        final w = t.getSize(f).width;
+        expect(w, greaterThan(1), reason: '${r.stage} bar is drawn');
+        expect(w / track, closeTo(r.minutes / total, .01), reason: '${r.stage}');
+        expect(t.widget<ColoredBox>(f).color, want[r.stage]);
+      }
     });
   });
 

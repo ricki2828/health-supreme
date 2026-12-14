@@ -20,7 +20,6 @@ import '../theme/theme_switcher.dart' show themedRoute;
 import '../ui2/guides/help_entry.dart';
 import '../ui2/profile/alarm.dart';
 import '../ui2/profile/profile.dart' show ProfileAvatar;
-import '../ui2/revision.dart';
 import '../ui2/screens/circadian_detail.dart';
 import '../ui2/screens/home_screen.dart'
     show ChartPoint, denseDays, go, hm, prettyDay, repoOf, clockOfTs;
@@ -35,6 +34,14 @@ import 'sleep_card.dart';
 import 'trend_chart.dart';
 import 'trend_page.dart' show HsTrendPage;
 import 'trend_rule.dart';
+
+/// The four stage colours, defined once (strip and bars use only these).
+const Map<SleepStage, Color> kSleepStageColors = {
+  SleepStage.deep: Color(0xFF1B3FA0),
+  SleepStage.light: Color(0xFF7FA4F2),
+  SleepStage.rem: Color(0xFF6D3FE0),
+  SleepStage.awake: Color(0xFFE86A1C),
+};
 
 /// How many nights the chart draws.
 const int kSleepChartNights = 14;
@@ -226,7 +233,7 @@ class _HsSleepPageState extends State<HsSleepPage>
   /// Another night: nothing of the night left is kept on screen.
   void _goDay(String day) {
     setState(() {
-      _day = sleepStepperDay(day, (_d ?? _nav)?.latestDay);
+      _day = day == (_d ?? _nav)?.latestDay ? null : day;
       _d = null;
       _loading = true;
       _failed = false;
@@ -265,14 +272,14 @@ class _HsSleepPageState extends State<HsSleepPage>
           onBack: () => Navigator.of(c).maybePop(),
         ),
       if (shown != null) _dayBar(c, p, l, shown, nav?.days ?? const []),
-      const SizedBox(height: S.x3),
+      const SizedBox(height: S.x1),
       ..._content(c, p, l, shown),
     ];
     final list = RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(S.x4, S.x4, S.x4, S.x16),
+        padding: const EdgeInsets.fromLTRB(S.x4, S.x2, S.x4, S.x16),
         children: body,
       ),
     );
@@ -517,9 +524,18 @@ class _HsSleepPageState extends State<HsSleepPage>
       if (times.isNotEmpty) times,
       ?otherLine,
       ...notes,
+      if (runs.isNotEmpty && ordered.isEmpty)
+        'The bar shows the totals of each stage, not the order of the night.',
     ].join(' ');
-    final runs = hsStripRuns(d.stages);
-    final colors = Hypnogram.cols(p);
+    final ordered = hsStripRuns(d.stages);
+    // No timeline for the night: the totals as blocks, and it says so.
+    final runs = ordered.isNotEmpty
+        ? ordered
+        : <HsStripRun>[
+            for (final r in sleepStageRows(n))
+              (stage: r.stage, columns: math.max(r.minutes.round(), 1)),
+          ];
+    final colors = kSleepStageColors;
     return HsHeroCard(
       key: const ValueKey('hs-sleep-hero'),
       color: SupremeColors.sleep,
@@ -621,7 +637,7 @@ class _HsSleepPageState extends State<HsSleepPage>
         icon: LucideIcons.chartNoAxesColumn,
       );
     }
-    final cols = Hypnogram.cols(p);
+    const cols = kSleepStageColors;
     final total = rows.fold<double>(0, (a, r) => a + r.minutes);
     final big = MediaQuery.textScalerOf(c).scale(10) / 10 > 1.15;
     final vendor = n['sleep_source'] == 'vendor_staged';
@@ -634,10 +650,15 @@ class _HsSleepPageState extends State<HsSleepPage>
             children: [
               Positioned.fill(child: ColoredBox(color: p.card2)),
               FractionallySizedBox(
+                alignment: Alignment.centerLeft,
                 widthFactor: total <= 0
                     ? 0
                     : (r.minutes / total).clamp(0.0, 1.0),
-                child: ColoredBox(color: cols[r.stage]!),
+                heightFactor: 1,
+                child: ColoredBox(
+                  key: ValueKey('hs-sleep-bar-${r.stage.name}'),
+                  color: cols[r.stage]!,
+                ),
               ),
             ],
           ),
@@ -649,6 +670,8 @@ class _HsSleepPageState extends State<HsSleepPage>
       final value = Text(
         r.text,
         textAlign: TextAlign.end,
+        maxLines: 1,
+        softWrap: false,
         style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w800),
       );
       return Semantics(
@@ -656,7 +679,7 @@ class _HsSleepPageState extends State<HsSleepPage>
         label: '${r.stage.label(l)}, ${r.text}',
         excludeSemantics: true,
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 11),
+          padding: const EdgeInsets.only(bottom: S.x2),
           child: big
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -665,7 +688,7 @@ class _HsSleepPageState extends State<HsSleepPage>
                       children: [
                         Expanded(child: name),
                         const SizedBox(width: S.x2),
-                        Flexible(child: value),
+                        value,
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -678,7 +701,10 @@ class _HsSleepPageState extends State<HsSleepPage>
                     const SizedBox(width: S.x2),
                     Expanded(child: bar(r)),
                     const SizedBox(width: S.x2),
-                    value,
+                    SizedBox(
+                      width: 124,
+                      child: Align(alignment: Alignment.centerRight, child: value),
+                    ),
                   ],
                 ),
         ),
@@ -688,7 +714,7 @@ class _HsSleepPageState extends State<HsSleepPage>
     return Container(
       key: const ValueKey('hs-sleep-stages'),
       width: double.infinity,
-      padding: const EdgeInsets.all(S.x5),
+      padding: const EdgeInsets.all(S.x4),
       decoration: _card(p),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -699,7 +725,7 @@ class _HsSleepPageState extends State<HsSleepPage>
           Text(
             vendor
                 ? 'Stages come from your device.'
-                : 'Stages are estimates from your wrist, so each is a range.',
+                : 'Stages are estimates, so each is a range.',
             style: F.cap.copyWith(color: p.ink3),
           ),
         ],
@@ -718,7 +744,7 @@ class _HsSleepPageState extends State<HsSleepPage>
               '${last == null ? '' : ', the latest ${hm(last)}'}.';
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(S.x5),
+      padding: const EdgeInsets.fromLTRB(S.x4, S.x2, S.x4, S.x4),
       decoration: _card(p),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -749,7 +775,6 @@ class _HsSleepPageState extends State<HsSleepPage>
               ),
             ],
           ),
-          const SizedBox(height: S.x2),
           if (v == null || recorded == 0)
             Text(
               'No nights to draw yet.',
@@ -768,7 +793,7 @@ class _HsSleepPageState extends State<HsSleepPage>
                 color: color,
                 onFlood: false,
                 compact: true,
-                height: 76,
+                height: 64,
               ),
             ),
         ],
@@ -892,7 +917,7 @@ class _HsSleepPageState extends State<HsSleepPage>
               'Natural bedtime, weekend shift and schedule consistency',
           onTap: () => go(c, const CircadianDetail()),
         ),
-        if (day != null)
+        if (day != null && d.hasNight)
           HsDoor(
             key: const ValueKey('hs-sleep-door-more'),
             title: 'More about this night',
