@@ -368,12 +368,17 @@ void main() {
     t,
   ) async {
     await mount(t, const [], home: const HelpScreen());
-    for (final id in ['delete-workout', 'start-workout', 'log-past-workout']) {
+    for (final id in [
+      'heart-rate-zones',
+      'delete-workout',
+      'start-workout',
+      'log-past-workout',
+    ]) {
       expect(find.byKey(HelpScreen.guideRowKey(id)), findsNothing, reason: id);
     }
     // The others are still there.
     expect(
-      find.byKey(HelpScreen.guideRowKey('heart-rate-zones')),
+      find.byKey(HelpScreen.guideRowKey('alarm-schedule')),
       findsOneWidget,
     );
     await _end(t);
@@ -386,7 +391,7 @@ void main() {
     );
     expect(find.byKey(HelpScreen.emptyKey), findsNothing);
     expect(
-      find.byKey(HelpScreen.guideRowKey('heart-rate-zones')),
+      find.byKey(HelpScreen.guideRowKey('alarm-schedule')),
       findsOneWidget,
     );
     await _end(t);
