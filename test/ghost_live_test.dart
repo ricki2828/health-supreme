@@ -364,6 +364,45 @@ void main() {
     LiveDraft.clear();
   });
 
+  testWidgets('paused: a new position with the clock still moves nothing', (
+    t,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await Prefs.ensureLoaded();
+    LiveDraft.debugForget();
+    final d = LiveDraft.begin(activityByName('running')!);
+    var buzzed = 0;
+    GhostPanel panel(int sec, double m) => GhostPanel(
+          track: track,
+          elapsedSec: sec,
+          fix: at(m),
+          buzz: () async => buzzed++,
+          keep: GhostKeep('g@3', ownDraftClock(d), () => at(m),
+              paused: () => LiveDraft.current?.pausedAt != null),
+        );
+    List<String> texts() => [
+          for (final w in t.widgetList<Text>(find.byType(Text))) '${w.data}',
+        ];
+    await t.pumpWidget(_frame(panel(0, 0)));
+    await t.pumpWidget(_frame(panel(450, 1200)));
+    await t.pumpWidget(_frame(panel(460, 1230)));
+    final before = texts();
+    final buzzedBefore = buzzed;
+    d.setPaused(true);
+    // Walked on to the line while paused.
+    for (var m = 1300.0; m <= 3000; m += 100) {
+      await t.pumpWidget(_frame(panel(460, m)));
+    }
+    expect(texts(), before, reason: 'no ground gained, no finish');
+    expect(buzzed, buzzedBefore);
+    d.setPaused(false);
+    await t.pumpWidget(_frame(panel(461, 1233)));
+    expect(find.textContaining('You beat your ghost'), findsNothing);
+    await t.pumpWidget(_frame(const SizedBox()));
+    LiveDraft.clear();
+    await t.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('pause then minimise then reopen keeps the race', (t) async {
     SharedPreferences.setMockInitialValues({});
     await Prefs.ensureLoaded();

@@ -19091,5 +19091,45 @@
   "hsCouldNotOpenGymSupreme": "Could not open Gym Supreme.",
   "@hsCouldNotOpenGymSupreme": {
     "description": "Snackbar when neither the Gym Supreme app nor its store page could be opened. Gym Supreme is a product name"
+  },
+  "activityLiveHeartRateLabel": "Heart rate",
+  "@activityLiveHeartRateLabel": {
+    "description": "Live zone screen: label above the heart-rate number."
+  },
+  "activityLiveStopButton": "Stop",
+  "@activityLiveStopButton": {
+    "description": "Live zone screen: visible label of the stop (finish session) button."
+  },
+  "activityLiveTotalLabel": "Total",
+  "@activityLiveTotalLabel": {
+    "description": "Live zone screen: label above the whole-session time."
+  },
+  "activityLiveRoundOfLabel": "ROUND {n} OF {m}",
+  "@activityLiveRoundOfLabel": {
+    "description": "Live interval zone screen: title, round N of M.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "activityLiveZoneNamed": "Zone {z} · {name}",
+  "@activityLiveZoneNamed": {
+    "description": "Live zone screen: zone number and its name, e.g. Zone 4 · Threshold.",
+    "placeholders": {
+      "z": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityLiveThenLabel": "Then",
+  "@activityLiveThenLabel": {
+    "description": "Live interval zone screen: word before the next phase, e.g. THEN REST."
   }
 }

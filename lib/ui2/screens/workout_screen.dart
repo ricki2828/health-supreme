@@ -2077,7 +2077,7 @@ ActivityHost activityHost(AppState app,
   // nothing, and be reported to the user as saved.
   String? sessionId;
   return ActivityHost(
-    feed: () => _feedOf(app),
+    feed: () => liveFeedOf(app),
     onStart: (a) => _startSession(app, a),
     onFinish: (draft) {
       // Kept on the draft too: a retry from a reopened draft has a new host.
@@ -2145,15 +2145,19 @@ Future<List<RoutePoint>?> ghostRouteOf(String sessionId) async {
 /// Six of these ten fields used to be left unset, which is why the zone
 /// pill, the zone bar, the live distance and the session average heart rate
 /// were all inert. They all have producers; none of them needed new science.
-LiveFeed _feedOf(AppState app) {
+LiveFeed liveFeedOf(AppState app) {
   final w = app.activeWorkout;
+  // One reading, read once: the zone comes from THIS reading through the
+  // session's zone set. `app.liveZone` reads `currentHr`, which the tick does
+  // not update while the session is paused, so a pause froze the zone.
+  final hr = app.liveHr;
   return LiveFeed(
     // The freshness-checked getter, not `device.liveHr`: the raw field keeps
     // its last value forever after an unintentional drop, which suppressed
     // LiveHeart's "The band is not connected" card exactly when it was true.
-    hr: app.liveHr,
+    hr: hr,
     maxHr: (w?.maxHrSeen ?? 0) > 0 ? w!.maxHrSeen : null,
-    zone: app.liveZone,
+    zone: app.liveZoneFor(hr),
     calories: w?.caloriesOrNull,
     strain: w?.strain,
     steps: app.workoutStepsMeasured,

@@ -28,6 +28,14 @@ TextStyle hsMonoLabel(Color color) => TextStyle(
   color: color,
 );
 
+/// The mono label for the live zone screen: 14 sp, so it is never smaller on
+/// a coloured background than the picture asks.
+TextStyle hsZoneLabel(Color color) => hsMonoLabel(color).copyWith(
+  fontSize: 14,
+  fontWeight: FontWeight.w600,
+  letterSpacing: 14 * .1,
+);
+
 const double _pad = 14;
 
 /// The slot nearest [x] that holds a value, or null when nothing does.

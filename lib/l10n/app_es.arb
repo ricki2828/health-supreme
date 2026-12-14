@@ -4202,5 +4202,45 @@
   "hsOpensRunSupreme": "{name}, abre Run Supreme",
   "hsCouldNotOpenRunSupreme": "No se pudo abrir Run Supreme.",
   "hsOpensGymSupreme": "{name}, abre Gym Supreme",
-  "hsCouldNotOpenGymSupreme": "No se pudo abrir Gym Supreme."
+  "hsCouldNotOpenGymSupreme": "No se pudo abrir Gym Supreme.",
+  "activityLiveHeartRateLabel": "Frecuencia cardíaca",
+  "@activityLiveHeartRateLabel": {
+    "description": "Live zone screen: label above the heart-rate number."
+  },
+  "activityLiveStopButton": "Parar",
+  "@activityLiveStopButton": {
+    "description": "Live zone screen: visible label of the stop (finish session) button."
+  },
+  "activityLiveTotalLabel": "Total",
+  "@activityLiveTotalLabel": {
+    "description": "Live zone screen: label above the whole-session time."
+  },
+  "activityLiveRoundOfLabel": "RONDA {n} DE {m}",
+  "@activityLiveRoundOfLabel": {
+    "description": "Live interval zone screen: title, round N of M.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "activityLiveZoneNamed": "Zona {z} · {name}",
+  "@activityLiveZoneNamed": {
+    "description": "Live zone screen: zone number and its name, e.g. Zone 4 · Threshold.",
+    "placeholders": {
+      "z": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityLiveThenLabel": "Luego",
+  "@activityLiveThenLabel": {
+    "description": "Live interval zone screen: word before the next phase, e.g. THEN REST."
+  }
 }

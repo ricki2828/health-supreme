@@ -314,6 +314,16 @@ class WorkoutController {
     return z == 0 ? null : z;
   }
 
+  /// The zone (1..5) a given reading is in, through the live session's zone
+  /// set; null for no reading, no set, or below zone 1. Reads the reading it
+  /// is handed, not `currentHr`: the tick stops setting that while paused,
+  /// and a paused screen must still show the heart rate it has now.
+  int? zoneOf(int? hr) {
+    if (hr == null) return null;
+    final z = _zoneFor(hr);
+    return z == 0 ? null : z;
+  }
+
   /// Distance the live route recorder has measured, km. Null when no route is
   /// being recorded — which is not the same as zero.
   double? get liveDistanceKm {
