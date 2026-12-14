@@ -149,7 +149,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     super.initState();
     if (kHsDarkOnly) {
       WidgetsBinding.instance.addObserver(this);
-      _dayTimer = Timer.periodic(const Duration(minutes: 1), (_) => _checkDay());
+      _dayTimer = Timer.periodic(Motion.tick * 60, (_) => _checkDay());
     }
     () async {
       final on = await AutoWorkoutImport.isEnabled();

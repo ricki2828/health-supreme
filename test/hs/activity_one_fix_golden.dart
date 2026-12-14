@@ -14,14 +14,11 @@ import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/health/health_workout_import.dart';
 import 'package:openstrap_edge/hs/activity_one.dart';
-import 'package:openstrap_edge/data/activity_store.dart';
-import 'package:openstrap_edge/hs/detection_gate.dart';
 import 'package:openstrap_edge/hs/suggest_policy.dart';
 import 'package:openstrap_edge/hs/suggestion_cards.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/models/activity_suggestion.dart';
 import 'package:openstrap_edge/state/app_state.dart';
-import 'package:openstrap_edge/state/prefs.dart';
 import 'package:openstrap_edge/state/locale_controller.dart';
 import 'package:openstrap_edge/state/units_controller.dart';
 import 'package:openstrap_edge/ui2/activity/picker.dart';
@@ -125,7 +122,19 @@ HsBoutFacts _bout(String id, DateTime start, int minutes) => HsBoutFacts(
   restingBpm: 54,
   maxBpm: 188,
   sport: 'cycling',
-  trace: [for (var i = 0; i < minutes; i++) 120 + i % 5],
+  trace: [
+    for (var i = 0; i < minutes; i++)
+      i == 20
+          ? null
+          : 96 +
+                50 *
+                    (i < 6
+                        ? i / 6
+                        : i > minutes - 6
+                        ? (minutes - i) / 6
+                        : 1) +
+                i % 5,
+  ],
 );
 
 Finder _text(String s) => find.byWidgetPredicate(
@@ -304,7 +313,7 @@ void main() {
     ]);
     await mount(t, repo);
     await _open(t, 'hs-act-door-sessions');
-    expect(find.text('Today'), findsWidgets);
+    expect(find.textContaining('Today'), findsWidgets);
     _clockNow = DateTime(2026, 11, 25, 0, 10);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await _settle(t);
@@ -483,24 +492,35 @@ void main() {
     await imported('imp3', _at(2, 10), 45);
     await mount(t, _Repo([_row('own', 'cycling', _at(1, 18), 30, 5.0)]));
     await _open(t, 'hs-act-door-sessions');
-    // Delete: a sheet with Remove and Keep it; Keep it leaves the row.
-    await t.tap(find.byIcon(LucideIcons.trash2).first);
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 400));
+    final l = lookupAppLocalizations(const Locale('en'));
+    Finder pressable(String label) => find.byWidgetPredicate(
+      (w) => w is Pressable && w.semanticLabel == label,
+    );
+    Future<void> tapRow(Finder f) async {
+      await t.ensureVisible(f.first);
+      await _settle(t);
+      await t.tap(f.first);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+    }
+
+    // Delete asks first: a sheet with Remove and Keep it; Keep it leaves it.
+    await tapRow(pressable(l.workoutDeleteSessionLabel));
     expect(find.text('Keep it'), findsOneWidget);
+    expect(find.text('Remove'), findsOneWidget);
     await t.tap(find.text('Keep it'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.byIcon(LucideIcons.trash2), findsWidgets);
+    expect(find.text('Keep it'), findsNothing);
+    expect(pressable(l.workoutDeleteSessionLabel), findsWidgets);
     // Fix the times opens the form.
-    await t.tap(find.text('Fix the times'));
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 400));
+    await tapRow(pressable(l.workoutFixTimesOnSessionLabel));
     expect(find.byType(LogWorkout), findsOneWidget);
     _back(t);
     await _settle(t);
     // Score: the import has no heart rate stored, and the page says so.
-    await t.tap(find.text('Apple Watch · ${'Sun'}').first, warnIfMissed: false);
+    await tapRow(find.textContaining('Apple Watch'));
+    expect(find.textContaining('no longer stored'), findsOneWidget);
     await _end(t);
   });
 }
