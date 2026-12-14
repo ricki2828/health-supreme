@@ -313,7 +313,16 @@ void main() {
         );
         expect(find.textContaining('of the last 30 nights'), findsNothing);
         repo.failToday = false;
-        await t.tap(find.text('Try again'));
+        // The day's readings failed with it and have a retry of their own below.
+        await t.tap(
+          find.descendant(
+            of: find.widgetWithText(
+              StatusCard,
+              'Couldn’t load the last 30 days',
+            ),
+            matching: find.text('Try again'),
+          ),
+        );
         await settle(t);
         expect(find.text('Couldn’t load the last 30 days'), findsNothing);
         expect(
