@@ -84,4 +84,89 @@ void main() {
     expect(find.byType(HsHeading), findsOneWidget);
     handle.dispose();
   });
+
+  testWidgets('no chevron on a row that opens nothing', (t) async {
+    await t.pumpWidget(
+      _app(
+        HsDoorList(
+          doors: [
+            const HsDoor(title: 'Plain'),
+            HsDoor(title: 'Opens', onTap: () {}),
+          ],
+        ),
+      ),
+    );
+    expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+  });
+
+  testWidgets('a trailing switch stays reachable by semantics', (t) async {
+    final handle = t.ensureSemantics();
+    var on = false;
+    await t.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (c, set) => HsDoorList(
+            doors: [
+              HsDoor(
+                title: 'Reminder',
+                sub: 'Daily',
+                trailing: Switch(
+                  value: on,
+                  onChanged: (v) => set(() => on = v),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.byIcon(Icons.chevron_right), findsNothing);
+    final sw = t.getSemantics(find.byType(Switch));
+    expect(sw.hasFlag(SemanticsFlag.hasToggledState), isTrue);
+    expect(find.bySemanticsLabel('Reminder, Daily'), findsOneWidget);
+    await t.tap(find.byType(Switch));
+    await t.pump();
+    expect(on, isTrue);
+    handle.dispose();
+  });
+
+  testWidgets('hero label is read once, the child text is not read again', (
+    t,
+  ) async {
+    final handle = t.ensureSemantics();
+    var taps = 0;
+    await t.pumpWidget(
+      _app(
+        HsHeroCard(
+          color: const Color(0xFF6D3FE0),
+          semanticLabel: 'Progress 78 out of 100',
+          onTap: () => taps++,
+          child: const Text('78'),
+        ),
+      ),
+    );
+    expect(find.bySemanticsLabel('Progress 78 out of 100'), findsOneWidget);
+    expect(find.bySemanticsLabel('78'), findsNothing);
+    t.semantics.tap(find.semantics.byLabel('Progress 78 out of 100'));
+    expect(taps, 1);
+    handle.dispose();
+  });
+
+  testWidgets('a tap shows a ripple: the card is a Material', (t) async {
+    await t.pumpWidget(
+      _app(
+        HsDoorList(
+          doors: [HsDoor(title: 'A', onTap: () {})],
+        ),
+      ),
+    );
+    expect(
+      find.descendant(
+        of: find.byType(HsDoorList),
+        matching: find.byType(Material),
+      ),
+      findsWidgets,
+    );
+    expect(find.byType(InkWell), findsOneWidget);
+  });
 }
