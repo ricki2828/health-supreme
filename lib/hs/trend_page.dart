@@ -647,7 +647,12 @@ class _HowPage extends StatelessWidget {
     final spec = specOf(m.key);
     final body = F.body.copyWith(color: p.ink, height: 1.45);
     return Scaffold(
-      appBar: AppBar(title: const CapsText('How this is worked out')),
+      appBar: AppBar(
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: CapsText('How this is worked out'),
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(S.x4, S.x2, S.x4, S.x8),
         children: [
@@ -670,7 +675,9 @@ class _HowPage extends StatelessWidget {
           const SizedBox(height: S.x3),
           Text(
             'It counts as moved when the average sits outside your usual by '
-            'more than a quarter of the usual’s width.',
+            'more than a quarter of the usual’s width, and by at least one '
+            'whole step in the unit shown (1 for most, 0.1 for breathing), so '
+            'it never says “0 bpm over”.',
             style: body,
           ),
           const SizedBox(height: S.x3),
