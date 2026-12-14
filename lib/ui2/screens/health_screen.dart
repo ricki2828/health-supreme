@@ -659,10 +659,12 @@ class _HealthScreenState extends State<HealthScreen>
       return;
     }
     final t = beginRead(#day);
+    // Taken before the read: one that straddles midnight belongs to the old day.
+    final on = _dayKey();
     try {
       final d = await HealthData.load(repo);
       if (stillNewest(#day, t)) {
-        _dOn = _dayKey();
+        _dOn = on;
         setState(() => (_d = d, _loading = false, _dFailed = false));
       }
     } catch (_) {
@@ -1424,8 +1426,15 @@ class _HealthScreenState extends State<HealthScreen>
       _vitals(c, d),
       if (widget.data == null) ...[
         const SizedBox(height: S.x4),
-        // The day the readings above are for; null is today.
-        WearableCells(kHealthWearableRows, date: _vDay),
+        // The day the readings above are for, also when they fell back to an
+        // earlier one because today has none yet; null is today.
+        WearableCells(
+          kHealthWearableRows,
+          date: switch (_vDay ?? _v?.day) {
+            final String day => homeSwitcherDay(day),
+            _ => null,
+          },
+        ),
       ],
     ]);
   }
