@@ -296,7 +296,7 @@ void main() {
             _row('suggestion:dbl', 'running', spanStart, 30, null),
           ],
           weight: null,
-          placed: hsPlace([_bout('strong', _at(2, 8), 42)], _now),
+          placed: hsPlace([_bout('strong', _at(1, 12), 42)], _now),
         );
         await mount(t, repo, scale);
         expect(find.byType(HsSuggestionSection), findsOneWidget);

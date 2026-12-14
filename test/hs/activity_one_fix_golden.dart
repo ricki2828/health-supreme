@@ -441,7 +441,9 @@ void main() {
     t,
   ) async {
     final repo = _Repo(const []);
-    repo.placed = hsPlace([_bout('strong', _at(2, 8), 42)], _start);
+    // Yesterday: an effort that ended over 48 hours ago is never shown.
+    repo.placed = hsPlace([_bout('strong', _at(1, 8), 42)], _start);
+    expect(repo.placed.single.shown, isTrue);
     await mount(t, repo);
     expect(find.byType(HsSuggestionSection), findsOneWidget);
     // The strong card has the words, the Maybe row a labelled x.
@@ -519,12 +521,13 @@ void main() {
 
     // Delete asks first: a sheet with Remove and Keep it; Keep it leaves it.
     await tapRow(pressable(l.workoutDeleteSessionLabel));
-    expect(find.text('Keep it'), findsOneWidget);
-    expect(find.text('Remove'), findsOneWidget);
-    await t.tap(find.text('Keep it'));
+    // The big buttons draw their words in capitals.
+    expect(_text('keep it'), findsOneWidget);
+    expect(_text('remove'), findsOneWidget);
+    await t.tap(_text('keep it'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.text('Keep it'), findsNothing);
+    expect(_text('keep it'), findsNothing);
     expect(pressable(l.workoutDeleteSessionLabel), findsWidgets);
     // Fix the times opens the form.
     await tapRow(pressable(l.workoutFixTimesOnSessionLabel));
