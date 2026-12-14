@@ -542,11 +542,18 @@ void main() {
         });
         await state.debugReconcileOrphanedLiveWorkout();
       });
-      await t.pump(const Duration(milliseconds: 200));
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      for (var i = 0; i < 3; i++) {
+        await t.pump(const Duration(milliseconds: 200));
+      }
       expect(state.activeWorkout?.type, 'weight_training');
       expect(state.activeWorkout?.workoutId, 'w-gym-resume');
-      final bar = find.bySemanticsLabel('Back to your weight training session');
+      // The bar names the session and says it is running.
+      final bar = find.text('Session running');
       expect(bar, findsOneWidget);
+      expect(find.text('Weight training'), findsWidgets);
       await t.tap(bar);
       await t.pump(const Duration(milliseconds: 500));
       await t.pump(const Duration(milliseconds: 500));
