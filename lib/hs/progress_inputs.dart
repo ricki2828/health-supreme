@@ -56,7 +56,6 @@ class HsProgressSeries {
   }) {
     if (older == null || failed.isEmpty) return this;
     final old = older.padded(daysPassed);
-    bool keep(String k) => failed.contains(k);
     List<double?> olderOf(String k) => switch (k) {
       'readiness' => old.recovery,
       'strain' => old.strain,
@@ -64,6 +63,9 @@ class HsProgressSeries {
       'hrv' => old.hrv,
       _ => old.sleepMin,
     };
+    // An older list of empty slots is nothing to keep: the key stays failed.
+    bool keep(String k) =>
+        failed.contains(k) && olderOf(k).any((v) => v != null);
     return HsProgressSeries(
       recovery: keep('readiness') ? old.recovery : recovery,
       strain: keep('strain') ? old.strain : strain,
@@ -75,7 +77,7 @@ class HsProgressSeries {
       // Still failed only where there is nothing older to show.
       failed: {
         for (final k in failed)
-          if (olderOf(k).every((v) => v == null)) k,
+          if (!keep(k)) k,
       },
     );
   }

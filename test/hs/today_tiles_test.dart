@@ -370,6 +370,14 @@ void main() {
       HsProgressSeries(hrv: List<double?>.filled(40, null)),
     );
     expect(kept.failed, {'hrv'});
+    // And the tile says so, in place of a dash.
+    expect(
+      hsUsualViewOf(
+        kept,
+        today,
+      ).tiles.firstWhere((t) => t.key == HsUsualKey.hrv).building,
+      contains("ouldn't"),
+    );
   });
 
   testWidgets('past midnight a past day still reads its own day', (t) async {

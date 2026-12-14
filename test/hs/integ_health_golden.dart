@@ -211,11 +211,14 @@ void main() {
       await atFixtureDay(() async {
         final seen = await _show(t, health());
         final before = seen.routes.length;
-        await t.runAsync(() async {
-          await t.tap(find.byKey(kHsDoorReport));
-          await Future<void>.delayed(const Duration(milliseconds: 300));
-        });
-        await t.pump();
+        await t.tap(find.byKey(kHsDoorReport));
+        // The database answers in real time: look until it has, up to 5 s.
+        for (var i = 0; i < 50 && !t.any(find.byType(SnackBar)); i++) {
+          await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+          await t.pump();
+        }
         // Not a page: no route. The path ends in the snack bar _shareReport
         // shows on any failure (no database or share sheet here).
         expect(seen.routes.length, before);
