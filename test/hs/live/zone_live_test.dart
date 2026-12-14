@@ -3,6 +3,8 @@
 // without a heart rate, and the controls that must not change. Synthetic data.
 import 'package:clock/clock.dart' as pc;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs_zone_colors.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
@@ -50,6 +52,8 @@ void main() {
     Widget? screen,
     bool disableAnimations = false,
     bool zoneLook = true,
+    double width = 360,
+    Locale? locale,
   }) async {
     SharedPreferences.setMockInitialValues({});
     await Prefs.ensureLoaded();
@@ -57,11 +61,12 @@ void main() {
     LiveShell.debugZoneLook = zoneLook;
     addTearDown(() => LiveShell.debugZoneLook = null);
     addTearDown(LiveDraft.clear);
-    t.view.physicalSize = const Size(360 * 2, 800 * 2);
+    t.view.physicalSize = Size(width * 2, 800 * 2);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
     await t.pumpWidget(
       MaterialApp(
+        locale: locale,
         theme: buildTheme(Brightness.light),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -258,40 +263,53 @@ void main() {
   }
 
   for (final scale in [1.0, 1.3]) {
-    testWidgets('score, buttons and PAUSE never move, any reading, any total x$scale',
-        (t) async {
-      await run(t, () async {
-        feed = fed(null, null);
-        await open(t, scale);
-        await advance(t, 1);
-        const labels = [
-          'Pause', 'Finish session', 'YOU point', 'OPPONENT point',
-          'YOU up', 'YOU down', 'OPPONENT up', 'OPPONENT down', 'End set',
-        ];
-        Map<String, double> tops() => {
-              for (final l in labels) l: t.getTopLeft(_tap(l).first).dy,
-            };
-        Map<String, double>? first;
-        for (final reading in [null, 98, 163, 188, 55]) {
-          for (final total in [7, 3727]) {
-            feed = reading == null
-                ? fed(null, null)
-                : fed(reading, reading < 100 ? 1 : 4);
-            await advance(t, 1);
-            t.state<LiveShellState>(find.byType(LiveShell)).clock.value = total;
-            await t.pump();
-            final now = tops();
-            first ??= now;
-            for (final k in now.keys) {
-              expect(now[k], first[k],
-                  reason: '$k moved at hr $reading total $total');
+    testWidgets(
+      'score, buttons and PAUSE never move, any reading, any total x$scale',
+      (t) async {
+        await run(t, () async {
+          feed = fed(null, null);
+          await open(t, scale);
+          await advance(t, 1);
+          const labels = [
+            'Pause',
+            'Finish session',
+            'YOU point',
+            'OPPONENT point',
+            'YOU up',
+            'YOU down',
+            'OPPONENT up',
+            'OPPONENT down',
+            'End set',
+          ];
+          Map<String, double> tops() => {
+            for (final l in labels) l: t.getTopLeft(_tap(l).first).dy,
+          };
+          Map<String, double>? first;
+          for (final reading in [null, 98, 163, 188, 55]) {
+            for (final total in [7, 3727]) {
+              feed = reading == null
+                  ? fed(null, null)
+                  : fed(reading, reading < 100 ? 1 : 4);
+              await advance(t, 1);
+              t.state<LiveShellState>(find.byType(LiveShell)).clock.value =
+                  total;
+              await t.pump();
+              final now = tops();
+              first ??= now;
+              for (final k in now.keys) {
+                expect(
+                  now[k],
+                  first[k],
+                  reason: '$k moved at hr $reading total $total',
+                );
+              }
             }
           }
-        }
-        expect(t.takeException(), isNull);
-        await t.pumpWidget(const SizedBox());
-      });
-    });
+          expect(t.takeException(), isNull);
+          await t.pumpWidget(const SizedBox());
+        });
+      },
+    );
   }
 
   testWidgets('pause, score and stop work as before', (t) async {
@@ -366,4 +384,189 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
   });
+
+  Finder _railFilled(int n) => find.byKey(ValueKey('zone-rail-$n-filled'));
+
+  testWidgets('the rail fills the live zone, and nothing without one', (
+    t,
+  ) async {
+    await run(t, () async {
+      feed = fed(150, 4);
+      await open(t, 1.0);
+      await advance(t, 1);
+      expect(_railFilled(4), findsOneWidget);
+      for (final n in [1, 2, 3, 5]) {
+        expect(_railFilled(n), findsNothing, reason: 'step $n');
+      }
+      feed = fed(120, 2); // follows at once, before the colour does
+      await advance(t, 1);
+      expect(_railFilled(2), findsOneWidget);
+      expect(_railFilled(4), findsNothing);
+      feed = fed(null, null);
+      await advance(t, 1);
+      for (var n = 1; n <= 5; n++) {
+        expect(_railFilled(n), findsNothing);
+      }
+      expect(find.byKey(const ValueKey('zone-rail-3')), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+  });
+
+  testWidgets('no zones known: a heart rate shows, the screen stays plain', (
+    t,
+  ) async {
+    await run(t, () async {
+      feed = fed(null, null);
+      await open(t, 1.0);
+      final plain = _bg(t);
+      feed = fed(150, null); // a reading, but no zone table
+      await advance(t, 6);
+      expect(_bg(t), plain);
+      expect(find.text('150'), findsOneWidget);
+      for (var n = 1; n <= 5; n++) {
+        expect(_railFilled(n), findsNothing);
+      }
+      await t.pumpWidget(const SizedBox());
+    });
+  });
+
+  testWidgets('flow stays calm: no zone colour, no rail', (t) async {
+    await run(t, () async {
+      feed = fed(165, 5);
+      final a = allActivities.firstWhere((a) => archOf(a) == Arch.flow);
+      await open(t, 1.0, screen: LiveFlow(a, feed: () => feed, weightKg: 75));
+      await advance(t, 6);
+      expect(find.byKey(const ValueKey('live-zone-bg')), findsNothing);
+      expect(_railFilled(5), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+  });
+
+  testWidgets(
+    'a zone change inside the 30 s gap is spoken once it has passed',
+    (t) async {
+      final said = <String>[];
+      t.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
+        SystemChannels.accessibility,
+        (m) async {
+          final data = (m as Map)['data'];
+          if (data is Map && data['message'] is String) {
+            said.add(data['message'] as String);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => t.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<dynamic>(
+              SystemChannels.accessibility,
+              null,
+            ),
+      );
+      await run(t, () async {
+        feed = fed(120, 2);
+        await open(t, 1.0);
+        await advance(t, 5);
+        expect(said, hasLength(1), reason: 'zone 2 held: spoken');
+        expect(said.single, contains('2'));
+        feed = fed(180, 5);
+        await advance(t, 10); // held at about 4 s: inside the 30 s gap
+        expect(said, hasLength(1), reason: 'not spoken inside the gap');
+        await advance(t, 30);
+        expect(said, hasLength(2), reason: 'spoken once the gap has passed');
+        expect(said.last, contains('5'));
+        await advance(t, 20);
+        expect(said, hasLength(2), reason: 'and not again');
+        await t.pumpWidget(const SizedBox());
+      });
+    },
+  );
+
+  testWidgets('swim: the chosen pool length is a fill with its own ink', (
+    t,
+  ) async {
+    await run(t, () async {
+      feed = fed(150, 4);
+      final a = allActivities.firstWhere((a) => archOf(a) == Arch.laps);
+      await open(t, 1.0, screen: LiveSwim(a, feed: () => feed, weightKg: 75));
+      await advance(t, 5);
+      Container chip(String len) => t.widget<Container>(
+        find
+            .ancestor(of: find.text(len), matching: find.byType(Container))
+            .first,
+      );
+      final chosen = chip('25 m'); // the default pool
+      final other = chip('50 m');
+      expect((chosen.decoration! as BoxDecoration).color, kHsZoneInk);
+      expect(t.widget<Text>(find.text('25 m')).style!.color, kHsZoneWhite);
+      expect((other.decoration! as BoxDecoration).color, isNot(kHsZoneInk));
+      await t.pumpWidget(const SizedBox());
+    });
+  });
+
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('the heart rate is never smaller at larger text x$scale', (
+      t,
+    ) async {
+      await run(t, () async {
+        feed = fed(188, 5);
+        await open(t, 1.0);
+        await advance(t, 2);
+        final f = find.text('188');
+        final base = t.getBottomRight(f).dy - t.getTopLeft(f).dy;
+        await t.pumpWidget(const SizedBox());
+        await open(t, scale);
+        await advance(t, 2);
+        final big = t.getBottomRight(f).dy - t.getTopLeft(f).dy;
+        expect(big, greaterThanOrEqualTo(base - 0.5), reason: 'x$scale');
+        await t.pumpWidget(const SizedBox());
+      });
+    });
+
+    testWidgets('320 wide: every zone screen is whole x$scale', (t) async {
+      await run(t, () async {
+        for (final arch in [Arch.match, Arch.interval, Arch.laps, Arch.route]) {
+          feed = fed(188, 5);
+          final a = allActivities.firstWhere((a) => archOf(a) == arch);
+          final screen = switch (arch) {
+            Arch.match => LiveMatch(a, feed: () => feed, weightKg: 75),
+            Arch.interval => LiveInterval(a, feed: () => feed, weightKg: 75),
+            Arch.laps => LiveSwim(a, feed: () => feed, weightKg: 75),
+            _ => LiveMeasured(a, feed: () => feed, weightKg: 75),
+          };
+          await open(t, scale, screen: screen, width: 320);
+          await advance(t, 5);
+          expect(t.takeException(), isNull, reason: '$arch at $scale');
+          await t.pumpWidget(const SizedBox());
+        }
+      });
+    });
+  }
+
+  for (final tag in ['fr', 'ru', 'es', 'en']) {
+    for (final scale in [1.0, 1.3]) {
+      testWidgets('$tag x$scale: nothing moves with the reading', (t) async {
+        await run(t, () async {
+          feed = fed(null, null);
+          await open(t, scale, locale: Locale(tag));
+          await advance(t, 1);
+          // Every tappable thing on the screen, by position.
+          List<double> tops() => [
+            for (final e in find.byType(Pressable).evaluate())
+              (e.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
+          ];
+          List<double>? first;
+          for (final r in [null, 98, 163, 188]) {
+            feed = r == null ? fed(null, null) : fed(r, r < 100 ? 1 : 5);
+            await advance(t, 1);
+            final now = tops();
+            first ??= now;
+            expect(now, first, reason: 'at $r in $tag');
+          }
+          expect(t.takeException(), isNull, reason: tag);
+          await t.pumpWidget(const SizedBox());
+        });
+      });
+    }
+  }
 }
