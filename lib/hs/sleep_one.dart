@@ -515,6 +515,15 @@ class _HsSleepPageState extends State<HsSleepPage>
       else if (source == 'vendor_staged')
         l?.sleepDetailStagedByRing ?? 'Staged by your device',
     ];
+    final ordered = hsStripRuns(d.stages);
+    // No timeline for the night: the totals as blocks, and it says so.
+    final runs = ordered.isNotEmpty
+        ? ordered
+        : <HsStripRun>[
+            for (final r in sleepStageRows(n))
+              (stage: r.stage, columns: math.max(r.minutes.round(), 1)),
+          ];
+    final colors = kSleepStageColors;
     const white = Colors.white;
     final spoken = [
       '$kickerWords, ${hm(tst)} asleep.',
@@ -527,15 +536,6 @@ class _HsSleepPageState extends State<HsSleepPage>
       if (runs.isNotEmpty && ordered.isEmpty)
         'The bar shows the totals of each stage, not the order of the night.',
     ].join(' ');
-    final ordered = hsStripRuns(d.stages);
-    // No timeline for the night: the totals as blocks, and it says so.
-    final runs = ordered.isNotEmpty
-        ? ordered
-        : <HsStripRun>[
-            for (final r in sleepStageRows(n))
-              (stage: r.stage, columns: math.max(r.minutes.round(), 1)),
-          ];
-    final colors = kSleepStageColors;
     return HsHeroCard(
       key: const ValueKey('hs-sleep-hero'),
       color: SupremeColors.sleep,
@@ -703,7 +703,10 @@ class _HsSleepPageState extends State<HsSleepPage>
                     const SizedBox(width: S.x2),
                     SizedBox(
                       width: 124,
-                      child: Align(alignment: Alignment.centerRight, child: value),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: value,
+                      ),
                     ),
                   ],
                 ),
