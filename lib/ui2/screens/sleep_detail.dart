@@ -34,11 +34,14 @@ import '../profile/profile.dart' show ProfileAvatar;
 import '../ui2.dart';
 import '../../hs/sleep_one.dart' show HsSleepPage;
 import '../../hs_flags.dart';
+import '../../hs/sleep_corrections.dart';
 import 'home_screen.dart';
 import 'investigate.dart';
 import 'metric_detail.dart';
 import 'naps.dart';
 import 'rough_night.dart';
+
+export '../../hs/sleep_corrections.dart';
 
 /// Nights of history before a personal normal is claimed at all. Below this the
 /// quartiles of three or four nights are noise wearing a band's clothing.
@@ -606,40 +609,6 @@ String sleepScrubTempDelta(num v) {
   return v < 0 ? '−$s' : '+$s';
 }
 
-/// Why the last correction of a night did not take, by day. Written by the
-/// correction flow even when its screen has been closed, read by the Sleep page.
-class SleepCorrectionFailures extends ValueNotifier<Map<String, String>> {
-  SleepCorrectionFailures() : super(const {});
-
-  void set(String day, String message) =>
-      value = {...value, day: message};
-
-  void clear(String day) {
-    if (value.containsKey(day)) value = {...value}..remove(day);
-  }
-
-  void clearAll() => value = const {};
-}
-
-/// What the Sleep page says when a correction was saved but the night was not
-/// worked out again.
-const kSleepNotReworked =
-    'Your change is saved, but the night was not worked out again.';
-
-/// What it says when the write itself failed.
-const kSleepNotSaved = 'That was not saved. Nothing was changed.';
-
-const kSleepNotReadAfter =
-    'The night could not be read after the correction. Try again.';
-
-/// Whether re-analysing the night can help. When nothing was saved, or the
-/// band recorded too little, it would "work" and hide the reason.
-bool sleepCorrectionCanRetry(String why) =>
-    why == kSleepNotReworked || why == kSleepNotReadAfter;
-
-final SleepCorrectionFailures sleepCorrectionFailures =
-    SleepCorrectionFailures();
-
 /// Which screen a [SleepDetail] is. [auto] is the shipped look's simple page
 /// when nothing was handed in, else the full screen below.
 enum SleepView { auto, full, fix }
@@ -734,7 +703,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
           [
             ...body,
             // The signal card is the newest night's: not under an older one.
-            if (_d?.isLatestNight ?? true) ...widget.footer,
+            if (!_failed && (_d?.isLatestNight ?? false)) ...widget.footer,
           ],
           sub: sub);
     }
@@ -1063,6 +1032,9 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
             child: Text(
                 l?.sleepDetailUndoRejection ?? 'Undo — go back to automatic'),
           ),
+          if (_saving)
+            Text(l?.sleepDetailReanalysing ?? 'Re-analysing the night…',
+                style: F.cap.copyWith(color: P.of(c).ink3)),
           if (!_saving && _overrideFailed != null)
             StatusCard(
               l?.sleepDetailCorrectionFailedTitle ??
@@ -1568,7 +1540,8 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
     final l = AppLocalizations.of(context);
     // Held now: the screen may be closed before the re-derive is done.
     final repo = repoOf(context);
-    sleepCorrectionFailures.clear(day);
+    // Only the newest correction of this day may write to the store.
+    final ticket = sleepCorrectionFailures.begin(day);
     String? failed;
     // The Sleep page's own words for [failed]: never a raw error.
     String? pageFailed;
@@ -1603,7 +1576,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
     if (!mounted) {
       // Backed out while it ran. The result is still owed to the person: it
       // goes to the Sleep page (or to the next time that night opens).
-      await _reportClosed(repo, l, day, pageFailed, applied, before);
+      await _reportClosed(repo, l, day, ticket, pageFailed, applied, before);
       return;
     }
     // Only a reload that worked says which night is latest now; after a
@@ -1618,7 +1591,12 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
     // reloaded night is checked against what the edit asked for.
     // The user stepped to another night meanwhile: the reloaded night is not
     // the one edited, so it cannot say whether the edit took.
-    if (failed == null && _d?.day != day) return;
+    // Nor can a reload that failed, or one that left another night on screen:
+    // both are told from a fresh read of the edited night.
+    if (failed == null && (_failed || _d?.day != day)) {
+      await _reportClosed(repo, l, day, ticket, null, applied, before);
+      return;
+    }
     final took = applied != null
         ? applied(_d?.night ?? const <String, dynamic>{})
         : _source != before;
@@ -1630,10 +1608,13 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
           _kReanalyseFailed;
       setState(() => _overrideFailed = msg);
       // The Sleep page says it shorter; its Try again runs the re-analysis.
-      sleepCorrectionFailures.set(
+      sleepCorrectionFailures.fail(
         day,
+        ticket,
         pageFailed ?? window ?? kSleepNotReworked,
       );
+    } else {
+      sleepCorrectionFailures.took(day, ticket);
     }
   }
 
@@ -1646,6 +1627,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
     LocalRepository? repo,
     AppLocalizations? l,
     String day,
+    int ticket,
     String? failed,
     bool Function(Map<String, dynamic> night)? applied,
     String? before,
@@ -1653,7 +1635,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
     String? msg = failed;
     if (msg == null && repo != null) {
       try {
-        final d = await SleepData.load(repo, want: day);
+        final d = await SleepData.load(repo, want: day, guard: true);
         final took = applied != null
             ? applied(d.night)
             : ((d.night['sleep_source'] as String?) ?? 'auto') != before;
@@ -1662,7 +1644,11 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
         msg = kSleepNotReadAfter;
       }
     }
-    if (msg != null) sleepCorrectionFailures.set(day, msg);
+    if (msg != null) {
+      sleepCorrectionFailures.fail(day, ticket, msg);
+    } else {
+      sleepCorrectionFailures.took(day, ticket);
+    }
   }
 
   /// Why a night the user set the times for still has nothing to show, or

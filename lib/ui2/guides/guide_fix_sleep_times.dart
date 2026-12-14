@@ -35,7 +35,14 @@ class _HsWords implements GuideText {
   String of(AppLocalizations l) => text;
 }
 
-final _fixTimes = GuideTarget.label(const _HsWords('Fix times'));
+/// The first button names what the night needs: Fix times, or Undo on a night
+/// marked not sleep, or I was asleep on a night nothing was found for. The
+/// guide points at whichever is there.
+final _fixTimes = GuideTarget.anyLabel(const [
+  _HsWords('Fix times'),
+  _HsWords('Undo'),
+  _HsWords('I was asleep'),
+]);
 
 /// Health Supreme: the times are fixed from the FIX TIMES button, which opens
 /// the card with the buttons the old tab carried.
@@ -53,7 +60,7 @@ Guide get _hsFixSleepTimesGuide => Guide(
           anchor: _fixTimes,
           action: GuideAction.tap,
           caption: const _HsWords(
-            'On the **Sleep** tab, tap **Fix times** under your night.',
+            'On the **Sleep** tab, tap **Fix times** under your night. On a night marked not sleep the same button reads **Undo**, and on a night with none it reads **I was asleep**.',
           ),
         ),
         GuideStep(

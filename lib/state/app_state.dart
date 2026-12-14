@@ -12,6 +12,7 @@
 
 import '../hs/overnight_radio.dart';
 import '../hs/reset.dart';
+import '../hs/sleep_corrections.dart';
 import '../hs/start.dart';
 import '../hs_flags.dart';
 import 'dart:async';
@@ -729,6 +730,7 @@ class AppState extends ChangeNotifier {
       onProgress: onProgress,
     );
     lastNoopImport = res;
+    sleepCorrectionFailures.clearAll();
     // The rows are durable — tell the screens that read them. Without this an
     // import landed days, sessions and journal rows into a database every live
     // tab had already finished reading, and the only way to see them was to
@@ -762,6 +764,7 @@ class AppState extends ChangeNotifier {
       onProgress: onProgress,
     );
     lastWhoopImport = res;
+    sleepCorrectionFailures.clearAll();
     bumpInsights(); // see importNoopCsv — imported rows have to reach the tabs
     notifyListeners();
     return res.days;
@@ -837,6 +840,7 @@ class AppState extends ChangeNotifier {
       if (isConnected) await _armNextAlarmOccurrence();
       rethrow;
     }
+    sleepCorrectionFailures.clearAll();
     // Rows are committed from here on. A later failure must not discard the
     // day count, so it is surfaced through importRollupError instead.
     try {
@@ -3175,6 +3179,9 @@ class AppState extends ChangeNotifier {
       );
       await LocalDb.refreshComputeFreshness();
       bumpInsights();
+      if (failedDays == 0 && runError == null) {
+        sleepCorrectionFailures.clearRetryable();
+      }
       return (
         days: n,
         failedDays: failedDays,
@@ -3324,7 +3331,8 @@ class AppState extends ChangeNotifier {
   /// only among days that still have substrate, and it keeps the stored night
   /// when the prune has cut into the asked-for window — callers check both
   /// first ([sleepCorrectable]).
-  Future<void> _reanalyzeForOverride([String? editedDay]) async {
+  Future<bool> _reanalyzeForOverride([String? editedDay]) async {
+    var ok = false;
     // run() returns 0 without queueing while ANY pass holds the derive latch
     // (a drain's light pass, the post-drain rescan, another edit), and only a
     // force pass reaches a finalized edited day. Wait our turn rather than
@@ -3365,13 +3373,19 @@ class AppState extends ChangeNotifier {
       // The day_result rows just changed — without this no RevisionReload screen
       // re-reads, so an override/nap edit only showed up after a restart.
       bumpInsights();
+      ok = true;
     } catch (e) {
       _log('[derive] sleep-override re-derive failed: $e');
     } finally {
       reanalyzing = false;
       notifyListeners();
     }
+    return ok;
   }
+
+  /// Work [day]'s night out again, exactly as after a correction (including
+  /// the health-store rewind). False when it failed.
+  Future<bool> reanalyzeNight(String day) => _reanalyzeForOverride(day);
 
   Future<void> refreshActivityReviews({bool retry = false}) =>
       _deriveCoordinator.refreshActivityReviews(retry: retry);

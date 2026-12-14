@@ -202,31 +202,57 @@ class _HsSleepPageState extends State<HsSleepPage>
     }
   }
 
-  bool _retryingCorrection = false;
+  /// Days whose correction is being worked out again from here.
+  final Set<String> _retrying = {};
 
   /// Try again on a correction that was saved but not worked out: runs the
-  /// re-analysis of that night, once at a time, and says so if it fails again.
+  /// re-analysis of that night as a correction does (health export included),
+  /// once at a time per night, and says so if it fails again. The store is
+  /// updated whether or not this page is still open.
   Future<void> _retryCorrection(String day) async {
-    if (_retryingCorrection) return;
-    setState(() => _retryingCorrection = true);
+    if (!_retrying.add(day)) return;
+    setState(() {});
+    final app = context.read<AppState>();
+    final ticket = sleepCorrectionFailures.begin(day, clearNote: false);
     var ok = false;
     try {
-      ok = await context.read<AppState>().rederiveDays({day});
+      ok = await app.reanalyzeNight(day);
     } catch (_) {
       ok = false;
     }
-    if (!mounted) return;
     if (ok) {
-      sleepCorrectionFailures.clear(day);
+      sleepCorrectionFailures.took(day, ticket);
     } else {
-      sleepCorrectionFailures.set(day, kSleepNotReworked);
+      sleepCorrectionFailures.fail(day, ticket, kSleepNotReworked);
     }
-    setState(() => _retryingCorrection = false);
+    _retrying.remove(day);
+    if (!mounted) return;
+    setState(() {});
     await _load();
   }
 
+  /// The night this page pinned for a page it opened, until it lets go.
+  String? _pinned;
+
+  /// Pages opened from here and not yet closed.
+  int _open = 0;
+
+  /// Let go of a pin this page set, once nothing is owed for that night: the
+  /// tab then follows the newest night again.
+  void _unpin() {
+    final pin = _pinned;
+    if (pin == null || _open > 0 || sleepCorrectionFailures.value.containsKey(pin)) return;
+    _pinned = null;
+    if (_day != pin) return;
+    _day = null;
+    final latest = (_d ?? _nav)?.latestDay;
+    if (latest != null && latest != pin) _load();
+  }
+
   void _failuresChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    if (!_failed) _unpin();
   }
 
   Future<void> _load() async {
@@ -251,6 +277,7 @@ class _HsSleepPageState extends State<HsSleepPage>
         _failed = false;
         _stamp = _dayNow();
       });
+      _unpin();
     } catch (_) {
       if (!stillNewest(#sleep, token)) return;
       // The night already drawn (same day) stays; only the note and the retry
@@ -272,6 +299,7 @@ class _HsSleepPageState extends State<HsSleepPage>
 
   /// Another night: nothing of the night left is kept on screen.
   void _goDay(String day) {
+    _pinned = null;
     setState(() {
       _day = day == (_d ?? _nav)?.latestDay ? null : day;
       _d = null;
@@ -285,17 +313,22 @@ class _HsSleepPageState extends State<HsSleepPage>
   /// pinned while it is open (a Not sleep can change which night is newest),
   /// and let go again once it is the newest night.
   Future<void> _push(Widget w, {String? pin}) async {
-    if (pin != null && _day == null) _day = pin;
-    await Navigator.of(context)
-        .push(themedRoute<void>((_) => w, name: w.runtimeType.toString()));
+    // Only a pin set here is let go of here.
+    if (pin != null && _day == null) {
+      _day = pin;
+      _pinned = pin;
+    }
+    _open++;
+    try {
+      await Navigator.of(
+        context,
+      ).push(themedRoute<void>((_) => w, name: w.runtimeType.toString()));
+    } finally {
+      _open--;
+    }
     if (!mounted) return;
     await _load();
-    if (mounted && pin != null && !_failed && _day == pin) {
-      final latest = (_d ?? _nav)?.latestDay;
-      if (latest == pin) {
-        setState(() => _day = null);
-      }
-    }
+    if (mounted && !_failed) _unpin();
   }
 
   @override
@@ -467,7 +500,7 @@ class _HsSleepPageState extends State<HsSleepPage>
             ),
             const SizedBox(height: S.x1),
             Text(why, style: F.body.copyWith(color: p.ink)),
-            _retryingCorrection
+            _retrying.contains(day)
                 ? Text(
                     'Working the night out again…',
                     key: const ValueKey('hs-sleep-correction-working'),

@@ -7,6 +7,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
+import 'package:openstrap_edge/hs/reset.dart' show hsForgetOverlay;
 import 'package:openstrap_edge/hs/sleep_one.dart';
 import 'package:openstrap_edge/hs_flags.dart';
 import 'package:openstrap_edge/hs/trend_chart.dart' show HsTrendChart;
@@ -129,9 +130,11 @@ class _Repo extends LocalRepository {
   Map<String, dynamic> Function(String day) night;
   Set<String> failCharts;
   int reads = 0;
+  final readDays = <String>[];
+  String todayDay = _today;
   @override
   Future<Map<String, dynamic>> getToday() async => {
-    'status': {'today_day': _today},
+    'status': {'today_day': todayDay},
   };
   @override
   Future<List<String>> availableDays() async => const [
@@ -142,6 +145,7 @@ class _Repo extends LocalRepository {
   @override
   Future<Map<String, dynamic>> getDaySleepV2(String date) async {
     reads++;
+    readDays.add(date);
     return night(date);
   }
 
@@ -190,7 +194,7 @@ class _App extends AppState {
   int rederives = 0;
   Future<bool> Function()? onRederive;
   @override
-  Future<bool> rederiveDays(Set<String> days) {
+  Future<bool> reanalyzeNight(String day) {
     rederives++;
     return onRederive!();
   }
@@ -837,7 +841,7 @@ void main() {
       await t.tap(_key('hs-sleep-fix'));
       await _settle(t);
       // Back while "Re-analysing the night" is running.
-      Navigator.of(t.element(find.byType(HsSleepPage))).pop();
+      Navigator.of(t.element(find.byType(HsSleepPage, skipOffstage: false))).pop();
       await _settle(t);
       expect(_key('hs-sleep-correction-failed'), findsNothing);
       gate.completeError(StateError('write failed'));
@@ -863,7 +867,7 @@ void main() {
         await pumpRejected(t, gate: gate);
         await t.tap(_key('hs-sleep-fix'));
         await _settle(t);
-        Navigator.of(t.element(find.byType(HsSleepPage))).pop();
+        Navigator.of(t.element(find.byType(HsSleepPage, skipOffstage: false))).pop();
         await _settle(t);
         // The write returns; the forced re-derive was skipped, so the night is
         // still the rejected one.
@@ -961,7 +965,19 @@ void main() {
         t,
         SleepDetail(data: data(_today), day: _today, view: SleepView.fix),
       );
-      expect(find.text('Fix times'), findsWidgets);
+      expect(_drawn('FIX TIMES'), isTrue);
+      expect(find.text('Not sleep'), findsOneWidget);
+      expect(find.text('Back to automatic'), findsNothing);
+      await _pump(
+        t,
+        SleepDetail(
+          data: data(_today, n: night(source: 'manual')),
+          day: _today,
+          view: SleepView.fix,
+        ),
+      );
+      expect(find.text('Change the times'), findsOneWidget);
+      expect(find.text('Back to automatic'), findsOneWidget);
       expect(find.text('Set the times myself'), findsOneWidget);
     });
   });
@@ -1114,7 +1130,7 @@ void main() {
     });
   });
 
-  testWidgets('the day turning re-reads the night', (t) async {
+  testWidgets('a rebuild after midnight re-reads the night', (t) async {
     var now = DateTime(2026, 11, 24, 23, 59);
     await withClock(Clock(() => now), () async {
       var calls = 0;
@@ -1195,6 +1211,199 @@ void main() {
       ctx = t.element(find.byType(SleepDetail));
       l = AppLocalizations.of(ctx)!;
       expect(steps[1].target.resolve(ctx, l), isA<TargetFound>());
+    });
+  });
+
+  // ── review round 2 ──
+
+  testWidgets('two quick corrections: the first one\'s late failure is ignored', (
+    t,
+  ) async {
+    sleepCorrectionFailures.clearAll();
+    final first = sleepCorrectionFailures.begin(_today);
+    final second = sleepCorrectionFailures.begin(_today);
+    sleepCorrectionFailures.took(_today, second);
+    sleepCorrectionFailures.fail(_today, first, kSleepNotReworked);
+    expect(sleepCorrectionFailures.value, isEmpty);
+    // And the other way: a late success of the first does not clear the
+    // newest one's failure.
+    sleepCorrectionFailures.fail(_today, second, kSleepNotSaved);
+    sleepCorrectionFailures.took(_today, first);
+    expect(sleepCorrectionFailures.value[_today], kSleepNotSaved);
+    sleepCorrectionFailures.clearAll();
+  });
+
+  testWidgets('a correction that took clears an earlier warning for the night', (
+    t,
+  ) async {
+    sleepCorrectionFailures.clearAll();
+    await withClock(_clock, () async {
+      final gate = Completer<void>();
+      final repo = _Repo(night: (d) => _rejected());
+      final app = _App()..repo = repo;
+      addTearDown(app.dispose);
+      app.onClear = () => gate.future;
+      sleepCorrectionFailures.set(_today, kSleepNotReworked);
+      await _pump(t, const SleepDetail(day: _today, view: SleepView.fix),
+          app: app);
+      await t.tap(find.textContaining('Undo'));
+      await _settle(t);
+      // The re-derive worked: the night is no longer rejected.
+      repo.night = (d) => night();
+      gate.complete();
+      await _settle(t);
+      expect(sleepCorrectionFailures.value, isEmpty);
+    });
+    sleepCorrectionFailures.clearAll();
+  });
+
+  test('a full re-analysis with no failed day clears the retryable notes', () {
+    sleepCorrectionFailures.clearAll();
+    sleepCorrectionFailures.set(_today, kSleepNotReworked);
+    sleepCorrectionFailures.set(_yesterday, kSleepNotSaved);
+    sleepCorrectionFailures.clearRetryable();
+    expect(sleepCorrectionFailures.value.keys, [_yesterday]);
+    sleepCorrectionFailures.clearAll();
+  });
+
+  testWidgets('reset clears the store', (t) async {
+    sleepCorrectionFailures.set(_today, kSleepNotReworked);
+    try {
+      await hsForgetOverlay();
+    } catch (_) {
+      // The rest of the wipe needs the platform; the store is cleared first.
+    }
+    expect(sleepCorrectionFailures.value, isEmpty);
+  });
+
+  testWidgets('latest night moves while the fix page is open: the tab follows', (
+    t,
+  ) async {
+    sleepCorrectionFailures.clearAll();
+    await withClock(_clock, () async {
+      var latest = _today;
+      final wants = <String?>[];
+      Future<SleepData> loader(String? w) async {
+        wants.add(w);
+        final day = w ?? latest;
+        return data(day, latest: latest);
+      }
+
+      final seen = await _pump(t, HsSleepPage(loader: loader, embedded: true));
+      expect(find.text('A USUAL NIGHT'), findsOneWidget);
+      latest = _yesterday;
+      await _open(t, seen, _key('hs-sleep-fix'));
+      expect(wants.last, isNull, reason: 'the pin is gone once it closed');
+      expect(_drawn('LAST NIGHT'), isTrue);
+      expect(_drawn('NIGHT OF'), isFalse);
+    });
+  });
+
+  testWidgets('one failed reload after Back: the next good read lets go', (
+    t,
+  ) async {
+    sleepCorrectionFailures.clearAll();
+    await withClock(_clock, () async {
+      var latest = _today;
+      var fail = false;
+      final wants = <String?>[];
+      Future<SleepData> loader(String? w) async {
+        wants.add(w);
+        if (fail) throw StateError('db busy');
+        return data(w ?? latest, latest: latest);
+      }
+
+      final seen = await _pump(t, HsSleepPage(loader: loader, embedded: true));
+      latest = _yesterday;
+      fail = true;
+      await _open(t, seen, _key('hs-sleep-fix'));
+      expect(_key('hs-sleep-refresh-failed'), findsOneWidget);
+      fail = false;
+      await t.tap(find.descendant(
+        of: _key('hs-sleep-refresh-failed'),
+        matching: find.byType(TextButton),
+      ));
+      await _settle(t);
+      expect(wants.last, isNull);
+      expect(_drawn('LAST NIGHT'), isTrue);
+    });
+  });
+
+  testWidgets('a correction made after stepping to another day is still told', (
+    t,
+  ) async {
+    sleepCorrectionFailures.clearAll();
+    await withClock(_clock, () async {
+      final gate = Completer<void>();
+      final repo = _Repo(night: (d) => d == _today ? _rejected() : night());
+      final app = _App()..repo = repo;
+      addTearDown(app.dispose);
+      app.onClear = () => gate.future;
+      await _pump(t, const SleepDetail(day: _today, view: SleepView.fix),
+          app: app);
+      await t.tap(find.textContaining('Undo'));
+      await _settle(t);
+      // Step to the day before while it runs, then it finishes unapplied.
+      await t.tap(find.byIcon(LucideIcons.chevronLeft));
+      await _settle(t);
+      gate.complete();
+      await _settle(t);
+      expect(sleepCorrectionFailures.value[_today], kSleepNotReworked);
+    });
+    sleepCorrectionFailures.clearAll();
+  });
+
+  testWidgets('the edited day stays pinned after a correction', (t) async {
+    sleepCorrectionFailures.clearAll();
+    await withClock(_clock, () async {
+      final gate = Completer<void>();
+      final repo = _Repo(night: (d) => _rejected());
+      final app = _App()..repo = repo;
+      addTearDown(app.dispose);
+      app.onClear = () => gate.future;
+      await _pump(t, const SleepDetail(view: SleepView.fix), app: app);
+      await t.tap(find.textContaining('Undo'));
+      await _settle(t);
+      // The correction moves "last night" to the day before.
+      repo.todayDay = _yesterday;
+      gate.complete();
+      await _settle(t);
+      expect(repo.readDays.last, _today,
+          reason: 'the night that was edited is the one read again');
+    });
+    sleepCorrectionFailures.clearAll();
+  });
+
+  testWidgets('Try again closes: the result still reaches the store', (t) async {
+    sleepCorrectionFailures.clearAll();
+    await withClock(_clock, () async {
+      final repo = _Repo(night: (d) => _rejected());
+      final app = _App()..repo = repo;
+      addTearDown(app.dispose);
+      final run = Completer<bool>();
+      app.onRederive = () => run.future;
+      sleepCorrectionFailures.set(_today, kSleepNotReworked);
+      await _pump(t, const HsSleepPage(embedded: true), app: app);
+      await t.tap(_key('hs-sleep-correction-retry'));
+      await t.pump();
+      await t.pumpWidget(const SizedBox());
+      run.complete(true);
+      await t.pump();
+      expect(sleepCorrectionFailures.value, isEmpty);
+    });
+    sleepCorrectionFailures.clearAll();
+  });
+
+  testWidgets('the guide points at UNDO on a rejected night', (t) async {
+    final steps = fixSleepTimesGuide.variants.first.steps;
+    await withClock(_clock, () async {
+      await _pump(
+        t,
+        HsSleepPage(data: data(_today, n: _rejected()), embedded: true),
+      );
+      final ctx = t.element(find.byType(HsSleepPage));
+      expect(steps[0].target.resolve(ctx, AppLocalizations.of(ctx)!),
+          isA<TargetFound>());
     });
   });
 }
