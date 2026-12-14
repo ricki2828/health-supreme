@@ -41,13 +41,13 @@ class HsTileWeek {
 HsTileWeek hsTileWeekOf(String key, List<double?> slots) {
   final m = HsMeasure.of(key);
   final last = slots.length - 1;
-  final r = trendReadingAt(slots, last, minMove: trendMinMoveFor(key));
+  final r = trendReadingAt(slots, last, step: trendStepFor(key));
   final from = last - kTileSparkDays + 1;
   final reads = [
     for (var i = from; i <= last; i++)
       i < 0
           ? const TrendReading()
-          : trendReadingAt(slots, i, minMove: trendMinMoveFor(key)),
+          : trendReadingAt(slots, i, step: trendStepFor(key)),
   ];
   final dots = [for (var i = from; i <= last; i++) i < 0 ? null : slots[i]];
   final u = r.usual;

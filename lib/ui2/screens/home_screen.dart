@@ -2913,7 +2913,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
   /// opens a picker of the days with data), and a forward arrow on a past day.
   Widget _hsDayBar(BuildContext c, HomeData d, AppLocalizations? l, bool isToday) {
     final p = P.of(c);
-    final cur = _day ?? d.dayId;
+    final cur = _day ?? d.dayId ?? '';
     final i = _days.indexOf(cur);
     final older = _days.length < 2
         ? null
@@ -2993,7 +2993,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
             c,
             DayStrainDetail(
               target: d.strainTarget?['value'] is num ? d.strainTarget : null,
-              doneStrain: d.strain.value,
+              doneStrain: d.strain.value?.toDouble(),
             ),
           ),
         ),

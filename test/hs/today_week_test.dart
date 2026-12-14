@@ -34,7 +34,7 @@ void main() {
       for (var i = 38; i < 45; i++) {
         s[i] = k == 'sleep' ? 520 : 85;
       }
-      final r = trendReadingAt(s, 44, minMove: trendMinMoveFor(k));
+      final r = trendReadingAt(s, 44, step: trendStepFor(k));
       expect(hsTileWeekOf(k, s).side, r.side, reason: k);
       expect(hsTileWeekOf(k, s).line, 'Week: above usual', reason: k);
     }

@@ -2,6 +2,7 @@
 // and the sleep signal's warning. Synthetic data only.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/collector.dart' show HsDaySource;
 import 'package:openstrap_edge/hs/simple_parts.dart';
 import 'package:openstrap_edge/hs/sleep_card.dart';
 import 'package:openstrap_edge/hs/sleep_model.dart';

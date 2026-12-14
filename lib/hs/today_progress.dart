@@ -22,7 +22,7 @@ import 'progress_view.dart';
 import 'simple_parts.dart';
 import 'today_usual.dart';
 import 'today_usual_view.dart'
-    show HsHomeToday, hsUsualViewOf, kUsualBandMinDays;
+    show HsHomeToday, HsStrainWeek, hsUsualViewOf, kUsualBandMinDays;
 import 'trend_chart.dart' show hsMonoLabel;
 
 class HsTodayProgress extends StatefulWidget {
