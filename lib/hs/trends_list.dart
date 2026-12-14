@@ -255,7 +255,7 @@ class _HsTrendsListState extends State<HsTrendsList>
 
   /// Width of the state column: every row's state text ends on one edge.
   static const double _stateW = 80;
-  static const double _labelW = 116;
+  static const double _labelW = 126;
 
   /// Health's one page: the five measures as compact rows in one card, the
   /// moved ones first. Same loader, same rule, same page behind each row.
@@ -351,31 +351,34 @@ class _HsTrendsListState extends State<HsTrendsList>
             children: [
               SizedBox(
                 width: _labelW,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(m.name.toUpperCase(), style: hsMonoLabel(p.ink2)),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.end,
-                      spacing: 4,
-                      children: [
-                        Text(
-                          value,
-                          style: F.n48.copyWith(
-                            fontSize: 30,
-                            height: 1,
-                            color: p.ink,
-                          ),
-                        ),
-                        if (unit.isNotEmpty)
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(m.name.toUpperCase(), style: hsMonoLabel(p.ink2)),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.end,
+                        spacing: 4,
+                        children: [
                           Text(
-                            unit,
-                            style: F.n48.copyWith(fontSize: 15, color: p.ink),
+                            value,
+                            style: F.n48.copyWith(
+                              fontSize: 30,
+                              height: 1,
+                              color: p.ink,
+                            ),
                           ),
-                      ],
-                    ),
-                  ],
+                          if (unit.isNotEmpty)
+                            Text(
+                              unit,
+                              style: F.n48.copyWith(fontSize: 15, color: p.ink),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
               Expanded(
