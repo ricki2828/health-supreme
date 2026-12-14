@@ -1311,7 +1311,8 @@ class _HealthScreenState extends State<HealthScreen>
         fix: AppLocalizations.of(c)?.healthTryAgain ?? 'Try again',
         icon: LucideIcons.databaseZap,
         onFix: () {
-          setState(() => _dFailed = false);
+          // Loading again, so nothing is drawn from a day that is not there.
+          setState(() => (_dFailed = false, _loading = true));
           _load();
         },
       );
