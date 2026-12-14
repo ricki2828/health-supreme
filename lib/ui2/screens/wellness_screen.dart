@@ -55,7 +55,19 @@ class WellnessScreen extends StatefulWidget {
   /// The logical sub-tab to open on — [medsTab] from the dose reminder.
   final int? initialTab;
 
-  const WellnessScreen({super.key, this.sleepPlanOnly = false, this.initialTab});
+  /// Draw the one-page Today's log (not built yet in this commit).
+  final bool? simple;
+
+  /// The clock. Null is the real one.
+  final DateTime Function()? now;
+
+  const WellnessScreen({
+    super.key,
+    this.sleepPlanOnly = false,
+    this.initialTab,
+    this.simple,
+    this.now,
+  });
 
   /// A deep link asking for one of the sub-tabs — [medsTab] from the dose
   /// reminder. -1 for the ordinary case: open where the screen opens.
