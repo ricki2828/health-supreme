@@ -68,6 +68,8 @@ jobs:
           grep -q 'host not allowed: www.jetbrains.comhttps' canary2.txt
       - name: Flag-off build keeps cut features shut
         run: flutter test test/hs/flag_off_check.dart
+      - name: Today's log is the one page in the shipped build
+        run: flutter test test/hs/today_log_check.dart
       - run: python3 tool/ci/check_overlay_parity.py
       - name: Vendored overlay package, analyze and its own tests
         working-directory: packages/supreme_overlay

@@ -21,8 +21,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:sqflite/sqflite.dart' show Database;
 
 import '../../data/db.dart';
+import '../../hs/simple_parts.dart';
+import '../../hs/today_log_parts.dart';
+import '../../hs_flags.dart';
 import '../../data/day_label.dart';
 import '../../data/journal_fields.dart';
 import '../../data/med_store.dart';
@@ -46,6 +50,7 @@ import 'home_screen.dart'
 import 'journal_compose.dart';
 import 'start_card.dart';
 import 'metric_detail.dart' show detailScaffold;
+import 'sleep_detail.dart' show SleepDetail;
 
 class WellnessScreen extends StatefulWidget {
   /// Only the sleep plan (need, debt, bedtime, what charged and drained you),
@@ -55,7 +60,27 @@ class WellnessScreen extends StatefulWidget {
   /// The logical sub-tab to open on — [medsTab] from the dose reminder.
   final int? initialTab;
 
-  const WellnessScreen({super.key, this.sleepPlanOnly = false, this.initialTab});
+  /// Draw the one-page Today's log instead of the tabs. Null follows the
+  /// build: the Health Supreme build ([kHsDarkOnly]) draws the page, the
+  /// upstream build keeps the tabs. A test sets it to reach either.
+  final bool? simple;
+
+  /// The clock. Null is the real one; a test moves it past midnight.
+  final DateTime Function()? now;
+
+  /// What "See what last night cost you" does when the sleep plan is not the
+  /// Sleep tab's footer (the Today's log page opens the night instead of
+  /// scrolling to it).
+  final VoidCallback? onSeeLastNight;
+
+  const WellnessScreen({
+    super.key,
+    this.sleepPlanOnly = false,
+    this.initialTab,
+    this.simple,
+    this.now,
+    this.onSeeLastNight,
+  });
 
   /// A deep link asking for one of the sub-tabs — [medsTab] from the dose
   /// reminder. -1 for the ordinary case: open where the screen opens.
@@ -90,7 +115,8 @@ class WellnessScreen extends StatefulWidget {
   State<WellnessScreen> createState() => _WellnessScreenState();
 }
 
-class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
+class _WellnessScreenState extends State<WellnessScreen>
+    with RevisionReload, WidgetsBindingObserver {
   int _tab = 0;
   static const _tabs = WellnessScreen.tabs;
 
@@ -101,7 +127,12 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
   /// Read on every use, never captured once: the shell keeps this tab alive in
   /// its IndexedStack, so a field initialiser would still be yesterday after
   /// midnight and habit ticks would land on yesterday's date.
-  String get _date => todayLabel();
+  String get _date => todayLabel(_clock());
+
+  DateTime _clock() => (widget.now ?? DateTime.now)();
+
+  /// The one-page Today's log (Health Supreme build).
+  bool get _hs => !widget.sleepPlanOnly && (widget.simple ?? kHsDarkOnly);
   bool _loading = true;
 
   /// The last read threw. Shown as a retryable card rather than a spinner.
@@ -135,19 +166,30 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
     final t = WellnessScreen.tabRequest.value;
     if (t >= 0 && t < _tabs.length) _tab = t;
     WellnessScreen.tabRequest.addListener(_onTabRequest);
+    if (_hs) {
+      WidgetsBinding.instance.addObserver(this);
+      _scrollTo = _keyForTab(_tab);
+    }
     _load();
   }
 
   /// A dose reminder tapped while Wellness was already the open domain.
   void _onTabRequest() {
     final t = WellnessScreen.tabRequest.value;
-    if (t < 0 || t >= _tabs.length || t == _tab || !mounted) return;
+    if (t < 0 || t >= _tabs.length || !mounted) return;
+    if (_hs) {
+      _scrollTo = _keyForTab(t);
+      _scrollSoon();
+      return;
+    }
+    if (t == _tab) return;
     setState(() => _tab = t);
   }
 
   @override
   void dispose() {
     WellnessScreen.tabRequest.removeListener(_onTabRequest);
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
@@ -161,13 +203,17 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
   /// and the check-in are armed ahead of time and never look at the dose or
   /// the day when they fire — so a dose ticked at 07:56 still buzzed at 08:00
   /// until the next resume re-armed them.
-  Future<void> _wrote() async {
+  Future<void> _wrote([AppState? app]) async {
+    // [app] was read before the save began, so the reminders are re-armed
+    // even when the page was left while the save ran.
+    final a = app ?? (mounted ? context.read<AppState>() : null);
+    if (a != null) unawaited(a.refreshAiReminders());
     if (!mounted) return;
-    unawaited(context.read<AppState>().refreshAiReminders());
     await _load();
   }
 
   Future<void> _load() async {
+    if (_hs) return _loadHs();
     final t = beginRead(#wellness);
     final app = context.read<AppState>();
     final repo = app.repo;
@@ -274,6 +320,7 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
       if (_loading) return const Center(child: CircularProgressIndicator());
       return _failed ? _loadFailed(l) : _recovery(c);
     }
+    if (_hs) return _buildHs(c);
     final last = _breathing.isEmpty ? null : _breathing.first;
     // `select`, not `watch`: AppState ticks at ~1 Hz during a live session and
     // this screen only cares about the one bool.
@@ -374,6 +421,767 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
       ],
     )),
         ]),
+      ),
+    );
+  }
+
+  // ── TODAY'S LOG (Health Supreme build) ───────────────────────────────────
+  //
+  // One page instead of four tabs. Everything here reads and writes through
+  // the same stores as the tabs did; nothing new is logged and nothing new is
+  // sent anywhere. Mood and habits are one section (the journal), medication
+  // is another: either can be loading, failed or empty without touching the
+  // other, and a failed re-read keeps the rows already on screen.
+
+  _Sec _secJournal = _Sec.loading;
+  _Sec _secMeds = _Sec.loading;
+
+  /// The latest re-read failed but rows from an earlier read are still shown.
+  bool _journalStale = false;
+  bool _medsStale = false;
+
+  /// The day each section was read for. A write for a different day than
+  /// today is never made: the page re-reads instead.
+  String? _journalDate;
+  String? _medsDate;
+
+  /// Keys with a save in flight: a second tap on one does nothing.
+  final Set<String> _busy = {};
+
+  /// What a tap asked for, shown until the next good read replaces it. Removed
+  /// at once when the save fails, which puts the row back as it was.
+  final Map<String, double?> _optField = {};
+  final Map<String, DoseState> _optDose = {};
+
+  /// Habits that were stored as 0 ("no" in the composer) before this page
+  /// ticked them, so that unticking puts the 0 back rather than removing it.
+  /// Kept while the page is open.
+  final Set<String> _wasZero = {};
+
+  final GlobalKey _habitsKey = GlobalKey();
+  final GlobalKey _medsKey = GlobalKey();
+  final GlobalKey _moreKey = GlobalKey();
+  GlobalKey? _scrollTo;
+
+  GlobalKey? _keyForTab(int tab) => switch (tab) {
+    2 => _habitsKey,
+    3 => _medsKey,
+    4 => _moreKey,
+    _ => null,
+  };
+
+  /// Scroll to the wanted section once both reads have ended, so the section
+  /// is on screen at its final height rather than where it was while loading.
+  void _scrollSoon() {
+    if (_scrollTo == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final k = _scrollTo;
+      if (k == null || !mounted) return;
+      if (_secJournal == _Sec.loading || _secMeds == _Sec.loading) return;
+      _scrollTo = null;
+      final ctx = k.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(ctx, duration: Duration.zero);
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Back from the background: read again, so a day that changed is today's.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _hs && mounted) {
+      unawaited(_loadHs());
+    }
+  }
+
+  Future<void> _loadHs() async {
+    final date = _date;
+    if (_journalDate != null && _journalDate != date) {
+      setState(() {
+        _todayFields = {};
+        _habits = const [];
+        _habitHistory = const {};
+        _journalDate = null;
+        _secJournal = _Sec.loading;
+        _journalStale = false;
+        _optField.clear();
+        _wasZero.clear();
+      });
+    }
+    if (_medsDate != null && _medsDate != date) {
+      setState(() {
+        _meds = const [];
+        _slots = const [];
+        _adherence = (taken: 0, of: 0);
+        _medsDate = null;
+        _secMeds = _Sec.loading;
+        _medsStale = false;
+        _optDose.clear();
+      });
+    }
+    await Future.wait([
+      _loadJournalHs(date),
+      _loadMedsHs(date),
+      _loadBreathHs(),
+    ]);
+    _scrollSoon();
+  }
+
+  Future<void> _loadJournalHs(String date) async {
+    final t = beginRead(#hsJournal);
+    try {
+      final repo = context.read<AppState>().repo;
+      if (repo == null) throw StateError('no repository');
+      final fields = await repo.getJournalMetrics(date);
+      final specs = await repo.getJournalFields();
+      final now = _clock();
+      final since = dayLabelOf(
+        DateTime(now.year, now.month, now.day - (_habitDays - 1)),
+      );
+      final history = await LocalDb.journalMetricsByDay(sinceDaysEpoch: since);
+      if (!stillNewest(#hsJournal, t)) return;
+      setState(() {
+        _todayFields = {...fields};
+        _fields = specs;
+        _habits = [
+          for (final s in specs)
+            if (s.custom && s.max == 1) s,
+        ];
+        _habitHistory = history;
+        _journalDate = date;
+        _secJournal = _Sec.ok;
+        _journalStale = false;
+        _optField.removeWhere((k, _) => !_busy.contains(k));
+      });
+    } catch (_) {
+      if (!stillNewest(#hsJournal, t)) return;
+      setState(() {
+        if (_journalDate == date && _secJournal == _Sec.ok) {
+          _journalStale = true;
+        } else {
+          _secJournal = _Sec.failed;
+        }
+      });
+    }
+  }
+
+  Future<void> _loadMedsHs(String date) async {
+    final t = beginRead(#hsMeds);
+    try {
+      final db = await LocalDb.instance;
+      final meds = await MedDb.defs(db);
+      final doses = await MedDb.dosesForDay(db, date);
+      final adherence = await MedDb.adherenceWindow(db, days: 7, now: _clock());
+      if (!stillNewest(#hsMeds, t)) return;
+      setState(() {
+        _meds = meds;
+        _slots = slotsForDay(meds, date, doses, now: _clock());
+        _adherence = adherence;
+        _medsDate = date;
+        _secMeds = _Sec.ok;
+        _medsStale = false;
+        _optDose.removeWhere((k, _) => !_busy.contains(k));
+      });
+    } catch (_) {
+      if (!stillNewest(#hsMeds, t)) return;
+      setState(() {
+        if (_medsDate == date && _secMeds == _Sec.ok) {
+          _medsStale = true;
+        } else {
+          _secMeds = _Sec.failed;
+        }
+      });
+    }
+  }
+
+  /// Only the "last sitting" line of the breathing door; a failure just
+  /// leaves the line out.
+  Future<void> _loadBreathHs() async {
+    try {
+      final b = await context.read<AppState>().breathingHistory(limit: 5);
+      if (mounted) setState(() => _breathing = b);
+    } catch (_) {}
+  }
+
+  /// Only a section that has nothing to show goes back to "reading"; one that
+  /// is showing rows from an earlier read keeps them while it re-reads.
+  void _retryJournal() {
+    if (_secJournal == _Sec.failed) {
+      setState(() => _secJournal = _Sec.loading);
+    }
+    unawaited(_loadHs());
+  }
+
+  void _retryMeds() {
+    if (_secMeds == _Sec.failed) {
+      setState(() => _secMeds = _Sec.loading);
+    }
+    unawaited(_loadHs());
+  }
+
+  /// A message on the app's own messenger, so it still shows when the page was
+  /// left while the save ran. [via] was read before the save began.
+  void _say(String message, [ScaffoldMessengerState? via]) {
+    final m = via ?? (mounted ? ScaffoldMessenger.maybeOf(context) : null);
+    if (m != null && m.mounted) {
+      m.showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  static const _notSaved = 'That did not save. It is back as it was.';
+
+  /// Runs a change that the Today's log page makes outside a tick. A failure
+  /// is said, not thrown. The tabs (upstream build) keep their old behaviour.
+  Future<bool> _guard(Future<void> Function() change) async {
+    if (!_hs) {
+      await change();
+      return true;
+    }
+    final m = ScaffoldMessenger.maybeOf(context);
+    try {
+      await change();
+      return true;
+    } catch (_) {
+      _say('That did not save. Nothing was changed.', m);
+      return false;
+    }
+  }
+
+  /// True when the day the page was read for is not today any more: the page
+  /// re-reads and the tap writes nothing (a tick shown for yesterday must not
+  /// land on today).
+  bool _dayMoved(String? loaded) {
+    if (loaded == null || loaded == _date) return false;
+    _say('A new day has started. The page was refreshed. Tap again.');
+    unawaited(_loadHs());
+    return true;
+  }
+
+  Future<void> _writeFieldHs(String key, double? v) async {
+    if (_busy.contains(key)) return;
+    if (_dayMoved(_journalDate)) return;
+    final app = context.read<AppState>();
+    final repo = app.repo;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final date = _date;
+    if (repo == null) {
+      _say(_notSaved, messenger);
+      return;
+    }
+    setState(() {
+      _busy.add(key);
+      _optField[key] = v;
+    });
+    try {
+      await repo.editJournalMetrics(date, (next) {
+        if (v == null) {
+          next.remove(key);
+        } else {
+          next[key] = JournalMetricValue(v);
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy.remove(key);
+          _optField.remove(key);
+        });
+      }
+      _say(_notSaved, messenger);
+      return;
+    }
+    if (mounted) setState(() => _busy.remove(key));
+    await _wrote(app);
+  }
+
+  /// A habit's tick: 1, or back to what it was (0 if it was 0, else absent).
+  void _tickHabit(String key) {
+    if (_habitOn(key)) {
+      _writeFieldHs(key, _wasZero.contains(key) ? 0 : null);
+      return;
+    }
+    if (_fieldNow(key) == 0) {
+      _wasZero.add(key);
+    } else {
+      _wasZero.remove(key);
+    }
+    _writeFieldHs(key, 1);
+  }
+
+  String _doseKey(MedSlot s) => '${s.def.key}@${s.slotMin}';
+
+  /// What an untaken, unskipped dose is at this moment: a miss once its time
+  /// has passed today, otherwise still ahead.
+  DoseState _untaken(MedSlot s) {
+    final now = _clock();
+    final passed = dayLabelOf(now) == s.date &&
+        s.slotMin <= now.hour * 60 + now.minute;
+    return passed ? DoseState.missed : DoseState.upcoming;
+  }
+
+  DoseState _doseState(MedSlot s) => _optDose[_doseKey(s)] ?? s.state;
+
+  /// Writes one dose and says so when it fails. [taken] and [skipped] are what
+  /// is stored; [shown] is what the row shows meanwhile. A null [skipped]
+  /// keeps the flag that is stored.
+  Future<void> _writeDoseHs(
+    MedSlot s, {
+    required bool taken,
+    required bool? skipped,
+    required DoseState shown,
+  }) async {
+    final k = _doseKey(s);
+    if (_busy.contains(k)) return;
+    if (_dayMoved(_medsDate)) return;
+    final app = context.read<AppState>();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    setState(() {
+      _busy.add(k);
+      _optDose[k] = shown;
+    });
+    try {
+      final db = await LocalDb.instance;
+      final skip = skipped ?? await _storedSkip(db, s);
+      if (!taken && skip && mounted) {
+        setState(() => _optDose[k] = DoseState.skipped);
+      }
+      await MedDb.mark(
+        db,
+        medKey: s.def.key,
+        date: s.date,
+        slotMin: s.slotMin,
+        taken: taken,
+        skipped: skip,
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy.remove(k);
+          _optDose.remove(k);
+        });
+      }
+      _say(_notSaved, messenger);
+      return;
+    }
+    if (mounted) setState(() => _busy.remove(k));
+    await _wrote(app);
+  }
+
+  /// The skip flag stored for a dose, so a tick and its undo leave it alone.
+  static Future<bool> _storedSkip(Database db, MedSlot s) async {
+    final rows = await db.query(
+      'med_dose',
+      columns: ['skipped'],
+      where: 'med_key = ? AND date = ? AND slot_min = ?',
+      whereArgs: [s.def.key, s.date, s.slotMin],
+    );
+    return rows.isNotEmpty &&
+        ((rows.first['skipped'] as num?)?.toInt() ?? 0) == 1;
+  }
+
+  /// The row changes at once; the stored skip is read and kept on the way to
+  /// the write, so a slow database can neither hide the tap nor lose it.
+  Future<void> _tickDoseHs(MedSlot s, bool wasTaken) => _writeDoseHs(
+    s,
+    taken: !wasTaken,
+    skipped: null,
+    shown: wasTaken ? _untaken(s) : DoseState.taken,
+  );
+
+  int? _moodNow() {
+    final v = _optField.containsKey('mood')
+        ? _optField['mood']
+        : _todayFields['mood']?.value;
+    return v?.round();
+  }
+
+  double? _fieldNow(String key) => _optField.containsKey(key)
+      ? _optField[key]
+      : _todayFields[key]?.value;
+
+  bool _habitOn(String key) => (_fieldNow(key) ?? 0) >= 1;
+
+  HsTickState _doseTick(MedSlot s) => switch (_doseState(s)) {
+    DoseState.taken => HsTickState.done,
+    DoseState.skipped => HsTickState.skipped,
+    _ => HsTickState.off,
+  };
+
+  Future<void> _openCompose(BuildContext c) async {
+    await Navigator.of(c).push(
+      MaterialPageRoute<void>(builder: (_) => const JournalCompose()),
+    );
+    if (mounted) await _load();
+  }
+
+  void _openPage(BuildContext c, String title, Widget child) {
+    Navigator.of(c).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _HsSubPage(title: title, child: child),
+      ),
+    );
+  }
+
+  Future<void> _habitSheet(BuildContext c, JournalFieldSpec h) async {
+    final p = P.of(c);
+    final l = AppLocalizations.of(c);
+    final done = _habitDaysDone(h.key);
+    await showModalBottomSheet<void>(
+      context: c,
+      backgroundColor: p.card,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(S.x5, 0, S.x5, S.x1),
+              child: Text(h.label, style: F.head.copyWith(color: p.ink)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(S.x5, 0, S.x5, S.x3),
+              child: Text(
+                '${l?.wellnessDaysYouDidIt ?? 'Days you did it'}: '
+                '$done of $_habitDays',
+                style: F.body.copyWith(color: p.ink2),
+              ),
+            ),
+            _SheetAction(
+              LucideIcons.trash2,
+              l?.wellnessRemoveHabitSemantic(h.label) ?? 'Remove ${h.label}',
+              sub: l?.wellnessRemoveHabitConfirmBody ??
+                  'It stops being asked. The days you already recorded stay.',
+              onTap: () {
+                Navigator.of(sheet).pop();
+                _confirmRemoveHabit(h);
+              },
+            ),
+            const SizedBox(height: S.x4),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _hsText(BuildContext c, String title, String? body) {
+    final p = P.of(c);
+    return Padding(
+      padding: const EdgeInsets.all(S.x4),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: F.head.copyWith(color: p.ink)),
+          if (body != null && body.isNotEmpty)
+            Text(body, style: F.body.copyWith(color: p.ink2)),
+        ],
+      ),
+      ),
+    );
+  }
+
+  Widget _hsFailed(AppLocalizations? l, VoidCallback retry) => StatusCard(
+    l?.wellnessLoadFailedTitle ?? 'This could not be read',
+    l?.wellnessLoadFailedBody ??
+        'Reading your stored data failed. Nothing was deleted. This is '
+            'a read that went wrong, not missing data.',
+    fix: l?.homeTryAgain ?? 'Try again',
+    icon: LucideIcons.databaseZap,
+    onFix: retry,
+  );
+
+  Widget _hsHabits(BuildContext c, AppLocalizations? l) {
+    if (_secJournal == _Sec.loading) {
+      return const HsSectionLoading('Reading your habits');
+    }
+    if (_secJournal == _Sec.failed) return _hsFailed(l, _retryJournal);
+    final rows = <Widget>[
+      if (_habits.isEmpty)
+        _hsText(
+          c,
+          'No habits yet',
+          'Add one to tick off each day.',
+        ),
+      for (final h in _habits)
+        HsTickRow(
+          key: ValueKey('habit-${h.key}'),
+          title: h.label,
+          sub: '${_habitDaysDone(h.key)} of $_habitDays days',
+          state: _habitOn(h.key) ? HsTickState.done : HsTickState.off,
+          stateWord: _habitOn(h.key) ? 'done' : 'not done',
+          openLabel: 'Options for ${h.label}',
+          onOpen: () => _habitSheet(c, h),
+          onTick: _busy.contains(h.key) ? null : () => _tickHabit(h.key),
+        ),
+      HsAddRow(
+        key: const Key('hs-log-add-habit'),
+        label: l?.wellnessAddAHabit ?? 'Add a habit',
+        onTap: () => _addHabit(c),
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HsLogCard(children: rows),
+        if (_journalStale)
+          HsStaleNote(
+            text: 'Habits could not be refreshed. These are the last read.',
+            onRetry: _retryJournal,
+          ),
+      ],
+    );
+  }
+
+  Widget _hsMeds(BuildContext c, AppLocalizations? l) {
+    if (_secMeds == _Sec.loading) {
+      return const HsSectionLoading('Reading your medication');
+    }
+    if (_secMeds == _Sec.failed) return _hsFailed(l, _retryMeds);
+    final rows = <Widget>[];
+    if (_meds.isEmpty) {
+      rows.add(
+        _hsText(
+          c,
+          l?.wellnessNothingScheduledTitle ?? 'Nothing scheduled',
+          l?.wellnessNothingScheduledBody ?? 'Add what you take and when.',
+        ),
+      );
+    } else if (_slots.isEmpty) {
+      rows.add(
+        _hsText(
+          c,
+          l?.wellnessNothingDueTodayTitle ?? 'Nothing due today',
+          l?.wellnessNothingDueTodayBody ??
+              'What you take is scheduled for other days or times.',
+        ),
+      );
+    } else {
+      for (final s in _slots) {
+        final tick = _doseTick(s);
+        final word = MedRow._stateLabel(l, _doseState(s));
+        rows.add(
+          HsTickRow(
+            key: ValueKey('dose-${_doseKey(s)}'),
+            title: s.def.label,
+            sub: '${s.def.doseLabel} · ${s.timeLabel} · $word',
+            state: tick,
+            stateWord: word,
+            openLabel: l?.wellnessMoreForMed(s.def.label) ??
+                'More for ${s.def.label}',
+            onOpen: () => _medActions(c, s),
+            onTick: _busy.contains(_doseKey(s))
+                ? null
+                : () => _tickDoseHs(s, tick == HsTickState.done),
+          ),
+        );
+      }
+    }
+    rows.addAll(_notDueRows(c));
+    rows.add(
+      HsAddRow(
+        key: const Key('hs-log-add-med'),
+        label: l?.wellnessAddAMedication ?? 'Add a medication',
+        onTap: () => _addMed(c),
+      ),
+    );
+    final p = P.of(c);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HsLogCard(children: rows),
+        if (_adherence.of > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: S.x2),
+            child: Text(
+              '${_adherence.taken} of ${_adherence.of} doses taken, '
+              'last 7 days',
+              style: F.body.copyWith(color: p.ink2),
+            ),
+          ),
+        if (_medsStale)
+          HsStaleNote(
+            text: 'Medication could not be refreshed. These are the last read.',
+            onRetry: _retryMeds,
+          ),
+      ],
+    );
+  }
+
+  /// Times that are not due today: shown after the due ones, with the days and
+  /// time they are due, no tick. Tapping opens the days picker and Remove.
+  List<Widget> _notDueRows(BuildContext c) {
+    final seen = {for (final s in _slots) _doseKey(s)};
+    final today = _clock();
+    final tomorrow = DateTime(today.year, today.month, today.day + 1);
+    // A dose added after its time today is due today by its days, but not yet:
+    // "not due today, every day" would contradict itself.
+    String when(MedSchedule sch) => !sch.onDay(today)
+        ? 'Not due today'
+        : sch.onDay(tomorrow)
+        ? 'Starts tomorrow'
+        : 'Starts on its next day';
+    return [
+      for (final d in _meds)
+        for (final sch in d.schedule)
+          if (seen.add('${d.key}@${sch.minuteOfDay}'))
+            HsInfoRow(
+              key: ValueKey('notdue-${d.key}@${sch.minuteOfDay}'),
+              title: d.label,
+              sub: '${when(sch)} · '
+                  '${_daysLabel(c, sch.days)} · '
+                  '${MedSlot(def: d, date: _medsDate ?? _date, slotMin: sch.minuteOfDay, state: DoseState.upcoming).timeLabel}',
+              onTap: () => _notDueActions(c, d, sch),
+            ),
+    ];
+  }
+
+  Future<void> _notDueActions(BuildContext c, MedDef d, MedSchedule sch) async {
+    final p = P.of(c);
+    final l = AppLocalizations.of(c);
+    final slot = MedSlot(
+      def: d,
+      date: _medsDate ?? _date,
+      slotMin: sch.minuteOfDay,
+      state: DoseState.upcoming,
+    );
+    await showModalBottomSheet<void>(
+      context: c,
+      backgroundColor: p.card,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(S.x5, 0, S.x5, S.x3),
+              child: Text(
+                '${d.label} · ${slot.timeLabel}',
+                style: F.head.copyWith(color: p.ink),
+              ),
+            ),
+            _SheetAction(
+              LucideIcons.calendarDays,
+              l?.wellnessWhichDaysDue ?? 'Which days it is due',
+              sub: _daysLabel(c, sch.days),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                _editSchedule(c, slot);
+              },
+            ),
+            _SheetAction(
+              LucideIcons.trash2,
+              l?.wellnessRemoveMedTitle(d.label) ?? 'Remove ${d.label}',
+              sub: l?.wellnessRemoveMedBody ??
+                  'It stops being scheduled. Marked doses stay.',
+              onTap: () {
+                Navigator.of(sheet).pop();
+                _confirmRemoveMed(d);
+              },
+            ),
+            const SizedBox(height: S.x4),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHs(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final p = P.of(c);
+    final showCycle = c.select<AppState, bool>((a) => a.cycleTrackingEnabled);
+    final last = _breathing.isEmpty ? null : _breathing.first;
+    final lastMin = (_reading(last?['seconds']) ?? 0) ~/ 60;
+    final doors = <HsDoor>[
+      HsDoor(
+        key: const Key('hs-log-breathing'),
+        title: 'Breathing exercises',
+        sub: last == null
+            ? (l?.wellnessPickOneAndGo ?? 'Pick one and go')
+            : (l?.wellnessLastMinutes(lastMin) ?? 'Last: $lastMin min'),
+        onTap: () async {
+          await Navigator.of(c).push(
+            MaterialPageRoute<void>(builder: (_) => const CalmBreathing()),
+          );
+          if (mounted) await _load();
+        },
+      ),
+      HsDoor(
+        key: const Key('hs-log-sleep-plan'),
+        title: 'Sleep plan',
+        sub: 'Bedtime, and how much you need',
+        onTap: () => _openPage(
+          c,
+          'Sleep plan',
+          WellnessScreen(
+            sleepPlanOnly: true,
+            onSeeLastNight: () => Navigator.of(c).push(
+              MaterialPageRoute<void>(builder: (_) => const SleepDetail()),
+            ),
+          ),
+        ),
+      ),
+      HsDoor(
+        key: const Key('hs-log-findings'),
+        title: l?.wellnessWhatYouLogTitle ?? 'What you log, against your numbers',
+        onTap: () => Navigator.of(c).push(
+          MaterialPageRoute<void>(builder: (_) => const JournalFindings()),
+        ),
+      ),
+      if (showCycle)
+        HsDoor(
+          key: const Key('hs-log-cycle'),
+          title: 'Cycle',
+          onTap: () => _openPage(c, 'Cycle', const CycleTab()),
+        ),
+    ];
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: SafeArea(
+        child: Column(
+          children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: S.x4),
+              child: NavBar('Today\'s log'),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x4, S.x16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    HsMoodCard(
+                      value: _moodNow(),
+                      loading: _secJournal == _Sec.loading,
+                      failed: _secJournal == _Sec.failed,
+                      onRetry: _retryJournal,
+                      onPick: (v) => _writeFieldHs('mood', v?.toDouble()),
+                      onNote: () => _openCompose(c),
+                    ),
+                    KeyedSubtree(
+                      key: _habitsKey,
+                      child: const HsHeading('Habits'),
+                    ),
+                    _hsHabits(c, l),
+                    KeyedSubtree(
+                      key: _medsKey,
+                      child: const HsHeading('Medication'),
+                    ),
+                    _hsMeds(c, l),
+                    KeyedSubtree(
+                      key: _moreKey,
+                      child: const HsHeading('More'),
+                    ),
+                    HsDoorList(doors: doors),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -531,7 +1339,7 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
               // This plan only ever renders as the Sleep tab's footer, under
               // last night. Pushing SleepDetail opened a second copy of the
               // screen already underneath, so go back up to the night instead.
-              onTap: () {
+              onTap: widget.onSeeLastNight ?? () {
                 final pos = Scrollable.maybeOf(c)?.position;
                 if (pos == null) return;
                 // Reduced motion hands back a zero duration, and a scroll
@@ -767,7 +1575,7 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
     if (!ok || !mounted) return;
     final repo = context.read<AppState>().repo;
     if (repo == null) return;
-    await repo.deleteCustomJournalField(h.key);
+    await _guard(() => repo.deleteCustomJournalField(h.key));
     await _load();
   }
 
@@ -794,6 +1602,7 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
       );
       return;
     }
+    final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       await repo.postCustomJournalField(
         JournalFieldSpec(
@@ -820,6 +1629,10 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
         );
         return;
       }
+    } catch (_) {
+      if (!_hs) rethrow;
+      _say('That did not save. Nothing was changed.', messenger);
+      return;
     }
     await _load();
   }
@@ -967,6 +1780,16 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
   /// not the same fact about a medication, and the user could not record the
   /// difference or correct it afterwards.
   Future<void> _skipDose(MedSlot s) async {
+    if (_hs) {
+      final skipNow = s.state != DoseState.skipped;
+      await _writeDoseHs(
+        s,
+        taken: false,
+        skipped: skipNow,
+        shown: skipNow ? DoseState.skipped : _untaken(s),
+      );
+      return;
+    }
     final db = await LocalDb.instance;
     await MedDb.mark(
       db,
@@ -1064,6 +1887,8 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
       for (final sch in s.def.schedule)
         if (sch.minuteOfDay != s.slotMin) sch,
     ];
+    final app = context.read<AppState>();
+    final saved = await _guard(() async {
     final db = await LocalDb.instance;
     // One transaction: committed apart, a kill between the schedule write and
     // the dose move left past doses at the old minute, read as missed.
@@ -1079,7 +1904,14 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
           note: s.def.note,
           active: s.def.active,
           createdAt: s.def.createdAt,
-          schedule: [...rest, MedSchedule(picked.minuteOfDay, picked.days)],
+          // Moved onto another of its own times: one time with both sets of
+          // days, or the dose would be listed and counted twice.
+          schedule: _hs
+              ? MedSchedule.merged(
+                  rest,
+                  MedSchedule(picked.minuteOfDay, picked.days),
+                )
+              : [...rest, MedSchedule(picked.minuteOfDay, picked.days)],
         ),
       );
       // Another slot already at the picked minute owns the doses there; merging
@@ -1093,7 +1925,9 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
         );
       }
     });
-    await _wrote();
+    });
+    if (!saved) return;
+    await _wrote(app);
   }
 
   /// Remove the medication, keep the doses.
@@ -1113,8 +1947,12 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
               'The doses you already marked stay.',
     );
     if (!ok || !mounted) return;
-    await MedDb.deleteDef(await LocalDb.instance, d.key);
-    await _wrote();
+    final app = context.read<AppState>();
+    final saved = await _guard(
+      () async => MedDb.deleteDef(await LocalDb.instance, d.key),
+    );
+    if (!saved) return;
+    await _wrote(app);
   }
 
   Future<void> _addMed(BuildContext c) async {
@@ -1135,12 +1973,16 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
     // A new medication's dose is left null — "as directed" is a real answer,
     // and demanding a number to get a reminder is how a checklist stops being
     // used. An existing one keeps its dose and gains this time.
-    await MedDb.addScheduledTime(
-      await LocalDb.instance,
-      name,
-      MedSchedule(picked.minuteOfDay, picked.days),
+    final app = context.read<AppState>();
+    final saved = await _guard(
+      () async => MedDb.addScheduledTime(
+        await LocalDb.instance,
+        name,
+        MedSchedule(picked.minuteOfDay, picked.days),
+      ),
     );
-    await _wrote();
+    if (!saved) return;
+    await _wrote(app);
   }
 
   Future<String?> _askName(BuildContext c, String title, String hint) {
@@ -1177,6 +2019,37 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
       },
     ).whenComplete(ctrl.dispose);
   }
+}
+
+/// What one section of the Today's log page is doing.
+enum _Sec { loading, ok, failed }
+
+/// A page opened from the Today's log "More" list (sleep plan, cycle).
+class _HsSubPage extends StatelessWidget {
+  const _HsSubPage({required this.title, required this.child});
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext c) => Scaffold(
+    backgroundColor: P.of(c).bg,
+    body: SafeArea(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: S.x4),
+            child: NavBar(title),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x4, S.x16),
+              child: child,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────
