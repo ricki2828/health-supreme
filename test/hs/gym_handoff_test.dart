@@ -462,6 +462,25 @@ void main() {
       });
     }
 
+    testWidgets('Activities: the QUICK START weights tile opens Gym Supreme', (
+      t,
+    ) async {
+      await openTab(t);
+      await t.tap(find.text('Activities'));
+      await t.pumpAndSettle();
+      expect(find.text('QUICK START'), findsOneWidget);
+      final tile = find.byWidgetPredicate(
+        (w) => w is WorkoutQuickTile && w.a.typeKey == 'weight_training',
+      );
+      expect(tile, findsOneWidget);
+      await t.ensureVisible(tile);
+      await t.pumpAndSettle();
+      await t.tap(tile);
+      await t.pumpAndSettle();
+      expect(find.byType(ActivitySetup), findsNothing);
+      expect(gym.opened, ['app.gymsupreme']);
+    });
+
     testWidgets('Activities: HIIT still opens setup', (t) async {
       await openTab(t);
       await t.tap(find.text('Activities'));
@@ -552,6 +571,9 @@ void main() {
       'functional training',
       'Kettlebell',
       'kettlebells',
+      'leg day',
+      'Dumbbell workout',
+      'weight training session',
     ]) {
       test(
         'start_workout $type: nothing starts, the reply names Gym Supreme',

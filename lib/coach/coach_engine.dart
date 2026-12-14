@@ -1524,7 +1524,12 @@ class CoachEngine {
     }),
     _fn('log_period', 'Log a period start (asks the user to confirm).',
         {'date': {'type': 'string', 'description': 'YYYY-MM-DD, default today'}}),
-    _fn('start_workout', 'Start a live workout (asks the user to confirm).', {'type': {'type': 'string'}}),
+    _fn('start_workout',
+        'Start a live workout (asks the user to confirm). Never for a run '
+        '(recorded in Run Supreme) or any weights session, such as leg day, '
+        'dumbbells or kettlebells (recorded in Gym Supreme): tell the user to '
+        'open that app.',
+        {'type': {'type': 'string'}}),
     _fn('end_workout', 'End the active workout (asks the user to confirm).', {'workout_id': {'type': 'string'}}, ['workout_id']),
     _fn('set_step_goal', 'Set the daily step goal (asks the user to confirm).', {'goal': {'type': 'integer'}}, ['goal']),
     _fn('get_weather',
