@@ -2079,13 +2079,18 @@ class HomeScreen extends StatefulWidget {
   /// only by tests and goldens — production reads them off the repository.
   final HsProgressSeries? progressSeries;
 
+  /// Stands in for the repository read behind the trend page a Today tile
+  /// opens. Injected only by tests and goldens.
+  final Future<MetricData> Function(String key)? trendLoader;
+
   const HomeScreen(
       {super.key,
       this.data,
       this.hour,
       this.workoutLive,
       this.now,
-      this.progressSeries});
+      this.progressSeries,
+      this.trendLoader});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();

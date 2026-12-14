@@ -10,6 +10,9 @@ import 'package:openstrap_edge/coach/coach_config.dart';
 import 'package:openstrap_edge/data/day_label.dart' show todayLabel;
 import 'package:openstrap_edge/data/off_lookup.dart';
 import 'package:openstrap_edge/hs/today_hero.dart';
+import 'package:openstrap_edge/hs/trend_chart.dart' show HsTrendChart;
+import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage;
+import 'package:openstrap_edge/ui2/screens/metric_detail.dart' show MetricData;
 import 'package:openstrap_edge/hs/today_progress.dart';
 import 'package:openstrap_edge/ui2/screens/home_screen.dart';
 import 'package:openstrap_edge/ui2/activity/catalogue.dart';
@@ -156,6 +159,48 @@ void main() {
     expect(find.text('—'), findsWidgets);
     expect(find.text('No resting heart rate'), findsNothing);
     expect(find.text("Today's plan"), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Today\'s HRV tile opens the trend page, with a chart', (t) async {
+    t.view.physicalSize = const Size(412, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day, 12);
+    Future<MetricData> load(String key) async => MetricData(
+      series: [
+        for (var k = 39; k >= 0; k--)
+          (
+            t: day.subtract(Duration(days: k)).millisecondsSinceEpoch ~/ 1000,
+            v: 55.0 + k % 6,
+          ),
+      ],
+      daysAvailable: 40,
+    );
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Scaffold(
+        body: HomeScreen(
+          data: HomeData(dayId: todayLabel()),
+          hour: 9,
+          trendLoader: load,
+          progressSeries: HsProgressSeries(
+            recovery: List<double?>.filled(40, 70),
+            rhr: List<double?>.filled(40, 55),
+            hrv: List<double?>.filled(40, 58),
+            rhrBand: const UsualRange(50, 60),
+          ),
+        ),
+      ),
+    ));
+    await t.pump();
+    await t.tap(find.text('HRV').first);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.byType(HsTrendPage), findsOneWidget);
+    expect(find.byType(HsTrendChart), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 
