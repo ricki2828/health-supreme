@@ -17,11 +17,17 @@ class HsHeroCard extends StatelessWidget {
     required this.child,
     this.onTap,
     this.semanticLabel,
+    this.padding = const EdgeInsets.all(S.x5),
   });
   final Color color;
   final Widget child;
   final VoidCallback? onTap;
+
+  /// Read once, instead of the child's own text; the tap action is kept.
   final String? semanticLabel;
+
+  /// The picture's 20; the half-width tiles use 16.
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext c) {
@@ -29,27 +35,28 @@ class HsHeroCard extends StatelessWidget {
       style: const TextStyle(color: Colors.white),
       child: IconTheme.merge(
         data: const IconThemeData(color: Colors.white),
-        child: Padding(padding: const EdgeInsets.all(S.x5), child: child),
+        child: Padding(padding: padding, child: child),
       ),
     );
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(24),
+    final card = Material(
+      color: color,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null
+          ? SizedBox(width: double.infinity, child: body)
+          : InkWell(
+              onTap: onTap,
+              child: SizedBox(width: double.infinity, child: body),
+            ),
     );
+    if (semanticLabel == null) return card;
     return Semantics(
       container: true,
       button: onTap != null,
       label: semanticLabel,
-      child: Material(
-        color: color,
-        shape: shape,
-        clipBehavior: Clip.antiAlias,
-        child: onTap == null
-            ? SizedBox(width: double.infinity, child: body)
-            : InkWell(
-                onTap: onTap,
-                child: SizedBox(width: double.infinity, child: body),
-              ),
-      ),
+      onTap: onTap,
+      excludeSemantics: true,
+      child: card,
     );
   }
 }
@@ -67,15 +74,16 @@ class HsDoor {
   final String? sub;
   final VoidCallback? onTap;
 
-  /// Replaces the chevron at the end when given.
+  /// Replaces the chevron at the end when given (a switch, a value).
   final Widget? trailing;
 
   /// Put on the row, so a test can find and tap it.
   final Key? key;
 }
 
-/// Doors in one bordered card with hairlines between rows and a chevron at the
-/// end. Rows are at least 48 high; title and sub wrap, never ellipsis.
+/// Doors in one bordered card with hairlines between rows, inset to the text,
+/// and a chevron at the end of a row that opens something. Rows are at least
+/// 48 high; title and sub wrap, never ellipsis.
 class HsDoorList extends StatelessWidget {
   const HsDoorList({super.key, required this.doors});
   final List<HsDoor> doors;
@@ -83,62 +91,81 @@ class HsDoorList extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
-    return Container(
+    return SizedBox(
       width: double.infinity,
-      decoration: BoxDecoration(
+      child: Material(
         color: p.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: p.line),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (var i = 0; i < doors.length; i++) ...[
-            if (i > 0) Divider(height: 1, thickness: 1, color: p.line),
-            _row(c, p, doors[i]),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: p.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (var i = 0; i < doors.length; i++) ...[
+              if (i > 0)
+                Divider(height: 1, thickness: 1, indent: S.x4, color: p.line),
+              _row(c, p, doors[i]),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
 
   Widget _row(BuildContext c, P p, HsDoor d) {
     final sub = d.sub;
-    final inner = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 48),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: S.x4, vertical: S.x3),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    d.title,
-                    style: F.head.copyWith(
-                      color: p.ink,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  if (sub != null && sub.isNotEmpty)
-                    Text(sub, style: F.body.copyWith(color: p.ink2)),
-                ],
-              ),
-            ),
-            const SizedBox(width: S.x3),
-            d.trailing ?? Icon(Icons.chevron_right, size: 22, color: p.ink),
-          ],
-        ),
-      ),
-    );
+    final end =
+        d.trailing ??
+        (d.onTap == null
+            ? null
+            : Icon(Icons.chevron_right, size: 22, color: p.ink));
     return Semantics(
       container: true,
       button: d.onTap != null,
-      label: sub == null || sub.isEmpty ? d.title : '${d.title}, $sub',
-      excludeSemantics: true,
       onTap: d.onTap,
-      child: InkWell(key: d.key, onTap: d.onTap, child: inner),
+      child: InkWell(
+        key: d.key,
+        onTap: d.onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: S.x4,
+              vertical: S.x3,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  // Only the words are folded into one label; a trailing control
+                  // keeps its own semantics.
+                  child: Semantics(
+                    label: sub == null || sub.isEmpty
+                        ? d.title
+                        : '${d.title}, $sub',
+                    excludeSemantics: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          d.title,
+                          style: F.head.copyWith(
+                            color: p.ink,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        if (sub != null && sub.isNotEmpty)
+                          Text(sub, style: F.body.copyWith(color: p.ink2)),
+                      ],
+                    ),
+                  ),
+                ),
+                if (end != null) ...[const SizedBox(width: S.x3), end],
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
