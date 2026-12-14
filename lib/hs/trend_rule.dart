@@ -85,6 +85,33 @@ class TrendReading {
   final int? steps;
 }
 
+/// Where [v] sits against [usual]: the one place the margin and the displayed
+/// step are applied, for a 7-night headline and for a single night alike.
+/// [steps] is whole displayed steps outside the band (0 inside).
+({TrendSide side, int steps}) trendVerdictOf(
+  double v,
+  TrendBand usual, {
+  double step = 0,
+}) {
+  final margin = usual.width * kTrendMovedFraction;
+  // Whole displayed steps outside each edge (0 when no step is given).
+  int out(double edge, double x) =>
+      step == 0 ? 1 : trendSteps(edge, step) - trendSteps(x, step);
+  final below = usual.lo - v > margin && out(usual.lo, v) >= 1;
+  final above = v - usual.hi > margin && out(v, usual.hi) >= 1;
+  final side = below
+      ? TrendSide.below
+      : above
+      ? TrendSide.above
+      : TrendSide.inside;
+  final steps = below
+      ? out(usual.lo, v)
+      : above
+      ? out(v, usual.hi)
+      : 0;
+  return (side: side, steps: steps);
+}
+
 /// The reading at slot [i] of [slots]. The headline is slots i-6..i, the usual
 /// is slots i-34..i-7 (the 28 nights before those 7), the previous headline is
 /// the one at i-7.
@@ -97,24 +124,9 @@ TrendReading trendReadingAt(List<double?> slots, int i, {double step = 0}) {
   TrendSide? side;
   int? steps;
   if (head != null && usual != null) {
-    final margin = usual.width * kTrendMovedFraction;
-    // Whole displayed steps outside each edge (0 when no step is given).
-    int out(double edge, double v) =>
-        step == 0 ? 1 : trendSteps(edge, step) - trendSteps(v, step);
-    final below = usual.lo - head > margin && out(usual.lo, head) >= 1;
-    final above = head - usual.hi > margin && out(head, usual.hi) >= 1;
-    side = below
-        ? TrendSide.below
-        : above
-        ? TrendSide.above
-        : TrendSide.inside;
-    if (step != 0) {
-      steps = below
-          ? out(usual.lo, head)
-          : above
-          ? out(head, usual.hi)
-          : 0;
-    }
+    final v = trendVerdictOf(head, usual, step: step);
+    side = v.side;
+    steps = step != 0 ? v.steps : null;
   }
   return TrendReading(
     headline: head,

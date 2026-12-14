@@ -32,6 +32,8 @@ import '../../models/metric.dart';
 import '../profile/devices.dart' show DeviceFilter;
 import '../profile/profile.dart' show ProfileAvatar;
 import '../ui2.dart';
+import '../../hs/sleep_one.dart' show HsSleepPage;
+import '../../hs_flags.dart';
 import 'home_screen.dart';
 import 'investigate.dart';
 import 'metric_detail.dart';
@@ -207,6 +209,77 @@ String _rangeText(ana.StageInterval i) =>
 String _capitalise(String s) =>
     s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
+Map<SleepStage, String> sleepStageTotals(Map<String, dynamic> n,
+    {bool device = false}) {
+  if (device) {
+    final m = (n['stage_min'] as Map?) ?? const {};
+    final reported = vendorStagesReported(n['family'] as String?);
+    String? at(String k) =>
+        reported.contains(k) && m[k] is num ? hm((m[k] as num).toDouble()) : null;
+    return {
+      SleepStage.awake: ?at('wake'),
+      SleepStage.rem: ?at('rem'),
+      SleepStage.light: ?at('light'),
+      SleepStage.deep: ?at('deep'),
+    };
+  }
+  final vendor = n['sleep_source'] == 'vendor_staged';
+  final r = vendor ? null : _ranges(n);
+  String? exact(String k) =>
+      vendor && n[k] is num ? hm((n[k] as num).toDouble()) : null;
+  final awake = n['awake_min'] as num?;
+  return {
+    SleepStage.awake: ?(awake == null ? null : hm(awake)),
+    SleepStage.rem: ?(exact('rem_min') ??
+        (r != null && n['rem_min'] != null ? _rangeText(r.rem) : null)),
+    SleepStage.light: ?(exact('light_min') ?? (r == null ? null : _rangeText(r.light))),
+    SleepStage.deep: ?(exact('deep_min') ?? (r == null ? null : _rangeText(r.deep))),
+  };
+}
+
+/// One drawn stage of a night: the words the Stages card writes for it (a
+/// range, or exact minutes on a device-staged night) and the minutes its bar
+/// stands for (the middle of the range).
+typedef SleepStageRow = ({SleepStage stage, String text, double minutes});
+
+/// Deep, light, REM, awake, as the Stages card has them; a stage the night
+/// published no figure for is left out.
+List<SleepStageRow> sleepStageRows(Map<String, dynamic> n) {
+  final totals = sleepStageTotals(n);
+  final vendor = n['sleep_source'] == 'vendor_staged';
+  final r = vendor ? null : _ranges(n);
+  double? exact(String k) => n[k] is num ? (n[k] as num).toDouble() : null;
+  double? mins(SleepStage s) => switch (s) {
+        SleepStage.awake => exact('awake_min'),
+        SleepStage.rem => vendor ? exact('rem_min') : _mid(r?.rem),
+        SleepStage.light => vendor ? exact('light_min') : _mid(r?.light),
+        SleepStage.deep => vendor ? exact('deep_min') : _mid(r?.deep),
+      };
+  return [
+    for (final s in const [
+      SleepStage.deep,
+      SleepStage.light,
+      SleepStage.rem,
+      SleepStage.awake,
+    ])
+      if (totals[s] case final t?) (stage: s, text: t, minutes: mins(s) ?? 0),
+  ];
+}
+
+double? _mid(ana.StageInterval? i) =>
+    i == null ? null : (i.loSec + i.hiSec) / 120;
+
+/// Why a night the user set the times for still has nothing to show, or null.
+String? sleepUserWindowEmpty(Map<String, dynamic> n, AppLocalizations? l) =>
+    _SleepDetailState._userWindowEmpty(n, l);
+
+/// Why an automatic night has nothing to show, when the derive knows, or null.
+String? sleepAutoNightUnrecorded(Map<String, dynamic> n, AppLocalizations? l) =>
+    _SleepDetailState._autoNightUnrecorded(n, l);
+
+/// The minutes asleep in a day's periods that are not the main sleep.
+int sleepOtherMinutes(Object? periods) => _otherSleepMin(periods);
+
 class SleepData {
   final String? day;
 
@@ -262,7 +335,20 @@ class SleepData {
     this.longestSleepMin,
     this.solMin,
     this.deviceNights = const [],
+    this.tstSeries = const [],
+    this.provisional = false,
+    this.heldOver,
   });
+
+  /// Every stored night's total sleep, dated (what the last-14-nights chart and
+  /// the usual night are read from). Includes the night on screen.
+  final List<ChartPoint> tstSeries;
+
+  /// Today's night is still arriving (its drain has not settled).
+  final bool provisional;
+
+  /// The last scored night, named when today has none of its own yet.
+  final String? heldOver;
 
   bool get hasNight => night['duration_min'] is num;
 
@@ -373,7 +459,15 @@ class SleepData {
         : heldOverNightOf(today) ?? todayDay;
     final latest = pickDay(days, null, prefer);
     final day = pickDay(days, want, prefer);
-    if (day == null) return SleepData(days: days, latestDay: latest);
+    final provisional = provisionalSleepOf(today).value != null;
+    final heldOver = heldOverNightOf(today);
+    if (day == null) {
+      return SleepData(
+          days: days,
+          latestDay: latest,
+          provisional: provisional,
+          heldOver: heldOver);
+    }
 
     final night = await repo.getDaySleepV2(day);
     var deviceNights = const <Map<String, Object?>>[];
@@ -396,7 +490,8 @@ class SleepData {
     // costs three scalar queries and one window query rather than 28 payload
     // decodes.
     final cut = _noonOf(day);
-    final tst = _trailing(await repo.getChart('sleep'), cut);
+    final tstChart = await repo.getChart('sleep');
+    final tst = _trailing(tstChart, cut);
     final deep = _trailing(await repo.getChart('deep'), cut);
     // Stored as whole percent; the night's own `efficiency` is 0…1.
     final eff = _trailing(await repo.getChart('efficiency'), cut);
@@ -434,6 +529,9 @@ class SleepData {
       longestSleepMin: longest,
       solMin: sol,
       deviceNights: deviceNights,
+      tstSeries: pointsOf(tstChart),
+      provisional: provisional,
+      heldOver: heldOver,
     );
   }
 }
@@ -473,8 +571,44 @@ String sleepScrubTempDelta(num v) {
   return v < 0 ? '−$s' : '+$s';
 }
 
-class SleepDetail extends StatefulWidget {
+/// Which screen a [SleepDetail] is. [auto] is the shipped look's simple page
+/// when nothing was handed in, else the full screen below.
+enum SleepView { auto, full, fix }
+
+class SleepDetail extends StatelessWidget {
   final SleepData? data;
+  final String? day;
+  final bool embedded;
+  final List<Widget> footer, todayFooter;
+  final SleepView view;
+
+  const SleepDetail(
+      {super.key,
+      this.data,
+      this.day,
+      this.embedded = false,
+      this.footer = const [],
+      this.todayFooter = const [],
+      this.view = SleepView.auto});
+
+  @override
+  Widget build(BuildContext c) {
+    if (kHsDarkOnly && data == null && view == SleepView.auto) {
+      return HsSleepPage(day: day, embedded: embedded);
+    }
+    return _SleepBody(
+        data: data,
+        day: day,
+        embedded: embedded,
+        footer: footer,
+        todayFooter: todayFooter,
+        view: view);
+  }
+}
+
+class _SleepBody extends StatefulWidget {
+  final SleepData? data;
+  final SleepView view;
 
   /// The night to open. Null means last night — which is what every caller
   /// passed before this existed and what the stepper starts from.
@@ -491,19 +625,19 @@ class SleepDetail extends StatefulWidget {
   /// back to two weeks ago it read as that night's advice.
   final List<Widget> todayFooter;
 
-  const SleepDetail(
-      {super.key,
-      this.data,
+  const _SleepBody(
+      {this.data,
       this.day,
       this.embedded = false,
       this.footer = const [],
-      this.todayFooter = const []});
+      this.todayFooter = const [],
+      this.view = SleepView.full});
 
   @override
-  State<SleepDetail> createState() => _SleepDetailState();
+  State<_SleepBody> createState() => _SleepDetailState();
 }
 
-class _SleepDetailState extends State<SleepDetail> with RevisionReload {
+class _SleepDetailState extends State<_SleepBody> with RevisionReload {
   /// A pushed copy lives for one look. The tab is kept alive by the shell, so
   /// it has to re-read when a sync or a derive lands.
   @override
@@ -515,7 +649,9 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
   /// The pushed screen's scaffold, or the tab's own header and footer.
   Widget _frame(BuildContext c, String title, List<Widget> body,
       {String sub = ''}) {
-    if (!widget.embedded) return detailScaffold(c, title, body, sub: sub);
+    if (!widget.embedded) {
+      return detailScaffold(c, title, [...body, ...widget.footer], sub: sub);
+    }
     final p = P.of(c);
     return RefreshIndicator(
       onRefresh: _load,
@@ -865,6 +1001,18 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
     }
 
     final n = d.night;
+    if (widget.view == SleepView.fix) {
+      // Only the correction card, for the night the simple page was on.
+      final from = clockOfTs(n['onset_ts'] as num?);
+      final to = clockOfTs(n['wake_ts'] as num?);
+      return _frame(c, 'Fix times', [
+        ...dayNavRow(_day ?? d.day, d.days, _goDay),
+        if (from.isNotEmpty && to.isNotEmpty)
+          Text('$from → $to',
+              style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w600)),
+        ...?_windowCard(c, p, d, n),
+      ]);
+    }
     final unusual = _unusual(c, p, d, n);
 
     // The stepper names the night, so the nav bar does not say it twice. With
@@ -1892,32 +2040,8 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
   /// minutes, a device-staged night's exact minutes, or our estimator's range.
   /// Awake is always one figure. A stage with nothing to say is left out.
   Map<SleepStage, String> _stageTotals(Map<String, dynamic> n,
-      {bool device = false}) {
-    if (device) {
-      final m = (n['stage_min'] as Map?) ?? const {};
-      final reported = vendorStagesReported(n['family'] as String?);
-      String? at(String k) =>
-          reported.contains(k) && m[k] is num ? hm((m[k] as num).toDouble()) : null;
-      return {
-        SleepStage.awake: ?at('wake'),
-        SleepStage.rem: ?at('rem'),
-        SleepStage.light: ?at('light'),
-        SleepStage.deep: ?at('deep'),
-      };
-    }
-    final vendor = n['sleep_source'] == 'vendor_staged';
-    final r = vendor ? null : _ranges(n);
-    String? exact(String k) =>
-        vendor && n[k] is num ? hm((n[k] as num).toDouble()) : null;
-    final awake = n['awake_min'] as num?;
-    return {
-      SleepStage.awake: ?(awake == null ? null : hm(awake)),
-      SleepStage.rem: ?(exact('rem_min') ??
-          (r != null && n['rem_min'] != null ? _rangeText(r.rem) : null)),
-      SleepStage.light: ?(exact('light_min') ?? (r == null ? null : _rangeText(r.light))),
-      SleepStage.deep: ?(exact('deep_min') ?? (r == null ? null : _rangeText(r.deep))),
-    };
-  }
+          {bool device = false}) =>
+      sleepStageTotals(n, device: device);
 
   /// One stage of the night: a name and what it came to. The value is one
   /// string — the range for a staged figure, a plain duration for Awake — so
