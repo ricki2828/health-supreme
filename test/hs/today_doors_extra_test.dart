@@ -1,5 +1,7 @@
 // The doors that exist only when they apply: Health Age, wearable readings,
 // and the sleep signal's warning. Synthetic data only.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/collector.dart' show HsDaySource;
@@ -179,6 +181,28 @@ void main() {
     final cells = (page.body! as ListView).childrenDelegate;
     final built = (cells as SliverChildListDelegate).children.single;
     expect((built as WearableCells).date, '2026-11-23');
+  });
+
+  testWidgets('an older wearable answer landing late changes nothing', (
+    t,
+  ) async {
+    final answers = [Completer<String?>(), Completer<String?>()];
+    var calls = 0;
+    await t.pumpWidget(
+      _app(
+        HsTodayDoors(doors: base, wearableProbe: () => answers[calls++].future),
+      ),
+    );
+    await t.pump();
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    expect(calls, 2);
+    answers[1].complete('Test ring');
+    await t.pump();
+    answers[0].complete(null);
+    await t.pump();
+    expect(find.byKey(const ValueKey('hs-door-wearable')), findsOneWidget);
   });
 }
 

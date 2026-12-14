@@ -30,11 +30,9 @@ TextStyle hsMonoLabel(Color color) => TextStyle(
 
 /// The mono label for the live zone screen: 14 sp, so it is never smaller on
 /// a coloured background than the picture asks.
-TextStyle hsZoneLabel(Color color) => hsMonoLabel(color).copyWith(
-  fontSize: 14,
-  fontWeight: FontWeight.w600,
-  letterSpacing: 14 * .1,
-);
+TextStyle hsZoneLabel(Color color) => hsMonoLabel(
+  color,
+).copyWith(fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: 14 * .1);
 
 const double _pad = 14;
 
@@ -246,6 +244,19 @@ class HsTrendChart extends StatelessWidget {
   }
 }
 
+/// The pieces of the line, newest first: from slot, to slot, and whether it is
+/// dashed (a night at either end has no reading). One piece a night, or a week
+/// past 180 days; a week holding a night with no line of its own is a gap, as
+/// it is in the shorter ranges.
+List<(int, int, bool)> hsLineSegments(List<double?> line, List<double?> raw) {
+  final days = line.length, g = days > 180 ? 7 : 1;
+  return [
+    for (var i = days - 1; i - g >= 0; i -= g)
+      if (!line.getRange(i - g, i + 1).any((v) => v == null))
+        (i - g, i, g == 1 && (raw[i] == null || raw[i - 1] == null)),
+  ];
+}
+
 class _TrendPainter extends CustomPainter {
   _TrendPainter({
     required this.raw,
@@ -354,7 +365,6 @@ class _TrendPainter extends CustomPainter {
 
     // The line: one segment a night (a week past 180 days); dashed where the
     // night at either end has no reading.
-    final g = days > 180 ? 7 : 1;
     final solid = Paint()
       ..color = ink
       ..style = PaintingStyle.stroke
@@ -364,11 +374,9 @@ class _TrendPainter extends CustomPainter {
       ..color = ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = compact ? 2.6 : 3.6;
-    for (var i = days - 1; i - g >= 0; i -= g) {
-      final a = line[i - g], b = line[i];
-      if (a == null || b == null) continue;
-      final miss = g == 1 && (raw[i] == null || raw[i - 1] == null);
-      final pa = Offset(x(i - g), y(a)), pb = Offset(x(i), y(b));
+    for (final (from, to, miss) in hsLineSegments(line, raw)) {
+      final pa = Offset(x(from), y(line[from]!));
+      final pb = Offset(x(to), y(line[to]!));
       if (miss) {
         _dashed(canvas, pa, pb, dashed, on: 3, off: 3);
       } else {

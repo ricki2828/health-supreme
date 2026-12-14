@@ -213,4 +213,60 @@ void main() {
       expect(find.text('Not enough nights'), findsNWidgets(5));
     },
   );
+
+  testWidgets('a measure with nothing kept says its new read failed', (
+    t,
+  ) async {
+    await atFixtureDay(() async {
+      final app = AppState.forTesting();
+      addTearDown(app.dispose);
+      var broken = false;
+      t.view.physicalSize = const Size(412, 2600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AppState>.value(value: app),
+            ChangeNotifierProvider<ThemeController>.value(
+              value: ThemeController.seed(
+                AppThemeChoice.light,
+                Brightness.light,
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: buildTheme(Brightness.light),
+            home: Scaffold(
+              body: ListView(
+                children: [
+                  HsTrendsList(
+                    loader: (k) async {
+                      if (broken) throw StateError('read');
+                      return k == 'hrv'
+                          ? const MetricData()
+                          : fixtureData(k, 90);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      final failed = find.textContaining('Couldn’t load');
+      expect(failed, findsNothing);
+      expect(find.text('Below your usual'), findsOneWidget);
+      broken = true;
+      app.insightsRevision.value++;
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      // Only the empty one: the four with nights keep them.
+      expect(failed, findsWidgets);
+      expect(find.textContaining('No nights yet'), findsNothing);
+      expect(find.text('Above your usual'), findsOneWidget);
+    });
+  });
 }

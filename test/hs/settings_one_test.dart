@@ -401,6 +401,37 @@ void main() {
       expect(find.text('0.13.0 (1357)'), findsOneWidget);
     });
 
+    testWidgets('at very large text the version goes under About', (t) async {
+      _phone(t);
+      await t.pumpWidget(
+        _app(
+          Builder(
+            builder: (c) => MediaQuery(
+              data: MediaQuery.of(c)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: const HsSettingsTop(
+                version: '0.13.0 (1357)',
+                band: HsBandInfo(kind: HsBandKind.none),
+                facts: noFacts,
+                tick: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      final version = find.text('0.13.0 (1357)');
+      await t.scrollUntilVisible(
+        version,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(t.takeException(), isNull);
+      expect(
+        t.getTopLeft(version).dy,
+        greaterThanOrEqualTo(t.getBottomLeft(find.text('About')).dy),
+      );
+    });
+
     testWidgets('the sub-lines name only rows that are there', (t) async {
       _phone(t);
       await t.pumpWidget(

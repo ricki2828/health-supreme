@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/today_progress.dart';
@@ -360,6 +361,75 @@ void main() {
       } else {
         expect(view.week.todayText, isNull);
       }
+    }
+  });
+
+  test('an older read with no reading in it does not hide a failed one', () {
+    const fresh = HsProgressSeries(failed: {'hrv'});
+    final kept = fresh.keepingFailed(
+      HsProgressSeries(hrv: List<double?>.filled(40, null)),
+    );
+    expect(kept.failed, {'hrv'});
+  });
+
+  testWidgets('past midnight a past day still reads its own day', (t) async {
+    var now = DateTime(2026, 11, 24, 23, 50);
+    final s = HsProgressSeries(
+      recovery: [for (var i = 0; i < 40; i++) 50.0 + i],
+      hrv: [for (var i = 0; i < 40; i++) 40.0 + i],
+    );
+    var reads = 0;
+    await withClock(Clock(() => now), () async {
+      Widget host(int back) => _host(
+        HsTodayProgressHost(
+          back: back,
+          loader: () async {
+            reads++;
+            if (now.day == 25) throw StateError('read');
+            return s;
+          },
+        ),
+      );
+      double? hrv() => t
+          .widget<HsTodayUsualGrid>(find.byType(HsTodayUsualGrid))
+          .series
+          .hrv
+          .last;
+      await t.pumpWidget(host(1));
+      await t.pump();
+      await t.pump();
+      expect(hrv(), 78); // Monday 23 Nov
+      // The day turns, the new read fails: the same Monday is two days back.
+      now = DateTime(2026, 11, 25, 0, 5);
+      await t.pumpWidget(host(2));
+      await t.pump();
+      await t.pump();
+      expect(reads, greaterThan(1));
+      expect(hrv(), 78);
+      expect(
+        t.widget<HsTodayUsualGrid>(find.byType(HsTodayUsualGrid)).today,
+        DateTime(2026, 11, 23),
+      );
+      await t.pumpWidget(const SizedBox());
+    });
+  });
+
+  testWidgets('at very large text each tile has the whole width', (t) async {
+    t.view.physicalSize = const Size(360 * 2, 3000 * 2);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    for (final (scale, stacked) in [(1.3, false), (2.0, true)]) {
+      await t.pumpWidget(
+        _host(
+          HsTodayUsualGrid(series: goodMorning(), today: today),
+          scale: scale,
+        ),
+      );
+      await t.pump(const Duration(seconds: 1));
+      final recovery = t.getTopLeft(find.text('RECOVERY'));
+      final sleep = t.getTopLeft(find.text('SLEEP'));
+      expect(recovery.dx == sleep.dx, stacked, reason: '$scale');
+      expect(t.takeException(), isNull, reason: '$scale');
     }
   });
 }

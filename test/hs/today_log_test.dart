@@ -985,6 +985,45 @@ void main() {
       await _clearMeds(t);
     });
 
+    testWidgets('options left open over midnight write nothing', (t) async {
+      await _seedMed(t);
+      var now = DateTime(2026, 12, 14, 23, 50);
+      await _pump(t, _Repo(), now: () => now);
+      await _settle(t);
+      await openOptions(t, 'Vitamin D');
+      now = DateTime(2026, 12, 15, 0, 10);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _flush(t);
+      await t.tap(find.text('Skipped on purpose'));
+      await _flush(t);
+      expect(await _doseRows(t), isEmpty);
+      expect(find.textContaining('A new day has started'), findsOneWidget);
+      await _clearMeds(t);
+    });
+
+    testWidgets('after a failed re-read the options follow the row', (t) async {
+      final handle = t.ensureSemantics();
+      await _seedMed(t);
+      await _pump(t, _Repo());
+      await _settle(t);
+      await openOptions(t, 'Vitamin D');
+      await renameTable(t, 'med_def', 'med_def_hidden');
+      try {
+        await t.tap(find.text('Skipped on purpose'));
+        await _flush(t);
+        expect((await _doseRows(t)).single['skipped'], 1);
+        expect(find.bySemanticsLabel('Vitamin D, skipped'), findsOneWidget);
+        await openOptions(t, 'Vitamin D');
+        await t.tap(find.text('Undo skipped'));
+        await _flush(t);
+        expect((await _doseRows(t)).single['skipped'], 0);
+      } finally {
+        await renameTable(t, 'med_def_hidden', 'med_def');
+      }
+      await _clearMeds(t);
+      handle.dispose();
+    });
+
     testWidgets('reminders are re-armed after a write, even if I left', (
       t,
     ) async {

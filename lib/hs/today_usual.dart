@@ -50,16 +50,28 @@ class HsTodayUsualGrid extends StatelessWidget {
       stages: k == HsUsualKey.sleep ? stages : null,
       onTap: onOpen == null ? null : () => onOpen!(k),
     );
-    Widget pair(HsUsualKey a, HsUsualKey b) => IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: tile(a)),
-          const SizedBox(width: S.x3),
-          Expanded(child: tile(b)),
-        ],
-      ),
-    );
+    // Past 1.3 a figure like "10h 45m" is wider than half the screen: one tile
+    // a row then, so no digit is cut off.
+    final wide = MediaQuery.textScalerOf(context).scale(10) > 13.01;
+    Widget pair(HsUsualKey a, HsUsualKey b) => wide
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              tile(a),
+              const SizedBox(height: S.x3),
+              tile(b),
+            ],
+          )
+        : IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: tile(a)),
+                const SizedBox(width: S.x3),
+                Expanded(child: tile(b)),
+              ],
+            ),
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

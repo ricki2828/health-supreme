@@ -80,6 +80,7 @@ class _HsTodayDoorsState extends State<HsTodayDoors>
   }
 
   Future<void> _probe() async {
+    final token = beginRead(#wearable);
     String? name;
     try {
       final probe = widget.wearableProbe;
@@ -93,7 +94,10 @@ class _HsTodayDoorsState extends State<HsTodayDoors>
       // A read that fails says nothing about the wearable: keep the door.
       return;
     }
-    if (mounted && name != _wearable) setState(() => _wearable = name);
+    // An older answer landing late must not undo a newer one.
+    if (stillNewest(#wearable, token) && name != _wearable) {
+      setState(() => _wearable = name);
+    }
   }
 
   void _page(String title, Widget body) => Navigator.of(context).push(

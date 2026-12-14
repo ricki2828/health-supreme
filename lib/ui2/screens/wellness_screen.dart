@@ -733,7 +733,9 @@ class _WellnessScreenState extends State<WellnessScreen>
   }) async {
     final k = _doseKey(s);
     if (_busy.contains(k)) return;
-    if (_dayMoved(_medsDate)) return;
+    // The dose's own day, not the page's: an options sheet left open over
+    // midnight still holds yesterday's dose.
+    if (_dayMoved(s.date)) return;
     final app = context.read<AppState>();
     final messenger = ScaffoldMessenger.maybeOf(context);
     setState(() {
@@ -1781,7 +1783,8 @@ class _WellnessScreenState extends State<WellnessScreen>
   /// difference or correct it afterwards.
   Future<void> _skipDose(MedSlot s) async {
     if (_hs) {
-      final skipNow = s.state != DoseState.skipped;
+      // What the row shows, which after a failed re-read is not [s.state].
+      final skipNow = _doseState(s) != DoseState.skipped;
       await _writeDoseHs(
         s,
         taken: false,
@@ -1805,7 +1808,8 @@ class _WellnessScreenState extends State<WellnessScreen>
   Future<void> _medActions(BuildContext c, MedSlot s) async {
     final p = P.of(c);
     final l = AppLocalizations.of(c);
-    final skipped = s.state == DoseState.skipped;
+    final skipped =
+        (_hs ? _doseState(s) : s.state) == DoseState.skipped;
     await showModalBottomSheet<void>(
       context: c,
       backgroundColor: p.card,

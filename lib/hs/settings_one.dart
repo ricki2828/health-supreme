@@ -405,11 +405,13 @@ class HsSettingsTop extends StatelessWidget {
                       HsDoor(
                         key: const Key('hs-settings-about'),
                         title: 'About',
-                        sub: null,
+                        // Under the title at large text, where it would push
+                        // the word off the row.
+                        sub: bigText(c) && version.isNotEmpty ? version : null,
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (version.isNotEmpty)
+                            if (version.isNotEmpty && !bigText(c))
                               Text(
                                 version,
                                 style: F.body.copyWith(color: p.ink2),

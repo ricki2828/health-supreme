@@ -3,6 +3,8 @@
 // below does).
 library;
 
+import 'dart:math' as math;
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:supreme_visuals/supreme_visuals.dart';
@@ -439,8 +441,15 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
   Widget build(BuildContext context) {
     // The tiles read the whole history up to the day shown, as the trend page
     // does; only Progress (and the score) read its newest 40 days.
-    final s = _s?.endingBack(widget.back);
-    final dayNow = widget.today ?? _readAt;
+    // [widget.back] counts from today, the lists end on the day of the read:
+    // past midnight those differ until a new read lands.
+    final late = widget.series != null || widget.today != null
+        ? 0
+        : math.max(0, calendarDaysBetween(_readAt, clock.now()));
+    final s = _s?.padded(late).endingBack(widget.back);
+    final dayNow =
+        widget.today ??
+        DateTime(_readAt.year, _readAt.month, _readAt.day + late);
     final today = widget.back == 0
         ? dayNow
         : DateTime(dayNow.year, dayNow.month, dayNow.day - widget.back);

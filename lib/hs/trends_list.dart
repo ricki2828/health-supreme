@@ -120,7 +120,9 @@ class _HsTrendsListState extends State<HsTrendsList>
     // measure: one bad re-read must not wipe a good row.
     for (final k in failed.toList()) {
       final old = _data[k];
-      if (old != null) {
+      // An empty one is not worth keeping: "No nights yet" would stand where
+      // the read failed, with no way to try again.
+      if (old != null && old.series.isNotEmpty) {
         got[k] = old;
         failed.remove(k);
       }

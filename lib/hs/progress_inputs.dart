@@ -55,18 +55,7 @@ class HsProgressSeries {
     int daysPassed = 0,
   }) {
     if (older == null || failed.isEmpty) return this;
-    List<double?> pad(List<double?> v) => daysPassed <= 0 || v.isEmpty
-        ? v
-        : [...v, ...List<double?>.filled(daysPassed, null)];
-    final old = HsProgressSeries(
-      recovery: pad(older.recovery),
-      strain: pad(older.strain),
-      rhr: pad(older.rhr),
-      hrv: pad(older.hrv),
-      sleepMin: pad(older.sleepMin),
-      rhrBand: older.rhrBand,
-      hrvBand: older.hrvBand,
-    );
+    final old = older.padded(daysPassed);
     bool keep(String k) => failed.contains(k);
     List<double?> olderOf(String k) => switch (k) {
       'readiness' => old.recovery,
@@ -86,8 +75,26 @@ class HsProgressSeries {
       // Still failed only where there is nothing older to show.
       failed: {
         for (final k in failed)
-          if (olderOf(k).isEmpty) k,
+          if (olderOf(k).every((v) => v == null)) k,
       },
+    );
+  }
+
+  /// This read seen [days] calendar days later: one empty slot for each, so
+  /// the lists end on the later day.
+  HsProgressSeries padded(int days) {
+    if (days <= 0) return this;
+    List<double?> pad(List<double?> v) =>
+        v.isEmpty ? v : [...v, ...List<double?>.filled(days, null)];
+    return HsProgressSeries(
+      recovery: pad(recovery),
+      strain: pad(strain),
+      rhr: pad(rhr),
+      hrv: pad(hrv),
+      sleepMin: pad(sleepMin),
+      rhrBand: rhrBand,
+      hrvBand: hrvBand,
+      failed: failed,
     );
   }
 

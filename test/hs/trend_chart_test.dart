@@ -299,4 +299,24 @@ void main() {
     expect(ratio(p.ink3, p.card2), greaterThanOrEqualTo(4.5));
     h.dispose();
   });
+
+  test('a year keeps the gap a month shows', () {
+    final year = List<double?>.filled(365, 50);
+    expect(hsLineSegments(year, year), hasLength(52));
+    // Three nights in the middle of one week, its two ends present.
+    final gap = [...year];
+    for (final i in [359, 360, 361]) {
+      gap[i] = null;
+    }
+    expect(gap[364], isNotNull);
+    expect(gap[357], isNotNull);
+    final drawn = hsLineSegments(gap, gap);
+    expect(drawn, hasLength(51));
+    expect(drawn.any((s) => s.$1 == 357), isFalse);
+    // Short ranges: a night without a reading is dashed, not left out.
+    final raw = List<double?>.filled(30, 50)..[10] = null;
+    final short = hsLineSegments(List<double?>.filled(30, 50), raw);
+    expect(short, hasLength(29));
+    expect(short.where((s) => s.$3), hasLength(2));
+  });
 }
