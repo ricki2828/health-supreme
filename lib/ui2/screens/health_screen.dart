@@ -11,6 +11,7 @@ import '../../l10n/display_text.dart';
 // measured, and Labs is what a laboratory measured — the only numbers in this
 // app that are absolute.
 
+import 'package:clock/clock.dart' as pc;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
@@ -27,7 +28,9 @@ import '../../models/metric.dart';
 import '../../models/payloads.dart' show todayHeadlineOf;
 import '../../state/app_state.dart';
 import '../../hs_flags.dart' show kHsDarkOnly;
-import '../../hs/trend_page.dart' show hsMetricScreen;
+import '../../hs/health_one.dart';
+import '../../hs/simple_parts.dart' show HsHeading;
+import '../../hs/trend_page.dart' show HsTrendLoader, hsMetricScreen;
 import '../../hs/trends_list.dart' show HsTrendsList;
 import '../profile/profile.dart' show ProfileAvatar;
 import '../profile/wearable_numbers.dart'
@@ -362,11 +365,22 @@ class _CatRow {
   /// Only an import writes this series, so with no history the row is left
   /// out entirely instead of being listed as not measured yet.
   final bool importOnly;
-  const _CatRow(this.key, this.series, this.blurb, {this.importOnly = false});
+
+  /// Listed on the one Health page only. The upstream Explore tab keeps the
+  /// list it always had.
+  final bool hsOnly;
+  const _CatRow(this.key, this.series, this.blurb,
+      {this.importOnly = false, this.hsOnly = false});
 
   bool shown(Map<String, int> counts) =>
-      !importOnly || (counts[series] ?? 0) > 0;
+      (!hsOnly || kHsDarkOnly) && (!importOnly || (counts[series] ?? 0) > 0);
+
+  /// The daytime heart-rate range is read from the day's readings, not stored
+  /// as a series, so its row is looked up on the readings page.
+  bool get isDayRange => key == _kHrRange;
 }
+
+const _kHrRange = 'hr_range';
 
 class _Cat {
   final String title;
@@ -391,6 +405,10 @@ class _Cat {
 ///   as this one; adding a second is navigation debt.
 const _catalogue = <_Cat>[
   _Cat('Heart & rhythm', [
+    _CatRow(_kHrRange, 'hr_day', 'Lowest and highest of the day, awake and asleep',
+        hsOnly: true),
+    _CatRow('stress', 'stress', 'A 0–100 score from how tightly resting beats cluster',
+        hsOnly: true),
     _CatRow('resting_hr', 'rhr', 'The lowest sustained rate of the night'),
     _CatRow('hrv', 'rmssd', 'RMSSD of beat-to-beat intervals during sleep'),
     _CatRow('hrv_cv', 'hrv_cv',
@@ -476,6 +494,15 @@ class ExploreData {
   final Map<String, int> counts;
   const ExploreData({this.counts = const {}});
 
+  /// How many measures the All measures page covers. The day's heart-rate range
+  /// counts whether or not the day on screen has one, so the number does not
+  /// change as the days are stepped through.
+  int get measureCount => [
+        for (final f in _catalogue)
+          for (final r in f.rows)
+            if (r.shown(counts)) r,
+      ].length;
+
   static Future<ExploreData> load() async => ExploreData(
         counts: await LocalDb.metricSeriesCounts([
           for (final f in _catalogue)
@@ -484,6 +511,9 @@ class ExploreData {
       );
 }
 
+/// The three pages of Health in the Health Supreme build.
+enum HsHealthPage { home, measures, labs }
+
 class HealthScreen extends StatefulWidget {
   final HealthData? data;
   final VitalsData? vitals;
@@ -491,7 +521,21 @@ class HealthScreen extends StatefulWidget {
   final ExploreData? explore;
 
   /// Which sub-tab to open on. Goldens use it; production always starts at 0.
+  /// In the Health Supreme build there are no sub-tabs: 0 and 2 are the Health
+  /// page, 1 and 3 are All measures, 4 is Lab results.
   final int tab;
+
+  /// Health Supreme build: the page to show, instead of [tab].
+  final HsHealthPage? page;
+
+  /// A page pushed from the Health page: its own title bar and a back button.
+  final bool pushed;
+
+  /// The five trend measures, for tests and goldens (see [HsTrendsList]).
+  final Map<String, MetricData>? trends;
+
+  /// How the five measures are read, for tests (see [HsTrendsList]).
+  final HsTrendLoader? trendLoader;
 
   /// The wall clock, injected only by tests. The illness watch ages by the
   /// calendar, so a test of "a day later" needs to move it.
@@ -504,13 +548,18 @@ class HealthScreen extends StatefulWidget {
       this.labs,
       this.explore,
       this.tab = 0,
+      this.page,
+      this.pushed = false,
+      this.trends,
+      this.trendLoader,
       this.now});
 
   @override
   State<HealthScreen> createState() => _HealthScreenState();
 }
 
-class _HealthScreenState extends State<HealthScreen> with RevisionReload {
+class _HealthScreenState extends State<HealthScreen>
+    with RevisionReload, WidgetsBindingObserver {
   // EXPLORE SITS SECOND, not last. Five chips do not fit a 390 pt frame at 1×:
   // the fifth is clipped by the edge, and a half-visible chip is exactly the
   // discoverability failure this tab exists to fix. Labs takes the clip instead
@@ -531,14 +580,27 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
   ExploreData? _e;
   bool _loading = true;
 
+  /// The day read failed and there is nothing from an earlier read to show.
+  bool _dFailed = false;
+
+  /// The calendar day the page was last read on: the gap card is about a
+  /// night, so a new day reads it again (resume, or open across midnight).
+  String _readOn = _dayKey();
+
+  /// The day [_d] was last read on.
+  String? _dOn;
+  static String _dayKey() => pc.clock.now().toString().substring(0, 10);
+
   @override
   void initState() {
     super.initState();
+    if (kHsDarkOnly) WidgetsBinding.instance.addObserver(this);
     _d = widget.data;
     _v = widget.vitals;
     _vDays = widget.vitals?.days;
     _l = widget.labs;
     _e = widget.explore;
+    if (kHsDarkOnly) _hsLoad();
     if (widget.data != null) {
       _loading = false;
       return;
@@ -562,6 +624,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
   /// is the ordinary state of the first load after an import. See [hasRead].
   @override
   void reload() {
+    _readOn = _dayKey();
     _load();
     if (hasRead(#vitals)) _loadVitals(force: true);
     if (hasRead(#labs)) {
@@ -569,9 +632,24 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
       _loadLabs();
     }
     if (hasRead(#explore)) {
-      _e = null;
-      _loadExplore();
+      // The one page keeps the number it has until the new one lands.
+      if (!kHsDarkOnly) _e = null;
+      _loadExplore(force: true);
     }
+  }
+
+  @override
+  void dispose() {
+    if (kHsDarkOnly) WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Back from the background on another day: read the night again.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    if (widget.data != null || _dayKey() == _readOn) return;
+    reload();
   }
 
   Future<void> _load() async {
@@ -581,11 +659,23 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
       return;
     }
     final t = beginRead(#day);
+    // Taken before the read: one that straddles midnight belongs to the old day.
+    final on = _dayKey();
     try {
       final d = await HealthData.load(repo);
-      if (stillNewest(#day, t)) setState(() => (_d = d, _loading = false));
+      if (stillNewest(#day, t)) {
+        _dOn = on;
+        setState(() => (_d = d, _loading = false, _dFailed = false));
+      }
     } catch (_) {
-      if (stillNewest(#day, t)) setState(() => _loading = false);
+      if (stillNewest(#day, t)) {
+        setState(() {
+          _loading = false;
+          // Read on an earlier day, its "last night" is another night by now.
+          if (kHsDarkOnly && _dOn != _dayKey()) _d = null;
+          _dFailed = _d == null;
+        });
+      }
     }
   }
 
@@ -659,8 +749,8 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     );
   }
 
-  Future<void> _loadExplore() async {
-    if (_e != null) return;
+  Future<void> _loadExplore({bool force = false}) async {
+    if (_e != null && !force) return;
     final t = beginRead(#explore);
     try {
       final e = await ExploreData.load();
@@ -682,6 +772,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
 
   @override
   Widget build(BuildContext c) {
+    if (kHsDarkOnly) return _hsBuild(c);
     final d = _d ?? const HealthData();
     final l = AppLocalizations.of(c);
     return ListView(padding: pad, children: [
@@ -887,59 +978,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
                 : (l?.healthWhyNoReadingLastNight ??
                     'No reading from last night.')));
 
-    final illness = d.today['illness'];
-    final state = illness is Map ? illness['state']?.toString() : null;
-    // The CUSUM watch runs on NOCTURNAL RESTING HEART RATE ALONE. The copy here
-    // used to name skin temperature as a second firing signal; the detector has
-    // never been given a temperature series. `z` is its own standardised
-    // deviation, so the sentence can say how far out the night sat.
-    final illnessZ = illness is Map ? (illness['z'] as num?) : null;
-    // The payload carries the night it is about. It is one entry per DERIVED
-    // day, so after a gap "Last night" named a night the user did not wear the
-    // band for.
-    final illnessDay = illness is Map ? illness['date']?.toString() : null;
-    final illnessBehind = _behind(illnessDay, widget.now);
-
-    // Hoisted out of the tree so the section that now wraps it does not push
-    // its copy two levels deeper. The card itself is untouched.
-    // Same freshness rule as the push and Home: only today's or yesterday's
-    // night, judged by the WALL CLOCK at build time — a payload loaded
-    // yesterday and rebuilt today with no new sync has aged a day all the same.
-    final illnessCard = state == null ||
-            state == 'green' ||
-            illnessDay == null ||
-            !isRecentFindingDate(illnessDay, today: todayLabel(widget.now))
-        ? null
-        : Observation(
-            state == 'red'
-                ? (l?.healthIllnessRedTitle ??
-                    'Recent nights add up to a raised resting heart rate')
-                : (illnessBehind == null || illnessBehind <= 0
-                    ? (l?.healthIllnessLastNightTitle ??
-                        'Last night sat outside your normal range')
-                      : (l?.healthIllnessDayTitle(prettyDay(illnessDay, l)) ??
-                            '${prettyDay(illnessDay, l)} sat outside your normal range')),
-            // The RUN is what is above baseline — the accumulator only clears
-            // after two nights back under. The stored z is the LATEST night's
-            // own deviation and can be negative while the run is still up,
-            // which read as "tracking above your own baseline, 1.3 deviations
-            // below it".
-            illnessZ == null
-                ? (l?.healthIllnessBodyNoZ ??
-                    'Your resting heart rate has run above your usual over recent nights. This tracks one signal, so it shows a pattern, not a cause.')
-                : (l?.healthIllnessBodyWithZ(
-                        illnessZ.abs().toStringAsFixed(1),
-                        illnessZ >= 0
-                            ? (l.healthDirectionAbove)
-                            : (l.healthDirectionBelow)) ??
-                    'Recent nights together put your resting heart rate above '
-                        'your usual. On its own, that night was '
-                        '${illnessZ.abs().toStringAsFixed(1)}× your normal '
-                        'night-to-night swing ${illnessZ >= 0 ? 'above' : 'below'} '
-                        'it. A pattern, not a cause.'),
-            advice: l?.healthIllnessAdvice ??
-                'Worth noting if it continues past a couple of days.',
-          );
+    final illnessCard = _illnessCard(c, d);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // WHOOP MG only: the ECG door appears once the paired band has
@@ -975,32 +1014,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
       // and reason. Nothing on a WHOOP-only install, nor when handed data.
       if (widget.data == null) const WearableCells(kHealthWearableRows),
 
-      // OBSERVATIONS — the illness watch, wrapped, plus a door to the other
-      // three detectors.
-      //
-      // The illness card is unchanged and stays first: it is the one finding
-      // with copy specific enough to be worth a card of its own. What it gains
-      // is a title over it and a way through to the anomaly, skin temperature
-      // and resting-HR findings, which fired for months and reached no screen
-      // at all. NOT a feed — see findings_log.dart. Nothing here is unread,
-      // badged or dismissible, and it does not appear on Home.
-      if (illnessCard != null || d.findings.isNotEmpty) ...[
-        const SizedBox(height: S.x4),
-        Section(
-          l?.healthObservationsTitle ?? 'Observations',
-          illnessCard ??
-              // No live illness, but the log is not empty: the newest entry in
-              // place and the rest one tap away. ONE row — a wall of findings
-              // on the tab you land on is the feed this is not.
-              Surface(
-                onTap: () => go(c, FindingsLog(d.findings)),
-                child: FindingRow(d.findings.first),
-              ),
-          action: d.findings.isEmpty ? null : (l?.healthSeeAll ?? 'See all'),
-          onAction:
-              d.findings.isEmpty ? null : () => go(c, FindingsLog(d.findings)),
-        ),
-      ],
+      ..._observations(c, d, illnessCard),
 
       // Naps moved to the Sleep tab, beside the night (the Naps door there).
 
@@ -1062,6 +1076,439 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
       // repeatedly, the thing to build is still not a verdict on the person.
     ]);
   }
+
+  /// The illness watch as a card, or null when it has nothing to say today.
+  /// One copy of the rule for the sub-tab Overview and the one Health page.
+  Observation? _illnessCard(BuildContext c, HealthData d) {
+    final l = AppLocalizations.of(c);
+    final illness = d.today['illness'];
+    final state = illness is Map ? illness['state']?.toString() : null;
+    // The CUSUM watch runs on NOCTURNAL RESTING HEART RATE ALONE. The copy here
+    // used to name skin temperature as a second firing signal; the detector has
+    // never been given a temperature series. `z` is its own standardised
+    // deviation, so the sentence can say how far out the night sat.
+    final illnessZ = illness is Map ? (illness['z'] as num?) : null;
+    // The payload carries the night it is about. It is one entry per DERIVED
+    // day, so after a gap "Last night" named a night the user did not wear the
+    // band for.
+    final illnessDay = illness is Map ? illness['date']?.toString() : null;
+    final illnessBehind = _behind(illnessDay, widget.now);
+
+    // Hoisted out of the tree so the section that now wraps it does not push
+    // its copy two levels deeper. The card itself is untouched.
+    // Same freshness rule as the push and Home: only today's or yesterday's
+    // night, judged by the WALL CLOCK at build time — a payload loaded
+    // yesterday and rebuilt today with no new sync has aged a day all the same.
+    final illnessCard = state == null ||
+            state == 'green' ||
+            illnessDay == null ||
+            !isRecentFindingDate(illnessDay, today: todayLabel(widget.now))
+        ? null
+        : Observation(
+            state == 'red'
+                ? (l?.healthIllnessRedTitle ??
+                    'Recent nights add up to a raised resting heart rate')
+                : (illnessBehind == null || illnessBehind <= 0
+                    ? (l?.healthIllnessLastNightTitle ??
+                        'Last night sat outside your normal range')
+                      : (l?.healthIllnessDayTitle(prettyDay(illnessDay, l)) ??
+                            '${prettyDay(illnessDay, l)} sat outside your normal range')),
+            // The RUN is what is above baseline — the accumulator only clears
+            // after two nights back under. The stored z is the LATEST night's
+            // own deviation and can be negative while the run is still up,
+            // which read as "tracking above your own baseline, 1.3 deviations
+            // below it".
+            illnessZ == null
+                ? (l?.healthIllnessBodyNoZ ??
+                    'Your resting heart rate has run above your usual over recent nights. This tracks one signal, so it shows a pattern, not a cause.')
+                : (l?.healthIllnessBodyWithZ(
+                        illnessZ.abs().toStringAsFixed(1),
+                        illnessZ >= 0
+                            ? (l.healthDirectionAbove)
+                            : (l.healthDirectionBelow)) ??
+                    'Recent nights together put your resting heart rate above '
+                        'your usual. On its own, that night was '
+                        '${illnessZ.abs().toStringAsFixed(1)}× your normal '
+                        'night-to-night swing ${illnessZ >= 0 ? 'above' : 'below'} '
+                        'it. A pattern, not a cause.'),
+            advice: l?.healthIllnessAdvice ??
+                'Worth noting if it continues past a couple of days.',
+          );
+    return illnessCard;
+  }
+
+  /// The observations section: the illness card, or the newest finding, with
+  /// the door to the whole log.
+  List<Widget> _observations(BuildContext c, HealthData d, Widget? illnessCard) {
+    final l = AppLocalizations.of(c);
+    return [
+      // OBSERVATIONS — the illness watch, wrapped, plus a door to the other
+      // three detectors.
+      //
+      // The illness card is unchanged and stays first: it is the one finding
+      // with copy specific enough to be worth a card of its own. What it gains
+      // is a title over it and a way through to the anomaly, skin temperature
+      // and resting-HR findings, which fired for months and reached no screen
+      // at all. NOT a feed — see findings_log.dart. Nothing here is unread,
+      // badged or dismissible, and it does not appear on Home.
+      if (illnessCard != null || d.findings.isNotEmpty) ...[
+        const SizedBox(height: S.x4),
+        Section(
+          l?.healthObservationsTitle ?? 'Observations',
+          illnessCard ??
+              // No live illness, but the log is not empty: the newest entry in
+              // place and the rest one tap away. ONE row — a wall of findings
+              // on the tab you land on is the feed this is not.
+              Surface(
+                onTap: () => go(c, FindingsLog(d.findings)),
+                child: FindingRow(d.findings.first),
+              ),
+          action: d.findings.isEmpty ? null : (l?.healthSeeAll ?? 'See all'),
+          onAction:
+              d.findings.isEmpty ? null : () => go(c, FindingsLog(d.findings)),
+        ),
+      ],
+    ];
+  }
+
+  // ─────────────── HEALTH SUPREME: ONE PAGE ───────────────
+  //
+  // No sub-tab bar. Health is the five trend rows, the things that need
+  // attention when they do, and two short door lists. All measures and Lab
+  // results are pages of their own, built from the same loads as the sub-tabs
+  // they replace (_loadExplore, _loadVitals, _loadLabs, `_labs`, `_vitals`).
+
+  HsHealthPage get _page =>
+      widget.page ??
+      switch (widget.tab) {
+        1 || 3 => HsHealthPage.measures,
+        4 => HsHealthPage.labs,
+        _ => HsHealthPage.home,
+      };
+
+  /// What the page in front of the person needs, read once it is on screen.
+  /// Handed its data (golden, test) there is nothing behind it to read.
+  void _hsLoad() {
+    if (widget.data != null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      switch (_page) {
+        case HsHealthPage.home:
+          // Only for the count on the All measures door.
+          _loadExplore();
+        case HsHealthPage.measures:
+          _loadExplore();
+          _loadVitals();
+        case HsHealthPage.labs:
+          _loadLabs();
+      }
+    });
+  }
+
+  String _hsTitle(HsHealthPage page, AppLocalizations? l) => switch (page) {
+        HsHealthPage.home => l?.healthTitle ?? 'Health',
+        HsHealthPage.measures => _e == null
+            ? 'All measures'
+            : 'All ${_e!.measureCount} measures',
+        HsHealthPage.labs => 'Lab results',
+      };
+
+  Widget _hsBuild(BuildContext c) {
+    final d = _d ?? const HealthData();
+    final l = AppLocalizations.of(c);
+    final page = _page;
+    // Only All measures is built from the day's read; the rows, the doors and
+    // Lab results do not wait for it.
+    final Widget body = _loading && _d == null && page == HsHealthPage.measures
+        ? const Padding(
+            padding: EdgeInsets.only(top: S.x8),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        : switch (page) {
+            HsHealthPage.home => _hsHome(c, d),
+            HsHealthPage.measures => _hsMeasures(c, d),
+            HsHealthPage.labs => _labs(c),
+          };
+    if (widget.pushed) {
+      return detailScaffold(
+          c, _hsTitle(page, l), [const SizedBox(height: S.x2), body]);
+    }
+    return ListView(padding: pad, children: [
+      ScreenTitle(l?.healthTitle ?? 'Health',
+          trailing: const ProfileAvatar(accent: C.domHealth)),
+      body,
+      if (page == HsHealthPage.home) ...[
+        const SizedBox(height: S.x4),
+        const HelpEntry(topic: GuideTopic.health),
+      ],
+    ]);
+  }
+
+  /// A page of Health on top of this one. Hands on what a test or golden gave
+  /// this screen, so the page behind a door reads the same data.
+  void _hsOpen(BuildContext c, HsHealthPage page) => go(
+        c,
+        HealthScreen(
+          page: page,
+          pushed: true,
+          data: widget.data,
+          vitals: widget.vitals,
+          labs: widget.labs,
+          explore: widget.explore,
+          now: widget.now,
+        ),
+      );
+
+  Widget _hsHome(BuildContext c, HealthData d) {
+    final p = P.of(c);
+    final l = AppLocalizations.of(c);
+    final night = heldOverNightOf(d.today);
+    final gap = _hsGap(c, d);
+    if (widget.data == null && _dayKey() != _readOn) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _dayKey() != _readOn) reload();
+      });
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // Only when present, in this order: the ECG door (WHOOP MG), where
+      // today's recovery stands, a held-over night, a reason a number is
+      // missing, the illness watch and the findings.
+      if (pairedIsMaverickOf(c)) ...[
+        const EcgEntryCard(),
+        const SizedBox(height: S.x3),
+      ],
+      if (recoveryStateLine(todayHeadlineOf(d.today), l) case final note?) ...[
+        Text('${l?.homeRingRecovery ?? 'Recovery'} · $note',
+            style: F.cap.copyWith(color: p.ink2)),
+        const SizedBox(height: S.x2),
+      ],
+      if (night != null) ...[
+        Text('Showing the night of ${prettyDay(night, l)}',
+            style: F.cap.copyWith(color: p.ink2)),
+        const SizedBox(height: S.x2),
+      ],
+      if (gap != null) ...[gap, const SizedBox(height: S.x3)],
+      ..._observations(c, d, _illnessCard(c, d)),
+      const SizedBox(height: S.x3),
+      HsTrendsList(rows: true, data: widget.trends, loader: widget.trendLoader),
+      HsHealthDoors(
+        measureCount: _e?.measureCount,
+        logSub: _cycleTrackingOn(c)
+            ? (l?.healthWellbeingAllSubCycle ??
+                'Breathing, mood, the journal, habits, medication and cycle')
+            : (l?.healthWellbeingAllSub ??
+                'Breathing, mood, the journal, habits and medication'),
+        onLog: () => go(c, const WellnessScreen(initialTab: 0)),
+        onLabs: () => _hsOpen(c, HsHealthPage.labs),
+        onMeasures: () => _hsOpen(c, HsHealthPage.measures),
+        onAdvanced: () => go(c, const AdvancedScreen()),
+        onReport: () => _shareReport(c),
+      ),
+    ]);
+  }
+
+  Widget _dayFailed(BuildContext c, String title) => StatusCard(
+        title,
+        'The stored rows failed to load. Nothing was deleted.',
+        fix: AppLocalizations.of(c)?.healthTryAgain ?? 'Try again',
+        icon: LucideIcons.databaseZap,
+        onFix: () {
+          // Loading again, so nothing is drawn from a day that is not there.
+          setState(() => (_dFailed = false, _loading = true));
+          _load();
+        },
+      );
+
+  /// What to say about last night, when something is wrong with it. One card,
+  /// and only the cases the payload can back:
+  ///  * the day could not be read: say so, with a retry (while it is still
+  ///    loading, or when it simply has not been read, say nothing);
+  ///  * the night is still being scored, or has not arrived: say that, not that
+  ///    there was no sleep;
+  ///  * the night is settled ('ready') and a measure on this page is empty: the
+  ///    reason that measure gave.
+  Widget? _hsGap(BuildContext c, HealthData d) {
+    final l = AppLocalizations.of(c);
+    if (_d == null) {
+      if (!_dFailed) return null;
+      return _dayFailed(c, 'Couldn’t load last night');
+    }
+    final noScored = d.sleepMin.isEmpty;
+    final held = heldOverNightOf(d.today);
+    final when = held == null ? 'last night' : prettyDay(held, l);
+    final cases = <(Metric, String, String)>[
+      (
+        d.sleepMin,
+        l?.healthRowSleep ?? 'Sleep',
+        l?.healthWhySleepNotLongEnough ??
+            'No sleep period long enough to score was recorded.',
+      ),
+      (
+        d.daily('resting_hr'),
+        l?.healthRowRestingHr ?? 'Resting heart rate',
+        noScored
+            ? (l?.healthWhyReadFromSleep ??
+                'Read from sleep, and no night was scored.')
+            : '',
+      ),
+      (
+        d.hrv,
+        l?.healthRowHrv ?? 'HRV',
+        noScored
+            ? (l?.healthWhyReadOnlyFromSleep ??
+                'Read only from sleep, and no night was scored.')
+            : '',
+      ),
+      (
+        d.resp,
+        l?.healthRowRespRate ?? 'Respiratory rate',
+        d.resp.note?.isNotEmpty == true
+            ? d.resp.note!
+            : (noScored
+                ? (l?.healthWhyReadOnlyFromSleep ??
+                    'Read only from sleep, and no night was scored.')
+                : (l?.healthWhyNoReadingLastNight ??
+                    'No reading from last night.')),
+      ),
+    ];
+    for (final (m, name, why) in cases) {
+      if (!m.isEmpty) continue;
+      // The payload's own word for the night. A synthetic payload with no
+      // status reads as settled, as todayHeadlineOf does.
+      final st = d.today['status'];
+      final state = st is Map ? st['overnight_state']?.toString() : null;
+      if (state != null && state != 'ready') {
+        return StatusCard(
+          state == 'building'
+              ? 'Last night is still being worked out'
+              : 'Nothing from last night has arrived yet',
+          state == 'building'
+              ? 'It shows here once it is done. There is nothing to do.'
+              : 'Sync your device and it will appear.',
+          fix: state == 'building' || syncOf(c) == null
+              ? ''
+              : (l?.healthSyncTheBand ?? 'Sync your device'),
+          icon: LucideIcons.moon,
+          onFix: state == 'building' ? null : syncOf(c),
+        );
+      }
+      final s = StatusCard.forMetric(
+          'No ${name == name.toUpperCase() ? name : name.toLowerCase()} for $when',
+          m,
+          why: why,
+          gap: d.nightGap);
+      if (s != null) return s;
+    }
+    return null;
+  }
+
+  /// All measures: the catalogue (with stress and the daytime heart-rate
+  /// range), the 30-day consistency, the day's readings and the device's own
+  /// cells. Everything the Explore, Vitals and Trends sub-tabs held.
+  Widget _hsMeasures(BuildContext c, HealthData d) {
+    final l = AppLocalizations.of(c);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _explore(c),
+      HsHeading(l?.healthConsistencyTitle ?? 'Consistency'),
+      // A failed read is not "0 of 30 days".
+      if (_d == null && _dFailed)
+        _dayFailed(c, 'Couldn’t load the last 30 days')
+      else
+        Surface(
+          child: Consistency(
+            d.daysWithData.clamp(0, 30),
+            30,
+            l?.healthDaysWithRecord ?? 'Days with a score in the last 30 days',
+            C.domHealth,
+          ),
+        ),
+      const HsHeading('Readings by day'),
+      _vitals(c, d),
+      if (widget.data == null) ...[
+        const SizedBox(height: S.x4),
+        // The day the readings above are for, also when they fell back to an
+        // earlier one because today has none yet; null is today.
+        WearableCells(
+          kHealthWearableRows,
+          date: switch (_vDay ?? _v?.day) {
+            final String day => homeSwitcherDay(day),
+            _ => null,
+          },
+        ),
+      ],
+    ]);
+  }
+
+  /// A catalogue row has history, or (the day range) has readings.
+  bool _haveRow(_CatRow r, Map<String, int> counts) =>
+      r.isDayRange ? _hrRange() != null : (counts[r.series] ?? 0) > 0;
+
+  /// The daytime heart-rate range is a reading of one day, not a stored
+  /// measure: it is listed only when that day has one.
+  bool _shownRow(_CatRow r, Map<String, int> counts) =>
+      r.shown(counts) && (!r.isDayRange || _hrRange() != null);
+
+  /// Why the day range is not listed, in words for that case. Nothing while
+  /// the day is still loading.
+  String? _hrRangeNote() {
+    if (_hrRange() != null) return null;
+    if (_vFailed && _v == null) return 'Couldn’t read the day’s heart-rate range.';
+    if (_v == null) return null;
+    return 'No heart-rate range for this day.';
+  }
+
+  ({num lo, num hi})? _hrRange() {
+    final highs = _v?.timeline['highs'];
+    num? high(String k) {
+      final e = highs is Map ? highs[k] : null;
+      return e is Map ? e['v'] as num? : null;
+    }
+
+    final lo = high('low_hr'), hi = high('peak_hr');
+    return lo == null || hi == null ? null : (lo: lo, hi: hi);
+  }
+
+  String _hrRangeTitle(AppLocalizations? l) =>
+      '${l?.healthRowHeartRate ?? 'Heart rate'} range';
+
+  Widget _hrRangeRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final r = _hrRange()!;
+    final behind = _behind(_v?.day);
+    final isToday = behind == null || behind <= 0;
+    final p = P.of(c);
+    final sub = isToday ? (l?.healthToday ?? 'Today') : prettyDay(_v?.day, l);
+    // Its own row, not MetricRow: that one clips the name when the value is
+    // wide, and the name has to be whole at large text.
+    return Semantics(
+      container: true,
+      label: '${_hrRangeTitle(l)}, ${r.lo.round()} to ${r.hi.round()} bpm, $sub',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: S.x3),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(LucideIcons.heart, size: 20, color: p.on(C.red)),
+          const SizedBox(width: S.x3),
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_hrRangeTitle(l), style: F.body.copyWith(color: p.ink)),
+                  Text(sub, style: F.over.copyWith(color: p.ink3)),
+                ]),
+          ),
+          const SizedBox(width: S.x3),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text('${r.lo.round()} – ${r.hi.round()}',
+                style: F.body
+                    .copyWith(color: p.ink, fontWeight: FontWeight.w600)),
+            Text('bpm', style: F.over.copyWith(color: p.ink3)),
+          ]),
+        ]),
+      ),
+    );
+  }
+
 
   // ─────────────── TRENDS ───────────────
   Widget _trends(BuildContext c, HealthData d) {
@@ -1256,7 +1703,8 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     // not belong beside the number: it goes under the name, where every other
     // list in the app already puts it.
     final rows = <Widget>[
-      if (lo != null && hi != null)
+      // On the one Health page the heart-rate range is a row of All measures.
+      if (lo != null && hi != null && !kHsDarkOnly)
         MetricRow(LucideIcons.heart, C.red, l?.healthRowHeartRate ?? 'Heart rate',
             '${lo.round()} – ${hi.round()}',
             sub: dayWord, unit: 'bpm'),
@@ -1312,7 +1760,9 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ...dayNavRow(_vDay ?? v.day, v.days, _goVitalsDay),
-      if (rows.isEmpty)
+      if (rows.isEmpty && kHsDarkOnly && lo != null && hi != null)
+        const SizedBox.shrink()
+      else if (rows.isEmpty)
         StatusCard(
           l?.healthNothingMeasuredDay ?? 'Nothing measured for this day',
           l?.healthNoBandRecordings ?? 'No band recordings reached this day.',
@@ -1339,7 +1789,17 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
       // No "Sleep architecture" deep dive either: Sleep is a tab of its own,
       // and a second door into it from Vitals is a duplicate entry point, not
       // a feature.
-      if (rmssd != null)
+      if (rmssd != null && kHsDarkOnly)
+        HsHeading(l?.healthDeepDivesTitle ?? 'Deep dives'),
+      if (rmssd != null && kHsDarkOnly)
+        DeepDiveCard(
+            l?.healthHeartRateVariability ?? 'Heart rate variability',
+            '${rmssd.round()}',
+            'ms',
+            l?.healthTimeFrequencyNonLinear ?? 'Time, frequency and non-linear',
+            C.green,
+            onTap: () => go(c, const Investigate('hrv')))
+      else if (rmssd != null)
         Section(
           l?.healthDeepDivesTitle ?? 'Deep dives',
           DeepDiveCard(
@@ -1352,20 +1812,24 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
         ),
       // The chart is its own card, outside the deep dive's tap target: a touch
       // on it reads a night, and only the card above opens Investigate.
-      if (rmssd != null) ...[
+      // Its nights come from the day's read: with that failed it would draw "0 of
+      // the last 30 nights", and the retry card above already says why.
+      if (rmssd != null && !(kHsDarkOnly && _d == null && _dFailed)) ...[
         const SizedBox(height: S.x3),
         Surface(child: _hrvPreview(c, d)),
       ],
 
-      // The research charts, all behind one door.
-      const SizedBox(height: S.x3),
-      detailLinkRow(
-          c,
-          LucideIcons.flaskConical,
-          l?.healthAdvancedLinkTitle ?? 'Advanced charts',
-          l?.healthAdvancedLinkSub ??
-              'Beat-to-beat detail and sleep timing, for the curious',
-          () => go(c, const AdvancedScreen())),
+      // The research charts, all behind one door (Look closer on the one page).
+      if (!kHsDarkOnly) ...[
+        const SizedBox(height: S.x3),
+        detailLinkRow(
+            c,
+            LucideIcons.flaskConical,
+            l?.healthAdvancedLinkTitle ?? 'Advanced charts',
+            l?.healthAdvancedLinkSub ??
+                'Beat-to-beat detail and sleep timing, for the curious',
+            () => go(c, const AdvancedScreen())),
+      ],
     ]);
   }
 
@@ -1453,7 +1917,11 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
       for (final r in f.rows) {
         if (!r.shown(e.counts)) continue;
         total++;
-        if ((e.counts[r.series] ?? 0) > 0) have++;
+        // The range has history when any day has readings, not only this one.
+        if (_haveRow(r, e.counts) ||
+            (r.isDayRange && (_vDays?.isNotEmpty ?? false))) {
+          have++;
+        }
       }
     }
 
@@ -1482,15 +1950,21 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     final l = AppLocalizations.of(c);
     final have = [
       for (final r in f.rows)
-        if ((counts[r.series] ?? 0) > 0) r,
+        if (_shownRow(r, counts) && _haveRow(r, counts)) r,
     ];
     final none = [
       for (final r in f.rows)
-        if ((counts[r.series] ?? 0) == 0 && r.shown(counts)) r,
+        if (!_haveRow(r, counts) && _shownRow(r, counts)) r,
     ];
 
-    return Section(
-      _catTitle(l, f.title),
+    final heading = _catTitle(l, f.title);
+    Widget section(Widget body) => kHsDarkOnly
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            HsHeading(heading),
+            body,
+          ])
+        : Section(heading, body);
+    return section(
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1504,6 +1978,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
                     Builder(
                       builder: (c) {
                         final r = have[i];
+                        if (r.isDayRange) return _hrRangeRow(c);
                         final s = specOf(r.key);
                         // NO NUMBER IN THE VALUE SLOT, on purpose.
                         //
@@ -1535,6 +2010,12 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
                 ],
               ),
             ),
+          if (kHsDarkOnly && f.rows.any((r) => r.isDayRange))
+            if (_hrRangeNote() case final note?)
+              Padding(
+                padding: const EdgeInsets.only(top: S.x2),
+                child: Text(note, style: F.over.copyWith(color: p.ink3)),
+              ),
           if (none.isNotEmpty) ...[
             if (have.isNotEmpty) const SizedBox(height: S.x3),
             StatusCard(
@@ -1545,7 +2026,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
               // a row count, and a count of zero says the day never produced one
               // — never why. No `fix:` either; there is no button that makes a
               // derive happen for a night that has already been scored.
-              '${none.map((r) => uiText(c, specOf(r.key).title)).join(' · ')}. '
+              '${none.map((r) => r.isDayRange ? _hrRangeTitle(l) : uiText(c, specOf(r.key).title)).join(' · ')}. '
                 '${l?.healthNoDayProduced ?? 'No day on this device has '
                     'produced one yet.'}',
               icon: LucideIcons.chartLine,

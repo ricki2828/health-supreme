@@ -19,6 +19,7 @@ import 'package:provider/provider.dart';
 
 import '../../ble/adapters/signals.dart';
 import '../../data/day_label.dart';
+import '../../hs_flags.dart' show kHsDarkOnly;
 import '../../data/db.dart' show LocalDb;
 import '../../data/local_repository.dart';
 import '../../l10n/app_localizations.dart';
@@ -421,11 +422,12 @@ const _specs = <String, MetricSpec>{
     higherBetter: false,
     suppress: 'A deviation, not a temperature. Imported nights carry different '
               'units, so they are not charted together.',
-    suppressFix: 'Shown tonight on Vitals',
+    suppressFix:
+        kHsDarkOnly ? 'Shown tonight in All measures' : 'Shown tonight on Vitals',
     method: 'The night\'s mean raw sensor reading, expressed as distance from '
         'your own recent nights. The charted trend is that uncalibrated ADC '
         'distance, with no conversion to degrees. (A WHOOP 5 reads in real '
-        'degrees; its nightly deviation is shown on Vitals in your temperature '
+        'degrees; its nightly deviation is shown ${kHsDarkOnly ? 'in All measures' : 'on Vitals'} in your temperature '
         'unit instead.)',
     citation: 'Relative only — uncalibrated ADC',
     requires: {InputSignal.skinTempRaw},
