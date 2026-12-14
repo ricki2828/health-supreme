@@ -53,9 +53,11 @@ class _Launcher implements HsLauncher {
   Future<bool> openStore(String p) async => true;
 }
 
-/// Tuesday 15 Dec 2026, noon: the clock every test here runs on, so
+/// Tuesday 24 Nov 2026, noon: the clock every test here runs on, so
 /// "Yesterday" and the day letters (W T F S S M T) never follow the real date.
-final DateTime _now = DateTime(2026, 12, 15, 12);
+// A Tuesday well in the past: chart labels read the real clock, so a date near
+// the real one would turn into "Today" on some days.
+final DateTime _now = DateTime(2026, 11, 24, 12);
 
 DateTime _at(int daysAgo, int hour) =>
     DateTime(_now.year, _now.month, _now.day - daysAgo, hour);
@@ -170,7 +172,10 @@ void main() {
       expect(find.text('Yesterday, 1h 18'), findsOneWidget);
       final widths = {
         for (var i = 0; i < 7; i++)
-          t.getSize(find.byKey(ValueKey('hs-act-bar-$i'))).width,
+          t
+              .getSize(find.byKey(ValueKey('hs-act-bar-$i')))
+              .width
+              .toStringAsFixed(2),
       };
       expect(widths.length, 1, reason: 'all seven bars are one width');
       for (var i = 0; i < 7; i++) {

@@ -2,7 +2,7 @@
 // real-looking data behind them: Training load with fitness, form, kilos
 // lifted and the morning after, and the Activity page with a detected effort,
 // a doubled strap copy and no body weight. All figures are made up and the
-// clock is pinned to Tuesday 15 Dec 2026.
+// clock is pinned to Tuesday 24 Nov 2026.
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,7 +29,9 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 import '../support/bundled_fonts.dart';
 import 'hs_fakes.dart';
 
-final DateTime _now = DateTime(2026, 12, 15, 12);
+// A Tuesday well in the past: chart labels read the real clock, so a date near
+// the real one would turn into "Today" on some days.
+final DateTime _now = DateTime(2026, 11, 24, 12);
 
 DateTime _at(int daysAgo, int hour, [int minute = 0]) =>
     DateTime(_now.year, _now.month, _now.day - daysAgo, hour, minute);
@@ -166,6 +168,7 @@ void main() {
     ActivityStore.gate = null;
     await LocalDb.close();
   });
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() => ActivityStore.gate = null);
 
   Future<void> mount(
