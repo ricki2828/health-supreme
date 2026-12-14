@@ -4200,5 +4200,7 @@
   "hsLogPastRunTitle": "Registrar una carrera pasada",
   "hsLogPastRunBody": "Introduce las horas; se puntúa con tu frecuencia cardiaca",
   "hsOpensRunSupreme": "{name}, abre Run Supreme",
-  "hsCouldNotOpenRunSupreme": "No se pudo abrir Run Supreme."
+  "hsCouldNotOpenRunSupreme": "No se pudo abrir Run Supreme.",
+  "hsOpensGymSupreme": "{name}, abre Gym Supreme",
+  "hsCouldNotOpenGymSupreme": "No se pudo abrir Gym Supreme."
 }

@@ -4200,5 +4200,7 @@
   "hsLogPastRunTitle": "Vergangenen Lauf eintragen",
   "hsLogPastRunBody": "Zeiten eingeben; bewertet nach deiner Herzfrequenz",
   "hsOpensRunSupreme": "{name}, öffnet Run Supreme",
-  "hsCouldNotOpenRunSupreme": "Run Supreme konnte nicht geöffnet werden."
+  "hsCouldNotOpenRunSupreme": "Run Supreme konnte nicht geöffnet werden.",
+  "hsOpensGymSupreme": "{name}, öffnet Gym Supreme",
+  "hsCouldNotOpenGymSupreme": "Gym Supreme konnte nicht geöffnet werden."
 }

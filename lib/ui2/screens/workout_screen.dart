@@ -582,7 +582,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
               for (var i = 0; i < g.items.length; i++) ...[
                 ActivityRow(g.items[i],
                     weightKg: d.weightKg,
-                    handoff: hsIsRunHandoff(g.items[i]),
+                    handoff: hsIsHandoff(g.items[i]),
                     onTap: () => hsStartActivity(c, g.items[i],
                         weightKg: d.weightKg, host: _host(d))),
                 if (i < g.items.length - 1) Divider(color: p.line, height: 1),
@@ -1129,12 +1129,12 @@ class WorkoutQuickTile extends StatelessWidget {
     final p = P.of(c);
     // A run opens Run Supreme: the tile keeps its (localized) name and swaps
     // its icon for the open-elsewhere arrow.
-    final handoff = hsIsRunHandoff(a);
+    final handoff = hsIsHandoff(a);
     return Surface(
       pad: const EdgeInsets.symmetric(vertical: S.x4, horizontal: S.x2),
       onTap: onTap,
       semanticLabel:
-          handoff ? hsOpensRunSupremeLabel(c, a.displayName(c)) : a.displayName(c),
+          handoff ? hsOpensLabel(c, a) : a.displayName(c),
       child: Column(
         children: [
         Container(

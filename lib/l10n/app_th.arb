@@ -17775,5 +17775,7 @@
   "hsLogPastRunTitle": "บันทึกการวิ่งที่ผ่านมา",
   "hsLogPastRunBody": "ใส่เวลา แล้วให้คะแนนจากอัตราการเต้นของหัวใจ",
   "hsOpensRunSupreme": "{name}, เปิด Run Supreme",
-  "hsCouldNotOpenRunSupreme": "เปิด Run Supreme ไม่ได้"
+  "hsCouldNotOpenRunSupreme": "เปิด Run Supreme ไม่ได้",
+  "hsOpensGymSupreme": "{name}, เปิด Gym Supreme",
+  "hsCouldNotOpenGymSupreme": "เปิด Gym Supreme ไม่ได้"
 }

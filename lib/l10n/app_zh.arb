@@ -4200,5 +4200,7 @@
   "hsLogPastRunTitle": "记录过去的跑步",
   "hsLogPastRunBody": "输入时间；根据你的心率评分",
   "hsOpensRunSupreme": "{name}，打开 Run Supreme",
-  "hsCouldNotOpenRunSupreme": "无法打开 Run Supreme。"
+  "hsCouldNotOpenRunSupreme": "无法打开 Run Supreme。",
+  "hsOpensGymSupreme": "{name}，打开 Gym Supreme",
+  "hsCouldNotOpenGymSupreme": "无法打开 Gym Supreme。"
 }
