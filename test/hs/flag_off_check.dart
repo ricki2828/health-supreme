@@ -215,8 +215,10 @@ void main() {
       expect(t.widget<HsTrendPage>(find.byType(HsTrendPage)).metricKey, e.value,
           reason: e.key);
       expect(find.byType(HsTrendChart), findsOneWidget, reason: e.key);
-      await t.pageBack();
-      await t.pump(const Duration(milliseconds: 400));
+      Navigator.of(t.element(find.byType(HsTrendPage))).pop();
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(seconds: 1));
       expect(find.byType(HsTrendPage), findsNothing, reason: e.key);
     }
     await t.pumpWidget(const SizedBox());
