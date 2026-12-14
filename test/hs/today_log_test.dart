@@ -154,7 +154,7 @@ Future<_App> _pump(
       value: app,
       child: MaterialApp(
         theme: buildTheme(Brightness.light),
-        navigatorObservers: [if (pushes != null) pushes],
+        navigatorObservers: [?pushes],
         builder: (c, child) => MediaQuery(
           data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)),
           child: child!,
