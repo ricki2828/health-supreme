@@ -157,8 +157,8 @@ void main() {
     // Counted off the list: 8 heart and rhythm (with the two added), 5 sleep,
     // 2 breathing (SpO2 only with an import), 5 movement, 2 body. Upstream's
     // Explore shows 20 of these, so the two additions are the difference.
-    expect(const ExploreData(counts: {}).measureCount, 21);
-    expect(const ExploreData(counts: {'spo2': 3}).measureCount, 22);
+    expect(const ExploreData(counts: {}).measureCount, 22);
+    expect(const ExploreData(counts: {'spo2': 3}).measureCount, 23);
   });
 
   for (final scale in [1.0, 1.3]) {

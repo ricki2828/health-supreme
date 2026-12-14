@@ -3,6 +3,7 @@
 // point opened from its new page. Synthetic figures only. No golden files.
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/compute/findings.dart';
@@ -12,6 +13,7 @@ import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendLoader;
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
+import 'package:openstrap_edge/ui2/profile/wearable_numbers.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:provider/provider.dart';
@@ -43,11 +45,13 @@ class FakeRepo extends LocalRepository {
   FakeRepo(this.today);
   Map<String, dynamic> today;
   bool failToday = false;
+  int todayReads = 0;
   Completer<void>? hold;
   final asked = <String>[];
 
   @override
   Future<Map<String, dynamic>> getToday() async {
+    todayReads++;
     final h = hold;
     if (h != null) await h.future;
     if (failToday) throw StateError('read failed');
@@ -239,7 +243,86 @@ void main() {
     });
   });
 
+  group('a new day while the app is in the background', () {
+    final evening = DateTime(2026, 11, 24, 23, 50);
+    final after = DateTime(2026, 11, 25, 0, 10);
+
+    Future<FakeRepo> overnight(WidgetTester t, {required bool fails}) async {
+      final repo = FakeRepo(_night('ready', sleep: false));
+      await withClock(Clock.fixed(evening), () async {
+        await show(t, HealthScreen(trendLoader: _loader), repo: repo);
+      });
+      expect(find.text('No sleep for last night'), findsOneWidget);
+      final before = repo.todayReads;
+      repo
+        ..failToday = fails
+        ..today = _night('ready');
+      await withClock(Clock.fixed(after), () async {
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await settle(t);
+      });
+      expect(repo.todayReads, greaterThan(before));
+      return repo;
+    }
+
+    testWidgets('the night card is read again', (t) async {
+      await overnight(t, fails: false);
+      expect(find.textContaining('No sleep'), findsNothing);
+      expect(find.text('Couldn’t load last night'), findsNothing);
+    });
+
+    testWidgets('a failed re-read does not keep yesterday’s card', (t) async {
+      await overnight(t, fails: true);
+      expect(find.textContaining('No sleep'), findsNothing);
+      expect(find.text('Couldn’t load last night'), findsOneWidget);
+    });
+  });
+
   group('All measures read from a repository', () {
+    // No `explore:` here: the page has to ask for the counts itself. A test has
+    // no database, so the read fails, and the page must say so with a retry
+    // rather than spin.
+    testWidgets('the page loads its own counts', (t) async {
+      await atFixtureDay(() async {
+        await show(
+          t,
+          const HealthScreen(page: HsHealthPage.measures, pushed: true),
+          repo: FakeRepo(_night('ready')),
+        );
+        expect(find.text('Could not read your measures'), findsOneWidget);
+        expect(find.text('Try again'), findsOneWidget);
+      });
+    });
+
+    testWidgets('a failed day is not 0 of 30 days', (t) async {
+      await atFixtureDay(() async {
+        final repo = FakeRepo(_night('ready'))..failToday = true;
+        await show(
+          t,
+          const HealthScreen(
+            page: HsHealthPage.measures,
+            pushed: true,
+            explore: ExploreData(counts: {'rhr': 30}),
+          ),
+          repo: repo,
+        );
+        expect(find.text('Couldn’t load the last 30 days'), findsOneWidget);
+        expect(
+          find.text('Days with a score in the last 30 days'),
+          findsNothing,
+        );
+        expect(find.textContaining('of the last 30 nights'), findsNothing);
+        repo.failToday = false;
+        await t.tap(find.text('Try again'));
+        await settle(t);
+        expect(find.text('Couldn’t load the last 30 days'), findsNothing);
+        expect(
+          find.text('Days with a score in the last 30 days'),
+          findsOneWidget,
+        );
+      });
+    });
+
     testWidgets('the day’s readings load and the day switcher steps', (
       t,
     ) async {
@@ -262,6 +345,11 @@ void main() {
         await settle(t);
         expect(repo.asked, contains(_yesterday));
         expect(find.text('15.2'), findsOneWidget);
+        // The device's own cells are for the day on screen too.
+        expect(
+          t.widget<WearableCells>(find.byType(WearableCells)).date,
+          _yesterday,
+        );
       });
       h.dispose();
     });

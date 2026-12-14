@@ -494,11 +494,13 @@ class ExploreData {
   final Map<String, int> counts;
   const ExploreData({this.counts = const {}});
 
-  /// How many measures the All measures page lists (the length of its list).
+  /// How many measures the All measures page covers. The day's heart-rate range
+  /// counts whether or not the day on screen has one, so the number does not
+  /// change as the days are stepped through.
   int get measureCount => [
         for (final f in _catalogue)
           for (final r in f.rows)
-            if (r.shown(counts) && !r.isDayRange) r,
+            if (r.shown(counts)) r,
       ].length;
 
   static Future<ExploreData> load() async => ExploreData(
@@ -584,6 +586,9 @@ class _HealthScreenState extends State<HealthScreen>
   /// The calendar day the page was last read on: the gap card is about a
   /// night, so a new day reads it again (resume, or open across midnight).
   String _readOn = _dayKey();
+
+  /// The day [_d] was last read on.
+  String? _dOn;
   static String _dayKey() => pc.clock.now().toString().substring(0, 10);
 
   @override
@@ -657,11 +662,17 @@ class _HealthScreenState extends State<HealthScreen>
     try {
       final d = await HealthData.load(repo);
       if (stillNewest(#day, t)) {
+        _dOn = _dayKey();
         setState(() => (_d = d, _loading = false, _dFailed = false));
       }
     } catch (_) {
       if (stillNewest(#day, t)) {
-        setState(() => (_loading = false, _dFailed = _d == null));
+        setState(() {
+          _loading = false;
+          // Read on an earlier day, its "last night" is another night by now.
+          if (kHsDarkOnly && _dOn != _dayKey()) _d = null;
+          _dFailed = _d == null;
+        });
       }
     }
   }
@@ -1183,7 +1194,6 @@ class _HealthScreenState extends State<HealthScreen>
         case HsHealthPage.home:
           // Only for the count on the All measures door.
           _loadExplore();
-          _loadVitals();
         case HsHealthPage.measures:
           _loadExplore();
           _loadVitals();
@@ -1195,9 +1205,9 @@ class _HealthScreenState extends State<HealthScreen>
 
   String _hsTitle(HsHealthPage page, AppLocalizations? l) => switch (page) {
         HsHealthPage.home => l?.healthTitle ?? 'Health',
-        HsHealthPage.measures => _hsCount() == null
+        HsHealthPage.measures => _e == null
             ? 'All measures'
-            : 'All ${_hsCount()} measures',
+            : 'All ${_e!.measureCount} measures',
         HsHealthPage.labs => 'Lab results',
       };
 
@@ -1205,9 +1215,9 @@ class _HealthScreenState extends State<HealthScreen>
     final d = _d ?? const HealthData();
     final l = AppLocalizations.of(c);
     final page = _page;
-    // The rows and doors do not wait for the day to load; the pages that are
-    // built from it do.
-    final Widget body = _loading && _d == null && page != HsHealthPage.home
+    // Only All measures is built from the day's read; the rows, the doors and
+    // Lab results do not wait for it.
+    final Widget body = _loading && _d == null && page == HsHealthPage.measures
         ? const Padding(
             padding: EdgeInsets.only(top: S.x8),
             child: Center(child: CircularProgressIndicator()),
@@ -1280,7 +1290,7 @@ class _HealthScreenState extends State<HealthScreen>
       const SizedBox(height: S.x3),
       HsTrendsList(rows: true, data: widget.trends, loader: widget.trendLoader),
       HsHealthDoors(
-        measureCount: _hsCount(),
+        measureCount: _e?.measureCount,
         logSub: _cycleTrackingOn(c)
             ? (l?.healthWellbeingAllSubCycle ??
                 'Breathing, mood, the journal, habits, medication and cycle')
@@ -1295,6 +1305,17 @@ class _HealthScreenState extends State<HealthScreen>
     ]);
   }
 
+  Widget _dayFailed(BuildContext c, String title) => StatusCard(
+        title,
+        'The stored rows failed to load. Nothing was deleted.',
+        fix: AppLocalizations.of(c)?.healthTryAgain ?? 'Try again',
+        icon: LucideIcons.databaseZap,
+        onFix: () {
+          setState(() => _dFailed = false);
+          _load();
+        },
+      );
+
   /// What to say about last night, when something is wrong with it. One card,
   /// and only the cases the payload can back:
   ///  * the day could not be read: say so, with a retry (while it is still
@@ -1307,16 +1328,7 @@ class _HealthScreenState extends State<HealthScreen>
     final l = AppLocalizations.of(c);
     if (_d == null) {
       if (!_dFailed) return null;
-      return StatusCard(
-        'Couldn’t load last night',
-        'The stored rows failed to load. Nothing was deleted.',
-        fix: l?.healthTryAgain ?? 'Try again',
-        icon: LucideIcons.databaseZap,
-        onFix: () {
-          setState(() => _dFailed = false);
-          _load();
-        },
-      );
+      return _dayFailed(c, 'Couldn’t load last night');
     }
     final noScored = d.sleepMin.isEmpty;
     final held = heldOverNightOf(d.today);
@@ -1395,19 +1407,24 @@ class _HealthScreenState extends State<HealthScreen>
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _explore(c),
       HsHeading(l?.healthConsistencyTitle ?? 'Consistency'),
-      Surface(
-        child: Consistency(
-          d.daysWithData.clamp(0, 30),
-          30,
-          l?.healthDaysWithRecord ?? 'Days with a score in the last 30 days',
-          C.domHealth,
+      // A failed read is not "0 of 30 days".
+      if (_d == null && _dFailed)
+        _dayFailed(c, 'Couldn’t load the last 30 days')
+      else
+        Surface(
+          child: Consistency(
+            d.daysWithData.clamp(0, 30),
+            30,
+            l?.healthDaysWithRecord ?? 'Days with a score in the last 30 days',
+            C.domHealth,
+          ),
         ),
-      ),
       const HsHeading('Readings by day'),
       _vitals(c, d),
       if (widget.data == null) ...[
         const SizedBox(height: S.x4),
-        const WearableCells(kHealthWearableRows),
+        // The day the readings above are for; null is today.
+        WearableCells(kHealthWearableRows, date: _vDay),
       ],
     ]);
   }
@@ -1417,24 +1434,9 @@ class _HealthScreenState extends State<HealthScreen>
       r.isDayRange ? _hrRange() != null : (counts[r.series] ?? 0) > 0;
 
   /// The daytime heart-rate range is a reading of one day, not a stored
-  /// measure: it is listed (and counted) only when that day has one.
+  /// measure: it is listed only when that day has one.
   bool _shownRow(_CatRow r, Map<String, int> counts) =>
       r.shown(counts) && (!r.isDayRange || _hrRange() != null);
-
-  /// "All N measures": the length of the list, once both the stored measures
-  /// and the day's readings have been read.
-  int? _hsCount() {
-    final e = _e;
-    if (e == null) return null;
-    if (_v == null && !_vFailed) return null;
-    var n = 0;
-    for (final f in _catalogue) {
-      for (final r in f.rows) {
-        if (_shownRow(r, e.counts)) n++;
-      }
-    }
-    return n;
-  }
 
   /// Why the day range is not listed, in words for that case. Nothing while
   /// the day is still loading.
@@ -1800,7 +1802,9 @@ class _HealthScreenState extends State<HealthScreen>
         ),
       // The chart is its own card, outside the deep dive's tap target: a touch
       // on it reads a night, and only the card above opens Investigate.
-      if (rmssd != null) ...[
+      // Its nights come from the day's read: with that failed it would draw "0 of
+      // the last 30 nights", and the retry card above already says why.
+      if (rmssd != null && !(kHsDarkOnly && _d == null && _dFailed)) ...[
         const SizedBox(height: S.x3),
         Surface(child: _hrvPreview(c, d)),
       ],
@@ -1901,9 +1905,13 @@ class _HealthScreenState extends State<HealthScreen>
     var have = 0, total = 0;
     for (final f in _catalogue) {
       for (final r in f.rows) {
-        if (!_shownRow(r, e.counts)) continue;
+        if (!r.shown(e.counts)) continue;
         total++;
-        if (_haveRow(r, e.counts)) have++;
+        // The range has history when any day has readings, not only this one.
+        if (_haveRow(r, e.counts) ||
+            (r.isDayRange && (_vDays?.isNotEmpty ?? false))) {
+          have++;
+        }
       }
     }
 
