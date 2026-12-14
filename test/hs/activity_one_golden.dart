@@ -1,6 +1,7 @@
 // Run by the CI "goldens" job, WITHOUT the cloud flag: the Health Supreme
 // Activity page (one page, no sub-tabs), the two pages it opens, and the
 // checks that every old way in still has a home. All figures are made up.
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -52,10 +53,15 @@ class _Launcher implements HsLauncher {
   Future<bool> openStore(String p) async => true;
 }
 
-DateTime _at(int daysAgo, int hour) {
-  final n = DateTime.now();
-  return DateTime(n.year, n.month, n.day - daysAgo, hour);
-}
+/// Tuesday 15 Dec 2026, noon: the clock every test here runs on, so
+/// "Yesterday" and the day letters (W T F S S M T) never follow the real date.
+final DateTime _now = DateTime(2026, 12, 15, 12);
+
+DateTime _at(int daysAgo, int hour) =>
+    DateTime(_now.year, _now.month, _now.day - daysAgo, hour);
+
+void pinnedTest(String name, Future<void> Function(WidgetTester t) body) =>
+    testWidgets(name, (t) => withClock(Clock.fixed(_now), () => body(t)));
 
 Map<String, Object?> _row(
   String id,
@@ -147,7 +153,7 @@ void main() {
   for (final scale in [1.0, 1.3]) {
     final suffix = scale == 1 ? '' : '_x13';
 
-    testWidgets('home$suffix: one page, hero, buttons, doors', (t) async {
+    pinnedTest('home$suffix: one page, hero, buttons, doors', (t) async {
       await mount(t, _two(), scale: scale);
       // No sub-tab bar, and the three words it carried are gone.
       expect(find.byType(SubTabs), findsNothing);
@@ -158,6 +164,15 @@ void main() {
       expect(find.text('LOAD, LAST 7 DAYS'), findsOneWidget);
       expect(find.byKey(const ValueKey('hs-act-hero-total')), findsOneWidget);
       expect(find.text('1h 58'), findsOneWidget);
+      // Pinned date: Tuesday, so the letters run W T F S S M T and yesterday
+      // is Monday.
+      expect(find.text('M'), findsOneWidget);
+      expect(find.text('Yesterday, 1h 18'), findsOneWidget);
+      final widths = {
+        for (var i = 0; i < 7; i++)
+          t.getSize(find.byKey(ValueKey('hs-act-bar-$i'))).width,
+      };
+      expect(widths.length, 1, reason: 'all seven bars are one width');
       for (var i = 0; i < 7; i++) {
         expect(find.byKey(ValueKey('hs-act-bar-$i')), findsOneWidget);
       }
@@ -208,7 +223,7 @@ void main() {
       await _end(t);
     });
 
-    testWidgets('home_empty$suffix: nothing yet', (t) async {
+    pinnedTest('home_empty$suffix: nothing yet', (t) async {
       await mount(t, const [], scale: scale);
       expect(find.text('0 min'), findsOneWidget);
       expect(find.byKey(const ValueKey('hs-act-no-sessions')), findsOneWidget);
@@ -220,20 +235,32 @@ void main() {
       await _end(t);
     });
 
-    testWidgets('sessions$suffix: all sessions page', (t) async {
+    pinnedTest('sessions$suffix: all sessions page', (t) async {
       await mount(t, _four(), scale: scale);
       await _open(t, 'hs-act-door-sessions');
       expect(find.byIcon(LucideIcons.trash2), findsNWidgets(4));
-      expect(find.text('Log a past workout'), findsOneWidget);
-      expect(find.text('Calorie figures are estimates'), findsOneWidget);
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/activity_one_sessions$suffix.png'),
       );
+      // The foot of the list: log a past session, and what calories are.
+      final foot = find.text('Calorie figures are estimates');
+      await t.scrollUntilVisible(
+        foot,
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await t.pump();
+      expect(foot, findsOneWidget);
+      expect(find.text('Log a past workout'), findsOneWidget);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/activity_one_sessions_foot$suffix.png'),
+      );
       await _end(t);
     });
 
-    testWidgets('load$suffix: training load page', (t) async {
+    pinnedTest('load$suffix: training load page', (t) async {
       await mount(t, _two(), scale: scale);
       await _open(t, 'hs-act-door-load');
       expect(find.text('No training load yet'), findsOneWidget);
@@ -246,7 +273,7 @@ void main() {
     });
   }
 
-  testWidgets('the newest three sessions, then All sessions', (t) async {
+  pinnedTest('the newest three sessions, then All sessions', (t) async {
     final rows = _four();
     await mount(t, rows);
     for (final id in ['a', 'b', 'c']) {
@@ -284,7 +311,7 @@ void main() {
     expect(hsLoadSpoken(const Duration(minutes: 61)), '1 hour 1 minute');
   });
 
-  testWidgets('RUN opens Run Supreme, WEIGHTS opens Gym Supreme', (t) async {
+  pinnedTest('RUN opens Run Supreme, WEIGHTS opens Gym Supreme', (t) async {
     final run = _Launcher({kHsRunPackages.last});
     final gym = _Launcher({kHsGymPackages.last});
     hsRunLauncher = run;
@@ -300,7 +327,7 @@ void main() {
     await _end(t);
   });
 
-  testWidgets('OTHER opens the picker with every activity', (t) async {
+  pinnedTest('OTHER opens the picker with every activity', (t) async {
     await mount(t, _two());
     await t.tap(find.byKey(const ValueKey('hs-act-other')));
     await _settle(t);
@@ -308,7 +335,7 @@ void main() {
     await _end(t);
   });
 
-  testWidgets('More: each door opens its page', (t) async {
+  pinnedTest('More: each door opens its page', (t) async {
     final doors = <String, Type>{
       'hs-act-door-steps': MetricDetail,
       'hs-act-door-food': NutritionScreen,
@@ -322,7 +349,7 @@ void main() {
     }
   });
 
-  testWidgets('the weight card shows only without a weight', (t) async {
+  pinnedTest('the weight card shows only without a weight', (t) async {
     await mount(t, _two(), weight: null);
     expect(find.text('Add weight in profile'), findsOneWidget);
     await _end(t);
@@ -331,7 +358,7 @@ void main() {
     await _end(t);
   });
 
-  testWidgets('Help does not offer the guides that lead to the old tabs', (
+  pinnedTest('Help does not offer the guides that lead to the old tabs', (
     t,
   ) async {
     await mount(t, const [], home: const HelpScreen());
@@ -354,7 +381,7 @@ void main() {
     await _end(t);
   });
 
-  testWidgets('a failed or refused import is answered on the page', (t) async {
+  pinnedTest('a failed or refused import is answered on the page', (t) async {
     await mount(t, _two());
     expect(find.text('Workout import needs you'), findsNothing);
     hsImportProblem.value = 'Health Connect did not grant workouts.';

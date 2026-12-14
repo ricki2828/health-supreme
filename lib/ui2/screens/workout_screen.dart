@@ -17,6 +17,7 @@ import 'dart:async' show unawaited;
 import 'dart:convert' show utf8;
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -266,7 +267,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
 
   /// "Mon", "Yesterday", "3/12": the day of a session, without its clock time.
   String _dayWord(AppLocalizations? loc, DateTime start) {
-    final days = calendarDaysBetween(start, DateTime.now());
+    final days = calendarDaysBetween(start, clock.now());
     if (days == 0) return 'Today';
     if (days == 1) return 'Yesterday';
     if (days < 7) {
@@ -315,7 +316,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
   List<Widget> _hsHome(BuildContext c, _WorkoutData d) {
     final p = P.of(c);
     final loc = AppLocalizations.of(c);
-    final end = d.trimpEnd ?? DateTime.now();
+    final end = d.trimpEnd ?? clock.now();
     // A strap copy of a session you also saved elsewhere is not a second
     // session: it waits on its question and is counted once.
     final counted = [
@@ -496,7 +497,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
   List<Widget> _hsLoad(BuildContext c, _WorkoutData d) {
     final p = P.of(c);
     final loc = AppLocalizations.of(c);
-    final end = d.trimpEnd ?? DateTime.now();
+    final end = d.trimpEnd ?? clock.now();
     final hasTonnage = d.tonnage7.any((v) => v != null);
     // Sets are read only from sessions this app recorded, so a workout from
     // Gym Supreme or another app has none to add up.
@@ -716,7 +717,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
   /// No records, no bests, no comparison with last week.
   Widget _tonnageCard(BuildContext c, P p, _WorkoutData d) {
     final loc = AppLocalizations.of(c);
-    final end = d.trimpEnd ?? DateTime.now();
+    final end = d.trimpEnd ?? clock.now();
     final axis = AxisSpec.of([for (final v in d.tonnage7) ?v], floor: 0);
     final title = loc?.workoutMechanicalLoadTitle ?? 'Mechanical load';
     final unit = loc?.workoutKgLiftedUnit ?? 'kg lifted';
@@ -2547,7 +2548,7 @@ class _PastWorkout {
       this.server = false});
 
   String when(AppLocalizations? loc) {
-    final days = calendarDaysBetween(start, DateTime.now());
+    final days = calendarDaysBetween(start, clock.now());
     final names = [
       loc?.workoutWeekdayAbbrMon ?? 'Mon',
       loc?.workoutWeekdayAbbrTue ?? 'Tue',
@@ -2732,7 +2733,7 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     // `metric_series` only gains a row on a day that derives — so after a sync
     // gap the letters named days the data did not come from, and the bar drawn
     // as "today" could be a week old.
-    final now = DateTime.now();
+    final now = clock.now();
     final end = DateTime(now.year, now.month, now.day);
     var trimp = List<double?>.filled(7, null);
     try {

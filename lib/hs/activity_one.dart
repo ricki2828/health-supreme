@@ -71,7 +71,7 @@ class HsLoadHero extends StatelessWidget {
               hsLoadTime(sum),
               key: const ValueKey('hs-act-hero-total'),
               style: F.n48.copyWith(
-                fontSize: 70,
+                fontSize: 80,
                 height: .92,
                 fontWeight: FontWeight.w800,
                 color: white,
@@ -95,6 +95,7 @@ class HsLoadHero extends StatelessWidget {
                             alignment: Alignment.bottomCenter,
                             child: Container(
                               key: ValueKey('hs-act-bar-$i'),
+                              width: double.infinity,
                               height:
                                   biggest == Duration.zero ||
                                       days[i] == Duration.zero
@@ -146,7 +147,7 @@ class HsStartButtons extends StatelessWidget {
   final String runLabel, weightsLabel, otherLabel;
 
   static const double _gap = S.x2;
-  static const double _padX = S.x2;
+  static const double _padX = S.x1;
   static const double _arrow = 16;
 
   static TextStyle _style() =>
