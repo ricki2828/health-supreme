@@ -624,7 +624,18 @@ class SleepCorrectionFailures extends ValueNotifier<Map<String, String>> {
 /// What the Sleep page says when a correction was saved but the night was not
 /// worked out again.
 const kSleepNotReworked =
-    'Your times are saved, but the night was not worked out again.';
+    'Your change is saved, but the night was not worked out again.';
+
+/// What it says when the write itself failed.
+const kSleepNotSaved = 'That was not saved. Nothing was changed.';
+
+const kSleepNotReadAfter =
+    'The night could not be read after the correction. Try again.';
+
+/// Whether re-analysing the night can help. When nothing was saved, or the
+/// band recorded too little, it would "work" and hide the reason.
+bool sleepCorrectionCanRetry(String why) =>
+    why == kSleepNotReworked || why == kSleepNotReadAfter;
 
 final SleepCorrectionFailures sleepCorrectionFailures =
     SleepCorrectionFailures();
@@ -1559,6 +1570,8 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
     final repo = repoOf(context);
     sleepCorrectionFailures.clear(day);
     String? failed;
+    // The Sleep page's own words for [failed]: never a raw error.
+    String? pageFailed;
     try {
       await write();
     } on SleepCorrectionUnavailable catch (e) {
@@ -1573,8 +1586,10 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
           : (l?.sleepDetailCorrectionUnavailable ??
               'This night\u2019s detailed recordings are no longer on the '
                   'phone, so its sleep can\u2019t be corrected now.');
+      pageFailed = failed;
     } catch (e) {
       failed = '$e';
+      pageFailed = kSleepNotSaved;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1588,7 +1603,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
     if (!mounted) {
       // Backed out while it ran. The result is still owed to the person: it
       // goes to the Sleep page (or to the next time that night opens).
-      await _reportClosed(repo, l, day, failed, applied, before);
+      await _reportClosed(repo, l, day, pageFailed, applied, before);
       return;
     }
     // Only a reload that worked says which night is latest now; after a
@@ -1615,7 +1630,10 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
           _kReanalyseFailed;
       setState(() => _overrideFailed = msg);
       // The Sleep page says it shorter; its Try again runs the re-analysis.
-      sleepCorrectionFailures.set(day, failed ?? window ?? kSleepNotReworked);
+      sleepCorrectionFailures.set(
+        day,
+        pageFailed ?? window ?? kSleepNotReworked,
+      );
     }
   }
 
@@ -1641,7 +1659,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
             : ((d.night['sleep_source'] as String?) ?? 'auto') != before;
         if (!took) msg = _userWindowEmpty(d.night, l) ?? kSleepNotReworked;
       } catch (_) {
-        msg = 'The night could not be read after the correction. Try again.';
+        msg = kSleepNotReadAfter;
       }
     }
     if (msg != null) sleepCorrectionFailures.set(day, msg);

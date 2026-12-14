@@ -476,8 +476,14 @@ class _HsSleepPageState extends State<HsSleepPage>
                 : TextButton(
                     key: const ValueKey('hs-sleep-correction-retry'),
                     style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                    onPressed: () => _retryCorrection(day),
-                    child: Text(l?.homeTryAgain ?? 'Try again'),
+                    onPressed: sleepCorrectionCanRetry(why)
+                        ? () => _retryCorrection(day)
+                        : () => sleepCorrectionFailures.clear(day),
+                    child: Text(
+                      sleepCorrectionCanRetry(why)
+                          ? l?.homeTryAgain ?? 'Try again'
+                          : 'OK',
+                    ),
                   ),
           ],
         ),

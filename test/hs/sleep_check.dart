@@ -843,8 +843,13 @@ void main() {
       gate.completeError(StateError('write failed'));
       await _settle(t);
       expect(_key('hs-sleep-correction-failed'), findsOneWidget);
-      expect(_drawn('write failed'), isTrue);
-      expect(_key('hs-sleep-correction-retry'), findsOneWidget);
+      expect(_drawn(kSleepNotSaved), isTrue);
+      expect(_drawn('write failed'), isFalse, reason: 'no raw error text');
+      // Nothing was saved: re-analysing would "work" and hide that.
+      expect(find.text('Try again'), findsNothing);
+      await t.tap(_key('hs-sleep-correction-retry'));
+      await _settle(t);
+      expect(_key('hs-sleep-correction-failed'), findsNothing);
     });
     sleepCorrectionFailures.clearAll();
   });
@@ -883,7 +888,7 @@ void main() {
       app.onRederive = () => run.future;
       sleepCorrectionFailures.set(_today, kSleepNotReworked);
       await _pump(t, const HsSleepPage(embedded: true), app: app);
-      expect(_drawn('Your times are saved, but the night was not worked out again.'),
+      expect(_drawn(kSleepNotReworked),
           isTrue);
       expect(_drawn('Re-analyze everything'), isFalse);
       await t.tap(_key('hs-sleep-correction-retry'));
