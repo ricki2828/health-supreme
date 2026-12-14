@@ -427,6 +427,28 @@ void main() {
     await _end(t);
   });
 
+  fixTest('import: a store that never answers gives the button back', (
+    t,
+  ) async {
+    hsWorkoutImporter = () => _Importer(Completer<bool>());
+    await mount(t, _Repo([_row('a', 'cycling', _at(1, 18), 30, 5.0)]));
+    await _open(t, 'hs-act-door-sessions');
+    final button = find.byWidgetPredicate(
+      (w) => w is Pressable && w.semanticLabel == 'Fetch workouts now',
+    );
+    VoidCallback? tap() => (t.widget(button) as Pressable).onTap;
+    expect(tap(), isNotNull);
+    tap()!();
+    await t.pump();
+    expect(tap(), isNull);
+    // Nothing else happens on the page: only the clock moves.
+    _clockNow = _start.add(kHsImportHang + const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 61));
+    await t.pump();
+    expect(tap(), isNotNull);
+    await _end(t);
+  });
+
   fixTest('import: leave the page, then it works: problem gone, list read', (
     t,
   ) async {

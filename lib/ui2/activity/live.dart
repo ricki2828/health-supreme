@@ -3770,9 +3770,9 @@ class _LiveIntervalState extends State<LiveInterval> {
             Text(phaseWord, style: F.title.copyWith(color: p.big)),
             FittedBox(
                 fit: BoxFit.scaleDown,
-                child: ExcludeSemantics(
-                    child: Text(clock(left),
-                        style: F.nZoneHuge.copyWith(color: p.big)))),
+                // Readable on focus, as on the plain screen.
+                child: Text(clock(left),
+                    style: F.nZoneHuge.copyWith(color: p.big))),
             const SizedBox(height: S.x3),
             bar,
             const SizedBox(height: S.x3),

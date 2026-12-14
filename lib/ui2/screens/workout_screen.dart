@@ -146,7 +146,12 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     super.initState();
     if (kHsDarkOnly) {
       WidgetsBinding.instance.addObserver(this);
-      _dayTimer = Timer.periodic(Motion.tick * 60, (_) => _checkDay());
+      _dayTimer = Timer.periodic(Motion.tick * 60, (_) {
+        // An import the store never answered gives its button back by the
+        // clock alone, so the page has to look.
+        if (mounted && hsImportRunning.value != null) setState(() {});
+        _checkDay();
+      });
       hsActivityChanged.addListener(_onActivityChanged);
       hsImportProblem.addListener(_onImportState);
       hsImportRunning.addListener(_onImportState);

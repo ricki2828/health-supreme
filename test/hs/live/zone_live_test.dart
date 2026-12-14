@@ -682,4 +682,22 @@ void main() {
       expect(t.takeException(), isNull);
     });
   }
+
+  testWidgets('the interval countdown can be read by a screen reader', (
+    t,
+  ) async {
+    final handle = t.ensureSemantics();
+    await run(t, () async {
+      final a = allActivities.firstWhere((a) => archOf(a) == Arch.interval);
+      await open(
+        t,
+        1.0,
+        screen: LiveInterval(a, feed: () => fed(163, 4), weightKg: 75),
+      );
+      await advance(t, 1);
+      expect(find.bySemanticsLabel(RegExp(r'^\d\d:\d\d$')), findsWidgets);
+      await t.pumpWidget(const SizedBox());
+    });
+    handle.dispose();
+  });
 }
