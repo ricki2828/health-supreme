@@ -39,8 +39,8 @@ Map<String, dynamic> _night(String state, {bool sleep = true}) => {
   },
 };
 
-class _Repo extends LocalRepository {
-  _Repo(this.today);
+class FakeRepo extends LocalRepository {
+  FakeRepo(this.today);
   Map<String, dynamic> today;
   bool failToday = false;
   Completer<void>? hold;
@@ -105,7 +105,7 @@ Future<void> settle(WidgetTester t) async {
 Future<AppState> show(
   WidgetTester t,
   Widget screen, {
-  _Repo? repo,
+  FakeRepo? repo,
   double scale = 1,
 }) async {
   t.view.physicalSize = const Size(360 * 2, 3000 * 2);
@@ -154,7 +154,7 @@ void main() {
         await show(
           t,
           HealthScreen(trendLoader: _loader),
-          repo: _Repo(_night('ready')),
+          repo: FakeRepo(_night('ready')),
         );
         expect(find.text('2 OF 5 HAVE MOVED'), findsOneWidget);
         expect(find.byKey(kHsDoorLabs), findsOneWidget);
@@ -170,7 +170,7 @@ void main() {
         await show(
           t,
           HealthScreen(trendLoader: _loader),
-          repo: _Repo(_night('ready', sleep: false)),
+          repo: FakeRepo(_night('ready', sleep: false)),
         );
         expect(find.text('No sleep for last night'), findsOneWidget);
       });
@@ -181,7 +181,7 @@ void main() {
         await show(
           t,
           HealthScreen(trendLoader: _loader),
-          repo: _Repo(_night('building', sleep: false)),
+          repo: FakeRepo(_night('building', sleep: false)),
         );
         expect(
           find.text('Last night is still being worked out'),
@@ -196,7 +196,7 @@ void main() {
         await show(
           t,
           HealthScreen(trendLoader: _loader),
-          repo: _Repo(_night('missing', sleep: false)),
+          repo: FakeRepo(_night('missing', sleep: false)),
         );
         expect(
           find.text('Nothing from last night has arrived yet'),
@@ -208,7 +208,7 @@ void main() {
 
     testWidgets('while the day loads: rows and doors, no gap card', (t) async {
       await atFixtureDay(() async {
-        final repo = _Repo(_night('ready', sleep: false))
+        final repo = FakeRepo(_night('ready', sleep: false))
           ..hold = Completer<void>();
         await show(t, HealthScreen(trendLoader: _loader), repo: repo);
         expect(find.text('2 OF 5 HAVE MOVED'), findsOneWidget);
@@ -225,7 +225,7 @@ void main() {
       t,
     ) async {
       await atFixtureDay(() async {
-        final repo = _Repo(_night('ready'))..failToday = true;
+        final repo = FakeRepo(_night('ready'))..failToday = true;
         await show(t, HealthScreen(trendLoader: _loader), repo: repo);
         expect(find.text('Couldn’t load last night'), findsOneWidget);
         expect(find.textContaining('No sleep'), findsNothing);
@@ -245,10 +245,14 @@ void main() {
     ) async {
       final h = t.ensureSemantics();
       await atFixtureDay(() async {
-        final repo = _Repo(_night('ready'));
+        final repo = FakeRepo(_night('ready'));
         await show(
           t,
-          const HealthScreen(page: HsHealthPage.measures, pushed: true),
+          const HealthScreen(
+            page: HsHealthPage.measures,
+            pushed: true,
+            explore: ExploreData(counts: {'rhr': 30, 'stress': 30}),
+          ),
           repo: repo,
         );
         expect(find.text('Heart rate range'), findsOneWidget);
@@ -264,10 +268,14 @@ void main() {
 
     testWidgets('wear time, stress and the HRV deep dive open', (t) async {
       await atFixtureDay(() async {
-        final repo = _Repo(_night('ready'));
+        final repo = FakeRepo(_night('ready'));
         await show(
           t,
-          const HealthScreen(page: HsHealthPage.measures, pushed: true),
+          const HealthScreen(
+            page: HsHealthPage.measures,
+            pushed: true,
+            explore: ExploreData(counts: {'stress': 30, 'worn_min': 30}),
+          ),
           repo: repo,
         );
         await t.tap(find.text('Wear time').last);
@@ -276,7 +284,7 @@ void main() {
           t.widget<MetricDetail>(find.byType(MetricDetail)).metricKey,
           'wear',
         );
-        await t.pageBack();
+        Navigator.of(t.element(find.byType(Scaffold).last)).pop();
         await settle(t);
         await t.tap(find.text('Time, frequency and non-linear'));
         await settle(t);
@@ -292,7 +300,7 @@ void main() {
         await show(
           t,
           const HealthScreen(page: HsHealthPage.labs, pushed: true),
-          repo: _Repo(_night('ready')),
+          repo: FakeRepo(_night('ready')),
         );
         expect(
           ci('Add a result').evaluate().isNotEmpty ||
@@ -326,7 +334,7 @@ void main() {
           t.widget<MetricDetail>(find.byType(MetricDetail)).metricKey,
           'stress',
         );
-        await t.pageBack();
+        Navigator.of(t.element(find.byType(Scaffold).last)).pop();
         await settle(t);
         await t.tap(find.text('Skin temperature').first);
         await settle(t);
