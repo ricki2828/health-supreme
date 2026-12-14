@@ -27,6 +27,7 @@ import 'package:openstrap_edge/ui2/screens/naps.dart';
 import 'package:openstrap_edge/ui2/screens/sleep_detail.dart';
 import 'package:openstrap_edge/ui2/screens/wellness_screen.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
@@ -1318,12 +1319,12 @@ void main() {
   });
 
   testWidgets('reset clears the store', (t) async {
+    SharedPreferences.setMockInitialValues({});
     sleepCorrectionFailures.set(_today, kSleepNotReworked);
-    try {
-      await hsForgetOverlay();
-    } catch (_) {
-      // The rest of the wipe needs the platform; the store is cleared first.
-    }
+    // Not awaited: the store is cleared first, and the rest of the wipe asks
+    // the platform, which never answers here.
+    unawaited(hsForgetOverlay().catchError((Object _) {}));
+    await t.pump();
     expect(sleepCorrectionFailures.value, isEmpty);
   });
 
