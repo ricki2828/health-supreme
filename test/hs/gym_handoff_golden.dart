@@ -86,6 +86,9 @@ void main() {
             child: frame(scale, const Scaffold(body: WorkoutScreen())),
           ),
         );
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 200)),
+        );
         for (var i = 0; i < 10; i++) {
           await t.pump(const Duration(milliseconds: 200));
         }

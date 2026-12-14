@@ -260,6 +260,20 @@ void main() {
       });
     }
 
+    testWidgets('a weights row names Gym Supreme, never Run Supreme', (
+      t,
+    ) async {
+      await search(t, 'Powerlifting');
+      expect(
+        find.descendant(
+          of: row('powerlifting'),
+          matching: find.text('Gym Supreme'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Run Supreme'), findsNothing);
+    });
+
     for (final k in _intervalTypes) {
       testWidgets('$k still opens the in-app setup screen', (t) async {
         await search(t, activityByName(k)!.name);

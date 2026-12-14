@@ -344,7 +344,8 @@ class ActivityRow extends StatelessWidget {
           ],
           if (handoff && !bigText(c)) ...[
             const SizedBox(width: S.x2),
-            Text(kHsRunAppName, style: F.over.copyWith(color: p.ink3)),
+            Text(hsIsGymHandoff(a) ? kHsGymAppName : kHsRunAppName,
+                style: F.over.copyWith(color: p.ink3)),
           ],
           const SizedBox(width: S.x2),
           Icon(handoff ? LucideIcons.arrowUpRight : LucideIcons.chevronRight,
