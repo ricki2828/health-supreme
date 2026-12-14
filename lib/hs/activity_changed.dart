@@ -14,5 +14,24 @@ final ValueNotifier<int> hsActivityChanged = ValueNotifier<int>(0);
 /// import is closed. Null when there is nothing to answer.
 final ValueNotifier<String?> hsImportProblem = ValueNotifier<String?>(null);
 
-/// A manual import is running, whichever page started it.
-final ValueNotifier<bool> hsImportRunning = ValueNotifier<bool>(false);
+/// The manual import that is running, whichever page started it, or null.
+/// [hsImportBusy] is the question to ask: a store that never answers must not
+/// keep the button off for good.
+final ValueNotifier<({int run, DateTime since})?> hsImportRunning =
+    ValueNotifier<({int run, DateTime since})?>(null);
+
+/// Counts every manual import, so a run another tap took over can never be
+/// mistaken for the one running now.
+int hsImportRuns = 0;
+
+/// How long a store may stay silent before another tap may take over.
+const Duration kHsImportHang = Duration(minutes: 5);
+
+bool hsImportBusy(DateTime now) {
+  final r = hsImportRunning.value;
+  return r != null && now.difference(r.since).abs() < kHsImportHang;
+}
+
+/// Suggestions answered "Not a workout" on any page: hidden on every page from
+/// the tap on, through the undo window and the read after it.
+final Set<String> hsPendingGone = {};

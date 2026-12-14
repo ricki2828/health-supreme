@@ -105,9 +105,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   Future<_WorkoutData>? _load;
 
-  /// "Not a workout" taps whose undo window has not closed.
-  final Set<String> _pendingGone = {};
-
   /// Health Supreme: the last read that worked, the day it was read, and
   /// whether the newest read failed and this is what is still on screen.
   _WorkoutData? _lastGood;
@@ -153,6 +150,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       hsActivityChanged.addListener(_onActivityChanged);
       hsImportProblem.addListener(_onImportState);
       hsImportRunning.addListener(_onImportState);
+      _armLateCheck();
     }
     () async {
       final on = await AutoWorkoutImport.isEnabled();
@@ -179,9 +177,13 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed || !mounted) return;
     reload();
-    // Run and Gym may still be sending the session as this page comes back,
-    // and the server is asked at most every two minutes. One more look once
-    // that window has passed.
+    _armLateCheck();
+  }
+
+  /// Run and Gym may still be sending the session as this page opens or comes
+  /// back, and the server is asked at most every two minutes (Today may have
+  /// asked just before). One more look once that window has passed.
+  void _armLateCheck() {
     _lateCheck?.cancel();
     _lateCheck = Timer(Motion.tick * 125, () {
       if (mounted) reload();
@@ -1231,16 +1233,16 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     // trip to another page and back.
     final placed = [
       for (final x in d.placed)
-        if (!_pendingGone.contains(x.id)) x,
+        if (!hsPendingGone.contains(x.id)) x,
     ];
     if (d.placed.isNotEmpty) {
       if (placed.isEmpty) return const [];
       return [
         HsSuggestionSection(
           placed: placed,
-          onPending: _pendingGone.add,
+          onPending: hsPendingGone.add,
           onRestore: (id) {
-            _pendingGone.remove(id);
+            hsPendingGone.remove(id);
             if (mounted) setState(() {});
           },
           onLabel: (id) => _push(c, WorkoutSuggestionScreen(focusId: id)),
@@ -1249,13 +1251,14 @@ class _WorkoutScreenState extends State<WorkoutScreen>
               await LocalDb.dismissWorkoutSuggestion(id);
             } catch (_) {
               // Not saved, so it is still waiting: show it again.
-              _pendingGone.remove(id);
+              hsPendingGone.remove(id);
               if (mounted) setState(() {});
               rethrow;
             }
-            // Stays in [_pendingGone]: until the read below lands, the old
-            // data would draw the card again.
-            if (mounted) reload();
+            // Stays in [hsPendingGone]: until the read below lands, the old
+            // data would draw the card again. Every open page reads.
+            hsActivityChanged.value++;
+            if (!kHsDarkOnly && mounted) reload();
           },
           // Hidden ones are not in the review screen's list: open the bout.
           onReview: (p) async {
@@ -1544,7 +1547,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
               ),
             ],
           ),
-          if ((_importNote ?? hsImportProblem.value) != null) ...[
+          // Not while a new try is running: the old refusal is not its answer.
+          if (!_importing &&
+              (_importNote ?? hsImportProblem.value) != null) ...[
             const SizedBox(height: S.x3),
             Text(
               // The note of an import that ran while this page was closed
@@ -1562,7 +1567,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     ];
   }
 
-  bool get _importing => hsImportRunning.value;
+  bool get _importing => hsImportBusy(pc.clock.now());
   bool _autoImport = false;
   String? _importNote;
   bool _importFailed = false;
@@ -1598,17 +1603,18 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     // still has to land (on the Activity page, through [hsImportProblem]).
     final app = context.read<AppState>();
     final loc = AppLocalizations.of(context);
-    hsImportRunning.value = true;
+    final run = ++hsImportRuns;
+    hsImportRunning.value = (run: run, since: pc.clock.now());
     setState(() {
       // The auto path shares this body but must not speak over it: no note
       // clearing, and its outcomes are silent by design.
       if (!silent) _importNote = null;
     });
-    final importer = hsWorkoutImporter();
     String? note;
     var failed = false;
     var ok = false;
     try {
+      final importer = hsWorkoutImporter();
       // Asked HERE, on the tap, and for WORKOUT alone. Nothing at launch and
       // nothing in onboarding — a sheet asking for data the user has not asked
       // us to read is how the whole set gets denied in one go.
@@ -1649,11 +1655,17 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       failed = true;
     }
     // Before the mounted check: this is what survives the page being closed.
-    hsImportRunning.value = false;
-    hsImportProblem.value = failed ? note : null;
+    // Rows that came are read below; a run another tap took over says no more.
+    final current = hsImportRunning.value?.run == run;
+    if (current) {
+      // Turned off meanwhile: nothing is trying to import, nothing to answer.
+      final on = !failed || await AutoWorkoutImport.isEnabled();
+      hsImportProblem.value = failed && on ? note : null;
+      hsImportRunning.value = null;
+    }
     // Pages that are still open (the Activity page under this one) read again.
     if (ok) app.insightsRevision.value = app.insightsRevision.value + 1;
-    if (!mounted) return;
+    if (!mounted || !current) return;
     setState(() {
       _importNote = note;
       _importFailed = failed;

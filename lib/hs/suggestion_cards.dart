@@ -76,7 +76,13 @@ class _HsSuggestionSectionState extends State<HsSuggestionSection> {
     Future<void> commit() async {
       // Discarded before it is recorded: a kill in between loses a lesson,
       // never leaves a learned time behind a live suggestion.
-      await widget.onDiscard(p.id);
+      try {
+        await widget.onDiscard(p.id);
+      } catch (_) {
+        // Not saved: the card comes back, and nothing is learned from it.
+        if (mounted) setState(() => _gone.remove(p.id));
+        return;
+      }
       if (teach) await hsRecordDismissal(p.id, start);
     }
 

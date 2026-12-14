@@ -160,7 +160,8 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     hsImportProblem.value = null;
-    hsImportRunning.value = false;
+    hsImportRunning.value = null;
+    hsPendingGone.clear();
   });
   tearDown(() async {
     hsImportProblem.value = null;
@@ -324,6 +325,20 @@ void main() {
     await _end(t);
   });
 
+  fixTest('one more look two minutes after the page first opens', (t) async {
+    final repo = _Repo([_row('a', 'cycling', _at(1, 18), 30, 5.0)]);
+    await mount(t, repo);
+    // No resume: the app was opened afresh and Today asked the server first.
+    repo.rows = [...repo.rows, _row('b', 'walking', _at(0, 9), 20, 2.0)];
+    await t.pump(const Duration(seconds: 100));
+    await _settle(t);
+    expect(find.text('Today, 20 min'), findsNothing);
+    await t.pump(const Duration(seconds: 30));
+    await _settle(t);
+    expect(find.text('Today, 20 min'), findsOneWidget);
+    await _end(t);
+  });
+
   fixTest('one more look two minutes after a resume', (t) async {
     final repo = _Repo([_row('a', 'cycling', _at(1, 18), 30, 5.0)]);
     await mount(t, repo);
@@ -415,6 +430,65 @@ void main() {
     await _settle(t);
     expect(find.text('Workout import needs you'), findsNothing);
     expect(find.text('Today, 20 min'), findsOneWidget);
+    await _end(t);
+  });
+
+  fixTest('import: a second page cannot start another; a hang is let go', (
+    t,
+  ) async {
+    final grant = await startImportAndLeave(t, _Repo(const []));
+    await _open(t, 'hs-act-door-sessions');
+    Pressable refresh() => t.widget<Pressable>(
+      find
+          .ancestor(
+            of: find.byIcon(LucideIcons.refreshCw),
+            matching: find.byType(Pressable),
+          )
+          .first,
+    );
+    expect(refresh().onTap, isNull);
+    // The store never answers: after five minutes the button works again.
+    _clockNow = _clockNow.add(const Duration(minutes: 6));
+    _back(t);
+    await _settle(t);
+    await _open(t, 'hs-act-door-sessions');
+    expect(refresh().onTap, isNotNull);
+    grant.complete(false);
+    await _settle(t);
+    await _end(t);
+  });
+
+  fixTest('a dismissal that could not be saved shows the card again', (
+    t,
+  ) async {
+    await mount(
+      t,
+      _Repo(const []),
+      home: Scaffold(
+        body: HsSuggestionSection(
+          placed: hsPlace([_bout('strong', _at(1, 8), 42)], _start),
+          onLabel: (_) {},
+          onDiscard: (_) async => throw StateError('disk'),
+          reload: () async => const [],
+        ),
+      ),
+    );
+    final no = find.byWidgetPredicate(
+      (w) =>
+          w is Pressable &&
+          (w.semanticLabel == 'Not a workout' ||
+              (w.child is Padding &&
+                  (w.child as Padding).child is Text &&
+                  ((w.child as Padding).child as Text).data ==
+                      'Not a workout')),
+    );
+    expect(no, findsOneWidget);
+    t.widget<Pressable>(no).onTap!.call();
+    await _settle(t);
+    expect(no, findsNothing);
+    await t.pump(const Duration(seconds: 5));
+    await _settle(t);
+    expect(no, findsOneWidget);
     await _end(t);
   });
 
