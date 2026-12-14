@@ -13,6 +13,8 @@ import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/state/locale_controller.dart';
 import 'package:openstrap_edge/state/units_controller.dart';
 import 'package:openstrap_edge/ui2/activity/picker.dart';
+import 'package:openstrap_edge/ui2/guides/guide_catalogue.dart';
+import 'package:openstrap_edge/ui2/guides/help_screen.dart';
 import 'package:openstrap_edge/ui2/screens/log_workout.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
@@ -326,6 +328,29 @@ void main() {
     await _end(t);
     await mount(t, _two());
     expect(find.text('Add weight in profile'), findsNothing);
+    await _end(t);
+  });
+
+  testWidgets('Help does not offer the guides that lead to the old tabs', (
+    t,
+  ) async {
+    await mount(t, const [], home: const HelpScreen());
+    for (final id in ['delete-workout', 'start-workout', 'log-past-workout']) {
+      expect(find.byKey(HelpScreen.guideRowKey(id)), findsNothing, reason: id);
+    }
+    // The others are still there.
+    expect(
+      find.byKey(HelpScreen.guideRowKey('heart-rate-zones')),
+      findsOneWidget,
+    );
+    await _end(t);
+    // The Activity page's own Help shows the Activity topic: empty for now.
+    await mount(
+      t,
+      const [],
+      home: const HelpScreen(topic: GuideTopic.activity),
+    );
+    expect(find.byKey(HelpScreen.emptyKey), findsOneWidget);
     await _end(t);
   });
 

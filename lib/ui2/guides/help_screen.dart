@@ -64,7 +64,7 @@ class _HelpScreenState extends State<HelpScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context) ?? lookupAppLocalizations(const Locale('en'));
     final p = P.of(context);
-    final groups = helpGroups(widget.guides ?? kGuideCatalogue, widget.band)
+    final groups = helpGroups(widget.guides ?? hsGuideEntries(kGuideCatalogue), widget.band)
         .where((group) => _showAll || widget.topic == null || group.topic == widget.topic).toList();
     return detailScaffold(context, l.profileHelpRow, [
       const SizedBox(height: S.x2),

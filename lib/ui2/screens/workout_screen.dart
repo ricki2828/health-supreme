@@ -24,8 +24,11 @@ import 'package:provider/provider.dart';
 import '../../data/activity_store.dart';
 import '../../data/db.dart';
 import '../../data/local_repository.dart' show LocalRepository;
+import '../../hs/activity_one.dart';
 import '../../hs/detection_gate.dart';
 import '../../hs/run_handoff.dart';
+import '../../hs/simple_parts.dart';
+import '../../hs_flags.dart' show kHsDarkOnly;
 import '../../hs/suggest_policy.dart' show HsPlaced;
 import '../../hs/suggestion_cards.dart';
 import '../../hs/run_strain.dart';
@@ -60,12 +63,17 @@ import '../revision.dart';
 import '../theme.dart';
 import '../../data/day_label.dart' show calendarDaysBetween;
 import 'log_workout.dart';
-import 'metric_detail.dart' show MetricDetail, detailLinkRow;
+import 'metric_detail.dart' show MetricDetail, detailLinkRow, detailScaffold;
 import 'nutrition_screen.dart';
 import 'start_card.dart';
 
+/// The pages of Activity in the Health Supreme build: the one page, and the
+/// two it opens. The upstream build keeps its three sub-tabs.
 enum HsActivityPage { home, load, sessions }
 
+/// A workout import that failed or needs a permission, kept here (not in a
+/// screen's state) so the Activity page can say so after the page that ran the
+/// import is closed. Null when there is nothing to answer.
 final ValueNotifier<String?> hsImportProblem = ValueNotifier<String?>(null);
 
 class WorkoutScreen extends StatefulWidget {
@@ -74,7 +82,11 @@ class WorkoutScreen extends StatefulWidget {
     this.page = HsActivityPage.home,
     this.pushed = false,
   });
+
+  /// Health Supreme build only: which page to show.
   final HsActivityPage page;
+
+  /// A page opened from the Activity page: its own title bar and back button.
   final bool pushed;
 
   @override
@@ -111,6 +123,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
 
   @override
   Widget build(BuildContext c) {
+    if (kHsDarkOnly) return _hsBuild(c);
     return GuideLocation(
       node: [
         GuideNode.activityOverview,
@@ -182,6 +195,369 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
       },
     ),
     );
+  }
+
+  // ─────────────── HEALTH SUPREME: ONE PAGE ───────────────
+  //
+  // The three sub-tabs are gone in this build. Everything they held is on the
+  // Activity page, or one tap down on Training load or All sessions; the table
+  // is in the PR. Upstream (flag on) keeps `build` above unchanged.
+
+  Widget _hsBuild(BuildContext c) {
+    final loc = AppLocalizations.of(c);
+    final page = widget.page;
+    return GuideLocation(
+      node: page == HsActivityPage.sessions
+          ? GuideNode.activityHistory
+          : GuideNode.activityOverview,
+      child: FutureBuilder<_WorkoutData>(
+        future: _load,
+        builder: (c, snap) {
+          final List<Widget> body;
+          if (snap.hasData) {
+            final d = snap.data!;
+            body = switch (page) {
+              HsActivityPage.home => _hsHome(c, d),
+              HsActivityPage.load => _hsLoad(c, d),
+              HsActivityPage.sessions => _history(c, d, hs: true),
+            };
+          } else if (snap.hasError) {
+            body = [
+              StatusCard(
+                loc?.workoutLoadFailedTitle ?? 'Activity could not be read',
+                loc?.workoutLoadFailedBody ??
+                    'Your sessions failed to load. Nothing was deleted — this '
+                        'is a read that went wrong, not missing data.',
+                icon: LucideIcons.triangleAlert,
+                fix: loc?.homeTryAgain ?? 'Try again',
+                onFix: reload,
+              ),
+            ];
+          } else {
+            body = const [
+              SizedBox(height: S.x8),
+              Center(child: CircularProgressIndicator()),
+            ];
+          }
+          if (widget.pushed) {
+            final title = page == HsActivityPage.load
+                ? (loc?.workoutTrainingLoad ?? 'Training load')
+                : 'All sessions';
+            return detailScaffold(c, title, [
+              const SizedBox(height: S.x2),
+              ...body,
+            ]);
+          }
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(S.x4, S.x2, S.x4, S.x16),
+            children: [
+              ScreenTitle(
+                loc?.tabActivity ?? 'Activity',
+                trailing: const ProfileAvatar(accent: C.domMove),
+              ),
+              ...body,
+              const HelpEntry(topic: GuideTopic.activity),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// "Mon", "Yesterday", "3/12": the day of a session, without its clock time.
+  String _dayWord(AppLocalizations? loc, DateTime start) {
+    final days = calendarDaysBetween(start, DateTime.now());
+    if (days == 0) return 'Today';
+    if (days == 1) return 'Yesterday';
+    if (days < 7) {
+      return [
+        loc?.workoutWeekdayAbbrMon ?? 'Mon',
+        loc?.workoutWeekdayAbbrTue ?? 'Tue',
+        loc?.workoutWeekdayAbbrWed ?? 'Wed',
+        loc?.workoutWeekdayAbbrThu ?? 'Thu',
+        loc?.workoutWeekdayAbbrFri ?? 'Fri',
+        loc?.workoutWeekdayAbbrSat ?? 'Sat',
+        loc?.workoutWeekdayAbbrSun ?? 'Sun',
+      ][start.weekday - 1];
+    }
+    return '${start.day}/${start.month}';
+  }
+
+  /// What a tap on a session does: the same as on its row in All sessions.
+  VoidCallback? _sessionTap(BuildContext c, _WorkoutData d, _PastWorkout w) {
+    if (w.importedFrom != null) {
+      if (w.id.isEmpty) return null;
+      return () async {
+        await scoreImportedWorkout(
+          c,
+          uuid: w.id,
+          start: w.start,
+          end: w.start.add(w.duration),
+          activity: w.activity,
+        );
+        if (mounted) reload();
+      };
+    }
+    return () async {
+      final nav = Navigator.of(c);
+      final r = await _detailOf(c.read<AppState>(), w);
+      await nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => ActivitySummary(r, weightKg: d.weightKg),
+        ),
+      );
+      if (mounted) reload();
+    };
+  }
+
+  /// The Activity page: last 7 days, the three starts, anything to answer,
+  /// the newest sessions, and the doors to everything else.
+  List<Widget> _hsHome(BuildContext c, _WorkoutData d) {
+    final p = P.of(c);
+    final loc = AppLocalizations.of(c);
+    final end = d.trimpEnd ?? DateTime.now();
+    // A strap copy of a session you also saved elsewhere is not a second
+    // session: it waits on its question and is counted once.
+    final counted = [
+      for (final w in d.workouts)
+        if (!d.askDoubles.contains(w.id)) w,
+    ];
+    final days = List<Duration>.filled(7, Duration.zero);
+    for (final w in counted) {
+      final slot = _daySlot(w.start, end);
+      if (slot != null) days[slot] += w.duration;
+    }
+    final letters = [
+      for (var i = 6; i >= 0; i--)
+        _weekdayLetter(c, DateTime(end.year, end.month, end.day - i)),
+    ];
+    final suggestions = _suggestionCards(c, d);
+    final doubles = [
+      for (final w in d.workouts)
+        if (d.askDoubles.contains(w.id)) w,
+    ];
+    final recent = counted.take(3).toList();
+    return [
+      HsLoadHero(days: days, letters: letters),
+      const SizedBox(height: S.x3),
+      HsStartButtons(
+        runLabel: hsOpensLabel(c, quickStart[0]),
+        weightsLabel: hsOpensLabel(c, quickStart[1]),
+        otherLabel: 'Other activities, opens the list',
+        onRun: () => hsStartActivity(
+          c,
+          quickStart[0],
+          weightKg: d.weightKg,
+          host: _host(d),
+        ),
+        onWeights: () => hsStartActivity(
+          c,
+          quickStart[1],
+          weightKg: d.weightKg,
+          host: _host(d),
+        ),
+        onOther: () => _openPicker(c, d),
+      ),
+      const SizedBox(height: S.x3),
+      Text(
+        'Run and Weights open $kHsRunAppName and $kHsGymAppName',
+        textAlign: TextAlign.center,
+        style: F.cap.copyWith(color: p.ink2),
+      ),
+      // Only when there is something to answer, above Sessions.
+      ...suggestions,
+      if (suggestions.isNotEmpty && d.placed.isNotEmpty)
+        const SizedBox(height: S.x3),
+      for (final w in doubles) ...[
+        const SizedBox(height: S.x3),
+        _doubleCardFor(d, w),
+      ],
+      ValueListenableBuilder<String?>(
+        valueListenable: hsImportProblem,
+        builder: (c, note, _) => note == null
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: const EdgeInsets.only(top: S.x3),
+                child: StatusCard(
+                  'Workout import needs you',
+                  note,
+                  icon: LucideIcons.triangleAlert,
+                  fix: 'Open import',
+                  onFix: () => _push(
+                    c,
+                    const WorkoutScreen(
+                      page: HsActivityPage.sessions,
+                      pushed: true,
+                    ),
+                  ),
+                ),
+              ),
+      ),
+      if (d.weightKg == null) ...[
+        const SizedBox(height: S.x3),
+        StatusCard(
+          loc?.workoutCalorieNeedWeightTitle ??
+              'Calorie estimates need your weight',
+          '',
+          fix: loc?.workoutAddWeightFix ?? 'Add weight in profile',
+          onFix: () => openProfile(c),
+          icon: LucideIcons.flame,
+        ),
+      ],
+      const HsHeading('Sessions'),
+      HsDoorList(
+        doors: [
+          if (recent.isEmpty)
+            HsDoor(
+              key: const ValueKey('hs-act-no-sessions'),
+              title: loc?.workoutNoSessionsTitle ?? 'No sessions recorded yet',
+              sub:
+                  loc?.workoutNoSessionsBody ??
+                  'Sessions appear here once you start one.',
+            ),
+          for (final w in recent)
+            HsDoor(
+              key: ValueKey('hs-act-session-${w.startSec}'),
+              title: w.importedTitle ?? w.activity.displayName(c),
+              sub: '${_dayWord(loc, w.start)}, ${hsLoadTime(w.duration)}',
+              onTap: _sessionTap(c, d, w),
+              trailing: w.strain == null
+                  ? null
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          displayFixed(w.strain!, 1),
+                          style: F.n17.copyWith(color: p.ink),
+                        ),
+                        const SizedBox(width: S.x1),
+                        Text(
+                          loc?.workoutStrainLabel ?? 'strain',
+                          style: F.cap.copyWith(color: p.ink2),
+                        ),
+                      ],
+                    ),
+            ),
+          HsDoor(
+            key: const ValueKey('hs-act-door-sessions'),
+            title: 'All sessions',
+            onTap: () => _push(
+              c,
+              const WorkoutScreen(page: HsActivityPage.sessions, pushed: true),
+            ),
+          ),
+        ],
+      ),
+      const HsHeading('More'),
+      HsDoorList(
+        doors: [
+          HsDoor(
+            key: const ValueKey('hs-act-door-load'),
+            title: loc?.workoutTrainingLoad ?? 'Training load',
+            sub: 'Fitness, fatigue and form',
+            onTap: () => _push(
+              c,
+              const WorkoutScreen(page: HsActivityPage.load, pushed: true),
+            ),
+          ),
+          HsDoor(
+            key: const ValueKey('hs-act-door-steps'),
+            title: loc?.homeSteps ?? 'Steps',
+            onTap: () => Navigator.of(c).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const MetricDetail('steps'),
+              ),
+            ),
+          ),
+          HsDoor(
+            key: const ValueKey('hs-act-door-food'),
+            title: 'Food',
+            sub: 'Log a meal, see protein',
+            onTap: () => Navigator.of(c).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const NutritionScreen(page: true),
+              ),
+            ),
+          ),
+          HsDoor(
+            key: const ValueKey('hs-act-door-past'),
+            title: 'Log a past session',
+            onTap: () => _push(c, const LogWorkout()),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  /// Training load: form, fatigue and fitness, kilos lifted, overreach, the
+  /// morning after, and Today's strain.
+  List<Widget> _hsLoad(BuildContext c, _WorkoutData d) {
+    final p = P.of(c);
+    final loc = AppLocalizations.of(c);
+    final end = d.trimpEnd ?? DateTime.now();
+    final hasTonnage = d.tonnage7.any((v) => v != null);
+    // Sets are read only from sessions this app recorded, so a workout from
+    // Gym Supreme or another app has none to add up.
+    final fromApps = d.workouts.any(
+      (w) => w.importedFrom != null && _daySlot(w.start, end) != null,
+    );
+    return [
+      _loadCard(c, p, d),
+      if (d.overreach != null) ...[
+        const SizedBox(height: S.x3),
+        _overreachCard(c, d.overreach!),
+      ],
+      if (hasTonnage) ...[const SizedBox(height: S.x3), _tonnageCard(c, p, d)],
+      if (hasTonnage || fromApps) ...[
+        const SizedBox(height: S.x3),
+        Text(
+          'Gym workouts are not included in kilos lifted: workouts from '
+          '$kHsGymAppName and other apps arrive without sets.',
+          key: const ValueKey('hs-act-gym-note'),
+          style: F.cap.copyWith(color: p.ink2, height: 1.5),
+        ),
+      ],
+      if (d.weekImported > 0) ...[
+        const SizedBox(height: S.x3),
+        Text(
+          loc?.workoutImportedThisWeekNote(d.weekImported, storeName) ??
+              '${d.weekImported} of this week’s sessions came from $storeName. '
+                  'They count here, but not in weekly load: they arrived '
+                  'without heart rate.',
+          style: F.cap.copyWith(color: p.ink2, height: 1.5),
+        ),
+      ],
+      ..._morningAfter(c, p, d),
+      const SizedBox(height: S.x4),
+      HsDoorList(
+        doors: [
+          HsDoor(
+            key: const ValueKey('hs-act-door-strain'),
+            title: loc?.workoutTodaysStrainAction ?? "Today's strain",
+            sub: 'How the day built up',
+            onTap: () => Navigator.of(c).push(
+              MaterialPageRoute<void>(builder: (_) => const DayStrainDetail()),
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  /// The foot of All sessions: what the calorie figures are.
+  List<Widget> _calorieNote(BuildContext c, _WorkoutData d) {
+    if (d.weightKg == null) return const [];
+    final loc = AppLocalizations.of(c);
+    return [
+      const SizedBox(height: S.x5),
+      StatusCard(
+        loc?.workoutCalorieEstimatesTitle ?? 'Calorie figures are estimates',
+        uiText(c, kCalorieWhy),
+        icon: LucideIcons.flame,
+      ),
+    ];
   }
 
   void _openPicker(BuildContext c, _WorkoutData d) =>
@@ -713,7 +1089,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
     );
   }
 
-  List<Widget> _history(BuildContext c, _WorkoutData d) {
+  List<Widget> _history(BuildContext c, _WorkoutData d, {bool hs = false}) {
     final p = P.of(c);
     final loc = AppLocalizations.of(c);
     if (d.workouts.isEmpty) {
@@ -770,7 +1146,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
       // session it exists to fill.
       const SizedBox(height: S.x3),
       ..._importCard(c, d),
-      ..._morningAfter(c, p, d),
+      if (!hs) ..._morningAfter(c, p, d),
       const SizedBox(height: S.x5),
       for (final w in d.workouts) ...[
         ..._doubleCard(d, w),
@@ -812,6 +1188,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
       ],
       const SizedBox(height: S.x3),
       _logPastCard(c),
+      if (hs) ..._calorieNote(c, d),
     ];
   }
 
@@ -823,23 +1200,25 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
           (w) => w.startSec < copy.endSec && w.endSec > copy.startSec);
       if (!identical(first, row)) continue;
       return [
-        HsDoubleCard(
-          onRemove: () async {
-            await hsRemoveStrapCopy(copy.id,
-                deleteLocal: context.read<AppState>().deleteWorkout);
-            if (mounted) reload();
-          },
-          onKeep: () async {
-            await hsKeepBoth(copy.id,
-                listed: {for (final w in d.workouts) w.id});
-            if (mounted) reload();
-          },
-        ),
+        _doubleCardFor(d, copy),
         const SizedBox(height: S.x3),
       ];
     }
     return const [];
   }
+
+  Widget _doubleCardFor(_WorkoutData d, _PastWorkout copy) => HsDoubleCard(
+        onRemove: () async {
+          await hsRemoveStrapCopy(copy.id,
+              deleteLocal: context.read<AppState>().deleteWorkout);
+          if (mounted) reload();
+        },
+        onKeep: () async {
+          await hsKeepBoth(copy.id,
+              listed: {for (final w in d.workouts) w.id});
+          if (mounted) reload();
+        },
+      );
 
   /// Delete one session — recorded or imported. For an IMPORTED session the
   /// health-store uuid goes onto a tombstone list first, or the next import
@@ -995,6 +1374,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
               '$storeName did not grant workouts. Nothing was read.';
           _importFailed = true;
         });
+        hsImportProblem.value = _importNote;
         return;
       }
       final res = await importer.sync(prompt: true);
@@ -1007,6 +1387,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
                   'inside the window it will share.';
           _importFailed = false;
         });
+        hsImportProblem.value = null;
         return;
       }
       // Only now. A denied read on iOS comes back as an empty list rather than
@@ -1033,6 +1414,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
             route;
         _importFailed = false;
       });
+      hsImportProblem.value = null;
     } catch (e) {
       if (!mounted) return;
       final loc = AppLocalizations.of(context);
@@ -1040,6 +1422,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
         _importNote = loc?.workoutImportFailed(e.toString()) ?? 'Failed: $e';
         _importFailed = true;
       });
+      hsImportProblem.value = _importNote;
     } finally {
       if (mounted) {
         setState(() {
