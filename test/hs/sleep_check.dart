@@ -187,6 +187,13 @@ class _App extends AppState {
   Future<bool> sleepRecordingsPruned(String date) async => false;
   @override
   Future<void> clearSleepOverride(String date) => onClear!();
+  int rederives = 0;
+  Future<bool> Function()? onRederive;
+  @override
+  Future<bool> rederiveDays(Set<String> days) {
+    rederives++;
+    return onRederive!();
+  }
 }
 
 Map<String, dynamic> _rejected() => {
@@ -858,11 +865,46 @@ void main() {
         gate.complete();
         await _settle(t);
         expect(_key('hs-sleep-correction-failed'), findsOneWidget);
-        expect(_drawn('another run was busy'), isTrue);
+        expect(_drawn('the night was not worked out again'), isTrue);
       });
       sleepCorrectionFailures.clearAll();
     },
   );
+
+  testWidgets('Try again re-analyses once at a time, says if it fails again', (
+    t,
+  ) async {
+    sleepCorrectionFailures.clearAll();
+    await withClock(_clock, () async {
+      final repo = _Repo(night: (d) => _rejected());
+      final app = _App()..repo = repo;
+      addTearDown(app.dispose);
+      final run = Completer<bool>();
+      app.onRederive = () => run.future;
+      sleepCorrectionFailures.set(_today, kSleepNotReworked);
+      await _pump(t, const HsSleepPage(embedded: true), app: app);
+      expect(_drawn('Your times are saved, but the night was not worked out again.'),
+          isTrue);
+      expect(_drawn('Re-analyze everything'), isFalse);
+      await t.tap(_key('hs-sleep-correction-retry'));
+      await t.pump();
+      expect(app.rederives, 1);
+      expect(_key('hs-sleep-correction-retry'), findsNothing,
+          reason: 'no second run while one is going');
+      expect(_key('hs-sleep-correction-working'), findsOneWidget);
+      run.complete(false);
+      await _settle(t);
+      expect(_key('hs-sleep-correction-failed'), findsOneWidget,
+          reason: 'it failed again and says so');
+      expect(_key('hs-sleep-correction-retry'), findsOneWidget);
+      app.onRederive = () async => true;
+      await t.tap(_key('hs-sleep-correction-retry'));
+      await _settle(t);
+      expect(app.rederives, 2);
+      expect(_key('hs-sleep-correction-failed'), findsNothing);
+    });
+    sleepCorrectionFailures.clearAll();
+  });
 
   testWidgets('a failure with the Sleep page gone is shown when it opens', (
     t,

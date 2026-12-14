@@ -40,9 +40,7 @@ void main() {
         if (e.key == 'sleep_one_failed_correction') {
           sleepCorrectionFailures.set(
             _today,
-            'The night wasn\u2019t re-analysed; another run was busy or it '
-            'failed. Your times are saved: open Your data and tap '
-            'Re-analyze everything.',
+            kSleepNotReworked,
           );
         }
         await withClock(Clock.fixed(DateTime(2026, 11, 24, 9)), () async {

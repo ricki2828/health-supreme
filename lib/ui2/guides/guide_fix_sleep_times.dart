@@ -12,7 +12,6 @@
 import '../../hs_flags.dart';
 import '../../l10n/app_localizations.dart';
 import 'guide.dart';
-import 'guide_text.dart';
 import 'guide_navigation.dart';
 import 'guide_copy.dart';
 import 'guide_labels.dart';

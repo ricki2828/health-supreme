@@ -621,6 +621,11 @@ class SleepCorrectionFailures extends ValueNotifier<Map<String, String>> {
   void clearAll() => value = const {};
 }
 
+/// What the Sleep page says when a correction was saved but the night was not
+/// worked out again.
+const kSleepNotReworked =
+    'Your times are saved, but the night was not worked out again.';
+
 final SleepCorrectionFailures sleepCorrectionFailures =
     SleepCorrectionFailures();
 
@@ -1603,12 +1608,14 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
         ? applied(_d?.night ?? const <String, dynamic>{})
         : _source != before;
     if (failed != null || !took) {
+      final window = _userWindowEmpty(_d?.night ?? const <String, dynamic>{}, l);
       final msg = failed ??
-          _userWindowEmpty(_d?.night ?? const <String, dynamic>{}, l) ??
+          window ??
           l?.sleepDetailReanalyseFailed ??
           _kReanalyseFailed;
       setState(() => _overrideFailed = msg);
-      sleepCorrectionFailures.set(day, msg);
+      // The Sleep page says it shorter; its Try again runs the re-analysis.
+      sleepCorrectionFailures.set(day, failed ?? window ?? kSleepNotReworked);
     }
   }
 
@@ -1632,11 +1639,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
         final took = applied != null
             ? applied(d.night)
             : ((d.night['sleep_source'] as String?) ?? 'auto') != before;
-        if (!took) {
-          msg = _userWindowEmpty(d.night, l) ??
-              l?.sleepDetailReanalyseFailed ??
-              _kReanalyseFailed;
-        }
+        if (!took) msg = _userWindowEmpty(d.night, l) ?? kSleepNotReworked;
       } catch (_) {
         msg = 'The night could not be read after the correction. Try again.';
       }

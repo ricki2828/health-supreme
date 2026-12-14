@@ -202,6 +202,29 @@ class _HsSleepPageState extends State<HsSleepPage>
     }
   }
 
+  bool _retryingCorrection = false;
+
+  /// Try again on a correction that was saved but not worked out: runs the
+  /// re-analysis of that night, once at a time, and says so if it fails again.
+  Future<void> _retryCorrection(String day) async {
+    if (_retryingCorrection) return;
+    setState(() => _retryingCorrection = true);
+    var ok = false;
+    try {
+      ok = await context.read<AppState>().rederiveDays({day});
+    } catch (_) {
+      ok = false;
+    }
+    if (!mounted) return;
+    if (ok) {
+      sleepCorrectionFailures.clear(day);
+    } else {
+      sleepCorrectionFailures.set(day, kSleepNotReworked);
+    }
+    setState(() => _retryingCorrection = false);
+    await _load();
+  }
+
   void _failuresChanged() {
     if (mounted) setState(() {});
   }
@@ -444,18 +467,18 @@ class _HsSleepPageState extends State<HsSleepPage>
             ),
             const SizedBox(height: S.x1),
             Text(why, style: F.body.copyWith(color: p.ink)),
-            TextButton(
-              key: const ValueKey('hs-sleep-correction-retry'),
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: () {
-                sleepCorrectionFailures.clear(day);
-                _push(
-                  SleepDetail(day: day, view: SleepView.fix),
-                  pin: day,
-                );
-              },
-              child: Text(l?.homeTryAgain ?? 'Try again'),
-            ),
+            _retryingCorrection
+                ? Text(
+                    'Working the night out again…',
+                    key: const ValueKey('hs-sleep-correction-working'),
+                    style: F.cap.copyWith(color: p.ink3),
+                  )
+                : TextButton(
+                    key: const ValueKey('hs-sleep-correction-retry'),
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    onPressed: () => _retryCorrection(day),
+                    child: Text(l?.homeTryAgain ?? 'Try again'),
+                  ),
           ],
         ),
       );
