@@ -60,6 +60,15 @@ void main() {
           TrendSide.above => 'Above your usual',
         };
         expect(verdict, v['verdict']);
+        // The same verdict once the displayed step counts too.
+        expect(
+          trendReadingAt(
+            nights,
+            nights.length - 1,
+            step: trendStepFor(_keyOf[v['metric']]!),
+          ).side,
+          r.side,
+        );
         expect(trendGood(r.side, _keyOf[v['metric']]!), v['good']);
       });
     }
@@ -195,18 +204,15 @@ void main() {
     List<double?> flat(double usual, double week) => [
       for (var i = 0; i < 35; i++) i >= 28 ? week : usual,
     ];
-    TrendSide? side(String key, double usual, double week) => trendReadingAt(
-      flat(usual, week),
-      34,
-      minMove: trendMinMoveFor(key),
-    ).side;
+    TrendSide? side(String key, double usual, double week) =>
+        trendReadingAt(flat(usual, week), 34, step: trendStepFor(key)).side;
 
     test('the named minimums', () {
-      expect(trendMinMoveFor('hrv'), 1);
-      expect(trendMinMoveFor('resting_hr'), 1);
-      expect(trendMinMoveFor('sleep'), 1);
-      expect(trendMinMoveFor('readiness'), 1);
-      expect(trendMinMoveFor('resp_rate'), 0.1);
+      expect(trendStepFor('hrv'), 1);
+      expect(trendStepFor('resting_hr'), 1);
+      expect(trendStepFor('sleep'), 1);
+      expect(trendStepFor('readiness'), 1);
+      expect(trendStepFor('resp_rate'), 0.1);
     });
 
     test('a zero-width band: under half a bpm out is not "0 bpm over"', () {
@@ -234,6 +240,52 @@ void main() {
 
     test('with no minimum the old rule still holds', () {
       expect(trendReadingAt(flat(50, 50.4), 34).side, TrendSide.above);
+    });
+  });
+
+  group('the minimum move is worked out on what is displayed', () {
+    test('breathing: usual 14.6, a week of 14.55 reads in your usual', () {
+      final s = [for (var i = 0; i < 35; i++) i >= 28 ? 14.55 : 14.6];
+      final r = trendReadingAt(s, 34, step: trendStepFor('resp_rate'));
+      expect(r.side, TrendSide.inside);
+      expect(r.steps, 0);
+    });
+
+    test('resting HR: usual 51.2 to 52.6, a week of 53.2 reads inside', () {
+      final s = <double?>[
+        for (var i = 0; i < 28; i++) i < 14 ? 51.2 : 52.6,
+        for (var i = 0; i < 7; i++) 53.2,
+      ];
+      final r = trendReadingAt(s, 34, step: trendStepFor('resting_hr'));
+      expect(r.usual!.lo, closeTo(51.2, 1e-9));
+      expect(r.usual!.hi, closeTo(52.6, 1e-9));
+      expect(r.side, TrendSide.inside, reason: '53 against 53 as shown');
+      // 53.6 shows as 54, a whole bpm past 53, and is moved.
+      final r2 = trendReadingAt(
+        [...s.take(28), for (var i = 0; i < 7; i++) 53.6],
+        34,
+        step: trendStepFor('resting_hr'),
+      );
+      expect(r2.side, TrendSide.above);
+      expect(r2.steps, 1);
+    });
+
+    test('the step count is the number the page writes', () {
+      final s = [for (var i = 0; i < 35; i++) i >= 28 ? 54.0 : 50.0];
+      final r = trendReadingAt(s, 34, step: trendStepFor('hrv'));
+      expect(r.side, TrendSide.above);
+      expect(r.steps, 4);
+      final b = [for (var i = 0; i < 35; i++) i >= 28 ? 14.2 : 14.6];
+      final rb = trendReadingAt(b, 34, step: trendStepFor('resp_rate'));
+      expect(rb.side, TrendSide.below);
+      expect(rb.steps, 4);
+    });
+
+    test('no step given: only the quarter-width margin decides', () {
+      final s = [for (var i = 0; i < 35; i++) i >= 28 ? 50.4 : 50.0];
+      final r = trendReadingAt(s, 34);
+      expect(r.side, TrendSide.above);
+      expect(r.steps, isNull);
     });
   });
 }

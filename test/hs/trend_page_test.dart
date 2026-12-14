@@ -1,4 +1,6 @@
 // Trend page behaviour. Synthetic nights only; today is pinned to 24 Nov 2026.
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -276,7 +278,10 @@ void main() {
       );
       await t.pump();
       await t.pump(const Duration(milliseconds: 50));
-      expect(find.textContaining('No Recovery yet'), findsOneWidget);
+      expect(
+        find.textContaining('No recovery score yet. It needs 14 nights'),
+        findsOneWidget,
+      );
       expect(find.text('What made up last night’s score'), findsOneWidget);
       expect(find.text('All the detail'), findsOneWidget);
     });
@@ -430,6 +435,197 @@ void main() {
         t.getRect(find.text('Breathing')).right,
         lessThanOrEqualTo(360 - 16),
       );
+    });
+  });
+
+  testWidgets('opened from the list: shows the seed, then reads again', (
+    t,
+  ) async {
+    await atFixtureDay(() async {
+      final calls = <String>[];
+      await t.pumpWidget(
+        host(
+          HsTrendPage(
+            seed: fixtureAll(11),
+            loader: (k) async {
+              calls.add(k);
+              return fixtureData(k, 90);
+            },
+          ),
+        ),
+      );
+      // The seed is on screen at once.
+      expect(find.text('BUILDING YOUR USUAL'), findsOneWidget);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(calls, ['hrv']);
+      expect(find.text('BUILDING YOUR USUAL'), findsNothing);
+      // Another pill's seeded nights are read again when it is opened.
+      await t.ensureVisible(find.text('Sleep'));
+      await t.pump();
+      await t.tap(find.text('Sleep'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(calls, ['hrv', 'sleep']);
+      expect(find.text('BUILDING YOUR USUAL'), findsNothing);
+    });
+  });
+
+  testWidgets('a sync drops a read of another measure that began before it', (
+    t,
+  ) async {
+    await atFixtureDay(() async {
+      final sleepReads = <Completer<MetricData>>[];
+      var nights = 11;
+      await t.pumpWidget(
+        host(
+          HsTrendPage(
+            loader: (k) {
+              if (k != 'sleep') return Future.value(fixtureData(k, nights));
+              final c = Completer<MetricData>();
+              sleepReads.add(c);
+              return c.future;
+            },
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      await t.ensureVisible(find.text('Sleep'));
+      await t.pump();
+      await t.tap(find.text('Sleep'));
+      await t.pump();
+      expect(sleepReads, hasLength(1));
+      await t.tap(find.text('HRV'));
+      await t.pump();
+      // A sync lands while the first Sleep read is still out.
+      nights = 90;
+      _app!.insightsRevision.value++;
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      // The old read finishes late, with the old nights.
+      sleepReads.first.complete(fixtureData('sleep', 11));
+      await t.pump();
+      await t.tap(find.text('Sleep'));
+      await t.pump();
+      // It was dropped: Sleep is read again, not shown from the stale read.
+      expect(sleepReads, hasLength(2));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      sleepReads.last.complete(fixtureData('sleep', 90));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('BUILDING YOUR USUAL'), findsNothing);
+    });
+  });
+
+  testWidgets('a night with a reading but under 4 nights says what is needed', (
+    t,
+  ) async {
+    await atFixtureDay(() async {
+      final h = t.ensureSemantics();
+      await open(t, {'hrv': fixtureData('hrv', 2)});
+      final node = t.getSemantics(find.bySemanticsLabel('Trend chart'));
+      expect(node.value, contains('The average needs 4 nights'));
+      expect(node.value, isNot(contains('no reading')));
+      h.dispose();
+    });
+  });
+
+  testWidgets(
+    'the screen reader value carries the date, and moves with the day',
+    (t) async {
+      final h = t.ensureSemantics();
+      await withClock(Clock.fixed(DateTime(2026, 11, 24, 23, 50)), () async {
+        await t.pumpWidget(
+          host(HsTrendPage(loader: (k) async => fixtureData(k, 90))),
+        );
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 50));
+      });
+      expect(
+        t.getSemantics(find.bySemanticsLabel('Trend chart')).value,
+        startsWith('24 Nov, '),
+      );
+      await withClock(Clock.fixed(DateTime(2026, 11, 25, 0, 10)), () async {
+        await t.tap(find.text('7D'));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 50));
+      });
+      expect(
+        t.getSemantics(find.bySemanticsLabel('Trend chart')).value,
+        startsWith('25 Nov, '),
+      );
+      h.dispose();
+    },
+  );
+
+  testWidgets('coming back after midnight re-reads and moves the dates', (
+    t,
+  ) async {
+    final h = t.ensureSemantics();
+    var calls = 0;
+    await withClock(Clock.fixed(DateTime(2026, 11, 24, 23, 50)), () async {
+      await t.pumpWidget(
+        host(
+          HsTrendPage(
+            loader: (k) async {
+              calls++;
+              return fixtureData(k, 90);
+            },
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+    });
+    expect(calls, 1);
+    await withClock(Clock.fixed(DateTime(2026, 11, 25, 0, 10)), () async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+    });
+    expect(calls, 2);
+    expect(
+      t.getSemantics(find.bySemanticsLabel('Trend chart')).value,
+      startsWith('25 Nov, '),
+    );
+    h.dispose();
+  });
+
+  testWidgets('each measure says what is true of why it is empty', (t) async {
+    final want = {
+      'hrv': 'beat timing recorded overnight',
+      'resting_hr': 'lowest sleeping heart rate',
+      'sleep': 'once a night’s sleep is detected',
+      'readiness': 'at least 2 of HRV, resting heart rate and breathing',
+      'resp_rate': 'No breathing rate yet',
+    };
+    for (final e in want.entries) {
+      await t.pumpWidget(
+        host(
+          HsTrendPage(
+            key: ValueKey(e.key),
+            metricKey: e.key,
+            loader: (k) async => const MetricData(),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.textContaining(e.value), findsOneWidget, reason: e.key);
+      expect(find.textContaining('first night'), findsNothing, reason: e.key);
+    }
+  });
+
+  testWidgets('"N over" is the step count the verdict used', (t) async {
+    await atFixtureDay(() async {
+      // Usual 50 flat, this week 50.6: 51 against 50 as shown, one bpm over.
+      final nights = [
+        for (var i = 0; i < 420; i++)
+          i >= 413 ? 50.6 : (i >= 385 ? 50.0 : null),
+      ];
+      await open(t, {'resting_hr': fixtureFrom(nights, 35)}, key: 'resting_hr');
+      expect(find.text('ABOVE YOUR USUAL'), findsOneWidget);
+      expect(find.textContaining('1 bpm over your usual'), findsOneWidget);
     });
   });
 }

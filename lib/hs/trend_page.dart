@@ -6,6 +6,8 @@
 library;
 
 import 'package:clock/clock.dart' as pc;
+import 'package:openstrap_analytics/onehz.dart'
+    show readinessCompositeMinBaseline, readinessCompositeMinInputs;
 import 'package:flutter/material.dart';
 
 import '../hs_flags.dart';
@@ -61,12 +63,20 @@ class HsTrendPage extends StatefulWidget {
   State<HsTrendPage> createState() => _HsTrendPageState();
 }
 
-class _HsTrendPageState extends State<HsTrendPage> with RevisionReload {
+class _HsTrendPageState extends State<HsTrendPage>
+    with RevisionReload, WidgetsBindingObserver {
   late String _key = kHsTrendKeys.contains(widget.metricKey)
       ? widget.metricKey
       : 'hrv';
   final Map<String, MetricData> _data = {};
   final Set<String> _failed = {}, _loading = {};
+
+  /// Seeded from the list: shown at once, but read again on open.
+  final Set<String> _stale = {};
+
+  /// Bumped at every re-read of the whole page (a sync, a new day). A read
+  /// that started under an older one is dropped, whichever measure it is for.
+  int _gen = 0;
   int _range = -1; // -1 = the default
   int? _pick;
   String? _msg;
@@ -89,12 +99,36 @@ class _HsTrendPageState extends State<HsTrendPage> with RevisionReload {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _data.addAll(widget.seed ?? const {});
+    if (widget.data == null) _stale.addAll(widget.seed?.keys ?? const []);
     _data.addAll(widget.data ?? const {});
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _ensure(_key);
       _showPill();
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Back from the background: the day may have turned.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkDay();
+  }
+
+  void _checkDay() {
+    if (!mounted || _dayNow() == _day) return;
+    _day = _dayNow();
+    if (revisionReloads) {
+      reload();
+    } else {
+      setState(() {});
+    }
   }
 
   /// Keep the selected pill whole on screen (Recovery and Breathing sit past
@@ -111,13 +145,17 @@ class _HsTrendPageState extends State<HsTrendPage> with RevisionReload {
   @override
   void reload() {
     _day = _dayNow();
+    _gen++;
+    _loading.clear();
+    _stale.clear();
     _data.removeWhere((k, _) => k != _key);
     _failed.clear();
     _load(_key);
   }
 
   void _ensure(String key) {
-    if (!mounted || _data.containsKey(key) || _loading.contains(key)) return;
+    if (!mounted || _loading.contains(key)) return;
+    if (_data.containsKey(key) && !_stale.contains(key)) return;
     _load(key);
   }
 
@@ -125,10 +163,15 @@ class _HsTrendPageState extends State<HsTrendPage> with RevisionReload {
     final loader = widget.loader;
     final repo = loader == null ? repoOf(context) : null;
     if (loader == null && repo == null) {
-      setState(() => _data[key] = const MetricData());
+      // Nothing to read from: keep what we were given.
+      _stale.remove(key);
+      if (!_data.containsKey(key))
+        setState(() => _data[key] = const MetricData());
       return;
     }
     final token = beginRead(key);
+    final gen = _gen;
+    _stale.remove(key);
     setState(() {
       _failed.remove(key);
       _loading.add(key);
@@ -137,14 +180,14 @@ class _HsTrendPageState extends State<HsTrendPage> with RevisionReload {
       final d = loader != null
           ? await loader(key)
           : await MetricData.load(repo!, key);
-      if (stillNewest(key, token)) {
+      if (gen == _gen && stillNewest(key, token)) {
         setState(() {
           _data[key] = d;
           _loading.remove(key);
         });
       }
     } catch (_) {
-      if (stillNewest(key, token)) {
+      if (gen == _gen && stillNewest(key, token)) {
         setState(() {
           _failed.add(key);
           _loading.remove(key);
@@ -194,12 +237,7 @@ class _HsTrendPageState extends State<HsTrendPage> with RevisionReload {
               child: Center(child: CircularProgressIndicator()),
             )
           else if (d.series.isEmpty)
-            ..._noData(
-              c,
-              p,
-              m,
-              'No ${m.name} yet. It appears after your first night.',
-            )
+            ..._noData(c, p, m, _emptyText(m))
           else
             ..._body(c, p, m, d),
         ],
@@ -250,6 +288,24 @@ class _HsTrendPageState extends State<HsTrendPage> with RevisionReload {
     if (m.key == 'sleep')
       _linkCard(p, 'Last night’s sleep', () => go(c, const SleepDetail())),
   ];
+
+  /// Why there is nothing to draw yet, per measure, in what is true of it.
+  static String _emptyText(HsMeasure m) => switch (m.key) {
+    'readiness' =>
+      'No recovery score yet. It needs $readinessCompositeMinBaseline nights '
+          'of readings from at least $readinessCompositeMinInputs of HRV, '
+          'resting heart rate and breathing.',
+    'hrv' =>
+      'No HRV yet. It comes from the beat timing recorded overnight, so it '
+          'needs a device that records beats.',
+    'resting_hr' =>
+      'No resting heart rate yet. It comes from the lowest sleeping heart '
+          'rate of a night.',
+    'sleep' => 'No sleep yet. It appears once a night’s sleep is detected.',
+    _ =>
+      'No breathing rate yet. It comes from the beat timing recorded '
+          'overnight, so it needs a device that records beats.',
+  };
 
   Widget _note(P p, String text) => Container(
     padding: const EdgeInsets.all(S.x5),
@@ -366,6 +422,11 @@ class _HsTrendPageState extends State<HsTrendPage> with RevisionReload {
     );
   }
 
+  /// The distance outside the usual, from the same whole steps that decided
+  /// the verdict (so it can never read "0 bpm over").
+  static String _diffText(HsMeasure m, TrendReading r, double raw) =>
+      m.diff(r.steps == null ? raw : r.steps! * trendStepFor(m.key));
+
   Widget _hero(BuildContext c, HsTrendView v, TrendReading r, int sel) {
     final m = v.measure;
     final isNow = sel == v.days - 1;
@@ -395,10 +456,10 @@ class _HsTrendPageState extends State<HsTrendPage> with RevisionReload {
           say = 'Usual is $range.';
         case TrendSide.below:
           verdict = 'BELOW YOUR USUAL';
-          say = '${m.diff(u.lo - h)} under your usual $range.';
+          say = '${_diffText(m, r, u.lo - h)} under your usual $range.';
         case TrendSide.above:
           verdict = 'ABOVE YOUR USUAL';
-          say = '${m.diff(h - u.hi)} over your usual $range.';
+          say = '${_diffText(m, r, h - u.hi)} over your usual $range.';
       }
     }
     const white = Colors.white;
@@ -460,10 +521,17 @@ class _HsTrendPageState extends State<HsTrendPage> with RevisionReload {
             onTick: widget.onTick,
             yLabel: m.axis,
             xLabel: (i) => _dateOf(c, v.days - 1 - i),
-            readingLabel: (i) => v.line[i] == null
-                ? '${_dateOf(c, v.days - 1 - i)}, no reading'
-                : '${_dateOf(c, v.days - 1 - i)}, '
-                      '${m.withUnit(v.line[i]!)} average',
+            readingLabel: (i) {
+              final date = _dateOf(c, v.days - 1 - i);
+              if (v.line[i] != null) {
+                return '$date, ${m.withUnit(v.line[i]!)} average';
+              }
+              // A night can have its own reading and still no average yet.
+              return v.raw[i] != null
+                  ? '$date, ${m.withUnit(v.raw[i]!)}. The average needs '
+                        '$kTrendHeadlineMin nights.'
+                  : '$date, no reading';
+            },
             onSelect: (i) => setState(() => _pick = i),
           ),
         ],

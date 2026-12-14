@@ -2,6 +2,7 @@
 // pinned to 24 Nov 2026.
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage;
@@ -194,4 +195,22 @@ void main() {
       expect(find.text('2 OF 5 HAVE MOVED'), findsOneWidget);
     });
   });
+
+  testWidgets(
+    'the list moves with the day: a week with no new nights is not a verdict',
+    (t) async {
+      await withClock(Clock.fixed(DateTime(2026, 11, 24, 23, 50)), () async {
+        await show(t, fixtureAll(90));
+      });
+      expect(find.text('Below your usual'), findsOneWidget);
+      // Four days on, only 3 of the last 7 nights have a reading.
+      await withClock(Clock.fixed(DateTime(2026, 11, 28, 8)), () async {
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 50));
+      });
+      expect(find.text('Below your usual'), findsNothing);
+      expect(find.text('Not enough nights'), findsNWidgets(5));
+    },
+  );
 }

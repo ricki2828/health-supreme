@@ -227,10 +227,13 @@ void main() {
       await t.pump(const Duration(milliseconds: 50));
       final node = t.getSemantics(find.bySemanticsLabel('Trend chart'));
       expect(node.value, 'night 9, 59.0 average');
-      expect(
-        node.getSemanticsData().hasAction(SemanticsAction.decrease),
-        isTrue,
-      );
+      // Only read and step: the touch gestures add no scroll or tap actions
+      // that a screen reader would run before them.
+      final data = node.getSemanticsData();
+      expect(data.hasAction(SemanticsAction.scrollLeft), isFalse);
+      expect(data.hasAction(SemanticsAction.scrollRight), isFalse);
+      expect(data.hasAction(SemanticsAction.tap), isFalse);
+      expect(data.hasAction(SemanticsAction.decrease), isTrue);
       expect(
         node.getSemanticsData().hasAction(SemanticsAction.increase),
         isFalse,
