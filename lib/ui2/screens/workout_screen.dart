@@ -1244,6 +1244,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           onRestore: (id) {
             hsPendingGone.remove(id);
             if (mounted) setState(() {});
+            // The page this was tapped on may be closed by now.
+            hsActivityChanged.value++;
           },
           onLabel: (id) => _push(c, WorkoutSuggestionScreen(focusId: id)),
           onDiscard: (id) async {
@@ -1253,6 +1255,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
               // Not saved, so it is still waiting: show it again.
               hsPendingGone.remove(id);
               if (mounted) setState(() {});
+              // The page this was tapped on may be closed by now.
+              hsActivityChanged.value++;
               rethrow;
             }
             // Stays in [hsPendingGone]: until the read below lands, the old
