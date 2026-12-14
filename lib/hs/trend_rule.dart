@@ -18,6 +18,20 @@ const int kTrendUsualMin = 14;
 /// of the usual's width.
 const double kTrendMovedFraction = 0.25;
 
+/// STAGED RED: declared, not yet used by the rule.
+/// A headline has only MOVED when it is also at least this far outside the
+/// usual, in the unit the page shows (1 bpm, 1 ms, 1 min, 1 point; 0.1 breaths
+/// a minute), so a page never says "0 bpm over".
+const Map<String, double> kTrendMinMove = {
+  'hrv': 1,
+  'resting_hr': 1,
+  'sleep': 1,
+  'readiness': 1,
+  'resp_rate': 0.1,
+};
+
+double trendMinMoveFor(String key) => kTrendMinMove[key] ?? 0;
+
 /// Which way is good, per metric: 1 up, -1 down, 0 neither.
 const Map<String, int> kTrendGoodDirection = {
   'hrv': 1,
@@ -54,7 +68,7 @@ class TrendReading {
 /// The reading at slot [i] of [slots]. The headline is slots i-6..i, the usual
 /// is slots i-34..i-7 (the 28 nights before those 7), the previous headline is
 /// the one at i-7.
-TrendReading trendReadingAt(List<double?> slots, int i) {
+TrendReading trendReadingAt(List<double?> slots, int i, {double minMove = 0}) {
   if (i < 0 || i >= slots.length) return const TrendReading();
   final head = _headlineAt(slots, i);
   final usual = _usualAt(slots, i);
@@ -76,9 +90,13 @@ TrendReading trendReadingAt(List<double?> slots, int i) {
 }
 
 /// The reading at every slot from [from] on (the line, the band and the scrub).
-List<TrendReading> trendReadings(List<double?> slots, {int from = 0}) => [
+List<TrendReading> trendReadings(
+  List<double?> slots, {
+  int from = 0,
+  double minMove = 0,
+}) => [
   for (var i = from < 0 ? 0 : from; i < slots.length; i++)
-    trendReadingAt(slots, i),
+    trendReadingAt(slots, i, minMove: minMove),
 ];
 
 double? _headlineAt(List<double?> slots, int i) {

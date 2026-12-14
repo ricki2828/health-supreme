@@ -137,7 +137,9 @@ void main() {
     });
   });
 
-  testWidgets('dragging reads an earlier night, headline and date', (t) async {
+  testWidgets('a tap on the chart reads that night, headline and date', (
+    t,
+  ) async {
     await atFixtureDay(() async {
       await open(t, fixtureAll(120));
       final tl = t.getTopLeft(find.byType(HsTrendChart));
@@ -201,5 +203,148 @@ void main() {
       final w = hsTodayTileScreen(e.key) as HsTrendPage;
       expect(w.metricKey, e.value);
     }
+  });
+
+  testWidgets('a vertical scroll that starts on the chart selects nothing', (
+    t,
+  ) async {
+    await atFixtureDay(() async {
+      t.view.physicalSize = const Size(412, 700);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(host(HsTrendPage(data: fixtureAll(120))));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      final list = t.state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(list.position.maxScrollExtent, greaterThan(100));
+      final g = await t.startGesture(
+        t.getTopLeft(find.byType(HsTrendChart)) + const Offset(60, 100),
+      );
+      await t.pump();
+      // Touching down alone reads nothing.
+      expect(find.text('LAST 7 NIGHTS, AVERAGE'), findsOneWidget);
+      await g.moveBy(const Offset(0, -60));
+      await g.moveBy(const Offset(0, -60));
+      await g.up();
+      await t.pump();
+      expect(list.position.pixels, greaterThan(50));
+      expect(find.text('LAST 7 NIGHTS, AVERAGE'), findsOneWidget);
+      expect(find.textContaining('7 NIGHTS TO '), findsNothing);
+    });
+  });
+
+  testWidgets(
+    'a horizontal drag on the chart, inside the page, reads a night',
+    (t) async {
+      await atFixtureDay(() async {
+        t.view.physicalSize = const Size(412, 700);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        await t.pumpWidget(host(HsTrendPage(data: fixtureAll(120))));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 50));
+        await t.drag(find.byType(HsTrendChart), const Offset(-150, 0));
+        await t.pump();
+        expect(find.textContaining('7 NIGHTS TO '), findsOneWidget);
+      });
+    },
+  );
+
+  testWidgets('no readiness yet: Recovery keeps its links', (t) async {
+    await atFixtureDay(() async {
+      t.view.physicalSize = const Size(412, 2600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final all = fixtureAll(120);
+      await t.pumpWidget(
+        host(
+          hsTodayTileScreen(
+            HsUsualKey.recovery,
+            loader: (k) async =>
+                k == 'readiness' ? const MetricData() : all[k]!,
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.textContaining('No Recovery yet'), findsOneWidget);
+      expect(find.text('What made up last night’s score'), findsOneWidget);
+      expect(find.text('All the detail'), findsOneWidget);
+    });
+  });
+
+  testWidgets('no sleep series: Sleep keeps its link', (t) async {
+    await atFixtureDay(() async {
+      await t.pumpWidget(
+        host(
+          hsTodayTileScreen(
+            HsUsualKey.sleep,
+            loader: (k) async => const MetricData(),
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('Last night’s sleep'), findsOneWidget);
+      expect(find.text('All the detail'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a failed Recovery load keeps its links', (t) async {
+    await t.pumpWidget(
+      host(
+        hsTodayTileScreen(
+          HsUsualKey.recovery,
+          loader: (k) async => throw StateError('synthetic'),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Couldn’t load Recovery.'), findsOneWidget);
+    expect(find.text('What made up last night’s score'), findsOneWidget);
+    expect(find.text('All the detail'), findsOneWidget);
+  });
+
+  testWidgets(
+    'after a long gap the page does not count old nights as "so far"',
+    (t) async {
+      await atFixtureDay(() async {
+        final nights = List<double?>.filled(420, null);
+        for (var i = 0; i < 45; i++) {
+          nights[i] = 60 + i % 4;
+        }
+        for (var i = 413; i < 420; i++) {
+          nights[i] = 55;
+        }
+        await open(t, {'hrv': fixtureFrom(nights, 52)});
+        expect(find.text('BUILDING YOUR USUAL'), findsOneWidget);
+        expect(
+          find.text('Not enough nights before this one for a usual.'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('so far'), findsNothing);
+      });
+    },
+  );
+
+  testWidgets('a zero-width usual and a 0.4 bpm move reads as in your usual', (
+    t,
+  ) async {
+    await atFixtureDay(() async {
+      final nights = [
+        for (var i = 0; i < 420; i++)
+          i >= 413 ? 50.4 : (i >= 385 ? 50.0 : null),
+      ];
+      await open(t, {'resting_hr': fixtureFrom(nights, 35)}, key: 'resting_hr');
+      expect(find.text('IN YOUR USUAL'), findsOneWidget);
+      expect(find.textContaining('0 bpm'), findsNothing);
+    });
   });
 }

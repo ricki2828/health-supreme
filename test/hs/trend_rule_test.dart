@@ -189,4 +189,50 @@ void main() {
     expect(trendGood(TrendSide.inside, 'hrv'), isNull);
     expect(trendGood(null, 'hrv'), isNull);
   });
+
+  group('moved needs a whole displayed unit outside the usual', () {
+    // 28 flat nights, then a week at [week].
+    List<double?> flat(double usual, double week) => [
+      for (var i = 0; i < 35; i++) i >= 28 ? week : usual,
+    ];
+    TrendSide? side(String key, double usual, double week) => trendReadingAt(
+      flat(usual, week),
+      34,
+      minMove: trendMinMoveFor(key),
+    ).side;
+
+    test('the named minimums', () {
+      expect(trendMinMoveFor('hrv'), 1);
+      expect(trendMinMoveFor('resting_hr'), 1);
+      expect(trendMinMoveFor('sleep'), 1);
+      expect(trendMinMoveFor('readiness'), 1);
+      expect(trendMinMoveFor('resp_rate'), 0.1);
+    });
+
+    test('a zero-width band: 0.4 bpm out is not "0 bpm over"', () {
+      expect(side('resting_hr', 50, 50.4), TrendSide.inside);
+      expect(side('resting_hr', 50, 49.6), TrendSide.inside);
+    });
+
+    test('a whole bpm out is moved, either way', () {
+      expect(side('resting_hr', 50, 51), TrendSide.above);
+      expect(side('resting_hr', 50, 49), TrendSide.below);
+    });
+
+    test('just under a whole unit stays inside', () {
+      expect(side('hrv', 50, 50.99), TrendSide.inside);
+      expect(side('sleep', 420, 420.9), TrendSide.inside);
+      expect(side('sleep', 420, 421.1), TrendSide.above);
+    });
+
+    test('breathing counts in tenths', () {
+      expect(side('resp_rate', 14.6, 14.69), TrendSide.inside);
+      expect(side('resp_rate', 14.6, 14.71), TrendSide.above);
+      expect(side('resp_rate', 14.6, 14.49), TrendSide.below);
+    });
+
+    test('with no minimum the old rule still holds', () {
+      expect(trendReadingAt(flat(50, 50.4), 34).side, TrendSide.above);
+    });
+  });
 }

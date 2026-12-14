@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage;
 import 'package:openstrap_edge/hs/trends_list.dart';
+import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
 import 'package:openstrap_edge/ui2/screens/metric_detail.dart' show MetricData;
 import 'package:openstrap_edge/ui2/theme.dart';
@@ -99,6 +100,43 @@ void main() {
       await show(t, fixtureAll(11));
       expect(find.text('BUILDING YOUR USUAL'), findsOneWidget);
       expect(find.text('Building your usual'), findsNWidgets(5));
+    });
+  });
+
+  testWidgets('a new sync moves the list to the new night', (t) async {
+    await atFixtureDay(() async {
+      final app = AppState.forTesting();
+      addTearDown(app.dispose);
+      var nights = 11;
+      t.view.physicalSize = const Size(412, 2600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        ChangeNotifierProvider<AppState>.value(
+          value: app,
+          child: ChangeNotifierProvider<ThemeController>.value(
+            value: ThemeController.seed(AppThemeChoice.light, Brightness.light),
+            child: MaterialApp(
+              theme: buildTheme(Brightness.light),
+              home: Scaffold(
+                body: ListView(
+                  children: [
+                    HsTrendsList(loader: (k) async => fixtureData(k, nights)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('BUILDING YOUR USUAL'), findsOneWidget);
+      nights = 90;
+      app.insightsRevision.value++;
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('2 OF 5 HAVE MOVED'), findsOneWidget);
     });
   });
 }
