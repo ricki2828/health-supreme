@@ -157,8 +157,8 @@ void main() {
     // Counted off the list: 8 heart and rhythm (with the two added), 5 sleep,
     // 2 breathing (SpO2 only with an import), 5 movement, 2 body. Upstream's
     // Explore shows 20 of these, so the two additions are the difference.
-    expect(const ExploreData(counts: {}).measureCount, 22);
-    expect(const ExploreData(counts: {'spo2': 3}).measureCount, 23);
+    expect(const ExploreData(counts: {}).measureCount, 21);
+    expect(const ExploreData(counts: {'spo2': 3}).measureCount, 22);
   });
 
   for (final scale in [1.0, 1.3]) {
@@ -294,7 +294,9 @@ void main() {
           scale: scale,
           height: 2400,
         );
-        expect(find.textContaining('Heart rate range'), findsOneWidget);
+        // No readings for the day: said in its own words, not as a measure.
+        expect(find.text('No heart-rate range for this day.'), findsOneWidget);
+        expect(find.textContaining('Heart rate range'), findsNothing);
         await expectLater(
           find.byType(MaterialApp),
           matchesGoldenFile('goldens/health_measures_none$sfx.png'),

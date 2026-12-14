@@ -11,6 +11,7 @@ import '../../l10n/display_text.dart';
 // measured, and Labs is what a laboratory measured — the only numbers in this
 // app that are absolute.
 
+import 'package:clock/clock.dart' as pc;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
@@ -29,7 +30,7 @@ import '../../state/app_state.dart';
 import '../../hs_flags.dart' show kHsDarkOnly;
 import '../../hs/health_one.dart';
 import '../../hs/simple_parts.dart' show HsHeading;
-import '../../hs/trend_page.dart' show hsMetricScreen;
+import '../../hs/trend_page.dart' show HsTrendLoader, hsMetricScreen;
 import '../../hs/trends_list.dart' show HsTrendsList;
 import '../profile/profile.dart' show ProfileAvatar;
 import '../profile/wearable_numbers.dart'
@@ -497,7 +498,7 @@ class ExploreData {
   int get measureCount => [
         for (final f in _catalogue)
           for (final r in f.rows)
-            if (r.shown(counts)) r,
+            if (r.shown(counts) && !r.isDayRange) r,
       ].length;
 
   static Future<ExploreData> load() async => ExploreData(
@@ -531,6 +532,9 @@ class HealthScreen extends StatefulWidget {
   /// The five trend measures, for tests and goldens (see [HsTrendsList]).
   final Map<String, MetricData>? trends;
 
+  /// How the five measures are read, for tests (see [HsTrendsList]).
+  final HsTrendLoader? trendLoader;
+
   /// The wall clock, injected only by tests. The illness watch ages by the
   /// calendar, so a test of "a day later" needs to move it.
   final DateTime? now;
@@ -545,13 +549,15 @@ class HealthScreen extends StatefulWidget {
       this.page,
       this.pushed = false,
       this.trends,
+      this.trendLoader,
       this.now});
 
   @override
   State<HealthScreen> createState() => _HealthScreenState();
 }
 
-class _HealthScreenState extends State<HealthScreen> with RevisionReload {
+class _HealthScreenState extends State<HealthScreen>
+    with RevisionReload, WidgetsBindingObserver {
   // EXPLORE SITS SECOND, not last. Five chips do not fit a 390 pt frame at 1×:
   // the fifth is clipped by the edge, and a half-visible chip is exactly the
   // discoverability failure this tab exists to fix. Labs takes the clip instead
@@ -572,9 +578,18 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
   ExploreData? _e;
   bool _loading = true;
 
+  /// The day read failed and there is nothing from an earlier read to show.
+  bool _dFailed = false;
+
+  /// The calendar day the page was last read on: the gap card is about a
+  /// night, so a new day reads it again (resume, or open across midnight).
+  String _readOn = _dayKey();
+  static String _dayKey() => pc.clock.now().toString().substring(0, 10);
+
   @override
   void initState() {
     super.initState();
+    if (kHsDarkOnly) WidgetsBinding.instance.addObserver(this);
     _d = widget.data;
     _v = widget.vitals;
     _vDays = widget.vitals?.days;
@@ -604,6 +619,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
   /// is the ordinary state of the first load after an import. See [hasRead].
   @override
   void reload() {
+    _readOn = _dayKey();
     _load();
     if (hasRead(#vitals)) _loadVitals(force: true);
     if (hasRead(#labs)) {
@@ -611,9 +627,24 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
       _loadLabs();
     }
     if (hasRead(#explore)) {
-      _e = null;
-      _loadExplore();
+      // The one page keeps the number it has until the new one lands.
+      if (!kHsDarkOnly) _e = null;
+      _loadExplore(force: true);
     }
+  }
+
+  @override
+  void dispose() {
+    if (kHsDarkOnly) WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Back from the background on another day: read the night again.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    if (widget.data != null || _dayKey() == _readOn) return;
+    reload();
   }
 
   Future<void> _load() async {
@@ -625,9 +656,13 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     final t = beginRead(#day);
     try {
       final d = await HealthData.load(repo);
-      if (stillNewest(#day, t)) setState(() => (_d = d, _loading = false));
+      if (stillNewest(#day, t)) {
+        setState(() => (_d = d, _loading = false, _dFailed = false));
+      }
     } catch (_) {
-      if (stillNewest(#day, t)) setState(() => _loading = false);
+      if (stillNewest(#day, t)) {
+        setState(() => (_loading = false, _dFailed = _d == null));
+      }
     }
   }
 
@@ -701,8 +736,8 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     );
   }
 
-  Future<void> _loadExplore() async {
-    if (_e != null) return;
+  Future<void> _loadExplore({bool force = false}) async {
+    if (_e != null && !force) return;
     final t = beginRead(#explore);
     try {
       final e = await ExploreData.load();
@@ -1146,7 +1181,9 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
       if (!mounted) return;
       switch (_page) {
         case HsHealthPage.home:
-          _loadExplore(); // only for the count on the All measures door
+          // Only for the count on the All measures door.
+          _loadExplore();
+          _loadVitals();
         case HsHealthPage.measures:
           _loadExplore();
           _loadVitals();
@@ -1158,9 +1195,9 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
 
   String _hsTitle(HsHealthPage page, AppLocalizations? l) => switch (page) {
         HsHealthPage.home => l?.healthTitle ?? 'Health',
-        HsHealthPage.measures => _e == null
+        HsHealthPage.measures => _hsCount() == null
             ? 'All measures'
-            : 'All ${_e!.measureCount} measures',
+            : 'All ${_hsCount()} measures',
         HsHealthPage.labs => 'Lab results',
       };
 
@@ -1168,7 +1205,9 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     final d = _d ?? const HealthData();
     final l = AppLocalizations.of(c);
     final page = _page;
-    final Widget body = _loading && _d == null
+    // The rows and doors do not wait for the day to load; the pages that are
+    // built from it do.
+    final Widget body = _loading && _d == null && page != HsHealthPage.home
         ? const Padding(
             padding: EdgeInsets.only(top: S.x8),
             child: Center(child: CircularProgressIndicator()),
@@ -1213,6 +1252,11 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     final l = AppLocalizations.of(c);
     final night = heldOverNightOf(d.today);
     final gap = _hsGap(c, d);
+    if (widget.data == null && _dayKey() != _readOn) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _dayKey() != _readOn) reload();
+      });
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // Only when present, in this order: the ECG door (WHOOP MG), where
       // today's recovery stands, a held-over night, a reason a number is
@@ -1234,9 +1278,9 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
       if (gap != null) ...[gap, const SizedBox(height: S.x3)],
       ..._observations(c, d, _illnessCard(c, d)),
       const SizedBox(height: S.x3),
-      HsTrendsList(rows: true, data: widget.trends),
+      HsTrendsList(rows: true, data: widget.trends, loader: widget.trendLoader),
       HsHealthDoors(
-        measureCount: _e?.measureCount,
+        measureCount: _hsCount(),
         logSub: _cycleTrackingOn(c)
             ? (l?.healthWellbeingAllSubCycle ??
                 'Breathing, mood, the journal, habits, medication and cycle')
@@ -1251,13 +1295,30 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     ]);
   }
 
-  /// The reason a night is missing, for the first of the measures on this page
-  /// that has none. One card, not one per measure.
+  /// What to say about last night, when something is wrong with it. One card,
+  /// and only the cases the payload can back:
+  ///  * the day could not be read: say so, with a retry (while it is still
+  ///    loading, or when it simply has not been read, say nothing);
+  ///  * the night is still being scored, or has not arrived: say that, not that
+  ///    there was no sleep;
+  ///  * the night is settled ('ready') and a measure on this page is empty: the
+  ///    reason that measure gave.
   Widget? _hsGap(BuildContext c, HealthData d) {
     final l = AppLocalizations.of(c);
+    if (_d == null) {
+      if (!_dFailed) return null;
+      return StatusCard(
+        'Couldn’t load last night',
+        'The stored rows failed to load. Nothing was deleted.',
+        fix: l?.healthTryAgain ?? 'Try again',
+        icon: LucideIcons.databaseZap,
+        onFix: () {
+          setState(() => _dFailed = false);
+          _load();
+        },
+      );
+    }
     final noScored = d.sleepMin.isEmpty;
-    // These are about the night, and the rows above average a week: say so, so
-    // the card cannot read as a contradiction of a week's sleep.
     final held = heldOverNightOf(d.today);
     final when = held == null ? 'last night' : prettyDay(held, l);
     final cases = <(Metric, String, String)>[
@@ -1297,10 +1358,30 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     ];
     for (final (m, name, why) in cases) {
       if (!m.isEmpty) continue;
+      // The payload's own word for the night. A synthetic payload with no
+      // status reads as settled, as todayHeadlineOf does.
+      final st = d.today['status'];
+      final state = st is Map ? st['overnight_state']?.toString() : null;
+      if (state != null && state != 'ready') {
+        return StatusCard(
+          state == 'building'
+              ? 'Last night is still being worked out'
+              : 'Nothing from last night has arrived yet',
+          state == 'building'
+              ? 'It shows here once it is done. There is nothing to do.'
+              : 'Sync your device and it will appear.',
+          fix: state == 'building' || syncOf(c) == null
+              ? ''
+              : (l?.healthSyncTheBand ?? 'Sync your device'),
+          icon: LucideIcons.moon,
+          onFix: state == 'building' ? null : syncOf(c),
+        );
+      }
       final s = StatusCard.forMetric(
           'No ${name == name.toUpperCase() ? name : name.toLowerCase()} for $when',
           m,
-          why: why, gap: d.nightGap);
+          why: why,
+          gap: d.nightGap);
       if (s != null) return s;
     }
     return null;
@@ -1334,6 +1415,35 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
   /// A catalogue row has history, or (the day range) has readings.
   bool _haveRow(_CatRow r, Map<String, int> counts) =>
       r.isDayRange ? _hrRange() != null : (counts[r.series] ?? 0) > 0;
+
+  /// The daytime heart-rate range is a reading of one day, not a stored
+  /// measure: it is listed (and counted) only when that day has one.
+  bool _shownRow(_CatRow r, Map<String, int> counts) =>
+      r.shown(counts) && (!r.isDayRange || _hrRange() != null);
+
+  /// "All N measures": the length of the list, once both the stored measures
+  /// and the day's readings have been read.
+  int? _hsCount() {
+    final e = _e;
+    if (e == null) return null;
+    if (_v == null && !_vFailed) return null;
+    var n = 0;
+    for (final f in _catalogue) {
+      for (final r in f.rows) {
+        if (_shownRow(r, e.counts)) n++;
+      }
+    }
+    return n;
+  }
+
+  /// Why the day range is not listed, in words for that case. Nothing while
+  /// the day is still loading.
+  String? _hrRangeNote() {
+    if (_hrRange() != null) return null;
+    if (_vFailed && _v == null) return 'Couldn’t read the day’s heart-rate range.';
+    if (_v == null) return null;
+    return 'No heart-rate range for this day.';
+  }
 
   ({num lo, num hi})? _hrRange() {
     final highs = _v?.timeline['highs'];
@@ -1791,7 +1901,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     var have = 0, total = 0;
     for (final f in _catalogue) {
       for (final r in f.rows) {
-        if (!r.shown(e.counts)) continue;
+        if (!_shownRow(r, e.counts)) continue;
         total++;
         if (_haveRow(r, e.counts)) have++;
       }
@@ -1822,11 +1932,11 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     final l = AppLocalizations.of(c);
     final have = [
       for (final r in f.rows)
-        if (r.shown(counts) && _haveRow(r, counts)) r,
+        if (_shownRow(r, counts) && _haveRow(r, counts)) r,
     ];
     final none = [
       for (final r in f.rows)
-        if (!_haveRow(r, counts) && r.shown(counts)) r,
+        if (!_haveRow(r, counts) && _shownRow(r, counts)) r,
     ];
 
     final heading = _catTitle(l, f.title);
@@ -1882,6 +1992,12 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
                 ],
               ),
             ),
+          if (kHsDarkOnly && f.rows.any((r) => r.isDayRange))
+            if (_hrRangeNote() case final note?)
+              Padding(
+                padding: const EdgeInsets.only(top: S.x2),
+                child: Text(note, style: F.over.copyWith(color: p.ink3)),
+              ),
           if (none.isNotEmpty) ...[
             if (have.isNotEmpty) const SizedBox(height: S.x3),
             StatusCard(

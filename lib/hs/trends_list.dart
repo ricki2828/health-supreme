@@ -116,6 +116,15 @@ class _HsTrendsListState extends State<HsTrendsList>
         }(),
     ]);
     if (!stillNewest(#all, token)) return;
+    // A read that fails now keeps the nights already on screen for that
+    // measure: one bad re-read must not wipe a good row.
+    for (final k in failed.toList()) {
+      final old = _data[k];
+      if (old != null) {
+        got[k] = old;
+        failed.remove(k);
+      }
+    }
     setState(() {
       _data
         ..clear()
@@ -330,16 +339,24 @@ class _HsTrendsListState extends State<HsTrendsList>
         (v.now.side == TrendSide.below || v.now.side == TrendSide.above);
     final value = h == null ? '–' : m.format(h);
     final unit = h != null && m.unit.isNotEmpty ? m.unit : '';
+    // A failed row with nothing to show opens nothing; a tap reads again.
+    final retry = v == null && _failed.contains(key);
+    final VoidCallback? tap = v != null
+        ? () => _open(c, key)
+        : retry
+        ? reload
+        : null;
     return Semantics(
-      button: v != null,
+      container: true,
+      button: tap != null,
       excludeSemantics: true,
       label:
           '${m.name}, $value${unit.isEmpty ? '' : ' $unit'}, '
-          '${_verdict(key, v)}',
-      onTap: v == null ? null : () => _open(c, key),
+          '${_verdict(key, v)}${retry ? ', tap to try again' : ''}',
+      onTap: tap,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: v == null ? null : () => _open(c, key),
+        onTap: tap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 64),
           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -429,21 +446,25 @@ class _HsTrendsListState extends State<HsTrendsList>
     final isMoved =
         v != null &&
         (v.now.side == TrendSide.below || v.now.side == TrendSide.above);
+    final retry = v == null && _failed.contains(key);
     return Semantics(
-      button: v != null,
-      label: '${m.name}, $verdict',
+      container: true,
+      button: v != null || retry,
+      label: '${m.name}, $verdict${retry ? ', tap to try again' : ''}',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: v == null
-            ? null
-            : () => go(
+        onTap: v != null
+            ? () => go(
                 c,
                 HsTrendPage(
                   metricKey: key,
                   seed: Map.of(_data),
                   loader: widget.loader,
                 ),
-              ),
+              )
+            : retry
+            ? reload
+            : null,
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
           decoration: BoxDecoration(

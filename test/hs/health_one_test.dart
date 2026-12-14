@@ -53,6 +53,7 @@ Finder heading(String s) => find.byWidgetPredicate(
 Finder state(String k) => find.byKey(ValueKey('hs-row-state-$k'));
 
 void main() {
+  rowsKeepTests();
   testWidgets('rows: two of five have moved, moved first, in words', (t) async {
     await atFixtureDay(() async {
       await rows(t, fixtureAll(90));
@@ -269,6 +270,94 @@ void main() {
         expect(t.getSize(find.byKey(k)).height, greaterThanOrEqualTo(48));
       }
       expect(t.takeException(), isNull);
+    });
+  });
+}
+
+void rowsKeepTests() {
+  testWidgets(
+    'rows: one failed re-read keeps the good row, a bare failure retries',
+    (t) async {
+      final app = AppState.forTesting();
+      addTearDown(app.dispose);
+      var fail = false;
+        await atFixtureDay(() async {
+        t.view.physicalSize = const Size(360, 2400);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        await t.pumpWidget(
+          ChangeNotifierProvider<AppState>.value(
+            value: app,
+            child: ChangeNotifierProvider<ThemeController>.value(
+              value: ThemeController.seed(
+                AppThemeChoice.light,
+                Brightness.light,
+              ),
+              child: MaterialApp(
+                theme: buildTheme(Brightness.light),
+                home: Scaffold(
+                  body: ListView(
+                    children: [
+                      HsTrendsList(
+                        rows: true,
+                        loader: (k) async {
+                            if (fail && k == 'sleep') throw StateError('x');
+                          return fixtureData(k, 90);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 50));
+        expect(find.text('In usual'), findsNWidgets(3));
+        fail = true;
+        app.insightsRevision.value++;
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 50));
+        // The sleep row is still the good one: its figure and state stay.
+        expect(find.text('7h 16m'), findsOneWidget);
+        expect(find.text('In usual'), findsNWidgets(3));
+        expect(find.text('Couldn’t load'), findsNothing);
+        // Tapping it still opens its page.
+        await t.tap(find.text('SLEEP'));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.byType(HsTrendPage), findsOneWidget);
+      });
+    },
+  );
+
+  testWidgets('rows: a row that never loaded says so and a tap reads again', (
+    t,
+  ) async {
+    var fail = true;
+    var calls = 0;
+    await atFixtureDay(() async {
+      await host(
+        t,
+        HsTrendsList(
+          rows: true,
+          loader: (k) async {
+            calls++;
+            if (fail && k == 'sleep') throw StateError('x');
+            return fixtureData(k, 90);
+          },
+        ),
+      );
+      expect(find.text('Couldn’t load'), findsOneWidget);
+      final before = calls;
+      fail = false;
+      await t.tap(find.text('SLEEP'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(calls, before + 5);
+      expect(find.text('Couldn’t load'), findsNothing);
+      expect(find.text('In usual'), findsNWidgets(3));
     });
   });
 }
