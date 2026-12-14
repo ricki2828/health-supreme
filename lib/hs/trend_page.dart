@@ -165,8 +165,9 @@ class _HsTrendPageState extends State<HsTrendPage>
     if (loader == null && repo == null) {
       // Nothing to read from: keep what we were given.
       _stale.remove(key);
-      if (!_data.containsKey(key))
+      if (!_data.containsKey(key)) {
         setState(() => _data[key] = const MetricData());
+      }
       return;
     }
     final token = beginRead(key);
