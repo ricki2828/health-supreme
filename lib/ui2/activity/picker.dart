@@ -59,13 +59,14 @@ class _ActivityPickerState extends State<ActivityPicker> {
 
   void _pick(BuildContext c, Activity a) {
     if (widget.onPick != null) return widget.onPick!(c, a);
-    // A run opens Run Supreme; everything else, the setup screen.
+    // A run opens Run Supreme, weights Gym Supreme; everything else, the setup
+    // screen.
     hsStartActivity(c, a, weightKg: widget.weightKg, host: widget.host);
   }
 
   /// Whether tapping [a] leaves for Run Supreme. Not when [onPick] is set:
   /// there the tap only chooses a type (re-typing a saved session).
-  bool _handsOff(Activity a) => widget.onPick == null && hsIsRunHandoff(a);
+  bool _handsOff(Activity a) => widget.onPick == null && hsIsHandoff(a);
 
   @override
   Widget build(BuildContext c) {
@@ -301,7 +302,7 @@ class ActivityRow extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       semanticLabel:
-          handoff ? hsOpensRunSupremeLabel(c, a.displayName(c)) : null,
+          handoff ? hsOpensLabel(c, a) : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: S.x3),
         child: Row(
@@ -368,7 +369,7 @@ class PickerQuick extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       semanticLabel: handoff
-          ? hsOpensRunSupremeLabel(c, a.displayName(c))
+          ? hsOpensLabel(c, a)
           : a.displayName(c),
       child: Container(
         width: 84,

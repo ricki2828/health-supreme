@@ -19078,5 +19078,18 @@
   "hsCouldNotOpenRunSupreme": "Could not open Run Supreme.",
   "@hsCouldNotOpenRunSupreme": {
     "description": "Snackbar when neither the Run Supreme app nor its store page could be opened. Run Supreme is a product name"
+  },
+  "hsOpensGymSupreme": "{name}, opens Gym Supreme",
+  "@hsOpensGymSupreme": {
+    "description": "Spoken label of a start tile, chip or row for a weights session: tapping it opens the Gym Supreme app. Gym Supreme is a product name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hsCouldNotOpenGymSupreme": "Could not open Gym Supreme.",
+  "@hsCouldNotOpenGymSupreme": {
+    "description": "Snackbar when neither the Gym Supreme app nor its store page could be opened. Gym Supreme is a product name"
   }
 }

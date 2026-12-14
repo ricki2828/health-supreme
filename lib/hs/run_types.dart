@@ -1,4 +1,5 @@
-// Which activity types Health hands to Run Supreme (card b_1d1ebb8ecc80).
+// Which activity types Health hands to Run Supreme (card b_1d1ebb8ecc80) and
+// to Gym Supreme (card b_554fd6f2b408).
 // No Flutter imports: the coach engine reads it too.
 library;
 
@@ -65,3 +66,62 @@ String? hsRunStartRefusal(String type) =>
           'A run that already happened can be logged in Activity, '
           '"Log a past run".'
     : null;
+
+/// The strength sibling's name. A brand, so not translated.
+const String kHsGymAppName = 'Gym Supreme';
+
+/// Stored `sessions.type` keys that open Gym Supreme instead of a live screen:
+/// every catalogue activity tracked in sets (`Track.sets`). A test pins this
+/// to the catalogue. CrossFit, HIIT, Circuit training and Kettlebell are
+/// interval timers and stay in Health.
+const Set<String> kHsGymHandoffTypes = {}; // STAGED RED
+
+/// Words a person (or the coach's model) uses for a lifting session that are
+/// not catalogue keys, mapped to the key they mean.
+const Map<String, String> kHsGymTypeAliases = {
+  'weights': 'weight_training',
+  'weight': 'weight_training',
+  'lifting': 'weight_training',
+  'lift': 'weight_training',
+  'lifts': 'weight_training',
+  'weight_lifting': 'weight_training',
+  'weightlifting': 'weight_training',
+  'lift_weights': 'weight_training',
+  'weights_session': 'weight_training',
+  'gym': 'weight_training',
+  'gym_workout': 'weight_training',
+  'gym_session': 'weight_training',
+  'strength': 'weight_training',
+  'strength_training': 'weight_training',
+  'strength_workout': 'weight_training',
+  'strength_session': 'weight_training',
+  'resistance': 'weight_training',
+  'resistance_training': 'weight_training',
+  'bodybuilding': 'weight_training',
+  'power_lifting': 'powerlifting',
+  'body_weight': 'bodyweight',
+  'bodyweight_training': 'bodyweight',
+  'calisthenic': 'calisthenics',
+  'functional_training': 'functional',
+  'functional_fitness': 'functional',
+};
+
+/// [hsRunTypeKey] for the lifting words.
+String hsGymTypeKey(String type) {
+  final k = type.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+  return kHsGymTypeAliases[k] ?? k;
+}
+
+/// Why a live session of [type] is not started in Health, or null when it
+/// can be. Weights are recorded in Gym Supreme now.
+String? hsGymStartRefusal(String type) =>
+    kHsGymHandoffTypes.contains(hsGymTypeKey(type))
+    ? 'Nothing was started: weights are recorded in $kHsGymAppName now. Open '
+          '$kHsGymAppName to start a workout; Health imports it when it is '
+          'saved. A session that already happened can be logged in Activity.'
+    : null;
+
+/// The refusal for either sibling, or null: what the coach's `start_workout`
+/// checks.
+String? hsStartRefusal(String type) =>
+    hsRunStartRefusal(type) ?? hsGymStartRefusal(type);

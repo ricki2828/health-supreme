@@ -9604,5 +9604,14 @@
       }
     }
   },
-  "hsCouldNotOpenRunSupreme": "Не удалось открыть Run Supreme."
+  "hsCouldNotOpenRunSupreme": "Не удалось открыть Run Supreme.",
+  "hsOpensGymSupreme": "{name}, открывает Gym Supreme",
+  "@hsOpensGymSupreme": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hsCouldNotOpenGymSupreme": "Не удалось открыть Gym Supreme."
 }

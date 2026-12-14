@@ -23,7 +23,7 @@ import '../ai/journal_ai.dart' show mergeJournalEntry;
 import '../data/day_label.dart';
 import '../data/db.dart';
 import '../data/local_repository.dart';
-import '../hs/run_types.dart' show hsRunStartRefusal;
+import '../hs/run_types.dart' show hsStartRefusal;
 import '../models/payloads.dart' show todayHeadlineOf;
 import '../sync/reset_gate.dart';
 import 'coach_actions.dart';
@@ -1195,9 +1195,9 @@ class CoachEngine {
             summary: 'Log a period start on $periodDate.', args: args,
           ), () async { await api.postCycleLog(periodDate, kind: 'start'); return 'Period logged.'; });
         case 'start_workout':
-          // A run is recorded in Run Supreme: no in-app live run, and no
-          // confirmation for one either.
-          final refusal = hsRunStartRefusal('${args['type'] ?? 'other'}');
+          // A run is recorded in Run Supreme and weights in Gym Supreme: no
+          // in-app live session, and no confirmation for one either.
+          final refusal = hsStartRefusal('${args['type'] ?? 'other'}');
           if (refusal != null) return refusal;
           return await _action(confirm, ActionRequest(
             tool: name, title: 'Start workout',
