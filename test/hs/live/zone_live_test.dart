@@ -512,15 +512,78 @@ void main() {
     });
   });
 
+  testWidgets('paused: number, words, rail and colour follow the reading', (
+    t,
+  ) async {
+    await run(t, () async {
+      feed = fed(null, null);
+      await open(t, 1.0);
+      await advance(t, 1);
+      final plain = _bg(t);
+      expect(find.text('No heart rate yet'), findsOneWidget);
+      feed = fed(163, 4);
+      await advance(t, 4);
+      await t.pump(const Duration(milliseconds: 400));
+      await t.tap(_tap('Pause'));
+      await t.pump();
+      expect(_tap('Resume'), findsOneWidget);
+      for (final (hr, z) in [
+        (163, 4),
+        (160, 4),
+        (95, 1),
+        (null, null),
+        (178, 5),
+      ]) {
+        feed = fed(hr, z);
+        await advance(t, 4);
+        await t.pump(const Duration(milliseconds: 400));
+        final why = 'paused, reading $hr';
+        if (hr == null) {
+          expect(find.text('–'), findsWidgets, reason: why);
+          expect(find.textContaining('NO HEART RATE'), findsOneWidget);
+          expect(find.text('No heart rate yet'), findsOneWidget, reason: why);
+          expect(_bg(t), plain, reason: why);
+          for (var n = 1; n <= 5; n++) {
+            expect(railFilled(n), findsNothing, reason: why);
+          }
+        } else {
+          expect(find.text('$hr'), findsOneWidget, reason: why);
+          expect(find.textContaining('ZONE $z'), findsOneWidget, reason: why);
+          expect(railFilled(z), findsOneWidget, reason: why);
+          expect(_bg(t), kHsZoneColors[z! - 1], reason: why);
+          expect(find.text('No heart rate yet'), findsNothing, reason: why);
+        }
+      }
+      await t.pumpWidget(const SizedBox());
+    });
+  });
+
+  for (final (tag, width) in [('en', 320.0), ('de', 360.0), ('en', 360.0)]) {
+    for (final scale in [1.0, 1.3]) {
+      testWidgets('TOTAL is one line, $tag $width wide x$scale', (t) async {
+        await run(t, () async {
+          feed = fed(150, 4);
+          await open(t, scale, width: width, locale: Locale(tag));
+          await advance(t, 2);
+          final f = find.text(tag == 'de' ? 'GESAMT' : 'TOTAL');
+          expect(f, findsOneWidget);
+          expect(t.getSize(f).height, lessThan(14 * scale * 1.5));
+          expect(t.takeException(), isNull);
+          await t.pumpWidget(const SizedBox());
+        });
+      });
+    }
+  }
+
   for (final scale in [1.0, 1.3]) {
     testWidgets('the heart rate is never smaller at larger text x$scale', (
       t,
     ) async {
       await run(t, () async {
-        feed = fed(188, 5);
+        feed = fed(163, 4); // not 188: the hidden sizing row holds that one
         await open(t, 1.0);
         await advance(t, 2);
-        final f = find.text('188');
+        final f = find.text('163');
         final base = t.getBottomRight(f).dy - t.getTopLeft(f).dy;
         await t.pumpWidget(const SizedBox());
         await open(t, scale);

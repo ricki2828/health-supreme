@@ -614,9 +614,11 @@ class LiveShellState extends State<LiveShell> {
   final _announcer = ZoneAnnouncer();
   final ValueNotifier<_ZoneView> _zoneView =
       ValueNotifier<_ZoneView>((live: null, shown: null));
-  // Bumped every tick: the heart-rate block listens to it, because while the
+  // Bumped when the band reading (number, zone, connected) changes: the
+  // heart-rate block and the cards under it listen to it, because while the
   // session is paused the clock stands still and the heart rate does not.
   final ValueNotifier<int> _beat = ValueNotifier<int>(0);
+  (int?, int?, bool)? _lastReading;
   bool get _zoneLook => LiveShell.zoneLookOn && widget.zoneFeed != null;
 
   void _zoneTick() {
@@ -627,7 +629,11 @@ class LiveShellState extends State<LiveShell> {
     final shown = _hold.update(now, hr: f.hr, zone: f.zone);
     final v = (live: ZoneHold.valid(f.hr, f.zone), shown: shown);
     if (v != _zoneView.value) _zoneView.value = v;
-    _beat.value++;
+    final reading = (f.hr, f.zone, f.bandConnected);
+    if (reading != _lastReading) {
+      _lastReading = reading;
+      _beat.value++;
+    }
     // Asked on EVERY tick while a zone is shown: a change inside the 30 s gap
     // is spoken when the gap has passed, not lost.
     if (shown != null && _announcer.shouldSpeak(now, shown)) {
@@ -790,15 +796,21 @@ class LiveShellState extends State<LiveShell> {
         // second ask for the tick themselves, through [LiveTick].
         child: _LiveClock(
           clock,
+          _beat,
           child: Builder(
-            builder: (bc) => ValueListenableBuilder<int>(
-              valueListenable: clock,
+            // A body that follows the clock also follows the band reading
+            // (the beat), so a paused session's cards show the same reading
+            // as the block at the top.
+            builder: (bc) => ListenableBuilder(
+              listenable: widget.bodyFollowsClock
+                  ? Listenable.merge([clock, _beat])
+                  : clock,
               child: widget.bodyFollowsClock
                   ? null
                   : widget.body(bc, clock.value),
-              builder: (bc2, e, child) => ListView(
+              builder: (bc2, child) => ListView(
                 padding: const EdgeInsets.fromLTRB(S.x5, 0, S.x5, S.x4),
-                children: [child ?? widget.body(bc2, e)],
+                children: [child ?? widget.body(bc2, clock.value)],
               ),
             ),
           ),
@@ -1045,10 +1057,11 @@ class LiveShellState extends State<LiveShell> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
-                                  Text(
+                                  _OneLine(
                                       (l?.activityLiveTotalLabel ?? 'Total')
                                           .toUpperCase(),
-                                      style: _zoneLabel(p)),
+                                      _zoneLabel(p),
+                                      alignment: Alignment.centerRight),
                                   // Sized for "8:88:88": the scale is the same
                                   // for 00:07 and 1:02:07.
                                   FittedBox(
@@ -1222,12 +1235,41 @@ class _FitLine extends StatelessWidget {
           break;
         }
       }
-      return FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: Text(pick.toUpperCase(), maxLines: 1, softWrap: false, style: style),
+      // The height is that of ONE UNSCALED line, whatever the wording: a
+      // FittedBox alone shrinks its own height with the text it shrinks.
+      return SizedBox(
+        height: onScreen * (style.height ?? 1.2),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(pick.toUpperCase(),
+              maxLines: 1, softWrap: false, style: style),
+        ),
       );
     });
+  }
+}
+
+/// A label that stays on one line at a fixed height (one unscaled line),
+/// scaled down when the box is narrow; never broken in two.
+class _OneLine extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  final Alignment alignment;
+  const _OneLine(this.text, this.style, {this.alignment = Alignment.centerLeft});
+
+  @override
+  Widget build(BuildContext c) {
+    final onScreen = MediaQuery.textScalerOf(c).scale(style.fontSize ?? 14);
+    return SizedBox(
+      height: onScreen * (style.height ?? 1.2),
+      width: double.infinity,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: alignment,
+        child: Text(text, maxLines: 1, softWrap: false, style: style),
+      ),
+    );
   }
 }
 
@@ -1281,10 +1323,15 @@ class _ZoneRail extends StatelessWidget {
 /// exists to avoid.
 class _LiveClock extends InheritedWidget {
   final ValueNotifier<int> clock;
-  const _LiveClock(this.clock, {required super.child});
+
+  /// Bumped when the band reading changes (zone look only), so the parts of a
+  /// body that show the reading follow it while the clock stands still.
+  final ValueNotifier<int> beat;
+  const _LiveClock(this.clock, this.beat, {required super.child});
 
   @override
-  bool updateShouldNotify(_LiveClock old) => old.clock != clock;
+  bool updateShouldNotify(_LiveClock old) =>
+      old.clock != clock || old.beat != beat;
 }
 
 /// The one part of a body that does follow the clock, in a body that mostly
@@ -1296,12 +1343,11 @@ class LiveTick extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) {
-    final clock = c.getInheritedWidgetOfExactType<_LiveClock>()?.clock;
-    return clock == null
-        ? builder(c, 0)
-        : ValueListenableBuilder<int>(
-            valueListenable: clock,
-            builder: (bc, e, _) => builder(bc, e));
+    final scope = c.getInheritedWidgetOfExactType<_LiveClock>();
+    if (scope == null) return builder(c, 0);
+    return ListenableBuilder(
+        listenable: Listenable.merge([scope.clock, scope.beat]),
+        builder: (bc, _) => builder(bc, scope.clock.value));
   }
 }
 

@@ -36,7 +36,16 @@ void main() {
         zoneSet: ana.HeartRateZones.zonesFromMaxHr(190),
       );
       app.activeWorkout = w;
-      LiveDraft.begin(activityByName('running')!).setPaused(true);
+      final draft = LiveDraft.begin(activityByName('running')!);
+
+      // Earlier, unpaused readings: something has been counted, so "nothing
+      // is added while paused" below is a real check and not 0 == 0.
+      for (var i = 0; i < 5; i++) {
+        reading(140);
+        app.debugTickWorkout();
+      }
+      expect(w.zoneSeconds.fold<num>(0, (a, b) => a + b), greaterThan(0));
+      draft.setPaused(true);
 
       reading(163);
       app.debugTickWorkout();
