@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import '../hs_zone_colors.dart';
 import '../ui2/theme.dart';
 import 'caps_text.dart';
 import 'match.dart';
@@ -13,8 +14,8 @@ import 'timeline.dart';
 import 'today_section.dart';
 
 const _lilac = Color(0xFFDFD6FA), _dark = Color(0xFF13101D);
-// The Ledger zone ramp (docs/design/ledger-spec.md v2, light: Z3 is #BE8500): every app, every sport.
-const _zones = [Color(0xFF2F6DB5), Color(0xFF2E9E5B), Color(0xFFBE8500), Color(0xFFE86A1C), Color(0xFFD6283B)];
+// The Ledger zone ramp lives in one place: lib/hs_zone_colors.dart.
+const _zones = kHsZoneColors;
 
 String _hhmm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
