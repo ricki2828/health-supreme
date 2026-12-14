@@ -245,18 +245,29 @@ class _HsTodayProgressState extends State<HsTodayProgress>
 }
 
 /// The stored series behind Progress; null without a repository.
-Future<HsProgressSeries?> hsReadProgressSeries(BuildContext context) async {
+Future<HsProgressSeries?> hsReadProgressSeries(
+  BuildContext context, {
+  int days = 40,
+}) async {
   final repo = repoOf(context);
-  return repo == null ? null : hsProgressSeriesOf(repo);
+  return repo == null ? null : hsProgressSeriesOf(repo, days: days);
 }
 
+/// Today's page reads this many days: the 40 the rule and the score work from,
+/// plus up to [kHsPastReach] days back for a past day to look at its own 40.
+const int kHsScoreDays = 40, kHsPastReach = 60;
+
 /// The same read without a screen, for the score sent to the server.
-Future<HsProgressSeries> hsProgressSeriesOf(LocalRepository repo) async {
+/// [days] is 40 for the score sent to the server; Today reads more for past days.
+Future<HsProgressSeries> hsProgressSeriesOf(
+  LocalRepository repo, {
+  int days = kHsScoreDays,
+}) async {
   final failed = <String>{};
   Future<(List<double?>, MetricData?)> one(String key) async {
     try {
       final d = await MetricData.load(repo, key);
-      return (denseDays(d.series, 40), d);
+      return (denseDays(d.series, days), d);
     } catch (_) {
       failed.add(key);
       return (const <double?>[], null);
@@ -351,6 +362,7 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
   /// (a Today that comes back from a past day starts with a stale Home).
   bool? _needFallback;
   String? _toldWeek;
+  bool _toldAny = false;
 
   @override
   void initState() {
@@ -362,6 +374,14 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
     if (_s == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _load());
     }
+  }
+
+  @override
+  void didUpdateWidget(HsTodayProgressHost old) {
+    super.didUpdateWidget(old);
+    // A new day answers afresh, even with the same words: the screen cleared
+    // the old day's week when it switched.
+    if (old.back != widget.back) _toldAny = false;
   }
 
   @override
@@ -386,7 +406,12 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
     final at = _askedAt;
     HsProgressSeries? s;
     try {
-      s = await (widget.loader ?? () => hsReadProgressSeries(context))();
+      s =
+          await (widget.loader ??
+              () => hsReadProgressSeries(
+                context,
+                days: kHsScoreDays + kHsPastReach,
+              ))();
     } catch (_) {
       s = null;
     }
@@ -396,7 +421,7 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
       // A read that came back empty keeps what was shown: it is the last
       // good read, and the grid said so when it was drawn.
       if (s != null) {
-        _s = s;
+        _s = s.keepingFailed(_s);
         _readAt = at;
       }
     });
@@ -406,7 +431,9 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
 
   @override
   Widget build(BuildContext context) {
-    final s = _s?.endingBack(widget.back);
+    // The score and the rule read the newest 40 slots; a past day's 40 end on
+    // that day.
+    final s = _s?.endingBack(widget.back).lastDays(kHsScoreDays);
     final dayNow = widget.today ?? _readAt;
     final today = widget.back == 0
         ? dayNow
@@ -426,7 +453,8 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
     final told = week == null
         ? null
         : '${week.weekText}|${week.usualText}|${week.building}';
-    if (told != _toldWeek) {
+    if (!_toldAny || told != _toldWeek) {
+      _toldAny = true;
       _toldWeek = told;
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => mounted ? widget.onWeek?.call(week) : null,

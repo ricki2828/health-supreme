@@ -27,6 +27,51 @@ class HsProgressSeries {
   final List<double?> recovery, strain, rhr, hrv, sleepMin;
   final UsualRange? rhrBand, hrvBand;
 
+  /// Only the newest [n] slots: the window the rule and the score read, however
+  /// much more history was fetched for a past day.
+  HsProgressSeries lastDays(int n) {
+    List<double?> tail(List<double?> v) =>
+        v.length <= n ? v : v.sublist(v.length - n);
+    return HsProgressSeries(
+      recovery: tail(recovery),
+      strain: tail(strain),
+      rhr: tail(rhr),
+      hrv: tail(hrv),
+      sleepMin: tail(sleepMin),
+      rhrBand: rhrBand,
+      hrvBand: hrvBand,
+      failed: failed,
+    );
+  }
+
+  /// This read, but a key that failed this time keeps what [old] had for it
+  /// (list and band): one bad read must not blank a tile that was good.
+  HsProgressSeries keepingFailed(HsProgressSeries? old) {
+    if (old == null || failed.isEmpty) return this;
+    bool keep(String k) => failed.contains(k);
+    List<double?> olderOf(String k) => switch (k) {
+      'readiness' => old.recovery,
+      'strain' => old.strain,
+      'resting_hr' => old.rhr,
+      'hrv' => old.hrv,
+      _ => old.sleepMin,
+    };
+    return HsProgressSeries(
+      recovery: keep('readiness') ? old.recovery : recovery,
+      strain: keep('strain') ? old.strain : strain,
+      rhr: keep('resting_hr') ? old.rhr : rhr,
+      hrv: keep('hrv') ? old.hrv : hrv,
+      sleepMin: keep('sleep') ? old.sleepMin : sleepMin,
+      rhrBand: keep('resting_hr') ? old.rhrBand : rhrBand,
+      hrvBand: keep('hrv') ? old.hrvBand : hrvBand,
+      // Still failed only where there is nothing older to show.
+      failed: {
+        for (final k in failed)
+          if (olderOf(k).isEmpty) k,
+      },
+    );
+  }
+
   /// The same history as it stood [back] days ago: every slot after that day
   /// dropped. The stored usual bands are today's, so a past day works its own
   /// out from what it had.

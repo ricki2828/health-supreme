@@ -125,4 +125,83 @@ void main() {
     final back3 = hsUsualViewOf(s.endingBack(3), DateTime(2026, 11, 21));
     expect(back3.tiles.first.value, s.recovery[s.recovery.length - 4]);
   });
+
+  testWidgets('a new day answers the week afresh, even with an empty one', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(360 * 2, 1600 * 2);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final told = <HsStrainWeek?>[];
+    Widget host(int back, HsProgressSeries s) => _host(
+      HsTodayProgressHost(
+        series: s,
+        today: today,
+        back: back,
+        onWeek: told.add,
+      ),
+    );
+    // No strain at all: the first answer is "no week", and it is still told.
+    const empty = HsProgressSeries(recovery: [60, 61]);
+    await t.pumpWidget(host(0, empty));
+    await t.pump();
+    expect(told, hasLength(1));
+    expect(told.single, isNull);
+    await t.pumpWidget(host(1, empty));
+    await t.pump();
+    expect(told, hasLength(2));
+  });
+
+  test(
+    'one failed key keeps what that tile had; the others take the new read',
+    () {
+      final old = goodMorning();
+      final fresh = HsProgressSeries(
+        recovery: const [],
+        hrv: [for (var i = 0; i < 40; i++) 50.0],
+        failed: const {'readiness'},
+      );
+      final kept = fresh.keepingFailed(old);
+      expect(kept.recovery, old.recovery);
+      expect(kept.failed, isEmpty);
+      expect(kept.hrv, fresh.hrv);
+      // Nothing older to keep: still failed, still empty.
+      final none = fresh.keepingFailed(const HsProgressSeries());
+      expect(none.failed, {'readiness'});
+      expect(none.recovery, isEmpty);
+    },
+  );
+
+  test(
+    'a past day reads its own 40 days; today reads the same 40 as before',
+    () {
+      final s = HsProgressSeries(
+        recovery: [for (var i = 0; i < 100; i++) i.toDouble()],
+      );
+      expect(s.lastDays(kHsScoreDays).recovery, hasLength(40));
+      expect(s.lastDays(40).recovery.last, 99);
+      final past = s.endingBack(5).lastDays(40);
+      expect(past.recovery.last, 94);
+      expect(past.recovery, hasLength(40));
+      // The score sent to the server reads 40 days, however many Today fetches.
+      expect(kHsScoreDays, 40);
+    },
+  );
+
+  testWidgets('the screen reader hears the week once, never the stored band', (
+    t,
+  ) async {
+    final h = t.ensureSemantics();
+    t.view.physicalSize = const Size(360 * 2, 1600 * 2);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      _host(HsTodayUsualGrid(series: goodMorning(), today: today)),
+    );
+    final label = t.getSemantics(find.text('RECOVERY')).label;
+    expect(label, contains('week:'));
+    expect(label, isNot(contains('than usual')));
+    expect(label, isNot(contains('no reading today')));
+    h.dispose();
+  });
 }

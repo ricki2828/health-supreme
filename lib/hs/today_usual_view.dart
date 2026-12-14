@@ -65,6 +65,7 @@ class HsUsualTile {
     required this.semantic,
     this.provisional = false,
     this.week,
+    this.head = '',
   });
   final HsUsualKey key;
   final String kicker;
@@ -98,6 +99,10 @@ class HsUsualTile {
 
   /// The week against your usual, from the trend rule: what the tile writes.
   final HsTileWeek? week;
+
+  /// What the screen reader hears first: the measure and its reading, no
+  /// verdict (the week line says where it sits, once).
+  final String head;
 }
 
 /// Today's recovery, sleep, resting HR and strain as Home's own loader gives them. The loader
@@ -241,12 +246,15 @@ HsUsualView hsUsualViewOf(
         ? ''
         : 'Usual ${fb(band.lo) == fb(band.hi) ? fb(band.lo) : '${fb(band.lo)}–${fb(band.hi)}'}${u.isEmpty ? '' : ' $u'}';
     final valueText = v == null ? '—' : fmt(v);
-    final semantic = [
+    final head = [
       name.isEmpty ? kicker.toLowerCase() : name,
       v == null
-          ? (failed ? "couldn't be read" : 'no reading today')
+          ? (failed ? "couldn't be read" : 'no reading')
           : '$valueText${unit.isEmpty ? '' : ' $unit'}',
       if (provisional) 'still arriving',
+    ].join(', ');
+    final semantic = [
+      head,
       if (deltaText != null)
         '$deltaText against your usual, ${tone == DeltaTone.neutral ? 'inside your range' : (tone == DeltaTone.better ? 'better than usual' : 'worse than usual')}'
       else if (building != null)
@@ -269,6 +277,7 @@ HsUsualView hsUsualViewOf(
       tone: tone,
       usualText: usualText,
       semantic: semantic,
+      head: head,
       provisional: provisional,
       week: series.isEmpty ? null : hsTileWeekOf(trendKey, series),
     );

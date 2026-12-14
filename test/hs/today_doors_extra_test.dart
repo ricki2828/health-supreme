@@ -7,6 +7,8 @@ import 'package:openstrap_edge/hs/simple_parts.dart';
 import 'package:openstrap_edge/hs/sleep_card.dart';
 import 'package:openstrap_edge/hs/sleep_model.dart';
 import 'package:openstrap_edge/hs/today_doors.dart';
+import 'package:openstrap_edge/ui2/profile/wearable_numbers.dart'
+    show WearableCells;
 import 'package:openstrap_edge/ui2/theme.dart';
 
 import 'hs_fakes.dart';
@@ -102,4 +104,46 @@ void main() {
     await t.pump();
     expect(find.text('Sleep signal'), findsNothing);
   });
+
+  testWidgets('on a past day the wearable door opens the readings of that day', (
+    t,
+  ) async {
+    final routes = <Route<dynamic>>[];
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        navigatorObservers: [_Pushed(routes)],
+        home: Scaffold(
+          body: ListView(
+            children: [
+              HsTodayDoors(
+                doors: base,
+                day: '2026-11-23',
+                healthAge: false,
+                wearableProbe: () async => 'Test ring',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    expect(find.byKey(const ValueKey('hs-door-health-age')), findsNothing);
+    await t.tap(find.byKey(const ValueKey('hs-door-wearable')));
+    // The page is read off the route, not mounted: it would read the database.
+    final ctx = t.element(find.byType(HsTodayDoors));
+    final page =
+        (routes.last as MaterialPageRoute<dynamic>).builder(ctx) as Scaffold;
+    final cells = (page.body! as ListView).childrenDelegate;
+    final built = (cells as SliverChildListDelegate).children.single;
+    expect((built as WearableCells).date, '2026-11-23');
+  });
+}
+
+class _Pushed extends NavigatorObserver {
+  _Pushed(this.routes);
+  final List<Route<dynamic>> routes;
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previous) =>
+      routes.add(route);
 }

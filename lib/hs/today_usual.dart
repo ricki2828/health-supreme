@@ -199,13 +199,17 @@ class _Tile extends StatelessWidget {
       button: onTap != null,
       onTap: onTap,
       label: [
-        t.semantic,
+        t.head.isEmpty ? t.semantic : t.head,
         if (stages != null &&
             stages!.deep != null &&
             stages!.rem != null &&
             stages!.light != null)
           'stages approximate: deep ${stages!.deep} min, REM ${stages!.rem} min, light ${stages!.light} min',
-        if (w != null) w.line.toLowerCase(),
+        // The rule's week only: the old stored band is not read out as well.
+        if (w != null)
+          w.line.toLowerCase()
+        else if (t.building != null)
+          t.building!.toLowerCase(),
         if (range.isNotEmpty) range.toLowerCase(),
       ].join(', '),
       excludeSemantics: true,

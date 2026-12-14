@@ -39,13 +39,21 @@ OverlayTheme hsOverlayTheme(BuildContext c) {
 }
 
 class HsTodaySection extends StatefulWidget {
-  const HsTodaySection({super.key, this.host, this.checkinOnly = false});
+  const HsTodaySection({
+    super.key,
+    this.host,
+    this.checkinOnly = false,
+    this.sleepWarning = true,
+  });
   final HsOverlayHost? host;
 
   /// Today shows only the check-in question here (and a low sleep signal):
   /// Activity is a tab, Daybook opens from the hour-by-hour page and the sleep
   /// signal is on the Sleep tab.
   final bool checkinOnly;
+
+  /// False on a past day: the signal is about last night.
+  final bool sleepWarning;
 
   @override
   State<HsTodaySection> createState() => _HsTodaySectionState();
@@ -89,7 +97,7 @@ class _HsTodaySectionState extends State<HsTodaySection>
                 child: _checkin(h),
               ),
             // A low night's signal changes how far to trust today's numbers.
-            const HsSleepWarning(),
+            if (widget.sleepWarning) const HsSleepWarning(),
           ],
         );
       }

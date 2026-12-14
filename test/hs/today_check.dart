@@ -6,12 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/simple_parts.dart';
+import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage;
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/state/clock_format.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
 import 'package:openstrap_edge/ui2/activity/day_strain.dart';
+import 'package:openstrap_edge/ui2/screens/investigate.dart' show Investigate;
+import 'package:openstrap_edge/ui2/screens/day_steps.dart' show DayStepsDetail;
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:provider/provider.dart';
@@ -26,6 +29,8 @@ const _older = '2026-11-22';
 
 /// Two days, so the previous-day arrow has somewhere to go.
 class _Repo extends LocalRepository {
+  _Repo({this.days = const [_today, _yesterday, _older]});
+  final List<String> days;
   @override
   Future<Map<String, dynamic>> getToday() async => {
     'daily': {
@@ -42,7 +47,7 @@ class _Repo extends LocalRepository {
   @override
   Future<Map<String, dynamic>> getProfile() async => const {'name': 'Alex'};
   @override
-  Future<List<String>> availableDays() async => [_today, _yesterday, _older];
+  Future<List<String>> availableDays() async => days;
   @override
   Future<Map<String, dynamic>> getDayOverview(String date) async => {
     'readiness': 42,
@@ -58,6 +63,59 @@ class _Repo extends LocalRepository {
     'has_sleep': true,
     'duration_min': 250,
   };
+}
+
+/// Every route pushed, so a test can see WHICH page a tap asked for without
+/// building it (a page would read the database).
+class _Pushed extends NavigatorObserver {
+  final routes = <Route<dynamic>>[];
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previous) =>
+      routes.add(route);
+}
+
+Future<_Pushed> _pumpRepoHome(WidgetTester t, _Repo repo) async {
+  debugHomeWallClock = () => DateTime(2026, 11, 24, 9);
+  addTearDown(() => debugHomeWallClock = DateTime.now);
+  t.view.physicalSize = const Size(360 * 2, 2400 * 2);
+  t.view.devicePixelRatio = 2;
+  addTearDown(t.view.reset);
+  final app = AppState.forTesting()..repo = repo;
+  addTearDown(app.dispose);
+  final seen = _Pushed();
+  await t.pumpWidget(
+    ChangeNotifierProvider<AppState>.value(
+      value: app,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light),
+        navigatorObservers: [seen],
+        home: Scaffold(
+          body: HomeScreen(
+            hour: 9,
+            now: DateTime(2026, 11, 24, 9),
+            progressSeries: goodMorning(),
+          ),
+        ),
+      ),
+    ),
+  );
+  await _settleHome(t);
+  return seen;
+}
+
+Future<void> _settleHome(WidgetTester t) async {
+  for (var i = 0; i < 40; i++) {
+    await t.pump(const Duration(milliseconds: 20));
+  }
+}
+
+/// The page the last push asked for: the route wraps it in a theme listener,
+/// whose own builder holds the page.
+Widget _builtLast(WidgetTester t, _Pushed seen) {
+  final ctx = t.element(find.byType(HomeScreen));
+  final wrapper = (seen.routes.last as MaterialPageRoute<dynamic>).builder(ctx);
+  // ignore: avoid_dynamic_calls
+  return (wrapper as dynamic).builder(ctx) as Widget;
 }
 
 Metric _m(num v) => Metric(value: v, confidence: .8, tier: MetricTier.high);
@@ -249,4 +307,53 @@ void main() {
       expect(find.text('PROGRESS'), findsOneWidget);
     },
   );
+
+  testWidgets('a past day opens its own pages and shows its own numbers', (
+    t,
+  ) async {
+    final seen = await _pumpRepoHome(t, _Repo());
+    // Today: the tiles open the trend page, as they did.
+    await t.tap(find.text('RECOVERY'));
+    expect(_builtLast(t, seen), isA<HsTrendPage>());
+
+    await t.tap(find.byKey(const ValueKey('hs-day-back')));
+    await _settleHome(t);
+    // The tiles are that day's (42 from that day's overview), not today's.
+    expect(find.text('42'), findsWidgets);
+    expect(find.text('70'), findsNothing);
+
+    String? dayOf(Widget w) => switch (w) {
+      ReadinessDetail() => w.day,
+      SleepDetail() => w.day,
+      Investigate() => w.day,
+      DayStrainDetail() => w.day,
+      DayStepsDetail() => w.day,
+      DayTimelineScreen() => w.day,
+      _ => 'not a day page: ${w.runtimeType}',
+    };
+    for (final k in ['RECOVERY', 'SLEEP', 'HRV', 'RESTING HR']) {
+      await t.tap(find.text(k));
+      expect(dayOf(_builtLast(t, seen)), _yesterday, reason: 'tile $k');
+    }
+    for (final k in ['strain', 'steps', 'day']) {
+      await t.tap(find.byKey(ValueKey('hs-door-$k')));
+      expect(dayOf(_builtLast(t, seen)), _yesterday, reason: 'door $k');
+    }
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('today missing from the record: yesterday still has a way home', (
+    t,
+  ) async {
+    await _pumpRepoHome(t, _Repo(days: const [_yesterday, _older]));
+    await t.tap(find.byKey(const ValueKey('hs-day-back')));
+    await _settleHome(t);
+    // No newer day to step to, so the button stays.
+    expect(find.byKey(const ValueKey('hs-day-forward')), findsNothing);
+    expect(find.text('Back to today'), findsOneWidget);
+    await t.tap(find.text('Back to today'));
+    await _settleHome(t);
+    expect(find.text('Back to today'), findsNothing);
+    expect(find.text('PROGRESS'), findsOneWidget);
+  });
 }

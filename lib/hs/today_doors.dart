@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../compute/inputs/canonical.dart' show activeWearable;
+import '../ui2/revision.dart';
 import '../ui2/profile/wearable_numbers.dart'
     show WearableCells, kHomeWearableRows, wearableName;
 import '../ui2/theme.dart';
@@ -24,8 +25,13 @@ class HsTodayDoors extends StatefulWidget {
     this.host,
     this.wearable = true,
     this.healthAge = true,
+    this.day,
     this.wearableProbe,
   });
+
+  /// The past day on screen (a day label), or null for today: the wearable's
+  /// readings are that day's.
+  final String? day;
 
   /// False on a past day: the Health Age held is the current one.
   final bool healthAge;
@@ -44,12 +50,32 @@ class HsTodayDoors extends StatefulWidget {
   State<HsTodayDoors> createState() => _HsTodayDoorsState();
 }
 
-class _HsTodayDoorsState extends State<HsTodayDoors> {
+class _HsTodayDoorsState extends State<HsTodayDoors>
+    with WidgetsBindingObserver, RevisionReload {
   String? _wearable;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.wearable) unawaited(_probe());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // A wearable linked or removed while the app was away, or new data landing,
+  // changes whether the door exists.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) reload();
+  }
+
+  @override
+  void reload() {
     if (widget.wearable) unawaited(_probe());
   }
 
@@ -121,8 +147,10 @@ class _HsTodayDoorsState extends State<HsTodayDoors> {
           key: const ValueKey('hs-door-wearable'),
           title: 'Wearable readings',
           sub: _wearable,
-          onTap: () =>
-              _page('Wearable readings', WearableCells(kHomeWearableRows)),
+          onTap: () => _page(
+            'Wearable readings',
+            WearableCells(kHomeWearableRows, date: widget.day),
+          ),
         ),
       );
     }

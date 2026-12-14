@@ -1,6 +1,7 @@
 import '../../hs/today_progress.dart' show HsTodayProgressHost;
 import '../../hs/progress_inputs.dart' show HsProgressSeries;
-import '../../hs/today_usual_view.dart' show HsHomeToday, HsStrainWeek;
+import '../../hs/today_usual_view.dart'
+    show HsHomeToday, HsStrainWeek, HsUsualKey;
 import '../../hs/simple_parts.dart';
 import '../../hs/today_doors.dart';
 import '../../hs/caps_text.dart';
@@ -2311,6 +2312,8 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       // load threw: the rings, tiles and greeting date were still the old
       // day's, and the failure card only renders when there is no day.
       _d = null;
+      // The strain week was that day's too: the host answers afresh.
+      _week = null;
       _loading = true;
       _failed = false;
     });
@@ -2617,7 +2620,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       if (!kHsDarkOnly) ...dayNavRow(_day ?? d.dayId, _days, _goDay),
       // Stepped back through the record: one tap home.
       // (In the Health Supreme look the forward arrow is that for yesterday.)
-      if (!isToday && !(kHsDarkOnly && _daysBack() <= 1))
+      if (!isToday && !(kHsDarkOnly && _forwardIsToday()))
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
@@ -2663,8 +2666,12 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
           stages: d.sleepStages,
           // All four open the trend page on that measure: one tap. The detail
           // screens they used to open are linked from it.
-          onOpen: (k) =>
-              go(c, hsTodayTileScreen(k, loader: widget.trendLoader)),
+          onOpen: (k) => go(
+            c,
+            isToday
+                ? hsTodayTileScreen(k, loader: widget.trendLoader)
+                : _pastTileScreen(k),
+          ),
           onWeek: (w) {
             if (mounted) setState(() => _week = w);
           },
@@ -2685,6 +2692,11 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         isToday && (widget.workoutLive ?? workoutLiveOf(c))
             ? workoutHoldCard(l)
             : _bareStatusCard(c, d, l, pastDay: !isToday),
+        // Strain is a door whether or not the day scored: its page says why.
+        if (kHsDarkOnly) ...[
+          const SizedBox(height: S.x3),
+          _hsDoors(c, d, l, isToday, bareDay: true),
+        ],
         // The first morning is exactly when "when do I get numbers?" is
         // loudest.
         if (firstWeeks) ...[
@@ -2708,7 +2720,8 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // diagnostics on Home makes the app read as broken.
         // Health Supreme's Today reads its recovery, sleep, HRV, resting HR and
         // strain off the usual grid under the hero, each a door to the same
-        // detail screen; the rings stay on a past day and in the upstream build.
+        // detail screen; the rings are for the upstream build and for the
+        // fallback when the grid has nothing to read.
         if (kHsDarkOnly && !_gridFallback && RingTrio.has(d))
           const SizedBox.shrink()
         else if (RingTrio.has(d))
@@ -2766,7 +2779,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         const SizedBox(height: S.x3),
         const DetectedActivitiesCard(),
         if (kHsCloudFeatures) const CommunityNudge(),
-        HsTodaySection(checkinOnly: kHsDarkOnly),
+        HsTodaySection(checkinOnly: kHsDarkOnly, sleepWarning: isToday),
 
         // ── the rollup was withheld, not absent ──
         if (stale != null) ...[const SizedBox(height: S.x3), stale],
@@ -2914,6 +2927,26 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
 
   /// The date with a way to yesterday in one tap: a back arrow, the date (which
   /// opens a picker of the days with data), and a forward arrow on a past day.
+  /// What a tile opens on a past day: that day's own screen, as its ring did.
+  Widget _pastTileScreen(HsUsualKey k) => switch (k) {
+    HsUsualKey.recovery => ReadinessDetail(day: _day),
+    HsUsualKey.sleep => SleepDetail(day: _day),
+    HsUsualKey.hrv => metricDayScreen('hrv', _day!),
+    HsUsualKey.rhr => metricDayScreen('resting_hr', _day!),
+  };
+
+  /// The next newer day in the record, or null at the newest.
+  String? _newerDay() {
+    final i = _days.indexOf(_day ?? _d?.dayId ?? '');
+    return i > 0 ? _days[i - 1] : null;
+  }
+
+  /// True when the forward arrow drawn leads straight to today. Early in the
+  /// morning today may not be in the record yet: then yesterday has no such
+  /// arrow, and "Back to today" must stay.
+  bool _forwardIsToday() =>
+      _newerDay() == todayLabel(widget.now ?? debugHomeWallClock());
+
   /// Whole days between the day on screen and today (0 for today).
   int _daysBack() {
     final cur = _day;
@@ -2934,7 +2967,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     final older = _days.length < 2
         ? null
         : (i < 0 ? _days.first : (i + 1 < _days.length ? _days[i + 1] : null));
-    final newer = i > 0 ? _days[i - 1] : null;
+    final newer = _newerDay();
     Widget arrow(IconData icon, String label, String? to, Key key) => IconButton(
           key: key,
           tooltip: label,
@@ -2951,7 +2984,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     final label = prettyDay(d.dayId, l);
     return Row(mainAxisSize: MainAxisSize.min, children: [
       if (_days.length >= 2)
-        arrow(LucideIcons.chevronLeft, 'Previous day', older, const ValueKey('hs-day-back')),
+        arrow(LucideIcons.chevronLeft, l?.metricDetailPreviousDay ?? 'Previous day', older, const ValueKey('hs-day-back')),
       Flexible(
         child: _days.length < 2
             ? Text(label, style: F.cap.copyWith(color: p.ink3))
@@ -2967,16 +3000,19 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
               ),
       ),
       if (!isToday && newer != null)
-        arrow(LucideIcons.chevronRight, 'Next day', newer, const ValueKey('hs-day-forward')),
+        arrow(LucideIcons.chevronRight, l?.metricDetailNextDay ?? 'Next day', newer, const ValueKey('hs-day-forward')),
     ]);
   }
 
   Future<void> _pickDay(BuildContext c) async {
     if (_days.length < 2) return;
     DateTime at(String s) => DateTime.parse(s);
+    // The day on screen may have left the record (today, early in the morning):
+    // the picker opens on the newest day it has then.
+    final shown = _days.contains(_day) ? _day! : _days.first;
     final picked = await showDatePicker(
       context: c,
-      initialDate: at(_day ?? _days.first),
+      initialDate: at(shown),
       firstDate: at(_days.last),
       lastDate: at(_days.first),
       selectableDayPredicate: (dt) => _days.contains(todayLabel(dt)),
@@ -2986,10 +3022,18 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
 
   /// Health Supreme's Today list: one card of doors under the four tiles.
   /// Health Age and a wearable's readings join it when they apply.
-  Widget _hsDoors(BuildContext c, HomeData d, AppLocalizations? l, bool isToday) {
+  Widget _hsDoors(
+    BuildContext c,
+    HomeData d,
+    AppLocalizations? l,
+    bool isToday, {
+    bool bareDay = false,
+  }) {
     final w = _week;
-    final strainSub = w == null || w.weekText == '—'
+    final strainSub = w == null
         ? ''
+        : w.weekText == '—'
+        ? (w.building ?? '')
         : w.usualText.isNotEmpty
             ? '${w.weekText}, ${w.usualText.toLowerCase()}'
             : w.building != null
@@ -3003,9 +3047,10 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
             ?stepSensorLabel(d.steps, l),
           ].join(' · ');
     return HsTodayDoors(
-      // Health Age and a wearable's readings are today's; a past day has neither.
-      wearable: widget.data == null && isToday,
-      healthAge: isToday,
+      // Health Age is today's alone; a wearable's readings are that day's.
+      wearable: widget.data == null && !bareDay,
+      day: isToday ? null : _day,
+      healthAge: isToday && !bareDay,
       doors: [
         HsDoor(
           key: const ValueKey('hs-door-strain'),
@@ -3023,7 +3068,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
                 : DayStrainDetail(day: _day),
           ),
         ),
-        if (!_gridFallback)
+        if (!_gridFallback && !bareDay)
           HsDoor(
             key: const ValueKey('hs-door-steps'),
             title: l?.homeSteps ?? 'Steps',
@@ -3031,7 +3076,8 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
             onTap: () => go(
                 c, isToday || _day == null ? hsMetricScreen('steps') : metricDayScreen('steps', _day!)),
           ),
-        HsDoor(
+        if (!bareDay)
+          HsDoor(
           key: const ValueKey('hs-door-day'),
           title: 'Your day, hour by hour',
           onTap: () => go(c, DayTimelineScreen(day: _day)),

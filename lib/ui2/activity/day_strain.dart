@@ -341,7 +341,11 @@ class _DayStrainDetailState extends State<DayStrainDetail> {
   List<Widget> _target(P p, AppLocalizations? l) {
     final t = widget.target;
     final aim = t?['value'];
-    if (t == null || aim is! num || widget.day != null) return const [];
+    // The target is today's: gone once the page has stepped to another day.
+    final onToday = _shownDay == null || _shownDay == todayLabel();
+    if (t == null || aim is! num || widget.day != null || !onToday) {
+      return const [];
+    }
     String f(Object? v) => v is num ? displayFixed(v, 1) : '';
     final met = (widget.doneStrain ?? -1) >= aim;
     return [

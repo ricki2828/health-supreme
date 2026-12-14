@@ -265,7 +265,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a plan with no rows draws no heading', (t) async {
+  testWidgets('with nothing for the grid to read, the glance stands in', (t) async {
     t.view.physicalSize = const Size(412, 3000);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -288,7 +288,8 @@ void main() {
     await t.pump(const Duration(milliseconds: 100));
     await t.pump(const Duration(milliseconds: 100));
     expect(find.text('At a glance'), findsOneWidget);
-    expect(find.text("Today's plan"), findsNothing);
+    // (The old "plan with no rows draws no heading" check is dropped: the plan
+    // is not on this look at all, so that assertion could no longer fail.)
     await t.pumpWidget(const SizedBox());
   });
 
