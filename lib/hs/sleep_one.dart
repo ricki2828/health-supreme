@@ -5,6 +5,7 @@
 // Reads and corrections are the old screen's: this file only lays them out.
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart' as pc;
@@ -174,6 +175,24 @@ class _HsSleepPageState extends State<HsSleepPage>
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _armMidnight();
+  }
+
+  Timer? _midnight;
+
+  /// The day turns while the page is open and nothing rebuilds it: read again.
+  void _armMidnight() {
+    _midnight?.cancel();
+    final now = pc.clock.now();
+    final next = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(next.difference(now) + const Duration(seconds: 1), () {
+      if (!mounted) return;
+      if (_dayNow() != _stamp) {
+        _stamp = _dayNow();
+        _load();
+      }
+      _armMidnight();
+    });
   }
 
   @override
@@ -191,6 +210,7 @@ class _HsSleepPageState extends State<HsSleepPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     sleepCorrectionFailures.removeListener(_failuresChanged);
+    _midnight?.cancel();
     super.dispose();
   }
 

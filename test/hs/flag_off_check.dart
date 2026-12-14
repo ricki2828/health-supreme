@@ -302,7 +302,9 @@ void main() {
     addTearDown(t.view.reset);
     HsSleepModel.instance.value = _Nights();
     addTearDown(() => HsSleepModel.instance.value = null);
-    final app = AppState.forTesting();
+    // The page opened by the door reads its night from a repository.
+    final app = AppState.forTesting()
+      ..repo = sleep_check.SleepFakeRepo(night: (d) => {'duration_min': 400});
     addTearDown(app.dispose);
     await t.pumpWidget(MultiProvider(
       providers: [
@@ -327,8 +329,9 @@ void main() {
     expect(find.textContaining('Earliest'), findsNothing);
     await t.ensureVisible(find.byKey(const ValueKey('hs-sleep-door-more')));
     await t.tap(find.byKey(const ValueKey('hs-sleep-door-more')));
-    await t.pump();
-    await t.pump(const Duration(seconds: 1));
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
     expect(find.textContaining('Earliest'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });

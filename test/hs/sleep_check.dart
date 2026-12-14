@@ -125,8 +125,8 @@ SleepData data(
 );
 
 /// A repository that serves [night] for any day and fails the charts named.
-class _Repo extends LocalRepository {
-  _Repo({required this.night, this.failCharts = const {}});
+class SleepFakeRepo extends LocalRepository {
+  SleepFakeRepo({required this.night, this.failCharts = const {}});
   Map<String, dynamic> Function(String day) night;
   Set<String> failCharts;
   int reads = 0;
@@ -200,7 +200,7 @@ class _App extends AppState {
   }
 }
 
-Map<String, dynamic> _rejected() => {
+Map<String, dynamic> rejectedNight() => {
   'sleep_source': 'rejected',
   'has_sleep': false,
 };
@@ -814,11 +814,11 @@ void main() {
 
   // ── review round 1 ──
 
-  Future<(_App, _Repo)> pumpRejected(
+  Future<(_App, SleepFakeRepo)> pumpRejected(
     WidgetTester t, {
     Completer<void>? gate,
   }) async {
-    final repo = _Repo(night: (d) => _rejected());
+    final repo = SleepFakeRepo(night: (d) => rejectedNight());
     final app = _App()..repo = repo;
     addTearDown(app.dispose);
     app.onClear = () => gate!.future;
@@ -885,7 +885,7 @@ void main() {
   ) async {
     sleepCorrectionFailures.clearAll();
     await withClock(_clock, () async {
-      final repo = _Repo(night: (d) => _rejected());
+      final repo = SleepFakeRepo(night: (d) => rejectedNight());
       final app = _App()..repo = repo;
       addTearDown(app.dispose);
       final run = Completer<bool>();
@@ -921,7 +921,7 @@ void main() {
     sleepCorrectionFailures.clearAll();
     await withClock(_clock, () async {
       sleepCorrectionFailures.set(_today, 'Earlier failure');
-      final repo = _Repo(night: (d) => _rejected());
+      final repo = SleepFakeRepo(night: (d) => rejectedNight());
       final app = _App()..repo = repo;
       addTearDown(app.dispose);
       await _pump(t, const HsSleepPage(embedded: true), app: app);
@@ -937,7 +937,7 @@ void main() {
     sleepCorrectionFailures.clearAll();
     await withClock(_clock, () async {
       final gate = Completer<void>();
-      final repo = _Repo(night: (d) => _rejected());
+      final repo = SleepFakeRepo(night: (d) => rejectedNight());
       final app = _App()..repo = repo;
       addTearDown(app.dispose);
       app.onClear = () => gate.future;
@@ -971,6 +971,7 @@ void main() {
       await _pump(
         t,
         SleepDetail(
+          key: const ValueKey('manual'),
           data: data(_today, n: night(source: 'manual')),
           day: _today,
           view: SleepView.fix,
@@ -1010,6 +1011,7 @@ void main() {
         await _pump(
           t,
           SleepDetail(
+            key: ValueKey(day),
             data: data(day),
             day: day,
             view: SleepView.full,
@@ -1044,7 +1046,7 @@ void main() {
     t,
   ) async {
     await withClock(_clock, () async {
-      final repo = _Repo(
+      final repo = SleepFakeRepo(
         night: (d) => night(),
         failCharts: {'sleep', 'unobserved_min'},
       );
@@ -1142,9 +1144,30 @@ void main() {
       await _pump(t, HsSleepPage(loader: loader, embedded: true));
       final before = calls;
       now = DateTime(2026, 11, 25, 0, 1);
-      // Anything that rebuilds the page: a changed window.
-      t.view.physicalSize = const Size(361 * 2, 3200 * 2);
+      // Anything that rebuilds the page: a note for another night.
+      sleepCorrectionFailures.set('2026-01-01', kSleepNotSaved);
+      addTearDown(sleepCorrectionFailures.clearAll);
       await _settle(t);
+      expect(calls, greaterThan(before));
+    });
+  });
+
+  testWidgets('the day turning, with nothing else happening, re-reads', (
+    t,
+  ) async {
+    var now = DateTime(2026, 11, 24, 23, 59, 58);
+    await withClock(Clock(() => now), () async {
+      var calls = 0;
+      Future<SleepData> loader(String? w) async {
+        calls++;
+        return data(_today);
+      }
+
+      await _pump(t, HsSleepPage(loader: loader, embedded: true));
+      final before = calls;
+      now = DateTime(2026, 11, 25, 0, 0, 1);
+      await t.pump(const Duration(seconds: 5));
+      await t.pump(const Duration(seconds: 1));
       expect(calls, greaterThan(before));
     });
   });
@@ -1239,7 +1262,7 @@ void main() {
     sleepCorrectionFailures.clearAll();
     await withClock(_clock, () async {
       final gate = Completer<void>();
-      final repo = _Repo(night: (d) => _rejected());
+      final repo = SleepFakeRepo(night: (d) => rejectedNight());
       final app = _App()..repo = repo;
       addTearDown(app.dispose);
       app.onClear = () => gate.future;
@@ -1294,8 +1317,10 @@ void main() {
       latest = _yesterday;
       await _open(t, seen, _key('hs-sleep-fix'));
       expect(wants.last, isNull, reason: 'the pin is gone once it closed');
-      expect(_drawn('LAST NIGHT'), isTrue);
-      expect(_drawn('NIGHT OF'), isFalse);
+      // The newest night is now yesterday's; the pinned today's would read
+      // LAST NIGHT.
+      expect(_drawn('NIGHT OF'), isTrue);
+      expect(_drawn('LAST NIGHT'), isFalse);
     });
   });
 
@@ -1325,7 +1350,8 @@ void main() {
       ));
       await _settle(t);
       expect(wants.last, isNull);
-      expect(_drawn('LAST NIGHT'), isTrue);
+      expect(_drawn('NIGHT OF'), isTrue);
+      expect(_drawn('LAST NIGHT'), isFalse);
     });
   });
 
@@ -1335,7 +1361,7 @@ void main() {
     sleepCorrectionFailures.clearAll();
     await withClock(_clock, () async {
       final gate = Completer<void>();
-      final repo = _Repo(night: (d) => d == _today ? _rejected() : night());
+      final repo = SleepFakeRepo(night: (d) => d == _today ? rejectedNight() : night());
       final app = _App()..repo = repo;
       addTearDown(app.dispose);
       app.onClear = () => gate.future;
@@ -1344,7 +1370,10 @@ void main() {
       await t.tap(find.textContaining('Undo'));
       await _settle(t);
       // Step to the day before while it runs, then it finishes unapplied.
-      await t.tap(find.byIcon(LucideIcons.chevronLeft));
+      await t.tap(find.byWidgetPredicate(
+        (w) =>
+            w is Icon && w.icon == LucideIcons.chevronLeft && w.size == 20,
+      ));
       await _settle(t);
       gate.complete();
       await _settle(t);
@@ -1357,7 +1386,7 @@ void main() {
     sleepCorrectionFailures.clearAll();
     await withClock(_clock, () async {
       final gate = Completer<void>();
-      final repo = _Repo(night: (d) => _rejected());
+      final repo = SleepFakeRepo(night: (d) => rejectedNight());
       final app = _App()..repo = repo;
       addTearDown(app.dispose);
       app.onClear = () => gate.future;
@@ -1377,7 +1406,7 @@ void main() {
   testWidgets('Try again closes: the result still reaches the store', (t) async {
     sleepCorrectionFailures.clearAll();
     await withClock(_clock, () async {
-      final repo = _Repo(night: (d) => _rejected());
+      final repo = SleepFakeRepo(night: (d) => rejectedNight());
       final app = _App()..repo = repo;
       addTearDown(app.dispose);
       final run = Completer<bool>();
@@ -1399,7 +1428,7 @@ void main() {
     await withClock(_clock, () async {
       await _pump(
         t,
-        HsSleepPage(data: data(_today, n: _rejected()), embedded: true),
+        HsSleepPage(data: data(_today, n: rejectedNight()), embedded: true),
       );
       final ctx = t.element(find.byType(HsSleepPage));
       expect(steps[0].target.resolve(ctx, AppLocalizations.of(ctx)!),
