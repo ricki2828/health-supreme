@@ -130,7 +130,7 @@ const _day = HealthData(
   today: {
     'sleep': {'duration_min': 436},
     'daily': {'resting_hr': 54},
-    'hrv': {'rmssd': 53},
+    'hrv': {'rmssd': 53, 'confidence': 1.0},
     'resp': 14.5,
   },
 );
@@ -302,7 +302,7 @@ void main() {
       });
     });
 
-    testWidgets('health_labs$sfx', (t) async {
+    testWidgets('health_lab_results$sfx', (t) async {
       await show(
         t,
         HealthScreen(
@@ -316,11 +316,11 @@ void main() {
       expect(ci('Add a result'), findsOneWidget);
       await expectLater(
         find.byType(MaterialApp),
-        matchesGoldenFile('goldens/health_labs$sfx.png'),
+        matchesGoldenFile('goldens/health_lab_results$sfx.png'),
       );
     });
 
-    testWidgets('health_labs_none$sfx', (t) async {
+    testWidgets('health_lab_results_none$sfx', (t) async {
       await show(
         t,
         const HealthScreen(
@@ -335,7 +335,7 @@ void main() {
       expect(ci('Add a result'), findsOneWidget);
       await expectLater(
         find.byType(MaterialApp),
-        matchesGoldenFile('goldens/health_labs_none$sfx.png'),
+        matchesGoldenFile('goldens/health_lab_results_none$sfx.png'),
       );
     });
   }

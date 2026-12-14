@@ -1178,7 +1178,10 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
             HsHealthPage.measures => _hsMeasures(c, d),
             HsHealthPage.labs => _labs(c),
           };
-    if (widget.pushed) return detailScaffold(c, _hsTitle(page, l), [body]);
+    if (widget.pushed) {
+      return detailScaffold(
+          c, _hsTitle(page, l), [const SizedBox(height: S.x2), body]);
+    }
     return ListView(padding: pad, children: [
       ScreenTitle(l?.healthTitle ?? 'Health',
           trailing: const ProfileAvatar(accent: C.domHealth)),
@@ -1295,7 +1298,8 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     for (final (m, name, why) in cases) {
       if (!m.isEmpty) continue;
       final s = StatusCard.forMetric(
-          'No ${name.toLowerCase()} for $when', m,
+          'No ${name == name.toUpperCase() ? name : name.toLowerCase()} for $when',
+          m,
           why: why, gap: d.nightGap);
       if (s != null) return s;
     }
