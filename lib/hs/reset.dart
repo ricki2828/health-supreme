@@ -11,6 +11,7 @@ import 'suggest_review.dart' show kHsSugRoutinesPref;
 import 'watch_route.dart';
 import 'overlay_host.dart';
 import 'overnight_service.dart';
+import 'sleep_corrections.dart';
 import 'sleep_model.dart';
 
 /// Set by main(), so a reset can drop the token even if the overlay never
@@ -76,6 +77,7 @@ Future<bool> hsDeleteServerCopy(BuildContext context) async {
 
 /// Best effort: a failure here must not stop the database wipe.
 Future<void> hsForgetOverlay() async {
+  sleepCorrectionFailures.clearAll();
   hsDeleteDaybook();
   hsDeleteRoutes();
   HsSleepModel.instance.value?.clear();

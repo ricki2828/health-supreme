@@ -1,6 +1,7 @@
 // Run WITHOUT --dart-define=HS_CLOUD_FEATURES: this is what ships. No _test
 // suffix, so the shards (which turn the flag on) do not pick it up.
 import 'package:flutter/material.dart';
+import 'sleep_check.dart' as sleep_check;
 import 'today_check.dart' as today_check;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/progress_inputs.dart';
@@ -34,7 +35,8 @@ import 'package:openstrap_edge/l10n/date_text.dart';
 import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:openstrap_edge/hs/sleep_model.dart';
-import 'package:openstrap_edge/ui2/screens/sleep_tab.dart';
+import 'package:openstrap_edge/hs/sleep_one.dart';
+import 'package:openstrap_edge/ui2/screens/sleep_detail.dart' show SleepData;
 
 import 'hs_fakes.dart';
 
@@ -62,6 +64,7 @@ class _Nights extends HsSleepModel {
 
 void main() {
   today_check.main();
+  sleep_check.main();
   test('texts that send people to Settings name pages that are there', () {
     final l = lookupAppLocalizations(const Locale('en'));
     final alarm = GuideCopy.alarmFooter0Body.of(l);
@@ -308,23 +311,42 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the Sleep tab holds the night midpoints', (t) async {
+  testWidgets('the night midpoints are one tap in, under More about this night', (t) async {
     t.view.physicalSize = const Size(412, 4000);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     HsSleepModel.instance.value = _Nights();
     addTearDown(() => HsSleepModel.instance.value = null);
-    final app = AppState.forTesting();
+    // The page opened by the door reads its night from a repository.
+    final app = AppState.forTesting()
+      ..repo = sleep_check.SleepFakeRepo(night: (d) => {'duration_min': 400});
     addTearDown(app.dispose);
-    await t.pumpWidget(ChangeNotifierProvider<AppState>.value(
-      value: app,
+    await t.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AppState>.value(value: app),
+        ChangeNotifierProvider<ThemeController>.value(
+            value: ThemeController.seed(AppThemeChoice.light, Brightness.light)),
+      ],
       child: MaterialApp(
         theme: buildTheme(Brightness.light),
-        home: const Scaffold(body: SleepTab()),
+        home: Scaffold(
+          body: HsSleepPage(
+            embedded: true,
+            data: SleepData(
+                day: '2026-11-24',
+                latestDay: '2026-11-24',
+                night: const {'duration_min': 400}),
+          ),
+        ),
       ),
     ));
     await t.pump();
-    await t.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Earliest'), findsNothing);
+    await t.ensureVisible(find.byKey(const ValueKey('hs-sleep-door-more')));
+    await t.tap(find.byKey(const ValueKey('hs-sleep-door-more')));
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
     expect(find.textContaining('Earliest'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });

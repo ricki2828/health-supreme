@@ -88,7 +88,7 @@ class GuideDestination {
 /// unknown routes return through its Back control, never a forced pop.
 const guideNavigationTree = <GuideNode, GuideDestination>{
   GuideNode.today: GuideDestination(null, ['HomeScreen']),
-  GuideNode.sleep: GuideDestination(null, ['SleepTab', 'SleepDetail']),
+  GuideNode.sleep: GuideDestination(null, ['SleepTab', 'SleepDetail', 'HsSleepPage']),
   GuideNode.activity: GuideDestination(null, ['WorkoutScreen']),
   GuideNode.activityOverview: GuideDestination(GuideNode.activity),
   GuideNode.activityActivities: GuideDestination(GuideNode.activity),
