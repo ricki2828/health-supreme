@@ -42,6 +42,8 @@ class _Repo extends LocalRepository {
   final List<String> writeDates = [];
   bool failReads = false;
   bool failWrites = false;
+  bool failDelete = false;
+  Map<String, dynamic> insights = const {};
 
   /// Holds a write until completed, so a second tap can arrive mid-save.
   Completer<void>? gate;
@@ -76,6 +78,40 @@ class _Repo extends LocalRepository {
   @override
   Future<List<Map<String, dynamic>>> getJournal({String range = '30d'}) async =>
       const [];
+
+  @override
+  Future<void> postJournalMetrics(
+    String date,
+    Map<String, JournalMetricValue> fields,
+  ) async {
+    days[date] = {...fields};
+  }
+
+  @override
+  Future<void> postJournal(String date, List<String> tags, String note) async {}
+
+  @override
+  Future<void> deleteCustomJournalField(String key) async {
+    if (failDelete) throw StateError('delete failed');
+  }
+
+  // The sleep plan block reads these.
+  @override
+  Future<Map<String, dynamic>> getDayStress(String date) async => const {};
+
+  @override
+  Future<Map<String, dynamic>> getInsights() async => insights;
+
+  @override
+  Future<Map<String, dynamic>> getDayHeart(String date) async => const {};
+
+  @override
+  Future<Map<String, dynamic>> getChart(
+    String metric, {
+    int? from,
+    int? to,
+    Set<String> signals = const {},
+  }) async => const {'points': []};
 }
 
 class _App extends AppState {
@@ -90,8 +126,10 @@ class _App extends AppState {
     notifyListeners();
   }
 
+  int rearms = 0;
+
   @override
-  Future<void> refreshAiReminders() async {}
+  Future<void> refreshAiReminders() async => rearms++;
 }
 
 class _Pushes extends NavigatorObserver {
@@ -211,6 +249,19 @@ Future<List<Map<String, Object?>>> _doseRows(WidgetTester t) async =>
     }) ??
     const [];
 
+/// Taps, checks that ONE page was pushed, hands it back and takes it away
+/// before it is built, so no pushed screen runs its loads.
+Future<Widget> _open(WidgetTester t, _Pushes pushes, Finder f) async {
+  final before = pushes.routes.length;
+  await t.tap(f);
+  expect(pushes.routes.length, before + 1, reason: 'the tap opened one page');
+  final route = pushes.routes.last;
+  final page = pushes.lastPage(t.element(find.byType(Scaffold).first));
+  t.state<NavigatorState>(find.byType(Navigator)).removeRoute(route);
+  await _flush(t);
+  return page;
+}
+
 Finder _tick(String title) => find.byKey(Key('hs-tick-$title'));
 
 void main() {
@@ -329,13 +380,8 @@ void main() {
       final pushes = _Pushes();
       await _pump(t, _Repo(), pushes: pushes);
       await _settle(t);
-      pushes.routes.clear();
-      await t.tap(find.byKey(const Key('hs-log-note')));
-      expect(pushes.routes, hasLength(1));
-      expect(
-        pushes.lastPage(t.element(find.byType(Scaffold).first)),
-        isA<JournalCompose>(),
-      );
+      final page = await _open(t, pushes, find.byKey(const Key('hs-log-note')));
+      expect(page, isA<JournalCompose>());
     });
   });
 
@@ -634,6 +680,401 @@ void main() {
     });
   });
 
+  group('review round 1', () {
+    Future<void> openOptions(WidgetTester t, String title) async {
+      await t.tap(find.text(title).first);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> renameTable(WidgetTester t, String from, String to) =>
+        t.runAsync(() async {
+          final db = await LocalDb.instance;
+          await db.execute('ALTER TABLE $from RENAME TO $to');
+        });
+
+    testWidgets('skip and undo skip write the row', (t) async {
+      final handle = t.ensureSemantics();
+      await _seedMed(t);
+      await _pump(t, _Repo());
+      await _settle(t);
+      await openOptions(t, 'Vitamin D');
+      await t.tap(find.text('Skipped on purpose'));
+      await _flush(t);
+      var rows = await _doseRows(t);
+      expect(rows.single['skipped'], 1);
+      expect(rows.single['taken_ts'], isNull);
+      expect(find.bySemanticsLabel('Vitamin D, skipped'), findsOneWidget);
+
+      await openOptions(t, 'Vitamin D');
+      await t.tap(find.text('Undo skipped'));
+      await _flush(t);
+      rows = await _doseRows(t);
+      expect(rows.single['skipped'], 0);
+      expect(find.bySemanticsLabel('Vitamin D, skipped'), findsNothing);
+      expect(find.bySemanticsLabel('Vitamin D, not taken'), findsOneWidget);
+      await _clearMeds(t);
+      handle.dispose();
+    });
+
+    testWidgets('a skip that fails to save says so and changes nothing', (
+      t,
+    ) async {
+      final handle = t.ensureSemantics();
+      await _seedMed(t);
+      await _pump(t, _Repo());
+      await _settle(t);
+      await renameTable(t, 'med_dose', 'med_dose_hidden');
+      try {
+        await openOptions(t, 'Vitamin D');
+        await t.tap(find.text('Skipped on purpose'));
+        await _flush(t);
+        expect(
+          find.text('That did not save. It is back as it was.'),
+          findsOneWidget,
+        );
+        expect(find.bySemanticsLabel('Vitamin D, skipped'), findsNothing);
+        expect(find.bySemanticsLabel('Vitamin D, not taken'), findsOneWidget);
+      } finally {
+        await renameTable(t, 'med_dose_hidden', 'med_dose');
+      }
+      await _clearMeds(t);
+      handle.dispose();
+    });
+
+    testWidgets('undoing a tick on a skipped dose gives back skipped', (
+      t,
+    ) async {
+      final handle = t.ensureSemantics();
+      await _seedMed(t, skipFirst: true);
+      await _pump(t, _Repo());
+      await _settle(t);
+      await t.tap(_tick('Vitamin D').first);
+      await _flush(t);
+      var rows = await _doseRows(t);
+      expect(rows.first['taken_ts'], isNotNull);
+      expect(find.bySemanticsLabel('Vitamin D, taken'), findsOneWidget);
+
+      await t.tap(_tick('Vitamin D').first);
+      await _flush(t);
+      rows = await _doseRows(t);
+      expect(rows.first['taken_ts'], isNull);
+      expect(rows.first['skipped'], 1, reason: 'the skip was lost');
+      expect(find.bySemanticsLabel('Vitamin D, skipped'), findsOneWidget);
+      await _clearMeds(t);
+      handle.dispose();
+    });
+
+    testWidgets('a habit stored as 0 comes back as 0 after tick and untick', (
+      t,
+    ) async {
+      await _clearMeds(t);
+      final repo = _Repo(habits: const [_walk])
+        ..days[_today] = {'custom_walk': const JournalMetricValue(0)};
+      await _pump(t, repo);
+      await _settle(t);
+      await t.tap(_tick('Walk'));
+      await _flush(t);
+      expect(repo.days[_today]!['custom_walk']!.value, 1.0);
+      await t.tap(_tick('Walk'));
+      await _flush(t);
+      expect(repo.days[_today]!.containsKey('custom_walk'), isTrue);
+      expect(repo.days[_today]!['custom_walk']!.value, 0.0);
+    });
+
+    testWidgets('a stale retry that fails keeps the rows, mood and note', (
+      t,
+    ) async {
+      await _clearMeds(t);
+      final repo = _Repo(habits: const [_walk])
+        ..days[_today] = {'mood': const JournalMetricValue(4)};
+      await _pump(t, repo);
+      await _settle(t);
+      repo.failReads = true;
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _flush(t);
+      expect(find.byKey(const Key('hs-stale-retry')), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('hs-stale-retry')));
+      await t.pump();
+      expect(find.text('Reading your habits'), findsNothing);
+      expect(_tick('Walk'), findsOneWidget);
+      await _flush(t);
+      expect(_tick('Walk'), findsOneWidget);
+      expect(find.byKey(const Key('hs-log-note')), findsOneWidget);
+      expect(find.text('This could not be read'), findsNothing);
+      expect(find.byKey(const Key('hs-stale-retry')), findsOneWidget);
+    });
+
+    testWidgets('a mood tap keeps the day\'s other fields', (t) async {
+      await _clearMeds(t);
+      final repo = _Repo(habits: const [_walk])
+        ..days[_today] = {'custom_walk': const JournalMetricValue(1)};
+      await _pump(t, repo);
+      await _settle(t);
+      await t.tap(find.byKey(const Key('hs-log-mood-3')));
+      await _flush(t);
+      expect(repo.days[_today]!['mood']!.value, 3.0);
+      expect(repo.days[_today]!['custom_walk']!.value, 1.0);
+    });
+
+    testWidgets('the composer keeps the mood that was tapped', (t) async {
+      await _clearMeds(t);
+      final repo = _Repo(habits: const [_walk])
+        ..days[_today] = {
+          'mood': const JournalMetricValue(4),
+          'custom_walk': const JournalMetricValue(1),
+        };
+      t.view.physicalSize = const Size(390 * 3, 2400 * 3);
+      t.view.devicePixelRatio = 3;
+      addTearDown(t.view.reset);
+      final app = _App(false)..repo = repo;
+      addTearDown(app.dispose);
+      await t.pumpWidget(
+        ChangeNotifierProvider<AppState>.value(
+          value: app,
+          child: MaterialApp(
+            theme: buildTheme(Brightness.light),
+            home: const Scaffold(body: JournalCompose(date: _today)),
+          ),
+        ),
+      );
+      await _flush(t);
+      await t.tap(find.text('Save').first);
+      await _flush(t);
+      expect(repo.days[_today]!['mood']!.value, 4.0);
+      expect(repo.days[_today]!['custom_walk']!.value, 1.0);
+    });
+
+    testWidgets('adherence is counted on the page\'s own day', (t) async {
+      await t.runAsync(() async {
+        final db = await LocalDb.instance;
+        await db.delete('med_def');
+        await db.delete('med_dose');
+        await MedDb.putDef(
+          db,
+          MedDef(
+            key: 'vitd',
+            label: 'Vitamin D',
+            schedule: const [MedSchedule(8 * 60, [])],
+            createdAt: DateTime(2026, 12, 10).millisecondsSinceEpoch,
+          ),
+        );
+        for (final d in ['2026-12-12', '2026-12-13']) {
+          await MedDb.mark(
+            db,
+            medKey: 'vitd',
+            date: d,
+            slotMin: 8 * 60,
+            taken: true,
+          );
+        }
+      });
+      await _pump(t, _Repo());
+      await _settle(t);
+      // Days 10 and 11 missed, 12 and 13 taken, today's 08:00 missed: 2 of 5.
+      expect(find.text('2 of 5 doses taken, last 7 days'), findsOneWidget);
+      await _clearMeds(t);
+    });
+
+    testWidgets('a dose tapped after midnight writes nothing', (t) async {
+      await _seedMed(t);
+      var now = DateTime(2026, 12, 14, 23, 50);
+      await _pump(t, _Repo(), now: () => now);
+      await _settle(t);
+      now = DateTime(2026, 12, 15, 0, 10);
+      await t.tap(_tick('Vitamin D').first);
+      await _flush(t);
+      expect(await _doseRows(t), isEmpty);
+      expect(find.textContaining('A new day has started'), findsOneWidget);
+      await _clearMeds(t);
+    });
+
+    testWidgets('reminders are re-armed after a write, even if I left', (
+      t,
+    ) async {
+      await _clearMeds(t);
+      final repo = _Repo(habits: const [_walk]);
+      final app = await _pump(t, repo);
+      await _settle(t);
+      await t.tap(_tick('Walk'));
+      await _flush(t);
+      expect(app.rearms, greaterThan(0));
+
+      final before = app.rearms;
+      repo.gate = Completer<void>();
+      await t.tap(_tick('Walk'));
+      await t.pump();
+      await t.pumpWidget(const SizedBox());
+      repo.gate!.complete();
+      await _flush(t);
+      expect(app.rearms, before + 1, reason: 'leaving skipped the re-arm');
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('Remove really removes the medication', (t) async {
+      await _seedMed(t);
+      await _pump(t, _Repo());
+      await _settle(t);
+      await openOptions(t, 'Vitamin D');
+      await t.tap(find.text('Remove Vitamin D'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      await t.tap(find.text('Remove'));
+      await _flush(t);
+      final defs = await t.runAsync(() async {
+        final db = await LocalDb.instance;
+        return MedDb.defs(db);
+      });
+      expect(defs, isEmpty);
+      expect(_tick('Vitamin D'), findsNothing);
+      await _clearMeds(t);
+    });
+
+    testWidgets('a Remove that fails to save says so', (t) async {
+      await _seedMed(t);
+      await _pump(t, _Repo());
+      await _settle(t);
+      await openOptions(t, 'Vitamin D');
+      await t.tap(find.text('Remove Vitamin D'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      await renameTable(t, 'med_def', 'med_def_hidden');
+      try {
+        await t.tap(find.text('Remove'));
+        await _flush(t);
+        expect(
+          find.text('That did not save. Nothing was changed.'),
+          findsOneWidget,
+        );
+        expect(_tick('Vitamin D'), findsNWidgets(2));
+      } finally {
+        await renameTable(t, 'med_def_hidden', 'med_def');
+      }
+      await _clearMeds(t);
+    });
+
+    testWidgets('removing a habit that fails to save says so', (t) async {
+      await _clearMeds(t);
+      final repo = _Repo(habits: const [_walk])..failDelete = true;
+      await _pump(t, repo);
+      await _settle(t);
+      await openOptions(t, 'Walk');
+      await t.tap(find.text('Remove Walk'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      await t.tap(find.text('Remove'));
+      await _flush(t);
+      expect(
+        find.text('That did not save. Nothing was changed.'),
+        findsOneWidget,
+      );
+      expect(_tick('Walk'), findsOneWidget);
+    });
+
+    testWidgets(
+      'medication not due today has a row, no tick, and can be edited '
+      'or removed',
+      (t) async {
+        await t.runAsync(() async {
+          final db = await LocalDb.instance;
+          await db.delete('med_def');
+          await db.delete('med_dose');
+          final created = DateTime(2026, 12, 10).millisecondsSinceEpoch;
+          await MedDb.putDef(
+            db,
+            MedDef(
+              key: 'vitd',
+              label: 'Vitamin D',
+              schedule: const [MedSchedule(8 * 60, [])],
+              createdAt: created,
+            ),
+          );
+          await MedDb.putDef(
+            db,
+            MedDef(
+              key: 'mag',
+              label: 'Magnesium',
+              schedule: const [
+                MedSchedule(21 * 60, [6, 7]),
+              ],
+              createdAt: created,
+            ),
+          );
+        });
+        await _pump(t, _Repo());
+        await _settle(t);
+        expect(_tick('Vitamin D'), findsOneWidget);
+        expect(_tick('Magnesium'), findsNothing);
+        final row = find.byKey(const ValueKey('notdue-mag@1260'));
+        expect(row, findsOneWidget);
+        expect(find.textContaining('Weekends'), findsOneWidget);
+        final due = find.byKey(const ValueKey('dose-vitd@480'));
+        expect(
+          t.getTopLeft(row).dy,
+          greaterThan(t.getTopLeft(due).dy),
+          reason: 'not-due rows come after the due ones',
+        );
+        await t.tap(row);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.text('Which days it is due'), findsOneWidget);
+        expect(find.text('Remove Magnesium'), findsOneWidget);
+        await _clearMeds(t);
+      },
+    );
+
+    testWidgets(
+      'on the sleep plan page, "See what last night cost you" opens the night',
+      (t) async {
+        await _clearMeds(t);
+        final repo = _Repo()
+          ..insights = {
+            'sleep_coach': {
+              'need': {
+                'value': {'need_sec': 28800},
+              },
+              'bedtime': {
+                'value': {'bedtime_min_of_day': 1350},
+              },
+            },
+            'sleep_debt': {
+              'value': {'debt_hours': 1.5},
+            },
+          };
+        final pushes = _Pushes();
+        await _pump(t, repo, pushes: pushes, size: const Size(360, 1400));
+        await _settle(t);
+        final page = await _open(
+          t,
+          pushes,
+          find.byKey(const Key('hs-log-sleep-plan')),
+        );
+        final app = _App(false)..repo = repo;
+        addTearDown(app.dispose);
+        final seen = _Pushes();
+        await t.pumpWidget(
+          ChangeNotifierProvider<AppState>.value(
+            value: app,
+            child: MaterialApp(
+              theme: buildTheme(Brightness.light),
+              navigatorObservers: [seen],
+              home: page,
+            ),
+          ),
+        );
+        await _settle(t);
+        final before = seen.routes.length;
+        await t.tap(find.text('See what last night cost you'));
+        expect(seen.routes.length, before + 1);
+        expect(
+          seen.lastPage(t.element(find.byType(Scaffold).first)),
+          isA<SleepDetail>(),
+        );
+      },
+    );
+  });
+
   group('where it opens', () {
     Future<void> openWith(WidgetTester t, int? tab) async {
       await _seedMed(t);
@@ -695,14 +1136,8 @@ void main() {
   });
 
   group('More', () {
-    Future<Widget> open(WidgetTester t, _Pushes pushes, String key) async {
-      // No pump between taps: a pushed page is not built yet, so the page
-      // underneath can still be tapped, and no pushed screen runs its loads.
-      pushes.routes.clear();
-      await t.tap(find.byKey(Key(key)));
-      expect(pushes.routes, hasLength(1), reason: '$key opened nothing');
-      return pushes.lastPage(t.element(find.byType(Scaffold).first));
-    }
+    Future<Widget> open(WidgetTester t, _Pushes pushes, String key) =>
+        _open(t, pushes, find.byKey(Key(key)));
 
     testWidgets('breathing, findings and the sleep plan open their pages', (
       t,

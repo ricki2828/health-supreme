@@ -18,9 +18,9 @@ import 'simple_parts.dart';
 /// and its own word, so it is not read as done or as missed.
 enum HsTickState { off, done, skipped }
 
-/// "How are you?" with the journal's own scale: five faces numbered 1 to 5,
-/// stored as the journal's `mood` field (1.0 to 5.0). The picture's five words
-/// are not the journal's scale, so numbers and faces are shown.
+/// "How are you?": five words over the journal's own scale, stored as its
+/// `mood` field (1.0 worst to 5.0 best). The words are only labels; the stored
+/// values are the journal's.
 class HsMoodCard extends StatelessWidget {
   const HsMoodCard({
     super.key,
@@ -439,6 +439,60 @@ class HsStaleNote extends StatelessWidget {
               style: F.body.copyWith(
                 color: p.ink,
                 decoration: TextDecoration.underline,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A row that only gives information and opens something: a medication time
+/// that is not due today. No tick; the words wrap and the target is 56 high.
+class HsInfoRow extends StatelessWidget {
+  const HsInfoRow({
+    super.key,
+    required this.title,
+    required this.sub,
+    required this.onTap,
+  });
+  final String title;
+  final String sub;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    return Semantics(
+      container: true,
+      button: true,
+      label: '$title, $sub',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: S.x4,
+              vertical: S.x3,
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: F.head.copyWith(
+                      color: p.ink,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  Text(sub, style: F.body.copyWith(color: p.ink2)),
+                ],
               ),
             ),
           ),
