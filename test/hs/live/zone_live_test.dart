@@ -644,4 +644,42 @@ void main() {
       });
     }
   }
+
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('the figures row keeps its height as they grow x$scale', (
+      t,
+    ) async {
+      Future<double> height(List<String> v) async {
+        await t.pumpWidget(
+          MaterialApp(
+            theme: buildTheme(Brightness.light),
+            home: MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+              // Scrolls, as the screen does: the row takes its own height.
+              child: SingleChildScrollView(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    key: const ValueKey('row'),
+                    width: 280,
+                    child: Builder(
+                      builder: (c) => statRow(P.of(c), [
+                        for (final x in v) (x, 'average pace'),
+                      ], large: true),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        return t.getSize(find.byKey(const ValueKey('row'))).height;
+      }
+
+      final short = await height(['1', '2', '3']);
+      expect(short, inInclusiveRange(40, 120));
+      expect(await height(['10:00:00', '1:10:00', '1,000']), short);
+      expect(t.takeException(), isNull);
+    });
+  }
 }

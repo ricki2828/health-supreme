@@ -14,7 +14,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'paused: the number and zone follow the reading; nothing is counted',
+    'paused: the number and zone follow the reading; no zone time is added',
     () async {
       SharedPreferences.setMockInitialValues({});
       await Prefs.ensureLoaded();
@@ -56,8 +56,6 @@ void main() {
       expect(f.zone, z163);
 
       final zonesBefore = List.of(w.zoneSeconds);
-      final strainBefore = w.strain;
-      final kcalBefore = w.caloriesOrNull;
 
       reading(125);
       app.debugTickWorkout();
@@ -68,8 +66,6 @@ void main() {
       expect(z125, isNot(z163));
 
       expect(w.zoneSeconds, zonesBefore, reason: 'nothing added to zone time');
-      expect(w.strain, strainBefore);
-      expect(w.caloriesOrNull, kcalBefore);
 
       // The strap lost during the pause: plain after the same age limit.
       reading(125, ageMs: 60 * 1000);

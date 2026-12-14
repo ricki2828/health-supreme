@@ -981,7 +981,7 @@ class LiveShellState extends State<LiveShell> {
   }
 
   /// The heart-rate block at the top of the zone layout. It listens to the
-  /// session beat (every tick), NOT only the session clock: while paused the
+  /// session beat (a changed reading), NOT only the session clock: while paused the
   /// clock stands still but the heart rate does not. Announced as one stop,
   /// never at 1 Hz.
   Widget _zoneHeart(P p, AppLocalizations? l) {
@@ -1403,22 +1403,26 @@ Widget statRow(P p, List<(String, String)> items, {bool large = false}) =>
               // inside its own cell rather than touching the next one.
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: large ? S.x2 : 0),
-                child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(items[i].$1,
-                        style: (large ? F.n34 : F.n24).copyWith(color: p.big))),
+                // Large: a fixed height, so a figure that gains a digit and
+                // shrinks does not lift the buttons below it.
+                child: large
+                    ? _OneLine(items[i].$1, F.n34.copyWith(color: p.big),
+                        alignment: Alignment.center)
+                    : FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(items[i].$1,
+                            style: F.n24.copyWith(color: p.big))),
               ),
               const SizedBox(height: S.x1),
               if (large)
                 // One line, scaled down if it must be ("kcal · est").
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: S.x1),
-                  child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(items[i].$2,
-                          maxLines: 1,
-                          style: F.body.copyWith(
-                              color: p.ink3, fontWeight: FontWeight.w600))),
+                  child: _OneLine(
+                      items[i].$2,
+                      F.body.copyWith(
+                          color: p.ink3, fontWeight: FontWeight.w600),
+                      alignment: Alignment.center),
                 )
               else
                 Text(items[i].$2,
