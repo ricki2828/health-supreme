@@ -3271,7 +3271,11 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
       // "this band measured you", and a Sunday run left dark because the watch
       // recorded it instead of the band is wrong in a way the user can see.
       weekDays: {for (final w in thisWeek) w.start.weekday - 1},
-      weekCount: thisWeek.length,
+      // A copy still waiting on "the same session?" is not a second one: the
+      // Activity page leaves it out too.
+      weekCount: thisWeek
+          .where((w) => !doubles.contains(w.id) || kept.contains(w.id))
+          .length,
       // Not the Run and Gym rows, nor a health-store copy of a counted one.
       weekImported: thisWeek
           .where((w) =>

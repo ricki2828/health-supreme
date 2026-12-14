@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'activity_changed.dart';
 import 'daybook.dart';
 import 'detection_gate.dart';
 import 'suggest_review.dart' show kHsSugRoutinesPref;
@@ -78,6 +79,8 @@ Future<bool> hsDeleteServerCopy(BuildContext context) async {
 /// Best effort: a failure here must not stop the database wipe.
 Future<void> hsForgetOverlay() async {
   sleepCorrectionFailures.clearAll();
+  hsPendingGone.clear();
+  hsImportProblem.value = null;
   hsDeleteDaybook();
   hsDeleteRoutes();
   HsSleepModel.instance.value?.clear();

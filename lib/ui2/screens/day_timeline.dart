@@ -1036,7 +1036,8 @@ class _DayTimelineScreenState extends State<DayTimelineScreen> {
                         title: 'Daybook',
                         sub: 'Write down the day',
                         onTap: () => Navigator.of(c).push(MaterialPageRoute<void>(
-                            builder: (_) => const HsDaybookScreen())),
+                            builder: (_) =>
+                                HsDaybookScreen(day: _day ?? d.day))),
                       ),
                     ]),
                   ),

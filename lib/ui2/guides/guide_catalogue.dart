@@ -50,8 +50,10 @@ List<GuideEntry> get kGuideCatalogue => [
 /// Health Supreme: guides whose steps lead through the Activity sub-tabs (the
 /// START A SESSION card, the History tab), which that build no longer has. They
 /// stay out of the Help list there until the guides are rewritten for the one
-/// Activity page. The upstream build lists all eight.
+/// Activity page. The upstream build lists all eight. The heart-rate zones
+/// guide starts at the Strain ring, which that build's Today no longer has.
 const Set<String> kHsHiddenGuideIds = {
+  'heart-rate-zones',
   'delete-workout',
   'start-workout',
   'log-past-workout',

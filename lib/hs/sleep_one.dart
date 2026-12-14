@@ -1120,8 +1120,12 @@ class HsSleepPlanPage extends StatelessWidget {
   const HsSleepPlanPage({super.key});
 
   @override
-  Widget build(BuildContext c) => detailScaffold(c, 'Your sleep plan', const [
-    WellnessScreen(sleepPlanOnly: true),
+  Widget build(BuildContext c) => detailScaffold(c, 'Your sleep plan', [
+    // Last night is the page this one was opened from.
+    WellnessScreen(
+      sleepPlanOnly: true,
+      onSeeLastNight: () => Navigator.of(c).maybePop(),
+    ),
   ]);
 }
 

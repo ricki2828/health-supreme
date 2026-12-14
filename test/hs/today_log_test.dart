@@ -17,6 +17,7 @@ import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/journal_fields.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/data/med_store.dart';
+import 'package:openstrap_edge/hs/sleep_one.dart';
 import 'package:openstrap_edge/hs_flags.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/ui2/profile/settings.dart';
@@ -1151,6 +1152,41 @@ void main() {
           pushes.lastPage(t.element(find.byType(Scaffold).first)),
           isA<SleepDetail>(),
         );
+      },
+    );
+
+    testWidgets(
+      'from the Sleep tab, the same link goes back to the night under it',
+      (t) async {
+        await _clearMeds(t);
+        final repo = _Repo()
+          ..insights = {
+            'sleep_coach': {
+              'need': {
+                'value': {'need_sec': 28800},
+              },
+              'bedtime': {
+                'value': {'bedtime_min_of_day': 1350},
+              },
+            },
+            'sleep_debt': {
+              'value': {'debt_hours': 1.5},
+            },
+          };
+        await _pump(t, repo, size: const Size(360, 1400));
+        await _settle(t);
+        Navigator.of(t.element(find.byType(Scaffold).first)).push(
+          MaterialPageRoute<void>(builder: (_) => const HsSleepPlanPage()),
+        );
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        await _settle(t);
+        expect(find.byType(HsSleepPlanPage), findsOneWidget);
+        await t.tap(find.text('See what last night cost you'));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        await _settle(t);
+        expect(find.byType(HsSleepPlanPage), findsNothing);
       },
     );
   });

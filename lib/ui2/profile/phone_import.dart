@@ -37,6 +37,7 @@ import '../../data/db.dart';
 import '../../health/health_import_state.dart';
 import '../../health/health_measurement_import.dart';
 import '../../health/health_rhr_seed.dart';
+import '../../hs_flags.dart';
 import '../../l10n/app_localizations.dart';
 import '../ui2.dart';
 import 'devices.dart' show formatDayTime;
@@ -385,10 +386,15 @@ class _PhoneImportState extends State<PhoneImport> {
                   // remembers them being here is not left hunting.
                   StatusCard(
                     l?.phoneImportMovedTitle ?? 'Height, weight and workouts moved',
-                    l?.phoneImportMovedBody ??
-                        'Height and weight are on Edit profile now, and workouts '
-                            'this phone recorded are on Workout, under History. '
-                            'Each one sits on the screen it fills.',
+                    kHsDarkOnly
+                        ? 'Height and weight are on Edit profile now, and '
+                            'workouts this phone recorded are on Activity, under '
+                            'All sessions.'
+                        : l?.phoneImportMovedBody ??
+                            'Height and weight are on Edit profile now, and '
+                                'workouts this phone recorded are on Workout, '
+                                'under History. Each one sits on the screen it '
+                                'fills.',
                     icon: LucideIcons.arrowRight,
                   ),
                   const SizedBox(height: S.x2),
