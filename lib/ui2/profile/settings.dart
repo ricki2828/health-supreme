@@ -2,6 +2,7 @@ import '../../l10n/display_text.dart';
 import '../../hs/overnight_row.dart';
 import '../../hs/reset.dart';
 import '../../hs/server_settings.dart';
+import '../../hs/settings_one.dart';
 import '../../hs_flags.dart';
 import 'step_calibration.dart';
 // Settings, and editing the profile.
@@ -78,7 +79,13 @@ void backToRoot(BuildContext c) => Navigator.of(c).popUntil((r) => r.isFirst);
 const kDevTaps = 7;
 
 class MoreSettings extends StatefulWidget {
-  const MoreSettings({super.key});
+  const MoreSettings({super.key, this.page, this.simple});
+
+  /// A page of the simplified look (Health Supreme); null is the top page.
+  final HsSettingsPage? page;
+
+  /// Test seam: null follows [kHsDarkOnly].
+  final bool? simple;
 
   @override
   State<MoreSettings> createState() => _MoreSettingsState();
@@ -105,10 +112,16 @@ class _MoreSettingsState extends State<MoreSettings>
   bool? _bgExempt;
   bool _oemAutostart = false;
 
+  bool get _simple => widget.simple ?? kHsDarkOnly;
+
+  /// The simplified top page asks nothing of the OS: its rows only open pages.
+  bool get _top => _simple && widget.page == null;
+
   @override
   void initState() {
     super.initState();
     _readVersion();
+    if (_top) return;
     _readIcon();
     if (defaultTargetPlatform == TargetPlatform.android) {
       WidgetsBinding.instance.addObserver(this);
@@ -174,6 +187,11 @@ class _MoreSettingsState extends State<MoreSettings>
   void _tapVersion() {
     if (_dev || ++_taps < kDevTaps) return;
     _setDev(true);
+    if (_simple) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('Developer options are on. They are in Advanced.')),
+      );
+    }
   }
 
   /// The one preference here that is awaited. A revocation that never reached
@@ -211,12 +229,17 @@ class _MoreSettingsState extends State<MoreSettings>
 
   @override
   Widget build(BuildContext c) {
+    // The top page reads the band with `select`, so a live heart rate does not
+    // rebuild it.
+    if (_top) return HsSettingsTop(version: _version);
     final app = c.watch<AppState>();
     final units = c.watch<UnitsController>();
     final theme = c.watch<ThemeController>();
     final clock = c.watch<ClockFormatController>();
     final l = AppLocalizations.of(c);
     return MoreSettingsView(
+      simple: _simple,
+      page: widget.page,
       // The band's own features (its alarm, buzz alerts, double-tap, step
       // calibration) only where a band is paired; a wearable-only install
       // would open screens that can only say "the band is not connected".
@@ -830,6 +853,16 @@ class MoreSettingsView extends StatelessWidget {
   /// double-tap, step calibration). Default true (gallery, tests).
   final bool hasBand;
 
+  /// The simplified Health Supreme pages (lib/hs/settings_one.dart) instead of
+  /// the upstream list. Off in the upstream build, which is drawn as before.
+  final bool simple;
+
+  /// Which simplified page this draws; the top page when null.
+  final HsSettingsPage? page;
+
+  /// How a row opens another screen. Tests replace it to see what opens.
+  final Future<void> Function(BuildContext, Widget) open;
+
   final VoidCallback? onEditProfile,
       onAlarm,
       onNotifications,
@@ -888,6 +921,9 @@ class MoreSettingsView extends StatelessWidget {
     this.onVersionTap,
     this.onToggleDev,
     this.onGallery,
+    this.simple = kHsDarkOnly,
+    this.page,
+    this.open = goto,
     this.onEditProfile,
     this.onAlarm,
     this.hasBand = true,
@@ -913,10 +949,9 @@ class MoreSettingsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) {
+    if (simple) return hsSettingsPageFor(c, this);
     final p = P.of(c);
     final l = AppLocalizations.of(c);
-    final on = l?.stateOn ?? 'On';
-    final off = l?.stateOff ?? 'Off';
     return Scaffold(
       backgroundColor: p.bg,
       body: SafeArea(
@@ -935,392 +970,60 @@ class MoreSettingsView extends StatelessWidget {
                   // a user ends up unsure which one is the real setting.
                   settingsGroup(c, l?.settingsGroupTheBand ?? 'The band', [
                     if (hasBand) ...[
-                      SetRow(
-                        LucideIcons.alarmClock,
-                        C.orange,
-                        l?.settingsAlarmRowTitle ?? 'Alarm',
-                        sub:
-                            l?.settingsAlarmRowSub ??
-                            'Buzzes on your wrist, on the band’s own clock',
-                        onTap: onAlarm,
-                      ),
-                      // Off by default — an existing user did not ask their band
-                      // to start buzzing mid-workout. The target-zone row below
-                      // only appears once this is on; a target for an alert
-                      // that's off is furniture, same rule as battery/water above.
-                      SetRow(
-                        LucideIcons.heartPulse,
-                        C.red,
-                        l?.settingsZoneAlertRowTitle ?? 'HR zone alert',
-                        sub:
-                            l?.settingsZoneAlertRowSub ??
-                            'Buzz when your heart rate crosses into or out of '
-                                'the target zone during a live workout',
-                        value: zoneAlertEnabled ? on : off,
-                        chevron: false,
-                        onTap: onToggleZoneAlert,
-                      ),
-                      if (zoneAlertEnabled)
-                        SetRow(
-                          LucideIcons.target,
-                          C.red,
-                          l?.settingsZoneAlertTargetRowTitle ?? 'Target zone',
-                          value:
-                              l?.settingsZoneAlertTargetRowValue(
-                                zoneAlertZone,
-                              ) ??
-                              'Zone $zoneAlertZone',
-                          chevron: false,
-                          onTap: onCycleZoneAlertZone,
-                        ),
-                      // The picker died with the old ui tree and the engine kept
-                      // running against a mapping nothing could set — the whole
-                      // feature was live code pinned at "do nothing".
-                      Builder(
-                        builder: (c) => SetRow(
-                          LucideIcons.hand,
-                          C.orange,
-                          AppLocalizations.of(c)?.settingsDoubleTapRowTitle ??
-                              'Double-tap',
-                          sub:
-                              AppLocalizations.of(c)?.settingsDoubleTapRowSub ??
-                              'What a double-tap on the band does',
-                          onTap: () => goto(c, const BandGestures()),
-                        ),
-                      ),
-                      if (showHrBroadcast)
-                        SetRow(
-                          LucideIcons.radio,
-                          C.blue,
-                          l?.settingsHrBroadcastRowTitle ?? 'HR broadcast',
-                          sub: l?.settingsHrBroadcastRowSub ?? 'Broadcast live heart rate over standard Bluetooth to gym equipment and fitness apps',
-                          value: hrBroadcastBusy
-                              ? '…'
-                              : (hrBroadcast ? on : off),
-                          chevron: false,
-                          onTap: hrBroadcastBusy ? null : onToggleHrBroadcast,
-                        ),
+                      alarmRow(c),
+                      zoneAlertRow(c),
+                      if (zoneAlertEnabled) zoneTargetRow(c),
+                      doubleTapRow(c),
+                      if (showHrBroadcast) hrBroadcastRow(c),
                     ],
                     if (hasBand && Platform.isAndroid) const HsOvernightRow(),
-                    if (backgroundExempt != null)
-                      SetRow(
-                        LucideIcons.batteryCharging,
-                        C.green,
-                        l?.settingsKeepAliveRowTitle ??
-                            'Keep syncing in the background',
-                        sub:
-                            l?.settingsKeepAliveRowSub ??
-                            'So battery saving doesn’t stop the overnight sync',
-                        value: backgroundExempt!
-                            ? on
-                            : (l?.settingsKeepAliveAllow ?? 'Allow'),
-                        // Once granted it can only be revoked in the OS
-                        // battery settings, so the row stops being a button.
-                        chevron: !backgroundExempt!,
-                        onTap: backgroundExempt!
-                            ? null
-                            : onRequestBackgroundExempt,
-                      ),
-                    if (showOemAutostart)
-                      SetRow(
-                        LucideIcons.power,
-                        C.green,
-                        l?.settingsAutostartRowTitle ?? 'Allow auto-start',
-                        sub:
-                            l?.settingsAutostartRowSub ??
-                            'This phone’s maker needs one more setting before '
-                                'the app can keep syncing overnight',
-                        onTap: onOpenOemAutostart,
-                      ),
+                    if (backgroundExempt != null) keepAliveRow(c),
+                    if (showOemAutostart) oemAutostartRow(c),
                   ]),
                   const HsServerGroup(),
                   // Band, App, Data, Privacy, Advanced: named for what is in
                   // them, so nothing needs a sub-line listing its contents.
                   settingsGroup(c, l?.settingsGroupApp ?? 'App', [
-                    SetRow(
-                      LucideIcons.bell,
-                      C.blue,
-                      l?.settingsManageNotificationsRowTitle ??
-                          'Manage notifications',
-                      sub:
-                          l?.settingsManageNotificationsRowSub ??
-                          'What may interrupt you, quiet hours, and off '
-                              'switches for all of them',
-                      onTap: onNotifications,
-                    ),
-                    SetRow(
-                      LucideIcons.moonStar,
-                      C.indigo,
-                      l?.settingsSleepHmmRowTitle ??
-                          'Experimental sleep staging (HMM)',
-                      sub:
-                          l?.settingsSleepHmmRowSub ??
-                          'Research algorithm, not a medical device. Off by '
-                              'default; applies from the next sync',
-                      value: sleepHmm ? on : off,
-                      chevron: false,
-                      onTap: onToggleSleepHmm,
-                    ),
-                    SetRow(
-                      LucideIcons.ruler,
-                      C.blue,
-                      l?.settingsUnitsRowTitle ?? 'Units',
-                      value: units,
-                      onTap: onCycleUnits,
-                    ),
-                    if (!kHsDarkOnly)
-                      SetRow(
-                        LucideIcons.sun,
-                        C.yellow,
-                        l?.settingsAppearanceRowTitle ?? 'Appearance',
-                        value: appearance,
-                        onTap: onCycleAppearance,
-                      ),
-                    SetRow(
-                      LucideIcons.clock,
-                      C.teal,
-                      l?.settingsClockFormatRowTitle ?? 'Time format',
-                      value: switch (clockFormat) {
-                        ClockFormat.system =>
-                          l?.settingsClockFormatSystem ?? clockFormat.label,
-                        ClockFormat.h24 =>
-                          l?.settingsClockFormat24h ?? clockFormat.label,
-                        ClockFormat.h12 =>
-                          l?.settingsClockFormat12h ?? clockFormat.label,
-                      },
-                      onTap: onCycleClockFormat,
-                    ),
-                    if (appIcon != null)
-                      _IconRow(chosen: appIcon!, onPick: onPickIcon),
-                    // Opt-in, and it says what it does rather than what it is
-                    // about — "Cycle tracking" alone leaves you guessing whether
-                    // switching it off throws the entries away.
-                    SetRow(
-                      LucideIcons.droplet,
-                      C.pink,
-                      l?.settingsCycleTrackingRowTitle ?? 'Cycle tracking',
-                      sub:
-                          l?.settingsCycleTrackingRowSubHealth ??
-                          'Adds Cycle to Health. Off hides it and keeps '
-                              'everything already logged',
-                      value: cycleTracking ? on : off,
-                      onTap: onToggleCycleTracking,
-                    ),
-                    SetRow(
-                      LucideIcons.map,
-                      C.green,
-                      l?.settingsWorkoutMapRowTitle ?? 'Map on workouts',
-                      sub:
-                          l?.settingsWorkoutMapRowSub ??
-                          'Off shows only where the workout started',
-                      value: workoutMap ? on : off,
-                      chevron: false,
-                      onTap: onToggleWorkoutMap,
-                    ),
+                    notificationsRow(c),
+                    sleepHmmRow(c),
+                    unitsRow(c),
+                    if (!kHsDarkOnly) appearanceRow(c),
+                    clockFormatRow(c),
+                    if (appIcon != null) iconRow(c),
+                    cycleTrackingRow(c),
+                    workoutMapRow(c),
                   ]),
                   settingsGroup(c, l?.settingsGroupData ?? 'Data', [
-                    SetRow(
-                      LucideIcons.download,
-                      C.green,
-                      l?.settingsExportBackupImportRowTitle ??
-                          'Export, backup, import',
-                      sub:
-                          l?.settingsExportBackupImportRowSub ??
-                          'Spreadsheets, a full copy, and bringing history in',
-                      onTap: onData,
-                    ),
-                    // The row P1 was missing. Everything behind it — the
-                    // permission request, the retry/backoff, the four gates —
-                    // was already written and simply had no way to be switched
-                    // on, so the write entitlement and usage strings described a
-                    // path that could not run.
-                    // Named after the store itself, and it OPENS the
-                    // sub-screen (on/off switch + per-type permission list)
-                    // rather than toggling in place: a revoked Apple Health
-                    // grant must be visible and fixable, not discovered on the
-                    // next silently skipped write.
-                    SetRow(
-                      LucideIcons.heartPulse,
-                      C.red,
-                      healthStore,
-                      sub: healthStoreSub(
-                        c,
-                        healthSync,
-                        healthState,
-                        healthStore,
-                        healthPermissions,
-                      ),
-                      value: healthSync ? on : off,
-                      onTap: () => goto(c, const HealthStoreScreen()),
-                    ),
-                    SetRow(
-                      LucideIcons.footprints,
-                      C.teal,
-                      l?.settingsStepsRowTitle ?? 'Steps',
-                      sub:
-                          l?.settingsStepsRowSub ??
-                          'This phone’s own step counter, for the hours the '
-                              'band doesn’t cover. Nothing leaves the device',
-                      value: phoneSteps ? on : off,
-                      onTap: onTogglePhoneSteps,
-                    ),
-
-                    // Step calibration. A per-wearer correction for the strap's own
-                    // 100 Hz pedometer — see step_calibration.dart for why it must be
-                    // measured rather than assumed, and for what makes it different
-                    // from the guided calibration app_state.dart records as removed.
-                    if (hasBand)
-                      SetRow(
-                        LucideIcons.footprints,
-                        C.teal,
-                        l?.settingsStepCalibration ?? 'Step calibration',
-                        sub:
-                            l?.settingsStepCalibrationSub ??
-                            'Teaches the strap your own walking, so its step count '
-                                'fits you. Nothing leaves the device',
-                        onTap: () => goto(c, const StepCalibrationScreen()),
-                      ),
+                    exportRow(c),
+                    healthStoreRow(c),
+                    stepsRow(c),
+                    if (hasBand) stepCalibrationRow(c),
                   ]),
                   settingsGroup(c, l?.settingsGroupPrivacy ?? 'Privacy', [
-                    if (kHsCloudFeatures)
-                      SetRow(
-                        LucideIcons.bug,
-                        C.orange,
-                        l?.settingsCrashReportsRowTitle ?? 'Crash reports',
-                        sub: l?.settingsCrashReportsRowSub ?? 'Crash reports and usage counts, tied to a random install ID. No health data',
-                        value: telemetry ? on : off,
-                        onTap: onToggleTelemetry,
-                      ),
-                    // The food log's one outbound call. Named by what it sends,
-                    // not by the feature it powers — a scan is the only thing
-                    // that triggers it and the barcode is the whole payload.
-                    if (kHsCloudFeatures)
-                      SetRow(
-                        LucideIcons.scanBarcode,
-                        C.domFood,
-                        l?.settingsBarcodeLookupRowTitle ??
-                            'Look barcodes up online',
-                        sub:
-                            l?.settingsBarcodeLookupRowSub ??
-                            'Sends a scanned barcode to openfoodfacts.org. '
-                                'Nothing about you goes with it',
-                        value: barcodeLookup ? on : off,
-                        onTap: onToggleBarcodeLookup,
-                      ),
-                    if (showHealthShare)
-                      SetRow(
-                        LucideIcons.cloudUpload,
-                        C.red,
-                        l?.settingsContributeHealthDataRowTitle ??
-                            'Contribute my health data',
-                        sub:
-                            l?.settingsContributeHealthDataRowSub ??
-                            'Uploads your whole database once a day, on '
-                                'Wi-Fi and charging, to improve the algorithms',
-                        value: healthShare ? on : off,
-                        onTap: onToggleHealthShare,
-                      ),
-                    if (showUpdateChecks)
-                      SetRow(
-                        LucideIcons.refreshCw,
-                        C.blue,
-                        l?.settingsCheckForUpdatesRowTitle ??
-                            'Check for updates',
-                        sub: updateMandatory
-                            ? (l?.settingsUpdateBelowMinimum ??
-                                  'This build is below the minimum supported '
-                                      'build. Install the newer release from GitHub')
-                            : updateAvailable
-                            ? (l?.settingsUpdateAvailable ??
-                                  'A newer build is published on GitHub')
-                            : (l?.settingsUpdateCheckSub ??
-                                  'Asks the release server on launch. It sees '
-                                      'your IP address and when you open the app'),
-                        value: updateChecks ? on : off,
-                        onTap: onToggleUpdateChecks,
-                      ),
+                    if (kHsCloudFeatures) crashReportsRow(c),
+                    if (kHsCloudFeatures) barcodeLookupRow(c),
+                    if (showHealthShare) healthShareRow(c),
+                    if (showUpdateChecks) updateChecksRow(c),
                   ]),
                   settingsGroup(c, l?.settingsGroupAdvanced ?? 'Advanced', [
-                    SetRow(
-                      LucideIcons.workflow,
-                      C.indigo,
-                      l?.settingsTaskerShortcutsRowTitle ??
-                          'Tasker and Shortcuts',
-                      // The row states the asymmetry rather than leaving it to
-                      // the screen: someone on an iPhone should learn what they
-                      // are not getting before they tap into it.
-                      sub:
-                          l?.settingsTaskerShortcutsRowSub ??
-                          'Android only for events out. iOS can buzz the band '
-                              'but cannot be triggered by it',
-                      onTap: onAutomation,
-                    ),
+                    taskerRow(c),
                   ]),
                   // How a non-WHOOP wearable's numbers are drawn. Developer
                   // only while every wearable is (rule R6).
                   if (devMode) wearableSettingsGroup(c),
                   settingsGroup(c, l?.settingsGroupAbout ?? 'About', [
-                    if (version.isNotEmpty)
-                      SetRow(
-                        LucideIcons.info,
-                        C.n500,
-                        l?.settingsVersionRowTitle ?? 'Version',
-                        value: version,
-                        chevron: false,
-                        onTap: onVersionTap,
-                      ),
-                    // Where the licences of what this app uses are written out
-                    // in full. Open Food Facts' ODbL asks for the notice to be
-                    // reachable, not only for the credit beside the numbers.
-                    SetRow(
-                      LucideIcons.scale,
-                      C.n500,
-                      l?.settingsNoticesLicencesRowTitle ??
-                          'Notices and licences',
-                      sub:
-                          l?.settingsNoticesLicencesRowSub ??
-                          'Who this app is not, and whose data it uses',
-                      onTap: () => launchUrl(
-                        Uri.parse(
-                          'https://github.com/ricki2828/health-supreme/blob/main/NOTICE',
-                        ),
-                        mode: LaunchMode.externalApplication,
-                      ),
-                    ),
+                    if (version.isNotEmpty) versionRow(c),
+                    noticesRow(c),
                   ]),
                   if (devMode)
                     settingsGroup(c, l?.settingsGroupDeveloper ?? 'Developer', [
-                      SetRow(
-                        LucideIcons.layoutGrid,
-                        C.purple,
-                        l?.settingsComponentGalleryRowTitle ??
-                            'Component gallery',
-                        sub:
-                            l?.settingsComponentGalleryRowSub ??
-                            'Every component, at any text scale, in either '
-                                'theme',
-                        onTap: onGallery,
-                      ),
-                      SetRow(
-                        LucideIcons.code,
-                        C.n500,
-                        l?.settingsDeveloperModeRowTitle ?? 'Developer mode',
-                        value: on,
-                        chevron: false,
-                        onTap: onToggleDev,
-                      ),
+                      galleryRow(c),
+                      devModeRow(c),
                     ]),
                   const SizedBox(height: S.x6),
                   Surface(
                     pad: const EdgeInsets.symmetric(horizontal: S.x4),
-                    child: SetRow(
-                      LucideIcons.trash2,
-                      C.red,
-                      l?.settingsResetAllDataRowTitle ?? 'Reset all data',
-                      danger: true,
-                      chevron: false,
-                      onTap: onReset,
-                    ),
+                    child: resetRow(c),
                   ),
                 ],
               ),
@@ -1328,6 +1031,492 @@ class MoreSettingsView extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget iconRow(BuildContext c) =>
+      _IconRow(chosen: appIcon!, onPick: onPickIcon);
+
+  Widget alarmRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    return SetRow(
+      LucideIcons.alarmClock,
+      C.orange,
+      l?.settingsAlarmRowTitle ?? 'Alarm',
+      sub:
+          l?.settingsAlarmRowSub ??
+          'Buzzes on your wrist, on the band’s own clock',
+      onTap: onAlarm,
+    );
+  }
+
+  Widget zoneAlertRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final on = AppLocalizations.of(c)?.stateOn ?? 'On';
+    final off = AppLocalizations.of(c)?.stateOff ?? 'Off';
+    // Off by default — an existing user did not ask their band
+    // to start buzzing mid-workout. The target-zone row below
+    // only appears once this is on; a target for an alert
+    // that's off is furniture, same rule as battery/water above.
+    return SetRow(
+      LucideIcons.heartPulse,
+      C.red,
+      l?.settingsZoneAlertRowTitle ?? 'HR zone alert',
+      sub:
+          l?.settingsZoneAlertRowSub ??
+          'Buzz when your heart rate crosses into or out of '
+              'the target zone during a live workout',
+      value: zoneAlertEnabled ? on : off,
+      chevron: false,
+      onTap: onToggleZoneAlert,
+    );
+  }
+
+  Widget zoneTargetRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    return SetRow(
+      LucideIcons.target,
+      C.red,
+      l?.settingsZoneAlertTargetRowTitle ?? 'Target zone',
+      value:
+          l?.settingsZoneAlertTargetRowValue(
+            zoneAlertZone,
+          ) ??
+          'Zone $zoneAlertZone',
+      chevron: false,
+      onTap: onCycleZoneAlertZone,
+    );
+  }
+
+  Widget doubleTapRow(BuildContext c) {
+    // The picker died with the old ui tree and the engine kept
+    // running against a mapping nothing could set — the whole
+    // feature was live code pinned at "do nothing".
+    return Builder(
+      builder: (c) => SetRow(
+        LucideIcons.hand,
+        C.orange,
+        AppLocalizations.of(c)?.settingsDoubleTapRowTitle ??
+            'Double-tap',
+        sub:
+            AppLocalizations.of(c)?.settingsDoubleTapRowSub ??
+            'What a double-tap on the band does',
+        onTap: () => open(c, const BandGestures()),
+      ),
+    );
+  }
+
+  Widget hrBroadcastRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final on = AppLocalizations.of(c)?.stateOn ?? 'On';
+    final off = AppLocalizations.of(c)?.stateOff ?? 'Off';
+    return SetRow(
+      LucideIcons.radio,
+      C.blue,
+      l?.settingsHrBroadcastRowTitle ?? 'HR broadcast',
+      sub: l?.settingsHrBroadcastRowSub ?? 'Broadcast live heart rate over standard Bluetooth to gym equipment and fitness apps',
+      value: hrBroadcastBusy
+          ? '…'
+          : (hrBroadcast ? on : off),
+      chevron: false,
+      onTap: hrBroadcastBusy ? null : onToggleHrBroadcast,
+    );
+  }
+
+  Widget keepAliveRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final on = AppLocalizations.of(c)?.stateOn ?? 'On';
+    return SetRow(
+      LucideIcons.batteryCharging,
+      C.green,
+      l?.settingsKeepAliveRowTitle ??
+          'Keep syncing in the background',
+      sub:
+          l?.settingsKeepAliveRowSub ??
+          'So battery saving doesn’t stop the overnight sync',
+      value: backgroundExempt!
+          ? on
+          : (l?.settingsKeepAliveAllow ?? 'Allow'),
+      // Once granted it can only be revoked in the OS
+      // battery settings, so the row stops being a button.
+      chevron: !backgroundExempt!,
+      onTap: backgroundExempt!
+          ? null
+          : onRequestBackgroundExempt,
+    );
+  }
+
+  Widget oemAutostartRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    return SetRow(
+      LucideIcons.power,
+      C.green,
+      l?.settingsAutostartRowTitle ?? 'Allow auto-start',
+      sub:
+          l?.settingsAutostartRowSub ??
+          'This phone’s maker needs one more setting before '
+              'the app can keep syncing overnight',
+      onTap: onOpenOemAutostart,
+    );
+  }
+
+  Widget notificationsRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    return SetRow(
+      LucideIcons.bell,
+      C.blue,
+      l?.settingsManageNotificationsRowTitle ??
+          'Manage notifications',
+      sub:
+          l?.settingsManageNotificationsRowSub ??
+          'What may interrupt you, quiet hours, and off '
+              'switches for all of them',
+      onTap: onNotifications,
+    );
+  }
+
+  Widget sleepHmmRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final on = AppLocalizations.of(c)?.stateOn ?? 'On';
+    final off = AppLocalizations.of(c)?.stateOff ?? 'Off';
+    return SetRow(
+      LucideIcons.moonStar,
+      C.indigo,
+      l?.settingsSleepHmmRowTitle ??
+          'Experimental sleep staging (HMM)',
+      sub:
+          l?.settingsSleepHmmRowSub ??
+          'Research algorithm, not a medical device. Off by '
+              'default; applies from the next sync',
+      value: sleepHmm ? on : off,
+      chevron: false,
+      onTap: onToggleSleepHmm,
+    );
+  }
+
+  Widget unitsRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    return SetRow(
+      LucideIcons.ruler,
+      C.blue,
+      l?.settingsUnitsRowTitle ?? 'Units',
+      value: units,
+      onTap: onCycleUnits,
+    );
+  }
+
+  Widget appearanceRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    return SetRow(
+      LucideIcons.sun,
+      C.yellow,
+      l?.settingsAppearanceRowTitle ?? 'Appearance',
+      value: appearance,
+      onTap: onCycleAppearance,
+    );
+  }
+
+  Widget clockFormatRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    return SetRow(
+      LucideIcons.clock,
+      C.teal,
+      l?.settingsClockFormatRowTitle ?? 'Time format',
+      value: switch (clockFormat) {
+        ClockFormat.system =>
+          l?.settingsClockFormatSystem ?? clockFormat.label,
+        ClockFormat.h24 =>
+          l?.settingsClockFormat24h ?? clockFormat.label,
+        ClockFormat.h12 =>
+          l?.settingsClockFormat12h ?? clockFormat.label,
+      },
+      onTap: onCycleClockFormat,
+    );
+  }
+
+  Widget cycleTrackingRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final on = AppLocalizations.of(c)?.stateOn ?? 'On';
+    final off = AppLocalizations.of(c)?.stateOff ?? 'Off';
+    // Opt-in, and it says what it does rather than what it is
+    // about — "Cycle tracking" alone leaves you guessing whether
+    // switching it off throws the entries away.
+    return SetRow(
+      LucideIcons.droplet,
+      C.pink,
+      l?.settingsCycleTrackingRowTitle ?? 'Cycle tracking',
+      sub: simple
+          ? 'Adds Cycle to Today\u2019s log. Off hides it and keeps '
+                'everything already logged'
+          : l?.settingsCycleTrackingRowSubHealth ??
+                'Adds Cycle to Health. Off hides it and keeps '
+                    'everything already logged',
+      value: cycleTracking ? on : off,
+      onTap: onToggleCycleTracking,
+    );
+  }
+
+  Widget workoutMapRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final on = AppLocalizations.of(c)?.stateOn ?? 'On';
+    final off = AppLocalizations.of(c)?.stateOff ?? 'Off';
+    return SetRow(
+      LucideIcons.map,
+      C.green,
+      l?.settingsWorkoutMapRowTitle ?? 'Map on workouts',
+      sub:
+          l?.settingsWorkoutMapRowSub ??
+          'Off shows only where the workout started',
+      value: workoutMap ? on : off,
+      chevron: false,
+      onTap: onToggleWorkoutMap,
+    );
+  }
+
+  Widget exportRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    return SetRow(
+      LucideIcons.download,
+      C.green,
+      l?.settingsExportBackupImportRowTitle ??
+          'Export, backup, import',
+      sub:
+          l?.settingsExportBackupImportRowSub ??
+          'Spreadsheets, a full copy, and bringing history in',
+      onTap: onData,
+    );
+  }
+
+  Widget healthStoreRow(BuildContext c) {
+    final on = AppLocalizations.of(c)?.stateOn ?? 'On';
+    final off = AppLocalizations.of(c)?.stateOff ?? 'Off';
+    // The row P1 was missing. Everything behind it — the
+    // permission request, the retry/backoff, the four gates —
+    // was already written and simply had no way to be switched
+    // on, so the write entitlement and usage strings described a
+    // path that could not run.
+    // Named after the store itself, and it OPENS the
+    // sub-screen (on/off switch + per-type permission list)
+    // rather than toggling in place: a revoked Apple Health
+    // grant must be visible and fixable, not discovered on the
+    // next silently skipped write.
+    return SetRow(
+      LucideIcons.heartPulse,
+      C.red,
+      healthStore,
+      sub: healthStoreSub(
+        c,
+        healthSync,
+        healthState,
+        healthStore,
+        healthPermissions,
+      ),
+      value: healthSync ? on : off,
+      onTap: () => open(c, const HealthStoreScreen()),
+    );
+  }
+
+  Widget stepsRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final on = AppLocalizations.of(c)?.stateOn ?? 'On';
+    final off = AppLocalizations.of(c)?.stateOff ?? 'Off';
+    return SetRow(
+      LucideIcons.footprints,
+      C.teal,
+      l?.settingsStepsRowTitle ?? 'Steps',
+      sub:
+          l?.settingsStepsRowSub ??
+          'This phone’s own step counter, for the hours the '
+              'band doesn’t cover. Nothing leaves the device',
+      value: phoneSteps ? on : off,
+      onTap: onTogglePhoneSteps,
+    );
+  }
+
+  Widget stepCalibrationRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    // Step calibration. A per-wearer correction for the strap's own
+    // 100 Hz pedometer — see step_calibration.dart for why it must be
+    // measured rather than assumed, and for what makes it different
+    // from the guided calibration app_state.dart records as removed.
+    return SetRow(
+      LucideIcons.footprints,
+      C.teal,
+      l?.settingsStepCalibration ?? 'Step calibration',
+      sub:
+          l?.settingsStepCalibrationSub ??
+          'Teaches the strap your own walking, so its step count '
+              'fits you. Nothing leaves the device',
+      onTap: () => open(c, const StepCalibrationScreen()),
+    );
+  }
+
+  Widget crashReportsRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final on = AppLocalizations.of(c)?.stateOn ?? 'On';
+    final off = AppLocalizations.of(c)?.stateOff ?? 'Off';
+    return SetRow(
+      LucideIcons.bug,
+      C.orange,
+      l?.settingsCrashReportsRowTitle ?? 'Crash reports',
+      sub: l?.settingsCrashReportsRowSub ?? 'Crash reports and usage counts, tied to a random install ID. No health data',
+      value: telemetry ? on : off,
+      onTap: onToggleTelemetry,
+    );
+  }
+
+  Widget barcodeLookupRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final on = AppLocalizations.of(c)?.stateOn ?? 'On';
+    final off = AppLocalizations.of(c)?.stateOff ?? 'Off';
+    // The food log's one outbound call. Named by what it sends,
+    // not by the feature it powers — a scan is the only thing
+    // that triggers it and the barcode is the whole payload.
+    return SetRow(
+      LucideIcons.scanBarcode,
+      C.domFood,
+      l?.settingsBarcodeLookupRowTitle ??
+          'Look barcodes up online',
+      sub:
+          l?.settingsBarcodeLookupRowSub ??
+          'Sends a scanned barcode to openfoodfacts.org. '
+              'Nothing about you goes with it',
+      value: barcodeLookup ? on : off,
+      onTap: onToggleBarcodeLookup,
+    );
+  }
+
+  Widget healthShareRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final on = AppLocalizations.of(c)?.stateOn ?? 'On';
+    final off = AppLocalizations.of(c)?.stateOff ?? 'Off';
+    return SetRow(
+      LucideIcons.cloudUpload,
+      C.red,
+      l?.settingsContributeHealthDataRowTitle ??
+          'Contribute my health data',
+      sub:
+          l?.settingsContributeHealthDataRowSub ??
+          'Uploads your whole database once a day, on '
+              'Wi-Fi and charging, to improve the algorithms',
+      value: healthShare ? on : off,
+      onTap: onToggleHealthShare,
+    );
+  }
+
+  Widget updateChecksRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final on = AppLocalizations.of(c)?.stateOn ?? 'On';
+    final off = AppLocalizations.of(c)?.stateOff ?? 'Off';
+    return SetRow(
+      LucideIcons.refreshCw,
+      C.blue,
+      l?.settingsCheckForUpdatesRowTitle ??
+          'Check for updates',
+      sub: updateMandatory
+          ? (l?.settingsUpdateBelowMinimum ??
+                'This build is below the minimum supported '
+                    'build. Install the newer release from GitHub')
+          : updateAvailable
+          ? (l?.settingsUpdateAvailable ??
+                'A newer build is published on GitHub')
+          : (l?.settingsUpdateCheckSub ??
+                'Asks the release server on launch. It sees '
+                    'your IP address and when you open the app'),
+      value: updateChecks ? on : off,
+      onTap: onToggleUpdateChecks,
+    );
+  }
+
+  Widget taskerRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    return SetRow(
+      LucideIcons.workflow,
+      C.indigo,
+      l?.settingsTaskerShortcutsRowTitle ??
+          'Tasker and Shortcuts',
+      // The row states the asymmetry rather than leaving it to
+      // the screen: someone on an iPhone should learn what they
+      // are not getting before they tap into it.
+      sub:
+          l?.settingsTaskerShortcutsRowSub ??
+          'Android only for events out. iOS can buzz the band '
+              'but cannot be triggered by it',
+      onTap: onAutomation,
+    );
+  }
+
+  Widget versionRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    return SetRow(
+      LucideIcons.info,
+      C.n500,
+      l?.settingsVersionRowTitle ?? 'Version',
+      value: version,
+      chevron: false,
+      onTap: onVersionTap,
+    );
+  }
+
+  Widget noticesRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    // Where the licences of what this app uses are written out
+    // in full. Open Food Facts' ODbL asks for the notice to be
+    // reachable, not only for the credit beside the numbers.
+    return SetRow(
+      LucideIcons.scale,
+      C.n500,
+      l?.settingsNoticesLicencesRowTitle ??
+          'Notices and licences',
+      sub:
+          l?.settingsNoticesLicencesRowSub ??
+          'Who this app is not, and whose data it uses',
+      onTap: () => launchUrl(
+        Uri.parse(
+          'https://github.com/ricki2828/health-supreme/blob/main/NOTICE',
+        ),
+        mode: LaunchMode.externalApplication,
+      ),
+    );
+  }
+
+  Widget galleryRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    return SetRow(
+      LucideIcons.layoutGrid,
+      C.purple,
+      l?.settingsComponentGalleryRowTitle ??
+          'Component gallery',
+      sub:
+          l?.settingsComponentGalleryRowSub ??
+          'Every component, at any text scale, in either '
+              'theme',
+      onTap: onGallery,
+    );
+  }
+
+  Widget devModeRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final on = AppLocalizations.of(c)?.stateOn ?? 'On';
+    return SetRow(
+      LucideIcons.code,
+      C.n500,
+      l?.settingsDeveloperModeRowTitle ?? 'Developer mode',
+      value: on,
+      chevron: false,
+      onTap: onToggleDev,
+    );
+  }
+
+  Widget resetRow(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    return SetRow(
+      LucideIcons.trash2,
+      C.red,
+      l?.settingsResetAllDataRowTitle ?? 'Reset all data',
+      danger: true,
+      chevron: false,
+      onTap: onReset,
     );
   }
 }

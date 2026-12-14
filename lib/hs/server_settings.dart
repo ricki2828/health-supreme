@@ -20,8 +20,11 @@ import 'today_section.dart' show hsOverlayTheme;
 
 /// The Settings entry. Draws nothing until the overlay has started.
 class HsServerGroup extends StatelessWidget {
-  const HsServerGroup({super.key, this.host});
+  const HsServerGroup({super.key, this.host, this.bare = false});
   final HsOverlayHost? host;
+
+  /// Only the row, for a page that draws its own card (Settings > Your data).
+  final bool bare;
 
   @override
   Widget build(BuildContext c) => ValueListenableBuilder(
@@ -33,21 +36,24 @@ class HsServerGroup extends StatelessWidget {
             listenable: Listenable.merge([h, h.controller]),
             builder: (c, _) => !h.loaded
                 ? const SizedBox.shrink()
-                : settingsGroup(c, 'Your server', [
-                    SetRow(LucideIcons.cloud, C.indigo, 'Health Age and check-in',
-                        value: !h.linked
-                            ? 'Not linked'
-                            : h.backfillNights > 0
-                                ? 'Nights to send'
-                                : h.controller.visible
-                                    ? 'Linked'
-                                    : 'Off',
-                        onTap: () => goto(c, HsServerScreen(host: h))),
-                  ]),
+                : bare
+                    ? _row(c, h)
+                    : settingsGroup(c, 'Your server', [_row(c, h)]),
           );
         },
       );
 }
+
+Widget _row(BuildContext c, HsOverlayHost h) => SetRow(
+    LucideIcons.cloud, C.indigo, 'Health Age and check-in',
+    value: !h.linked
+        ? 'Not linked'
+        : h.backfillNights > 0
+            ? 'Nights to send'
+            : h.controller.visible
+                ? 'Linked'
+                : 'Off',
+    onTap: () => goto(c, HsServerScreen(host: h)));
 
 class HsServerScreen extends StatefulWidget {
   const HsServerScreen({super.key, required this.host, this.open});
@@ -153,7 +159,8 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                 ),
               ],
               const SizedBox(height: S.x5),
-              Text('Gym sessions arrive with Gym 0.5.', style: t.label),
+              Text('Gym workouts arrive through Health Connect, when the Health Connect switch in Gym Supreme is on.',
+                  style: t.label),
               const SizedBox(height: S.x2),
               Text('Watch workouts appear once workout import is allowed (Workouts screen, refresh).',
                   style: t.label),
