@@ -243,7 +243,7 @@ void main() {
                   HsTrendsList(
                     loader: (k) async {
                       if (broken) throw StateError('read');
-                      return k == 'hrv'
+                      return k == 'readiness'
                           ? const MetricData()
                           : fixtureData(k, 90);
                     },
