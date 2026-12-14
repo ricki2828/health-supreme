@@ -93,6 +93,13 @@ void main() {
       charging: false,
       lastData: _now.subtract(const Duration(days: 3)),
     ),
+    // The longest fault title there is.
+    'fault': HsBandInfo(
+      kind: HsBandKind.fault,
+      faultTitle: 'One batch of recordings will not finish transferring',
+      battery: 64,
+      lastData: _now.subtract(const Duration(hours: 5)),
+    ),
   };
 
   for (final e in tops.entries) {

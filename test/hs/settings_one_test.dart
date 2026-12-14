@@ -211,7 +211,7 @@ void main() {
             lastData: now.subtract(const Duration(days: 3)),
           ),
         ),
-        'Battery 40%. Not synced for 3 days',
+        'Battery was 40%. Not synced for 3 days',
       );
       expect(
         line(

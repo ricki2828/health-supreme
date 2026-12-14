@@ -8,6 +8,7 @@
 // and quotes the app verbatim [guide_conformance_test 'CLAIM(guide-quotes)'].
 
 import '../../compute/nap_edits.dart' show kMinManualNapSec, kMaxManualNapSec;
+import '../../hs_flags.dart';
 import '../../l10n/app_localizations.dart';
 import 'guide_text.dart';
 
@@ -96,7 +97,12 @@ enum GuideCopy implements GuideText {
         GuideCopy.alarmCaptionPickDay => l.guideAlarmStep2(l.alarmScheduleGroup, l.wellnessTue),
         GuideCopy.alarmCaptionSetWakeTime => l.guideAlarmStep3(l.alarmWakeTimeRowTitle),
         GuideCopy.alarmFooter0Title => l.guideAnotherWayInTitle,
-        GuideCopy.alarmFooter0Body => l.guideAlarmAltBody(l.profileTitle, l.profileSettingsRow, l.settingsGroupTheBand, l.settingsAlarmRowTitle),
+        GuideCopy.alarmFooter0Body => l.guideAlarmAltBody(
+            l.profileTitle,
+            l.profileSettingsRow,
+            // The page holding the Alarm row: kHsSettingsPageTitles, alerts.
+            kHsDarkOnly ? 'Alarm and alerts' : l.settingsGroupTheBand,
+            l.settingsAlarmRowTitle),
         GuideCopy.alarmFooter1Title => l.guideAlarmMissingTitle(l.alarmScheduleGroup),
         GuideCopy.alarmFooter1Body => l.guideAlarmMissingBody(l.alarmScheduleGroup),
         GuideCopy.addNapTitle => l.guideAddNapTitle,

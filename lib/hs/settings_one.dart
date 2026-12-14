@@ -109,7 +109,17 @@ String hsBandLine(HsBandInfo i, DateTime now) {
   final parts = <String>[];
   final b = i.battery;
   if (b != null) {
-    parts.add('Battery ${b.round()}%${i.charging == true ? ', charging' : ''}');
+    final at = i.lastData;
+    // A level from a band that has been away a day or more is not today's.
+    final old =
+        i.kind != HsBandKind.connected &&
+        at != null &&
+        now.difference(at).inHours >= 24;
+    parts.add(
+      old
+          ? 'Battery was ${b.round()}%'
+          : 'Battery ${b.round()}%${i.charging == true ? ', charging' : ''}',
+    );
   }
   final at = i.lastData;
   if (at == null) {

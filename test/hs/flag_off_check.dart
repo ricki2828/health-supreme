@@ -21,6 +21,9 @@ import 'package:openstrap_edge/ui2/activity/live.dart';
 import 'package:openstrap_edge/hs/activities.dart';
 import 'package:openstrap_edge/hs/activity_screen.dart';
 import 'package:openstrap_edge/hs/recap_screen.dart';
+import 'package:openstrap_edge/hs/settings_one.dart';
+import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/ui2/guides/guide_copy.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:provider/provider.dart';
 import 'package:openstrap_edge/hs/locales.dart';
@@ -57,6 +60,18 @@ class _Nights extends HsSleepModel {
 }
 
 void main() {
+  test('texts that send people to Settings name pages that are there', () {
+    final l = lookupAppLocalizations(const Locale('en'));
+    final alarm = GuideCopy.alarmFooter0Body.of(l);
+    expect(alarm, contains(kHsSettingsPageTitles[HsSettingsPage.alerts]!));
+    expect(alarm, isNot(contains(l.settingsGroupTheBand)));
+    expect(
+      kHsDataPlace,
+      'Settings, ${kHsSettingsPageTitles[HsSettingsPage.data]}, '
+      '${l.settingsExportBackupImportRowTitle}',
+    );
+  });
+
   test('Supreme ink stays legible on its darkest surface', () {
     const p = P(false, supreme: true);
     for (final ink in [p.ink, p.ink2, p.ink3, p.on(C.health)]) {

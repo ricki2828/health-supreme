@@ -3,7 +3,8 @@
 //   Sleep tab, scroll to "Alarm and body clock"  ->  "Alarm"  ->  Alarm screen
 //   "Weekly schedule": tap a day to turn it on  ->  its "Wake time".
 //
-// Also: Profile -> Settings -> "The band" -> "Alarm" (footer 1). The schedule
+// Also: Profile -> Settings -> "Alarm and alerts" ("The band" upstream) ->
+// "Alarm" (footer 1). The schedule
 // only draws while the band is connected (footer 2 says so).
 //
 // One path serves both band generations: alarm.dart and sleep_tab.dart never

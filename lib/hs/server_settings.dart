@@ -162,7 +162,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
               Text('Gym workouts arrive through Health Connect, when the Health Connect switch in Gym Supreme is on.',
                   style: t.label),
               const SizedBox(height: S.x2),
-              Text('Watch workouts appear once workout import is allowed (Workouts screen, refresh).',
+              Text('Gym and watch workouts appear once workout import is allowed (Workouts screen, refresh).',
                   style: t.label),
               if (!h.linked) ...[
                 const SizedBox(height: S.x2),
