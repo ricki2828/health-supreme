@@ -1595,7 +1595,9 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
     // the one edited, so it cannot say whether the edit took.
     // Nor can a reload that failed, or one that left another night on screen:
     // both are told from a fresh read of the edited night.
-    if (failed == null && (_failed || _d?.day != day)) {
+    // Nor can one dropped because the user stepped away while it ran: `_d` is
+    // then still the night as it was before the correction.
+    if (failed == null && (_failed || _loading || _d?.day != day)) {
       await _reportClosed(repo, l, day, ticket, null, applied, before);
       return;
     }
@@ -1611,7 +1613,8 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
           (kHsDarkOnly
               ? kSleepNotReworked
               : l?.sleepDetailReanalyseFailed ?? _kReanalyseFailed);
-      setState(() => _overrideFailed = msg);
+      // Never under another night the user stepped to meanwhile.
+      if (!_loading && _d?.day == day) setState(() => _overrideFailed = msg);
       // The Sleep page says it shorter; its Try again runs the re-analysis.
       sleepCorrectionFailures.fail(
         day,

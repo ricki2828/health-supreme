@@ -219,6 +219,8 @@ class _HsSleepPageState extends State<HsSleepPage>
     if (state == AppLifecycleState.resumed && widget.data == null && mounted) {
       _stamp = _dayNow();
       _load();
+      // The timer stood still while the phone slept.
+      _armMidnight();
     }
   }
 

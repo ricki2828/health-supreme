@@ -146,8 +146,12 @@ class SleepFakeRepo extends LocalRepository {
   Future<Map<String, dynamic>> getDaySleepV2(String date) async {
     reads++;
     readDays.add(date);
+    await hold?.call(date);
     return night(date);
   }
+
+  /// Keeps the read of a night waiting.
+  Future<void>? Function(String day)? hold;
 
   @override
   Future<Map<String, dynamic>> getDayTimeline(String date) async => const {};
@@ -1173,6 +1177,29 @@ void main() {
     });
   });
 
+  testWidgets('midnight is waited for afresh after the phone slept', (t) async {
+    var now = DateTime(2026, 11, 24, 20);
+    await withClock(Clock(() => now), () async {
+      var calls = 0;
+      Future<SleepData> loader(String? w) async {
+        calls++;
+        return data(_today);
+      }
+
+      await _pump(t, HsSleepPage(loader: loader, embedded: true));
+      // Asleep until just before midnight: its timers did not move.
+      now = DateTime(2026, 11, 24, 23, 59, 58);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _settle(t);
+      final before = calls;
+      now = DateTime(2026, 11, 25, 0, 0, 1);
+      await t.pump(const Duration(seconds: 5));
+      await t.pump(const Duration(seconds: 1));
+      expect(calls, greaterThan(before));
+    });
+  });
+
   testWidgets('a slow older read landing after a newer one is dropped', (
     t,
   ) async {
@@ -1379,6 +1406,67 @@ void main() {
       gate.complete();
       await _settle(t);
       expect(sleepCorrectionFailures.value[_today], kSleepNotReworked);
+    });
+    sleepCorrectionFailures.clearAll();
+  });
+
+  final stepBack = find.byWidgetPredicate(
+    (w) => w is Icon && w.icon == LucideIcons.chevronLeft && w.size == 20,
+  );
+
+  testWidgets('stepping away during the read after a correction that worked: '
+      'no false warning', (t) async {
+    sleepCorrectionFailures.clearAll();
+    await withClock(_clock, () async {
+      var undone = false;
+      final repo = SleepFakeRepo(
+        night: (d) => d == _today && !undone ? rejectedNight() : night(),
+      );
+      final app = _App()..repo = repo;
+      addTearDown(app.dispose);
+      final edited = Completer<void>();
+      final other = Completer<void>();
+      app.onClear = () async {
+        undone = true;
+        repo.hold = (d) => d == _today ? edited.future : other.future;
+      };
+      await _pump(t, const SleepDetail(day: _today, view: SleepView.fix),
+          app: app);
+      await t.tap(find.textContaining('Undo'));
+      await _settle(t);
+      await t.tap(stepBack);
+      await _settle(t);
+      edited.complete();
+      await _settle(t);
+      expect(sleepCorrectionFailures.value, isEmpty);
+      other.complete();
+      await _settle(t);
+      expect(sleepCorrectionFailures.value, isEmpty);
+    });
+    sleepCorrectionFailures.clearAll();
+  });
+
+  testWidgets('a correction that was not saved is never shown under another '
+      'night', (t) async {
+    sleepCorrectionFailures.clearAll();
+    await withClock(_clock, () async {
+      final gate = Completer<void>();
+      final repo = SleepFakeRepo(
+        night: (d) => d == _today ? rejectedNight() : night(),
+      );
+      final app = _App()..repo = repo;
+      addTearDown(app.dispose);
+      app.onClear = () => gate.future;
+      await _pump(t, const SleepDetail(day: _today, view: SleepView.fix),
+          app: app);
+      await t.tap(find.textContaining('Undo'));
+      await _settle(t);
+      await t.tap(stepBack);
+      await _settle(t);
+      gate.completeError(StateError('disk'));
+      await _settle(t);
+      expect(find.text('That correction has not been applied'), findsNothing);
+      expect(sleepCorrectionFailures.value, {_today: kSleepNotSaved});
     });
     sleepCorrectionFailures.clearAll();
   });

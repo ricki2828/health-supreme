@@ -3333,6 +3333,7 @@ class AppState extends ChangeNotifier {
   /// first ([sleepCorrectable]).
   Future<bool> _reanalyzeForOverride([String? editedDay]) async {
     var ok = false;
+    int? before;
     // run() returns 0 without queueing while ANY pass holds the derive latch
     // (a drain's light pass, the post-drain rescan, another edit), and only a
     // force pass reaches a finalized edited day. Wait our turn rather than
@@ -3352,12 +3353,19 @@ class AppState extends ChangeNotifier {
           await Future<void>.delayed(const Duration(milliseconds: 250));
         }
         if (editedDay != null) await LocalDb.releaseFrozenHeadline(editedDay);
+        before = editedDay == null ? null : await _derivedAt(editedDay);
       } while (_derive.running);
+      String? runError;
       await _derive.run(
         _profile,
         force: true,
         editedDays: {?editedDay},
+        onOutcome: (_, error) => runError = error,
       );
+      // run() never throws: a day it could not work out is only counted. Judge
+      // the edited day alone, so another day that always fails can't make
+      // this one look failed.
+      final after = editedDay == null ? null : await _derivedAt(editedDay);
       if (editedDay != null) {
         // A finalized day behind the export cursor is never re-written, so
         // the corrected (or rejected) night would never reach the health store.
@@ -3373,7 +3381,9 @@ class AppState extends ChangeNotifier {
       // The day_result rows just changed — without this no RevisionReload screen
       // re-reads, so an override/nap edit only showed up after a restart.
       bumpInsights();
-      ok = true;
+      ok = editedDay == null
+          ? runError == null
+          : after != null && after != before;
     } catch (e) {
       _log('[derive] sleep-override re-derive failed: $e');
     } finally {
@@ -3381,6 +3391,14 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     }
     return ok;
+  }
+
+  /// When [day]'s stored result was worked out; null without a real one. A
+  /// derive that fails or declines leaves it as it was.
+  Future<int?> _derivedAt(String day) async {
+    final row = await LocalDb.dayResult(day);
+    if (row == null || row['skipped'] == 1) return null;
+    return (row['computed_at'] as num?)?.toInt();
   }
 
   /// Work [day]'s night out again, exactly as after a correction (including
