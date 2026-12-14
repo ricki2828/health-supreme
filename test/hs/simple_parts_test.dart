@@ -1,5 +1,6 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/simple_parts.dart';
 
@@ -80,7 +81,7 @@ void main() {
           ? find.text('More')
           : find.text('MORE'),
     );
-    expect(h.hasFlag(SemanticsFlag.isHeader), isTrue);
+    expect(h.flagsCollection.isHeader, isTrue);
     expect(find.byType(HsHeading), findsOneWidget);
     handle.dispose();
   });
@@ -122,7 +123,7 @@ void main() {
     );
     expect(find.byIcon(Icons.chevron_right), findsNothing);
     final sw = t.getSemantics(find.byType(Switch));
-    expect(sw.hasFlag(SemanticsFlag.hasToggledState), isTrue);
+    expect(sw.flagsCollection.isToggled, isNot(Tristate.none));
     expect(find.bySemanticsLabel('Reminder, Daily'), findsOneWidget);
     await t.tap(find.byType(Switch));
     await t.pump();
