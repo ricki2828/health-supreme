@@ -58,7 +58,7 @@ void main() {
       );
       await t.pump(const Duration(milliseconds: 50));
     }
-    expect(find.text('How are you?'), findsOneWidget);
+    expect(find.text('HOW ARE YOU?'), findsOneWidget);
     expect(find.byType(SubTabs), findsNothing);
     expect(find.byKey(const Key('hs-log-note')), findsOneWidget);
   });

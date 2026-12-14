@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../l10n/app_localizations.dart';
+import 'caps_text.dart';
+import 'trend_chart.dart' show hsMonoLabel;
 import '../theme/supreme_theme.dart';
 import '../ui2/theme.dart';
 import 'simple_parts.dart';
@@ -15,14 +17,6 @@ import 'simple_parts.dart';
 /// What a tick shows. [skipped] is a dose left out on purpose: its own mark
 /// and its own word, so it is not read as done or as missed.
 enum HsTickState { off, done, skipped }
-
-const _faces = [
-  LucideIcons.frown,
-  LucideIcons.annoyed,
-  LucideIcons.meh,
-  LucideIcons.smile,
-  LucideIcons.laugh,
-];
 
 /// "How are you?" with the journal's own scale: five faces numbered 1 to 5,
 /// stored as the journal's `mood` field (1.0 to 5.0). The picture's five words
@@ -45,111 +39,108 @@ class HsMoodCard extends StatelessWidget {
   final ValueChanged<int?> onPick;
   final VoidCallback onNote;
 
-  /// The day has not been read yet: the faces are shown but cannot be tapped.
+  /// The day has not been read yet: the words are shown but cannot be tapped.
   final bool loading;
 
   /// The read failed and there is nothing to show: say so, with a retry.
   final bool failed;
   final VoidCallback? onRetry;
 
+  /// The words over the journal's stored 1 to 5 (values unchanged).
+  static const words = ['Low', 'Flat', 'OK', 'Good', 'Great'];
+
   @override
   Widget build(BuildContext c) {
-    final l = AppLocalizations.of(c);
     final enabled = !loading && !failed;
     final caption = failed
         ? 'Today\'s mood could not be read'
         : loading
         ? 'Reading your day'
         : value == null
-        ? (l?.journalComposeNotAnsweredYet ?? 'Not answered yet')
-        : (l?.journalComposeMoodOfFiveLabel(value!) ?? 'Mood $value of 5');
+        ? 'Not answered yet'
+        : null;
+    final l = AppLocalizations.of(c);
     return HsHeroCard(
       color: SupremeColors.health,
-      padding: const EdgeInsets.all(S.x5),
+      padding: const EdgeInsets.fromLTRB(S.x4, S.x5, S.x4, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
             header: true,
-            child: Text(
-              'How are you?',
-              style: F.head.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+            child: CapsText('How are you?', style: hsMonoLabel(Colors.white)),
           ),
-          const SizedBox(height: S.x1),
-          Text(caption, style: F.cap.copyWith(color: Colors.white)),
+          if (caption != null) ...[
+            const SizedBox(height: S.x2),
+            Text(caption, style: F.cap.copyWith(color: Colors.white)),
+          ],
           const SizedBox(height: S.x3),
           Row(
             children: [
               for (var i = 0; i < 5; i++) ...[
-                if (i > 0) const SizedBox(width: S.x2),
-                Expanded(child: _moodButton(c, l, i + 1, enabled)),
+                if (i > 0) const SizedBox(width: S.x1),
+                Expanded(child: _moodButton(i + 1, enabled)),
               ],
             ],
           ),
-          if (failed && onRetry != null)
-            Semantics(
-              container: true,
-              button: true,
-              label: 'Try again',
-              excludeSemantics: true,
-              onTap: onRetry,
-              child: InkWell(
-                key: const Key('hs-log-mood-retry'),
-                onTap: onRetry,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      l?.homeTryAgain ?? 'Try again',
-                      style: F.body.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
+          const SizedBox(height: S.x1),
+          Row(
+            children: [
+              if (failed && onRetry != null) ...[
+                _link(
+                  const Key('hs-log-mood-retry'),
+                  l?.homeTryAgain ?? 'Try again',
+                  onRetry!,
                 ),
+                const SizedBox(width: S.x5),
+              ],
+              _link(
+                const Key('hs-log-note'),
+                'Add a note ›',
+                onNote,
+                label: 'Add a note',
               ),
-            ),
-          Semantics(
-            container: true,
-            button: true,
-            label: 'Add a note',
-            excludeSemantics: true,
-            onTap: onNote,
-            child: InkWell(
-              key: const Key('hs-log-note'),
-              onTap: onNote,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Add a note ›',
-                    style: F.body.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _moodButton(BuildContext c, AppLocalizations? l, int n, bool enabled) {
+  Widget _link(Key key, String text, VoidCallback onTap, {String? label}) {
+    return Semantics(
+      container: true,
+      button: true,
+      label: label ?? text,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: 1,
+            child: Text(
+              text,
+              style: F.body.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _moodButton(int n, bool enabled) {
     final selected = value == n;
+    final word = words[n - 1];
     final label = selected
-        ? (l?.journalComposeMoodOfFiveSelected(n) ??
-              'Mood $n of 5, selected. Activate to clear.')
-        : (l?.journalComposeMoodOfFiveLabel(n) ?? 'Mood $n of 5');
+        ? '$word, mood $n of 5, selected'
+        : '$word, mood $n of 5';
     final ink = selected ? SupremeColors.ink900 : Colors.white;
     return Semantics(
       container: true,
@@ -157,6 +148,7 @@ class HsMoodCard extends StatelessWidget {
       selected: selected,
       enabled: enabled,
       label: label,
+      hint: selected ? 'Tap again to clear' : null,
       excludeSemantics: true,
       onTap: enabled ? () => onPick(selected ? null : n) : null,
       child: InkWell(
@@ -164,21 +156,17 @@ class HsMoodCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: enabled ? () => onPick(selected ? null : n) : null,
         child: Container(
-          height: 48,
+          constraints: const BoxConstraints(minHeight: 48),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             color: selected ? Colors.white : Colors.white.withValues(alpha: .2),
           ),
           alignment: Alignment.center,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(_faces[n - 1], size: 18, color: ink),
-              Text(
-                '$n',
-                style: F.cap.copyWith(color: ink, fontWeight: FontWeight.w700),
-              ),
-            ],
+          child: Text(
+            word,
+            maxLines: 1,
+            softWrap: false,
+            style: F.cap.copyWith(color: ink, fontWeight: FontWeight.w700),
           ),
         ),
       ),

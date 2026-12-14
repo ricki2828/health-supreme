@@ -767,13 +767,16 @@ class _WellnessScreenState extends State<WellnessScreen>
     final p = P.of(c);
     return Padding(
       padding: const EdgeInsets.all(S.x4),
-      child: Column(
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: F.head.copyWith(color: p.ink)),
           if (body != null && body.isNotEmpty)
             Text(body, style: F.body.copyWith(color: p.ink2)),
         ],
+      ),
       ),
     );
   }

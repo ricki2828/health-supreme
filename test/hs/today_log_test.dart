@@ -228,9 +228,28 @@ void main() {
   tearDownAll(LocalDb.close);
 
   group('mood', () {
+    testWidgets('every word fits whole at 1.3 on a 360 phone', (t) async {
+      await _clearMeds(t);
+      await _pump(t, _Repo(), scale: 1.3);
+      await _settle(t);
+      for (var n = 1; n <= 5; n++) {
+        final word = ['Low', 'Flat', 'OK', 'Good', 'Great'][n - 1];
+        final box = t.getSize(find.byKey(Key('hs-log-mood-$n')));
+        expect(box.height, greaterThanOrEqualTo(48));
+        expect(
+          t.getSize(find.text(word)).width,
+          lessThanOrEqualTo(box.width),
+          reason: '$word is wider than its button',
+        );
+        expect(t.widget<Text>(find.text(word)).softWrap, isFalse);
+      }
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets('one tap saves today\'s; changing it keeps one entry', (
       t,
     ) async {
+      final handle = t.ensureSemantics();
       await _clearMeds(t);
       final repo = _Repo();
       await _pump(t, repo);
@@ -241,21 +260,28 @@ void main() {
       await _flush(t);
       expect(repo.days[_today]!['mood']!.value, 4.0);
       expect(repo.writeDates, [_today]);
-      expect(find.text('Mood 4 of 5'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Good, mood 4 of 5, selected'),
+        findsOneWidget,
+      );
 
       await t.tap(find.byKey(const Key('hs-log-mood-2')));
       await _flush(t);
       expect(repo.days[_today]!['mood']!.value, 2.0);
       expect(repo.days[_today]!.keys.where((k) => k == 'mood'), hasLength(1));
-      expect(find.text('Mood 2 of 5'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Flat, mood 2 of 5, selected'),
+        findsOneWidget,
+      );
 
       await t.tap(find.byKey(const Key('hs-log-mood-2')));
       await _flush(t);
       expect(repo.days[_today]!.containsKey('mood'), isFalse);
       expect(find.text('Not answered yet'), findsOneWidget);
+      handle.dispose();
     });
 
-    testWidgets('each face is its own screen-reader stop with its state', (
+    testWidgets('each word is its own screen-reader stop with its state', (
       t,
     ) async {
       final handle = t.ensureSemantics();
@@ -264,14 +290,21 @@ void main() {
         ..days[_today] = {'mood': const JournalMetricValue(3)};
       await _pump(t, repo);
       await _settle(t);
-      expect(find.text('Mood 3 of 5'), findsOneWidget);
-      for (final n in [1, 2, 4, 5]) {
-        expect(find.bySemanticsLabel('Mood $n of 5'), findsOneWidget);
-      }
       expect(
-        find.bySemanticsLabel('Mood 3 of 5, selected. Activate to clear.'),
+        find.bySemanticsLabel('OK, mood 3 of 5, selected'),
         findsOneWidget,
       );
+      for (final w in [
+        'Low, mood 1 of 5',
+        'Flat, mood 2 of 5',
+        'Good, mood 4 of 5',
+        'Great, mood 5 of 5',
+      ]) {
+        expect(find.bySemanticsLabel(w), findsOneWidget);
+      }
+      for (final w in ['Low', 'Flat', 'OK', 'Good', 'Great']) {
+        expect(find.text(w), findsOneWidget);
+      }
       handle.dispose();
     });
 
@@ -537,6 +570,7 @@ void main() {
     });
 
     testWidgets('a failed re-read keeps the rows on screen', (t) async {
+      final handle = t.ensureSemantics();
       await _clearMeds(t);
       final repo = _Repo(habits: const [_walk])
         ..days[_today] = {'mood': const JournalMetricValue(4)};
@@ -548,7 +582,10 @@ void main() {
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await _flush(t);
       expect(_tick('Walk'), findsOneWidget);
-      expect(find.text('Mood 4 of 5'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Good, mood 4 of 5, selected'),
+        findsOneWidget,
+      );
       expect(find.text('This could not be read'), findsNothing);
       expect(find.byKey(const Key('hs-stale-retry')), findsOneWidget);
 
@@ -556,6 +593,7 @@ void main() {
       await t.tap(find.byKey(const Key('hs-stale-retry')));
       await _flush(t);
       expect(find.byKey(const Key('hs-stale-retry')), findsNothing);
+      handle.dispose();
     });
   });
 
