@@ -23,6 +23,7 @@
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../hs/activity_changed.dart';
 import 'health_import_state.dart';
 import 'health_workout_import.dart';
 
@@ -110,6 +111,10 @@ class AutoWorkoutImport {
       // the UI to sleep on someone who said no.
       if (res.workouts > 0) {
         await markImported(HealthImport.workouts);
+        // It works now, so an earlier refusal is answered; open pages read
+        // again (at most once an hour: the throttle above).
+        hsImportProblem.value = null;
+        hsActivityChanged.value++;
       }
       return AutoImportOutcome.ran;
     } catch (_) {

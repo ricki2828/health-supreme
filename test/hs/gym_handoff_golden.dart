@@ -64,51 +64,43 @@ void main() {
       await t.pump(const Duration(seconds: 30));
     });
 
-    for (final tab in ['for_you', 'activities']) {
-      testWidgets('activity_tab_$tab$suffix', (t) async {
-        t.view.physicalSize = const Size(360 * 2, 2600 * 2);
-        t.view.devicePixelRatio = 2;
-        addTearDown(t.view.reset);
-        final app = AppState.forTesting();
-        addTearDown(app.dispose);
-        app.repo = _Repo();
-        await t.pumpWidget(
-          MultiProvider(
-            providers: [
-              ChangeNotifierProvider<AppState>.value(value: app),
-              ChangeNotifierProvider<LocaleController>.value(
-                value: LocaleController.seed(null),
-              ),
-              ChangeNotifierProvider<UnitsController>(
-                create: (_) => UnitsController.seed(UnitSystem.metric),
-              ),
-            ],
-            child: frame(scale, const Scaffold(body: WorkoutScreen())),
-          ),
+    // The Activity page: Weights is its own button and opens Gym Supreme.
+    testWidgets('activity_page$suffix', (t) async {
+      t.view.physicalSize = const Size(360 * 2, 1500 * 2);
+      t.view.devicePixelRatio = 2;
+      addTearDown(t.view.reset);
+      final app = AppState.forTesting();
+      addTearDown(app.dispose);
+      app.repo = _Repo();
+      await t.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AppState>.value(value: app),
+            ChangeNotifierProvider<LocaleController>.value(
+              value: LocaleController.seed(null),
+            ),
+            ChangeNotifierProvider<UnitsController>(
+              create: (_) => UnitsController.seed(UnitSystem.metric),
+            ),
+          ],
+          child: frame(scale, const Scaffold(body: WorkoutScreen())),
+        ),
+      );
+      // The page reads its data in real async time: give it that, then
+      // pump until the spinner is gone.
+      for (var i = 0; i < 6; i++) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 200)),
         );
-        // The tab reads its data in real async time: give it that, then
-        // pump until the spinner is gone.
-        for (var i = 0; i < 6; i++) {
-          await t.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 200)),
-          );
-          await t.pump(const Duration(milliseconds: 200));
-        }
-        // The spinner is gone and the quick tiles are drawn.
-        expect(find.byType(WorkoutQuickTile), findsWidgets);
-        if (tab == 'activities') {
-          await t.tap(find.text('Activities'));
-          for (var i = 0; i < 10; i++) {
-            await t.pump(const Duration(milliseconds: 200));
-          }
-        }
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('goldens/gym_activity_tab_$tab$suffix.png'),
-        );
-        await t.pumpWidget(const SizedBox());
-        await t.pump(const Duration(seconds: 30));
-      });
-    }
+        await t.pump(const Duration(milliseconds: 200));
+      }
+      expect(find.byKey(const ValueKey('hs-act-weights')), findsOneWidget);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/gym_activity_page$suffix.png'),
+      );
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 30));
+    });
   }
 }
