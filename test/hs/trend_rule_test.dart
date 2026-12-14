@@ -24,6 +24,9 @@ List<double?> _flat(int n, double week, {double Function(int)? usual}) => [
 TrendReading _now(List<double?> s) => trendReadingAt(s, s.length - 1);
 
 void main() {
+  // displayFixed reads the app's language, which needs a binding.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('the shared vectors', () {
     final raw = jsonDecode(
       File('test/hs/trend_vectors.json').readAsStringSync(),
@@ -257,8 +260,10 @@ void main() {
       expect(trendSteps((14.4 + 14.4 + 14.5 + 14.5) / 4, step), 144);
     });
 
-    test('breathing: usual 14.6, a week of 14.55 reads in your usual', () {
-      final s = [for (var i = 0; i < 35; i++) i >= 28 ? 14.55 : 14.6];
+    // Not 14.55: seven of those average a hair under the tie, which the page
+    // prints as 14.5, and then one step below 14.6 is the true reading.
+    test('breathing: usual 14.6, a week of 14.56 reads in your usual', () {
+      final s = [for (var i = 0; i < 35; i++) i >= 28 ? 14.56 : 14.6];
       final r = trendReadingAt(s, 34, step: trendStepFor('resp_rate'));
       expect(r.side, TrendSide.inside);
       expect(r.steps, 0);
