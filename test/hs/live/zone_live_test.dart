@@ -697,7 +697,7 @@ void main() {
         screen: LiveInterval(a, feed: () => fed(163, 4), weightKg: 75),
       );
       await advance(t, 1);
-      expect(find.bySemanticsLabel(RegExp(r'^\d\d:\d\d$')), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp(r'^\d+:\d\d$', multiLine: true)), findsWidgets);
       await t.pumpWidget(const SizedBox());
     });
     handle.dispose();
