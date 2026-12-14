@@ -1,8 +1,10 @@
 // Health on one page: the doors under the five trend rows. Lane C of the
-// Health Supreme simplification. (Stub: filled in by the next commit.)
+// Health Supreme simplification. The rows themselves are HsTrendsList(rows:).
 library;
 
 import 'package:flutter/material.dart';
+
+import 'simple_parts.dart';
 
 const Key kHsDoorLog = ValueKey('hs-door-log');
 const Key kHsDoorLabs = ValueKey('hs-door-labs');
@@ -29,5 +31,52 @@ class HsHealthDoors extends StatelessWidget {
   final VoidCallback onLog, onLabs, onMeasures, onAdvanced, onReport;
 
   @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
+  Widget build(BuildContext context) {
+    final n = measureCount;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const HsHeading('Log'),
+        HsDoorList(
+          doors: [
+            HsDoor(
+              key: kHsDoorLog,
+              title: 'Today’s log',
+              sub: logSub,
+              onTap: onLog,
+            ),
+            HsDoor(
+              key: kHsDoorLabs,
+              title: 'Lab results',
+              sub: 'Add or read a blood test',
+              onTap: onLabs,
+            ),
+          ],
+        ),
+        const HsHeading('Look closer'),
+        HsDoorList(
+          doors: [
+            HsDoor(
+              key: kHsDoorMeasures,
+              title: n == null ? 'All measures' : 'All $n measures',
+              sub: 'Stress, skin temperature, wear time, deep sleep and more',
+              onTap: onMeasures,
+            ),
+            HsDoor(
+              key: kHsDoorAdvanced,
+              title: 'Advanced charts',
+              sub: 'Beat-to-beat detail, sleep timing',
+              onTap: onAdvanced,
+            ),
+            HsDoor(
+              key: kHsDoorReport,
+              title: 'Report for your doctor',
+              sub: 'A summary you can share',
+              onTap: onReport,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }

@@ -150,6 +150,7 @@ class _HsTrendsListState extends State<HsTrendsList>
         child: Center(child: CircularProgressIndicator()),
       );
     }
+    if (widget.rows) return _rowsCard(c, p);
     var span = 0;
     for (final d in _data.values) {
       final s = hsSpanOf(d.series);
@@ -217,25 +218,210 @@ class _HsTrendsListState extends State<HsTrendsList>
     );
   }
 
-  Widget _card(BuildContext c, P p, String key, HsTrendView? v) {
+  /// The long words for a measure's state, for the cards and for a screen
+  /// reader on the rows.
+  String _verdict(String key, HsTrendView? v) {
     final m = HsMeasure.of(key);
     final h = v?.now.headline;
-    final String verdict;
     if (v == null) {
-      verdict = _failed.contains(key)
+      return _failed.contains(key)
           ? 'Couldn’t load ${m.name}'
           : 'No nights yet';
     } else if (h == null) {
-      verdict = 'Not enough nights';
+      return 'Not enough nights';
     } else if (v.now.side == null) {
-      verdict = 'Building your usual';
-    } else {
-      verdict = switch (v.now.side!) {
-        TrendSide.below => 'Below your usual',
-        TrendSide.inside => 'In your usual',
-        TrendSide.above => 'Above your usual',
-      };
+      return 'Building your usual';
     }
+    return switch (v.now.side!) {
+      TrendSide.below => 'Below your usual',
+      TrendSide.inside => 'In your usual',
+      TrendSide.above => 'Above your usual',
+    };
+  }
+
+  /// The same state in the few words a row has room for.
+  String _short(String key, HsTrendView? v) {
+    if (v == null) {
+      return _failed.contains(key) ? 'Couldn’t load' : 'No nights yet';
+    }
+    if (v.now.headline == null) return 'Not enough nights';
+    if (v.now.side == null) return 'Building';
+    return switch (v.now.side!) {
+      TrendSide.below => 'Below usual',
+      TrendSide.inside => 'In usual',
+      TrendSide.above => 'Above usual',
+    };
+  }
+
+  /// Width of the state column: every row's state text ends on one edge.
+  static const double _stateW = 80;
+  static const double _labelW = 116;
+
+  /// Health's one page: the five measures as compact rows in one card, the
+  /// moved ones first. Same loader, same rule, same page behind each row.
+  Widget _rowsCard(BuildContext c, P p) {
+    const days = 30;
+    final cards = <({String key, HsTrendView? view})>[
+      for (final k in kHsTrendKeys)
+        if (_data[k] != null && _data[k]!.series.isNotEmpty)
+          (key: k, view: _view(k, days))
+        else
+          (key: k, view: null),
+    ];
+    bool moved(HsTrendView? v) =>
+        v != null &&
+        (v.now.side == TrendSide.below || v.now.side == TrendSide.above);
+    final judged = cards.where((e) => e.view?.now.side != null).length;
+    final movedCount = cards.where((e) => moved(e.view)).length;
+    final ordered = [
+      ...cards.where((e) => moved(e.view)),
+      ...cards.where((e) => !moved(e.view)),
+    ];
+    final heading = judged == 0
+        ? 'BUILDING YOUR USUAL'
+        : '$movedCount OF $judged ${movedCount == 1 ? 'HAS' : 'HAVE'} MOVED';
+    return Container(
+      key: const ValueKey('hs-rows-card'),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: p.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    heading,
+                    style: F.n34.copyWith(fontSize: 26, color: p.ink),
+                  ),
+                ),
+              ),
+              const SizedBox(width: S.x2),
+              Text('30 days', style: F.cap.copyWith(color: p.ink2)),
+            ],
+          ),
+          if (judged == 0) ...[
+            const SizedBox(height: S.x2),
+            Text(
+              'Your usual appears after $kHsUsualAppearsAfter nights.',
+              style: F.body.copyWith(color: p.ink2),
+            ),
+          ],
+          const SizedBox(height: S.x2),
+          for (final e in ordered) _row(c, p, e.key, e.view),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(BuildContext c, P p, String key, HsTrendView? v) {
+    final m = HsMeasure.of(key);
+    final h = v?.now.headline;
+    final isMoved =
+        v != null &&
+        (v.now.side == TrendSide.below || v.now.side == TrendSide.above);
+    final value = h == null ? '–' : m.format(h);
+    final unit = h != null && m.unit.isNotEmpty ? m.unit : '';
+    return Semantics(
+      button: v != null,
+      excludeSemantics: true,
+      label:
+          '${m.name}, $value${unit.isEmpty ? '' : ' $unit'}, '
+          '${_verdict(key, v)}',
+      onTap: v == null ? null : () => _open(c, key),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: v == null ? null : () => _open(c, key),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 64),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: p.line)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: _labelW,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(m.name.toUpperCase(), style: hsMonoLabel(p.ink2)),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      spacing: 4,
+                      children: [
+                        Text(
+                          value,
+                          style: F.n48.copyWith(
+                            fontSize: 30,
+                            height: 1,
+                            color: p.ink,
+                          ),
+                        ),
+                        if (unit.isNotEmpty)
+                          Text(
+                            unit,
+                            style: F.n48.copyWith(fontSize: 15, color: p.ink),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: v == null
+                    ? const SizedBox(height: 38)
+                    : IgnorePointer(
+                        child: HsTrendChart(
+                          raw: v.raw,
+                          line: v.line,
+                          bands: v.bands,
+                          color: m.color,
+                          onFlood: false,
+                          compact: true,
+                          height: 38,
+                        ),
+                      ),
+              ),
+              SizedBox(
+                width: _stateW,
+                child: Text(
+                  _short(key, v),
+                  key: ValueKey('hs-row-state-$key'),
+                  textAlign: TextAlign.end,
+                  style: F.cap.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: isMoved ? p.on(m.color) : p.ink2,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _open(BuildContext c, String key) => go(
+    c,
+    HsTrendPage(metricKey: key, seed: Map.of(_data), loader: widget.loader),
+  );
+
+  Widget _card(BuildContext c, P p, String key, HsTrendView? v) {
+    final m = HsMeasure.of(key);
+    final h = v?.now.headline;
+    final verdict = _verdict(key, v);
     final u = v?.now.usual;
     final isMoved =
         v != null &&
