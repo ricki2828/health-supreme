@@ -247,9 +247,9 @@ class _HsTrendsListState extends State<HsTrendsList>
     if (v.now.headline == null) return 'Not enough nights';
     if (v.now.side == null) return 'Building';
     return switch (v.now.side!) {
-      TrendSide.below => 'Below usual',
+      TrendSide.below => 'Below',
       TrendSide.inside => 'In usual',
-      TrendSide.above => 'Above usual',
+      TrendSide.above => 'Above',
     };
   }
 

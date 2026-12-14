@@ -56,8 +56,8 @@ void main() {
       await rows(t, fixtureAll(90));
       expect(find.text('2 OF 5 HAVE MOVED'), findsOneWidget);
       expect(find.text('30 days'), findsOneWidget);
-      expect(find.text('Below usual'), findsOneWidget);
-      expect(find.text('Above usual'), findsOneWidget);
+      expect(find.text('Below'), findsOneWidget);
+      expect(find.text('Above'), findsOneWidget);
       expect(find.text('In usual'), findsNWidgets(3));
       // One card, five rows: no per-row cards.
       expect(find.byKey(const ValueKey('hs-rows-card')), findsOneWidget);

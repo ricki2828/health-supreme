@@ -157,8 +157,8 @@ void main() {
       await atFixtureDay(() async {
         await show(t, home(fixtureAll(90)), scale: scale);
         expect(find.text('2 OF 5 HAVE MOVED'), findsOneWidget);
-        expect(find.text('Below usual'), findsOneWidget);
-        expect(find.text('Above usual'), findsOneWidget);
+        expect(find.text('Below'), findsOneWidget);
+        expect(find.text('Above'), findsOneWidget);
         expect(find.text('All 22 measures'), findsOneWidget);
         expect(ci('Log'), findsOneWidget);
         expect(ci('Look closer'), findsOneWidget);
@@ -272,7 +272,7 @@ void main() {
         ),
         scale: scale,
       );
-      expect(find.text('Add a result'), findsOneWidget);
+      expect(ci('Add a result'), findsOneWidget);
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/health_labs$sfx.png'),
@@ -290,7 +290,7 @@ void main() {
         scale: scale,
       );
       expect(find.text('No lab results'), findsOneWidget);
-      expect(find.text('Add a result'), findsOneWidget);
+      expect(ci('Add a result'), findsOneWidget);
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/health_labs_none$sfx.png'),
@@ -305,7 +305,7 @@ void main() {
         await t.tap(find.byKey(kHsDoorLabs));
         await t.pump();
         await t.pump(const Duration(milliseconds: 400));
-        expect(find.text('Add a result'), findsOneWidget);
+        expect(ci('Add a result'), findsOneWidget);
         expect(find.text('Lab results'), findsWidgets);
       });
     });
@@ -318,7 +318,7 @@ void main() {
         await t.tap(find.byKey(kHsDoorMeasures));
         await t.pump();
         await t.pump(const Duration(milliseconds: 400));
-        expect(find.text('All 22 measures'), findsOneWidget);
+        expect(ci('All 22 measures'), findsOneWidget);
         expect(find.text('Stress'), findsOneWidget);
         expect(find.text('Heart rate range'), findsOneWidget);
       });
@@ -390,7 +390,7 @@ void main() {
             what == 'measures' ? findsOneWidget : findsNothing,
           );
           expect(
-            find.text('Add a result'),
+            ci('Add a result'),
             what == 'labs' ? findsOneWidget : findsNothing,
           );
         });
