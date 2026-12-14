@@ -1,6 +1,7 @@
 // Run WITHOUT --dart-define=HS_CLOUD_FEATURES: this is what ships. No _test
 // suffix, so the shards (which turn the flag on) do not pick it up.
 import 'package:flutter/material.dart';
+import 'today_check.dart' as today_check;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/progress_inputs.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
@@ -57,6 +58,7 @@ class _Nights extends HsSleepModel {
 }
 
 void main() {
+  today_check.main();
   test('Supreme ink stays legible on its darkest surface', () {
     const p = P(false, supreme: true);
     for (final ink in [p.ink, p.ink2, p.ink3, p.on(C.health)]) {
@@ -159,7 +161,9 @@ void main() {
     expect(find.text('Heart rate'), findsNothing);
     expect(find.text('—'), findsWidgets);
     expect(find.text('No resting heart rate'), findsNothing);
-    expect(find.text("Today's plan"), findsOneWidget);
+    // The plan left Today: its rows live on the Sleep tab and the Strain page.
+    expect(find.text("Today's plan"), findsNothing);
+    expect(find.text('Your day, hour by hour'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -279,6 +283,10 @@ void main() {
       ),
     ));
     await t.pump();
+    // The usual grid has nothing to read here, so the glance stands in for it
+    // once that read settles.
+    await t.pump(const Duration(milliseconds: 100));
+    await t.pump(const Duration(milliseconds: 100));
     expect(find.text('At a glance'), findsOneWidget);
     expect(find.text("Today's plan"), findsNothing);
     await t.pumpWidget(const SizedBox());

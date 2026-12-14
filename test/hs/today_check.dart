@@ -1,6 +1,10 @@
 // Health Supreme's Today: the order the picture gives, and where each old
-// entry point went. Synthetic data only.
+// entry point went. Synthetic data only. No _test suffix: the shards run with
+// the cloud flag on (the upstream look); this runs from flag_off_check.dart,
+// which is the look that ships.
 import 'package:flutter/material.dart';
+import 'package:openstrap_edge/data/day_label.dart';
+import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/simple_parts.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
@@ -15,6 +19,45 @@ import 'package:provider/provider.dart';
 
 import '../support/bundled_fonts.dart';
 import 'today_usual_fixture.dart';
+
+final _today = todayLabel();
+final _yesterday = dayLabelOf(DateTime.now().subtract(const Duration(days: 1)));
+
+/// Two days, so the previous-day arrow has somewhere to go.
+class _Repo extends LocalRepository {
+  @override
+  Future<Map<String, dynamic>> getToday() async => {
+    'daily': {
+      'readiness': {'value': 70, 'confidence': .8, 'tier': 'HIGH'},
+      'steps': {'value': 1000, 'confidence': .8, 'tier': 'ESTIMATE'},
+    },
+    'sleep': {
+      'duration_min': {'value': 400, 'confidence': .8, 'tier': 'HIGH'},
+    },
+    'status': {'today_day': _today},
+  };
+  @override
+  Future<Map<String, dynamic>> getInsights() async => const {};
+  @override
+  Future<Map<String, dynamic>> getProfile() async => const {'name': 'Alex'};
+  @override
+  Future<List<String>> availableDays() async => [_today, _yesterday];
+  @override
+  Future<Map<String, dynamic>> getDayOverview(String date) async => {
+    'readiness': 42,
+    'resting_hr': 60,
+  };
+  @override
+  Future<Map<String, dynamic>> getDayStrain(String date) async => {
+    'strain': 9.9,
+    'steps': 2500,
+  };
+  @override
+  Future<Map<String, dynamic>> getDaySleepV2(String date) async => {
+    'has_sleep': true,
+    'duration_min': 250,
+  };
+}
 
 Metric _m(num v) => Metric(value: v, confidence: .8, tier: MetricTier.high);
 
@@ -75,6 +118,15 @@ Future<void> _pump(WidgetTester t, {Map<String, dynamic>? target}) async {
 void main() {
   setUpAll(loadFonts);
 
+  testWidgets(
+    'the header is the app name, with the date and a way to yesterday',
+    (t) async {
+      await _pump(t);
+      expect(find.text('HEALTH SUPREME'), findsOneWidget);
+      expect(find.textContaining('Good morning'), findsNothing);
+    },
+  );
+
   testWidgets('one list under the tiles: strain, steps, hour by hour', (
     t,
   ) async {
@@ -125,4 +177,45 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     expect(find.byType(DayTimelineScreen), findsOneWidget);
   });
+
+  testWidgets(
+    'yesterday is one tap: a back arrow beside the date, forward only on a past day',
+    (t) async {
+      final app = AppState.forTesting()..repo = _Repo();
+      addTearDown(app.dispose);
+      await t.pumpWidget(
+        ChangeNotifierProvider<AppState>.value(
+          value: app,
+          child: MaterialApp(
+            theme: buildTheme(Brightness.light),
+            home: const Scaffold(body: HomeScreen(hour: 9)),
+          ),
+        ),
+      );
+      for (var i = 0; i < 40; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      expect(find.byKey(const ValueKey('hs-day-back')), findsOneWidget);
+      expect(find.bySemanticsLabel('Previous day'), findsOneWidget);
+      expect(find.byKey(const ValueKey('hs-day-forward')), findsNothing);
+      expect(
+        t.getSize(find.byKey(const ValueKey('hs-day-back'))).height,
+        greaterThanOrEqualTo(48),
+      );
+
+      await t.tap(find.byKey(const ValueKey('hs-day-back')));
+      for (var i = 0; i < 40; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      expect(find.text('Back to today'), findsOneWidget);
+      expect(find.byKey(const ValueKey('hs-day-forward')), findsOneWidget);
+
+      await t.tap(find.byKey(const ValueKey('hs-day-forward')));
+      for (var i = 0; i < 40; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      expect(find.text('Back to today'), findsNothing);
+      expect(find.byKey(const ValueKey('hs-day-forward')), findsNothing);
+    },
+  );
 }

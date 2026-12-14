@@ -7,6 +7,7 @@ List<double?> _flat(int n, double mid) => [
 ];
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('last week above the usual says so, with the usual range', () {
     final s = _flat(40, 60);
     for (var i = 33; i < 40; i++) {

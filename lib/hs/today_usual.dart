@@ -89,13 +89,34 @@ class _CountUp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final v = value;
-    if (v == null) return Text(text, style: style);
+    if (v == null) return _figure(text, style);
     return PlayOnce(
       play: true,
       duration: const Duration(milliseconds: 600),
-      builder: (context, t) => Text(format(v * outCubic(t)), style: style),
+      builder: (context, t) => _figure(format(v * outCubic(t)), style),
     );
   }
+}
+
+/// A figure on one line. Hours and minutes ("7h 18m") keep the minutes mark
+/// small, so the figure stays one line at large text.
+Widget _figure(String text, TextStyle style) {
+  final m = RegExp(r'^(.*h.*\d)m$').firstMatch(text);
+  if (m == null) return Text(text, style: style, maxLines: 1, softWrap: false);
+  return Text.rich(
+    TextSpan(
+      style: style,
+      children: [
+        TextSpan(text: m[1]),
+        TextSpan(
+          text: 'm',
+          style: style.copyWith(fontSize: (style.fontSize ?? 34) * 0.5),
+        ),
+      ],
+    ),
+    maxLines: 1,
+    softWrap: false,
+  );
 }
 
 class _Tile extends StatelessWidget {
@@ -168,8 +189,7 @@ class _Tile extends StatelessWidget {
             line,
             style: F.body.copyWith(color: white, fontWeight: FontWeight.w700),
           ),
-          if (range.isNotEmpty)
-            Text(range, style: F.cap.copyWith(color: white)),
+          if (range.isNotEmpty) _rangeLine(range, F.cap.copyWith(color: white)),
         ],
       ),
     );
@@ -197,4 +217,20 @@ class _Tile extends StatelessWidget {
             ),
     );
   }
+}
+
+/// "Usual 6h 58m–7h 45m": if it must wrap, it breaks after "Usual", never in
+/// the range.
+Widget _rangeLine(String range, TextStyle style) {
+  const lead = 'Usual ';
+  if (!range.startsWith(lead) || range.startsWith('Usual after')) {
+    return Text(range, style: style);
+  }
+  return Wrap(
+    spacing: 4,
+    children: [
+      Text('Usual', style: style),
+      Text(range.substring(lead.length), style: style, softWrap: false),
+    ],
+  );
 }

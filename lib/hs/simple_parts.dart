@@ -104,7 +104,13 @@ class HsDoorList extends StatelessWidget {
           children: [
             for (var i = 0; i < doors.length; i++) ...[
               if (i > 0)
-                Divider(height: 1, thickness: 1, indent: S.x4, color: p.line),
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  indent: S.x4,
+                  endIndent: S.x4,
+                  color: p.line,
+                ),
               _row(c, p, doors[i]),
             ],
           ],

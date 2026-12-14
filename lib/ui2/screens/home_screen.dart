@@ -2570,7 +2570,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
                 // The picture's header: the app's name, the avatar beside it.
                 CapsText(
                   'Health Supreme',
-                  style: F.title.copyWith(fontSize: 34, height: 1, color: p.ink),
+                  style: F.n34.copyWith(color: p.ink),
                 )
               else
                 Row(children: [
@@ -2799,7 +2799,8 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // shape and makes no observation — it names a place and goes there.
         // Home decides; the day view is where you go to look, and until this
         // row existed the only ways in were two screens deep.
-        const SizedBox(height: S.x5),
+        // The tiles end with their own gap, so the list needs no more.
+        if (!(kHsDarkOnly && isToday)) const SizedBox(height: S.x5),
         if (kHsDarkOnly && isToday)
           _hsDoors(c, d, l)
         else

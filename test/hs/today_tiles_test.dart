@@ -49,7 +49,9 @@ void main() {
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
     final s = HsProgressSeries(
-      recovery: List<double?>.filled(40, null)..[10] = 60,
+      recovery: List<double?>.filled(40, null)
+        ..[10] = 60
+        ..[39] = 62,
       hrv: List<double?>.filled(40, null)..[10] = 60,
     );
     await t.pumpWidget(

@@ -80,74 +80,65 @@ class _HsTodayProgressState extends State<HsTodayProgress>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: Text('PROGRESS', style: hsMonoLabel(white))),
-              Text(_dateLine(v.today), style: hsMonoLabel(white)),
-            ],
-          ),
+          Text('PROGRESS', style: hsMonoLabel(white)),
           const SizedBox(height: S.x2),
-          Row(
+          // The chip sits right of the number when it fits, under it when not.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: S.x2,
             children: [
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Semantics(
-                    label: score == null
-                        ? 'Progress, no number yet'
-                        : 'Progress $score out of 100',
-                    child: ExcludeSemantics(
-                      child: AnimatedBuilder(
-                        animation: _c,
-                        builder: (c, _) => Text(
-                          score == null
-                              ? '—'
-                              : '${(score * Curves.easeOutCubic.transform(_c.value)).round()}',
-                          style: F.n48.copyWith(
-                            fontSize: 104,
-                            height: .92,
-                            fontWeight: FontWeight.w800,
-                            color: white,
-                          ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  label: score == null
+                      ? 'Progress, no number yet'
+                      : 'Progress $score out of 100',
+                  child: ExcludeSemantics(
+                    child: AnimatedBuilder(
+                      animation: _c,
+                      builder: (c, _) => Text(
+                        score == null
+                            ? '—'
+                            : '${(score * Curves.easeOutCubic.transform(_c.value)).round()}',
+                        style: F.n48.copyWith(
+                          fontSize: 104,
+                          height: .92,
+                          fontWeight: FontWeight.w800,
+                          color: white,
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
-          if (d != null && d != 0) ...[
-            const SizedBox(height: S.x2),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Semantics(
-                label:
-                    'Progress ${d > 0 ? 'up' : 'down'} ${d.abs()} on a week ago',
-                child: ExcludeSemantics(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: S.x3,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: SupremeColors.glintLime,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: CapsText(
-                      '${d > 0 ? '+$d' : '−${d.abs()}'} vs last week',
-                      style: F.cap.copyWith(
-                        color: SupremeColors.ink900,
-                        fontWeight: FontWeight.w800,
+              if (d != null && d != 0)
+                Semantics(
+                  label:
+                      'Progress ${d > 0 ? 'up' : 'down'} ${d.abs()} on a week ago',
+                  child: ExcludeSemantics(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: S.x3,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: SupremeColors.glintLime,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: CapsText(
+                        '${d > 0 ? '+$d' : '−${d.abs()}'} vs last week',
+                        style: F.cap.copyWith(
+                          color: SupremeColors.ink900,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ],
+            ],
+          ),
           const SizedBox(height: S.x3),
           CapsText(v.line, style: F.title.copyWith(color: white)),
           if (score != null) ...[
@@ -250,25 +241,6 @@ class _HsTodayProgressState extends State<HsTodayProgress>
       ],
     ),
   );
-
-  String _dateLine(DateTime d) {
-    const wd = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-    const mo = [
-      'JAN',
-      'FEB',
-      'MAR',
-      'APR',
-      'MAY',
-      'JUN',
-      'JUL',
-      'AUG',
-      'SEP',
-      'OCT',
-      'NOV',
-      'DEC',
-    ];
-    return '${wd[d.weekday - 1]} ${d.day} ${mo[d.month - 1]}';
-  }
 }
 
 /// The stored series behind Progress; null without a repository.

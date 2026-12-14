@@ -3,6 +3,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/state/app_state.dart';
+import 'package:openstrap_edge/sync/paired_device.dart';
+import 'package:provider/provider.dart';
 import 'package:openstrap_edge/ui2/profile/alarm.dart';
 import 'package:openstrap_edge/ui2/screens/sleep_tab.dart';
 import 'package:openstrap_edge/ui2/screens/wellness_screen.dart';
@@ -12,12 +15,17 @@ Future<void> _pump(WidgetTester t) async {
   t.view.physicalSize = const Size(360 * 2, 4000 * 2);
   t.view.devicePixelRatio = 2;
   addTearDown(t.view.reset);
+  final app = AppState.forTesting()..paired = PairedDevice('band', null);
+  addTearDown(app.dispose);
   await t.pumpWidget(
-    MaterialApp(
-      theme: buildTheme(Brightness.light),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: const Scaffold(body: SleepTab()),
+    ChangeNotifierProvider<AppState>.value(
+      value: app,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(body: SleepTab()),
+      ),
     ),
   );
   await t.pump(const Duration(milliseconds: 300));

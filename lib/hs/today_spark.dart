@@ -74,7 +74,7 @@ class _SparkPainter extends CustomPainter {
     flush(n - 1);
 
     final dot = Paint()..color = Colors.white.withValues(alpha: 0.65);
-    for (var i = 0; i < n - 1; i++) {
+    for (var i = 0; i < n; i++) {
       final v = w.dots[i];
       if (v != null) canvas.drawCircle(Offset(x(i), y(v)), 1.8, dot);
     }
@@ -99,9 +99,12 @@ class _SparkPainter extends CustomPainter {
     }
     if (run != null) canvas.drawPath(run, line);
 
-    final today = w.dots[n - 1];
-    if (today != null) {
-      final c = Offset(x(n - 1), y(today));
+    // The lime dot is the end of the line (the week's average), as on the trend
+    // page; last night stays a plain dot.
+    for (var i = n - 1; i >= 0; i--) {
+      final v = w.line7[i];
+      if (v == null) continue;
+      final c = Offset(x(i), y(v));
       canvas.drawCircle(c, 5.5, Paint()..color = SupremeColors.glintLime);
       canvas.drawCircle(
         c,
@@ -111,6 +114,7 @@ class _SparkPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2,
       );
+      break;
     }
   }
 
