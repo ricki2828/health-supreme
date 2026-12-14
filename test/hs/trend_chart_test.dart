@@ -236,20 +236,20 @@ void main() {
         isFalse,
       );
       t.semantics.performAction(
-        find.bySemanticsLabel('Trend chart'),
+        find.semantics.byLabel('Trend chart'),
         SemanticsAction.decrease,
       );
       await t.pump();
       expect(sel, 8);
       t.semantics.performAction(
-        find.bySemanticsLabel('Trend chart'),
+        find.semantics.byLabel('Trend chart'),
         SemanticsAction.decrease,
       );
       await t.pump();
       expect(sel, 7);
       // Night 6 has no reading: the next step down skips it.
       t.semantics.performAction(
-        find.bySemanticsLabel('Trend chart'),
+        find.semantics.byLabel('Trend chart'),
         SemanticsAction.decrease,
       );
       await t.pump();
