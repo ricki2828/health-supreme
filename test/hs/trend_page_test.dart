@@ -1,4 +1,7 @@
 // Trend page behaviour. Synthetic nights only; today is pinned to 24 Nov 2026.
+import 'dart:async';
+
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/today_usual_view.dart' show HsUsualKey;
@@ -83,7 +86,7 @@ void main() {
       await t.tap(find.text('1Y'));
       await t.pump();
       expect(
-        find.text('1Y opens after 365 nights. You have 120.'),
+        find.text('1Y opens at 365 days of history. You have 120.'),
         findsOneWidget,
       );
       // Still on 30D: 30 nights in the window.
@@ -91,7 +94,7 @@ void main() {
       await t.tap(find.text('90D'));
       await t.pump();
       expect(find.textContaining(' of 90'), findsOneWidget);
-      expect(find.textContaining('opens after'), findsNothing);
+      expect(find.textContaining('opens at'), findsNothing);
     });
   });
 
@@ -227,7 +230,8 @@ void main() {
       final g = await t.startGesture(
         t.getTopLeft(find.byType(HsTrendChart)) + const Offset(60, 100),
       );
-      await t.pump();
+      // Held down for longer than a tap's press delay: still reads nothing.
+      await t.pump(const Duration(milliseconds: 200));
       // Touching down alone reads nothing.
       expect(find.text('LAST 7 NIGHTS, AVERAGE'), findsOneWidget);
       await g.moveBy(const Offset(0, -60));
@@ -345,6 +349,89 @@ void main() {
       await open(t, {'resting_hr': fixtureFrom(nights, 35)}, key: 'resting_hr');
       expect(find.text('IN YOUR USUAL'), findsOneWidget);
       expect(find.textContaining('0 bpm'), findsNothing);
+    });
+  });
+
+  testWidgets('a failed load can be tried again', (t) async {
+    var fail = true;
+    await t.pumpWidget(
+      host(
+        HsTrendPage(
+          loader: (k) async =>
+              fail ? throw StateError('synthetic') : fixtureData(k, 90),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Couldn’t load HRV.'), findsOneWidget);
+    fail = false;
+    await t.tap(find.text('Try again'));
+    await t.pumpAndSettle();
+    expect(find.text('Couldn’t load HRV.'), findsNothing);
+    expect(find.text('Try again'), findsNothing);
+    expect(find.text('LAST 7 NIGHTS, AVERAGE'), findsOneWidget);
+  });
+
+  testWidgets('a new sync reads the page again', (t) async {
+    await atFixtureDay(() async {
+      var nights = 11;
+      await t.pumpWidget(
+        host(HsTrendPage(loader: (k) async => fixtureData(k, nights))),
+      );
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('BUILDING YOUR USUAL'), findsOneWidget);
+      nights = 90;
+      _app!.insightsRevision.value++;
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('BUILDING YOUR USUAL'), findsNothing);
+    });
+  });
+
+  testWidgets('open across midnight: read again, and the dates move', (
+    t,
+  ) async {
+    var calls = 0;
+    Future<MetricData> load(String k) async {
+      calls++;
+      return fixtureData(k, 90);
+    }
+
+    await withClock(Clock.fixed(DateTime(2026, 11, 24, 23, 50)), () async {
+      await t.pumpWidget(host(HsTrendPage(loader: load)));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+    });
+    expect(calls, 1);
+    await withClock(Clock.fixed(DateTime(2026, 11, 25, 0, 10)), () async {
+      await t.tap(find.text('7D'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+    });
+    expect(calls, 2);
+  });
+
+  testWidgets('opening on Recovery shows the selected pill whole', (t) async {
+    await atFixtureDay(() async {
+      t.view.physicalSize = const Size(360, 2600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        host(HsTrendPage(metricKey: 'readiness', data: fixtureAll(90))),
+      );
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      final r = t.getRect(find.text('Recovery'));
+      expect(r.left, greaterThanOrEqualTo(0));
+      expect(r.right, lessThanOrEqualTo(360 - 16));
+      await t.tap(find.text('Breathing'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(
+        t.getRect(find.text('Breathing')).right,
+        lessThanOrEqualTo(360 - 16),
+      );
     });
   });
 }
