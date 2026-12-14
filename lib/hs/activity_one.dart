@@ -82,45 +82,45 @@ class HsLoadHero extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              for (var i = 0; i < days.length; i++)
+              // Gaps between the bars, not inside them: all seven are one width.
+              for (var i = 0; i < days.length; i++) ...[
+                if (i > 0) const SizedBox(width: S.x2),
                 Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(left: i == 0 ? 0 : S.x2),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          height: barMax,
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Container(
-                              key: ValueKey('hs-act-bar-$i'),
-                              width: double.infinity,
-                              height:
-                                  biggest == Duration.zero ||
-                                      days[i] == Duration.zero
-                                  ? barMin
-                                  : barMin +
-                                        (barMax - barMin) *
-                                            (days[i].inSeconds /
-                                                biggest.inSeconds),
-                              decoration: BoxDecoration(
-                                color: i == lime
-                                    ? SupremeColors.glintLime
-                                    : days[i] == Duration.zero
-                                    ? white.withValues(alpha: .5)
-                                    : white,
-                                borderRadius: BorderRadius.circular(5),
-                              ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        height: barMax,
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Container(
+                            key: ValueKey('hs-act-bar-$i'),
+                            width: double.infinity,
+                            height:
+                                biggest == Duration.zero ||
+                                    days[i] == Duration.zero
+                                ? barMin
+                                : barMin +
+                                      (barMax - barMin) *
+                                          (days[i].inSeconds /
+                                              biggest.inSeconds),
+                            decoration: BoxDecoration(
+                              color: i == lime
+                                  ? SupremeColors.glintLime
+                                  : days[i] == Duration.zero
+                                  ? white.withValues(alpha: .5)
+                                  : white,
+                              borderRadius: BorderRadius.circular(5),
                             ),
                           ),
                         ),
-                        const SizedBox(height: S.x2),
-                        Text(letters[i], style: hsMonoLabel(white)),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: S.x2),
+                      Text(letters[i], style: hsMonoLabel(white)),
+                    ],
                   ),
                 ),
+              ],
             ],
           ),
         ],
