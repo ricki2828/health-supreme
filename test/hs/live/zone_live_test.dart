@@ -234,7 +234,16 @@ void main() {
       t,
     ) async {
       await run(t, () async {
-        feed = fed(150, 4);
+        feed = LiveFeed(
+          hr: 150,
+          zone: 4,
+          zoneMaxHr: 190,
+          bandConnected: true,
+          zoneMinutes: const [1, 2, 3, 4, 5],
+          calories: 214,
+          strain: 8.4,
+          steps: 3120,
+        );
         final a = allActivities.firstWhere((a) => archOf(a) == Arch.interval);
         await open(
           t,
