@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/simple_parts.dart';
+import 'package:openstrap_edge/hs/today_usual_view.dart' show hsUsualViewOf;
 import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage;
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/models/metric.dart';
@@ -124,6 +125,19 @@ Widget _builtLast(WidgetTester t, _Pushed seen) {
   final wrapper = (seen.routes.last as MaterialPageRoute<dynamic>).builder(ctx);
   // ignore: avoid_dynamic_calls
   return (wrapper as dynamic).builder(ctx) as Widget;
+}
+
+/// Taps, checks that ONE page was pushed, hands it back, and takes it away again
+/// before it is ever built. Without a frame between taps the navigator ignores
+/// the next one, and a check would read the page before.
+Future<Widget> _open(WidgetTester t, _Pushed seen, Finder f) async {
+  final before = seen.routes.length;
+  await t.tap(f);
+  expect(seen.routes.length, before + 1, reason: 'the tap on $f opened a page');
+  final page = _builtLast(t, seen);
+  t.state<NavigatorState>(find.byType(Navigator)).removeRoute(seen.routes.last);
+  await _settleHome(t);
+  return page;
 }
 
 Metric _m(num v) => Metric(value: v, confidence: .8, tier: MetricTier.high);
@@ -330,14 +344,15 @@ void main() {
       of: find.byKey(const ValueKey('hs-door-strain')),
       matching: find.byType(Text),
     );
-    expect(sub, findsAtLeastNWidgets(2));
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('hs-door-strain')),
-        matching: find.textContaining("Couldn't"),
-      ),
-      findsNothing,
-    );
+    // The week and the usual that ended the day before today.
+    final week = hsUsualViewOf(
+      goodMorning().endingBack(1),
+      DateTime(2026, 11, 23),
+    ).week;
+    expect(week.usualText, isNotEmpty);
+    expect([
+      for (final e in sub.evaluate()) (e.widget as Text).data,
+    ], contains('${week.weekText}, ${week.usualText.toLowerCase()}'));
     expect(find.text('Strain, 7 days before'), findsOneWidget);
 
     String? dayOf(Widget w) => switch (w) {
@@ -349,13 +364,24 @@ void main() {
       DayTimelineScreen() => w.day,
       _ => 'not a day page: ${w.runtimeType}',
     };
-    for (final k in ['RECOVERY', 'SLEEP', 'HRV', 'RESTING HR']) {
-      await t.tap(find.text(k));
-      expect(dayOf(_builtLast(t, seen)), _yesterday, reason: 'tile $k');
+    for (final (k, type) in [
+      ('RECOVERY', ReadinessDetail),
+      ('SLEEP', SleepDetail),
+      ('HRV', Investigate),
+      ('RESTING HR', Investigate),
+    ]) {
+      final page = await _open(t, seen, find.text(k));
+      expect(page.runtimeType, type, reason: 'tile $k');
+      expect(dayOf(page), _yesterday, reason: 'tile $k');
     }
-    for (final k in ['strain', 'steps', 'day']) {
-      await t.tap(find.byKey(ValueKey('hs-door-$k')));
-      expect(dayOf(_builtLast(t, seen)), _yesterday, reason: 'door $k');
+    for (final (k, type) in [
+      ('strain', DayStrainDetail),
+      ('steps', DayStepsDetail),
+      ('day', DayTimelineScreen),
+    ]) {
+      final page = await _open(t, seen, find.byKey(ValueKey('hs-door-$k')));
+      expect(page.runtimeType, type, reason: 'door $k');
+      expect(dayOf(page), _yesterday, reason: 'door $k');
     }
     await t.pumpWidget(const SizedBox());
   });

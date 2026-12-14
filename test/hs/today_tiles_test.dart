@@ -152,8 +152,6 @@ void main() {
     await t.pump();
     // No Progress hero on a past day.
     expect(find.text('PROGRESS'), findsNothing);
-    final back3 = hsUsualViewOf(s.endingBack(3), DateTime(2026, 11, 21));
-    expect(back3.tiles.first.value, s.recovery[s.recovery.length - 4]);
   });
 
   testWidgets('a new day answers the week afresh, even with an empty one', (

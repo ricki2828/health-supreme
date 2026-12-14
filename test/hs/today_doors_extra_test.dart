@@ -121,6 +121,7 @@ void main() {
     );
     await t.pump();
     expect(find.byKey(const ValueKey('hs-door-wearable')), findsOneWidget);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await t.pump();
     await t.pump();

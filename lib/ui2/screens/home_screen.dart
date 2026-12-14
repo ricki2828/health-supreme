@@ -2271,7 +2271,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
 
   final _progressKey = GlobalKey(), _heroKey = GlobalKey();
 
-  /// The usual grid has nothing to show (read failed, null or empty), so the
+  /// The usual grid has nothing to show (no read at all, or no reading ever), so the
   /// rings and the resting-HR tile it replaces come back.
   bool _gridFallback = false;
 
@@ -3032,8 +3032,9 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     final w = _week;
     // No week at all means the history could not be read (or there is no
     // repository): say so rather than leave the line blank.
+    // A past day with nothing on it reads no week, so nothing failed there.
     final strainSub = w == null
-        ? (_gridFallback ? "Couldn't read" : '')
+        ? (_gridFallback && (isToday || !bareDay) ? "Couldn't read" : '')
         : w.weekText == '—'
         ? (w.building ?? '')
         : w.usualText.isNotEmpty

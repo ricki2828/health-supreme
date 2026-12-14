@@ -7,6 +7,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:supreme_visuals/supreme_visuals.dart';
 
+import '../data/day_label.dart' show calendarDaysBetween;
 import '../data/local_repository.dart';
 import '../theme/hs_visual_look.dart';
 import '../theme/supreme_theme.dart';
@@ -327,7 +328,9 @@ class HsTodayProgressHost extends StatefulWidget {
   final HsHomeToday? home;
 
   /// Told when the usual grid cannot stand in for the old rings and the
-  /// resting-HR tile: the read finished with nothing (null, failed, empty).
+  /// resting-HR tile: the read finished with nothing (null, thrown, or no
+  /// reading ever). Measures that failed one by one keep their tiles, which say
+  /// so.
   /// False while the read is still going, so a slow read does not flash them.
   final ValueChanged<bool>? onFallback;
 
@@ -423,9 +426,7 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
       // A read that came back empty keeps what was shown: it is the last
       // good read, and the grid said so when it was drawn.
       if (s != null) {
-        final passed = _s == null
-            ? 0
-            : _day(at).difference(_day(_readAt)).inDays;
+        final passed = _s == null ? 0 : calendarDaysBetween(_readAt, at);
         _s = s.keepingFailed(_s, daysPassed: passed < 0 ? 0 : passed);
         _readAt = at;
       }

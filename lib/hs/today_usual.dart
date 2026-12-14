@@ -208,8 +208,9 @@ class _Tile extends StatelessWidget {
         // The rule's week only: the old stored band is not read out as well.
         if (w != null)
           w.line.toLowerCase()
-        // A failed read is said once, by the head ("couldn't be read").
-        else if (t.building != null && !failed)
+        // A failed read with no number is said once, by the head ("couldn't be
+        // read"). With a number the head is the number, so the line is read too.
+        else if (t.building != null && !(failed && t.value == null))
           t.building!.toLowerCase(),
         if (range.isNotEmpty) range.toLowerCase(),
       ].join(', '),
