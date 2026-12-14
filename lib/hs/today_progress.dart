@@ -86,6 +86,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: S.x3,
             runSpacing: S.x2,
             children: [
               FittedBox(

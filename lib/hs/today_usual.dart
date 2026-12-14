@@ -230,7 +230,11 @@ Widget _rangeLine(String range, TextStyle style) {
     spacing: 4,
     children: [
       Text('Usual', style: style),
-      Text(range.substring(lead.length), style: style, softWrap: false),
+      // Spaces inside each end stay together; a long range may break after the dash.
+      Text(
+        range.substring(lead.length).replaceAll(' ', '\u00A0'),
+        style: style,
+      ),
     ],
   );
 }

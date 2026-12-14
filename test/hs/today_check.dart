@@ -164,6 +164,7 @@ void main() {
     expect(find.textContaining('Aim for'), findsNothing);
     await t.ensureVisible(find.byKey(const ValueKey('hs-door-strain')));
     await t.tap(find.byKey(const ValueKey('hs-door-strain')));
+    await t.pump();
     await t.pump(const Duration(milliseconds: 400));
     expect(find.byType(DayStrainDetail), findsOneWidget);
     expect(find.text('Aim for 12.0 strain'), findsOneWidget);
@@ -174,6 +175,7 @@ void main() {
     await _pump(t);
     await t.ensureVisible(find.byKey(const ValueKey('hs-door-day')));
     await t.tap(find.byKey(const ValueKey('hs-door-day')));
+    await t.pump();
     await t.pump(const Duration(milliseconds: 400));
     expect(find.byType(DayTimelineScreen), findsOneWidget);
   });
@@ -196,7 +198,7 @@ void main() {
         await t.pump(const Duration(milliseconds: 20));
       }
       expect(find.byKey(const ValueKey('hs-day-back')), findsOneWidget);
-      expect(find.bySemanticsLabel('Previous day'), findsOneWidget);
+      expect(find.byTooltip('Previous day'), findsOneWidget);
       expect(find.byKey(const ValueKey('hs-day-forward')), findsNothing);
       expect(
         t.getSize(find.byKey(const ValueKey('hs-day-back'))).height,
