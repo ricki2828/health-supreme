@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:openstrap_edge/data/csv_export.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/journal_fields.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
@@ -742,6 +743,98 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('a slow database neither hides a dose tick nor loses it', (
+      t,
+    ) async {
+      final handle = t.ensureSemantics();
+      await _seedMed(t);
+      await _pump(t, _Repo());
+      await _settle(t);
+      // Something else holds the database, as a sync does.
+      final hold = Completer<void>();
+      late Future<void> held;
+      await t.runAsync(() async {
+        final db = await LocalDb.instance;
+        held = db.transaction((txn) => hold.future);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await t.tap(_tick('Vitamin D').first);
+      await t.pump();
+      expect(find.bySemanticsLabel('Vitamin D, taken'), findsOneWidget);
+      // Leaving before it answers does not drop the dose.
+      await t.pumpWidget(const SizedBox());
+      await t.runAsync(() async {
+        hold.complete();
+        await held;
+      });
+      await _flush(t);
+      final rows = await _doseRows(t);
+      expect(rows, hasLength(1));
+      expect(rows.single['taken_ts'], isNotNull);
+      await _clearMeds(t);
+      handle.dispose();
+    });
+
+    testWidgets('a dose skipped and then taken exports as taken only', (
+      t,
+    ) async {
+      await _seedMed(t, skipFirst: true);
+      await _pump(t, _Repo());
+      await _settle(t);
+      await t.tap(_tick('Vitamin D').first);
+      await _flush(t);
+      final set = kCsvExportSets.firstWhere((s) => s.name == 'medication');
+      final rows = await t.runAsync(
+        () async => (await LocalDb.instance).rawQuery(set.sql),
+      );
+      expect(rows!.single['taken_ts'], isNotNull);
+      expect(rows.single['skipped'], 0);
+      await _clearMeds(t);
+    });
+
+    test('a time moved onto another keeps one entry with both days', () {
+      List<(int, List<int>)> of(List<MedSchedule> v) => [
+        for (final s in v) (s.minuteOfDay, s.days),
+      ];
+      final a = MedSchedule.merged(const [
+        MedSchedule(480, [1, 3]),
+        MedSchedule(1200, []),
+      ], const MedSchedule(480, [3, 5]));
+      expect(a, hasLength(2));
+      expect(of(a).last.$1, 480);
+      expect(of(a).last.$2, [1, 3, 5]);
+      final b = MedSchedule.merged(const [
+        MedSchedule(480, [1]),
+      ], const MedSchedule(480, []));
+      expect(b.single.days, isEmpty);
+      final c = MedSchedule.merged(const [
+        MedSchedule(480, [1]),
+      ], const MedSchedule(600, [2]));
+      expect(c, hasLength(2));
+    });
+
+    testWidgets('a daily dose added after its time today starts tomorrow', (
+      t,
+    ) async {
+      await _clearMeds(t);
+      await t.runAsync(() async {
+        await MedDb.putDef(
+          await LocalDb.instance,
+          MedDef(
+            key: 'vitd',
+            label: 'Vitamin D',
+            schedule: const [MedSchedule(8 * 60, [])],
+            createdAt: DateTime(2026, 12, 14, 11).millisecondsSinceEpoch,
+          ),
+        );
+      });
+      await _pump(t, _Repo());
+      await _settle(t);
+      expect(find.textContaining('Starts tomorrow'), findsOneWidget);
+      expect(find.textContaining('Not due today'), findsNothing);
+      await _clearMeds(t);
+    });
+
     testWidgets('undoing a tick on a skipped dose gives back skipped', (
       t,
     ) async {
@@ -857,10 +950,10 @@ void main() {
             key: 'vitd',
             label: 'Vitamin D',
             schedule: const [MedSchedule(8 * 60, [])],
-            createdAt: DateTime(2026, 12, 10).millisecondsSinceEpoch,
+            createdAt: DateTime(2026, 11, 6).millisecondsSinceEpoch,
           ),
         );
-        for (final d in ['2026-12-12', '2026-12-13']) {
+        for (final d in ['2026-11-08', '2026-11-09']) {
           await MedDb.mark(
             db,
             medKey: 'vitd',
@@ -870,9 +963,10 @@ void main() {
           );
         }
       });
-      await _pump(t, _Repo());
+      // Weeks before any day this can run on, so the real clock cannot help.
+      await _pump(t, _Repo(), now: () => DateTime(2026, 11, 10, 12));
       await _settle(t);
-      // Days 10 and 11 missed, 12 and 13 taken, today's 08:00 missed: 2 of 5.
+      // The 6th and 7th missed, 8th and 9th taken, the 10th's missed: 2 of 5.
       expect(find.text('2 of 5 doses taken, last 7 days'), findsOneWidget);
       await _clearMeds(t);
     });
@@ -1045,30 +1139,16 @@ void main() {
         final pushes = _Pushes();
         await _pump(t, repo, pushes: pushes, size: const Size(360, 1400));
         await _settle(t);
-        final page = await _open(
-          t,
-          pushes,
-          find.byKey(const Key('hs-log-sleep-plan')),
-        );
-        final app = _App(false)..repo = repo;
-        addTearDown(app.dispose);
-        final seen = _Pushes();
-        await t.pumpWidget(
-          ChangeNotifierProvider<AppState>.value(
-            value: app,
-            child: MaterialApp(
-              theme: buildTheme(Brightness.light),
-              navigatorObservers: [seen],
-              home: page,
-            ),
-          ),
-        );
+        // On top of the log page, as in the app: the link uses its navigator.
+        await t.tap(find.byKey(const Key('hs-log-sleep-plan')));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
         await _settle(t);
-        final before = seen.routes.length;
+        final before = pushes.routes.length;
         await t.tap(find.text('See what last night cost you'));
-        expect(seen.routes.length, before + 1);
+        expect(pushes.routes.length, before + 1);
         expect(
-          seen.lastPage(t.element(find.byType(Scaffold).first)),
+          pushes.lastPage(t.element(find.byType(Scaffold).first)),
           isA<SleepDetail>(),
         );
       },

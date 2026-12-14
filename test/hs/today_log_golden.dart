@@ -105,6 +105,20 @@ Future<void> _seed(
           createdAt: DateTime(2026, 12, 1).millisecondsSinceEpoch,
         ),
       );
+      // The skipped picture also shows a medication that is not due today.
+      if (skipped) {
+        await MedDb.putDef(
+          db,
+          MedDef(
+            key: 'mag',
+            label: 'Magnesium',
+            schedule: const [
+              MedSchedule(21 * 60, [6, 7]),
+            ],
+            createdAt: DateTime(2026, 12, 1).millisecondsSinceEpoch,
+          ),
+        );
+      }
       if (taken || skipped) {
         await MedDb.mark(
           db,

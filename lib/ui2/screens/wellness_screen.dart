@@ -21,6 +21,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:sqflite/sqflite.dart' show Database;
 
 import '../../data/db.dart';
 import '../../hs/simple_parts.dart';
@@ -505,6 +506,7 @@ class _WellnessScreenState extends State<WellnessScreen>
         _secJournal = _Sec.loading;
         _journalStale = false;
         _optField.clear();
+        _wasZero.clear();
       });
     }
     if (_medsDate != null && _medsDate != date) {
@@ -721,11 +723,12 @@ class _WellnessScreenState extends State<WellnessScreen>
   DoseState _doseState(MedSlot s) => _optDose[_doseKey(s)] ?? s.state;
 
   /// Writes one dose and says so when it fails. [taken] and [skipped] are what
-  /// is stored; [shown] is what the row shows meanwhile.
+  /// is stored; [shown] is what the row shows meanwhile. A null [skipped]
+  /// keeps the flag that is stored.
   Future<void> _writeDoseHs(
     MedSlot s, {
     required bool taken,
-    required bool skipped,
+    required bool? skipped,
     required DoseState shown,
   }) async {
     final k = _doseKey(s);
@@ -739,13 +742,17 @@ class _WellnessScreenState extends State<WellnessScreen>
     });
     try {
       final db = await LocalDb.instance;
+      final skip = skipped ?? await _storedSkip(db, s);
+      if (!taken && skip && mounted) {
+        setState(() => _optDose[k] = DoseState.skipped);
+      }
       await MedDb.mark(
         db,
         medKey: s.def.key,
         date: s.date,
         slotMin: s.slotMin,
         taken: taken,
-        skipped: skipped,
+        skipped: skip,
       );
     } catch (_) {
       if (mounted) {
@@ -762,35 +769,25 @@ class _WellnessScreenState extends State<WellnessScreen>
   }
 
   /// The skip flag stored for a dose, so a tick and its undo leave it alone.
-  Future<bool> _storedSkip(MedSlot s) async {
-    final db = await LocalDb.instance;
+  static Future<bool> _storedSkip(Database db, MedSlot s) async {
     final rows = await db.query(
       'med_dose',
       columns: ['skipped'],
       where: 'med_key = ? AND date = ? AND slot_min = ?',
       whereArgs: [s.def.key, s.date, s.slotMin],
     );
-    return rows.isNotEmpty && ((rows.first['skipped'] as num?)?.toInt() ?? 0) == 1;
+    return rows.isNotEmpty &&
+        ((rows.first['skipped'] as num?)?.toInt() ?? 0) == 1;
   }
 
-  Future<void> _tickDoseHs(MedSlot s, bool wasTaken) async {
-    bool skip;
-    try {
-      skip = await _storedSkip(s);
-    } catch (_) {
-      _say(_notSaved);
-      return;
-    }
-    if (!mounted) return;
-    await _writeDoseHs(
-      s,
-      taken: !wasTaken,
-      skipped: skip,
-      shown: wasTaken
-          ? (skip ? DoseState.skipped : _untaken(s))
-          : DoseState.taken,
-    );
-  }
+  /// The row changes at once; the stored skip is read and kept on the way to
+  /// the write, so a slow database can neither hide the tap nor lose it.
+  Future<void> _tickDoseHs(MedSlot s, bool wasTaken) => _writeDoseHs(
+    s,
+    taken: !wasTaken,
+    skipped: null,
+    shown: wasTaken ? _untaken(s) : DoseState.taken,
+  );
 
   int? _moodNow() {
     final v = _optField.containsKey('mood')
@@ -1016,15 +1013,24 @@ class _WellnessScreenState extends State<WellnessScreen>
   /// Times that are not due today: shown after the due ones, with the days and
   /// time they are due, no tick. Tapping opens the days picker and Remove.
   List<Widget> _notDueRows(BuildContext c) {
-    final due = {for (final s in _slots) _doseKey(s)};
+    final seen = {for (final s in _slots) _doseKey(s)};
+    final today = _clock();
+    final tomorrow = DateTime(today.year, today.month, today.day + 1);
+    // A dose added after its time today is due today by its days, but not yet:
+    // "not due today, every day" would contradict itself.
+    String when(MedSchedule sch) => !sch.onDay(today)
+        ? 'Not due today'
+        : sch.onDay(tomorrow)
+        ? 'Starts tomorrow'
+        : 'Starts on its next day';
     return [
       for (final d in _meds)
         for (final sch in d.schedule)
-          if (!due.contains('${d.key}@${sch.minuteOfDay}'))
+          if (seen.add('${d.key}@${sch.minuteOfDay}'))
             HsInfoRow(
               key: ValueKey('notdue-${d.key}@${sch.minuteOfDay}'),
               title: d.label,
-              sub: 'Not due today · '
+              sub: '${when(sch)} · '
                   '${_daysLabel(c, sch.days)} · '
                   '${MedSlot(def: d, date: _medsDate ?? _date, slotMin: sch.minuteOfDay, state: DoseState.upcoming).timeLabel}',
               onTap: () => _notDueActions(c, d, sch),
@@ -1898,7 +1904,14 @@ class _WellnessScreenState extends State<WellnessScreen>
           note: s.def.note,
           active: s.def.active,
           createdAt: s.def.createdAt,
-          schedule: [...rest, MedSchedule(picked.minuteOfDay, picked.days)],
+          // Moved onto another of its own times: one time with both sets of
+          // days, or the dose would be listed and counted twice.
+          schedule: _hs
+              ? MedSchedule.merged(
+                  rest,
+                  MedSchedule(picked.minuteOfDay, picked.days),
+                )
+              : [...rest, MedSchedule(picked.minuteOfDay, picked.days)],
         ),
       );
       // Another slot already at the picked minute owns the doses there; merging
