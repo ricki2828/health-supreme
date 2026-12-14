@@ -480,6 +480,9 @@ void main() {
           ),
         );
         final now = _geometry(t);
+        // Both comparisons run before either failure is raised, so a deliberate
+        // change leaves its picture AND its geometry in the CI artifact.
+        Object? problem;
         if (autoUpdateGoldenFiles) {
           file.parent.createSync(recursive: true);
           file.writeAsStringSync(now);
@@ -491,17 +494,18 @@ void main() {
             );
             out.parent.createSync(recursive: true);
             out.writeAsStringSync(now);
+            problem = '$name: layout moved from the committed baseline';
           }
-          expect(
-            now.split('\n'),
-            want.split('\n'),
-            reason: '$name: layout moved from the committed baseline',
-          );
         }
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('goldens/$name.png'),
-        );
+        try {
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('goldens/$name.png'),
+          );
+        } catch (e) {
+          problem ??= e;
+        }
+        if (problem != null) fail('$problem');
         await t.pumpWidget(const SizedBox());
       });
     }

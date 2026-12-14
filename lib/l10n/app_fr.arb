@@ -4227,7 +4227,7 @@
       }
     }
   },
-  "activityLiveZoneNamed": "Zone {z} · {name}",
+  "activityLiveZoneNamed": "Zone {z} – {name}",
   "@activityLiveZoneNamed": {
     "description": "Live zone screen: zone number and its name, e.g. Zone 4 · Threshold.",
     "placeholders": {
