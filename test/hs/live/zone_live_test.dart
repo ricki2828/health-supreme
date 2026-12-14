@@ -229,7 +229,7 @@ void main() {
       });
     });
 
-    testWidgets('interval figures share one top and stay apart x$scale', (
+    testWidgets('interval figures share one centre line and stay apart x$scale', (
       t,
     ) async {
       await run(t, () async {
@@ -253,8 +253,10 @@ void main() {
         final r = [
           for (final x in ['214', '8.4', '3120']) t.getRect(find.text(x)),
         ];
-        expect(r[1].top, r[0].top);
-        expect(r[2].top, r[0].top);
+        // A figure too long for its cell is drawn smaller, about the same
+        // middle.
+        expect(r[1].center.dy, closeTo(r[0].center.dy, .5));
+        expect(r[2].center.dy, closeTo(r[0].center.dy, .5));
         expect(find.text('kcal · est'), findsOneWidget);
         expect(t.getSize(find.text('kcal · est')).height, lessThan(30 * scale));
         for (var i = 0; i < 2; i++) {
