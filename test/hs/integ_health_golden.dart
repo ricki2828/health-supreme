@@ -6,12 +6,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/app.dart' show screenForRoute;
 import 'package:openstrap_edge/data/lab_catalogue.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/hs/health_one.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/notify/tap_router.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
+import 'package:openstrap_edge/ui2/profile/alarm.dart' show AlarmScreen;
+import 'package:openstrap_edge/ui2/profile/profile.dart' show ProfileHome;
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:provider/provider.dart';
@@ -254,6 +258,22 @@ void main() {
         expect(advanced.$1.settings.name, 'AdvancedScreen');
         await t.pumpWidget(const SizedBox());
       });
+    });
+  });
+  group('notification deep links land on the page that does the job', () {
+    test('the dose reminder opens Today\u2019s log on its medication tab', () {
+      final page = screenForRoute(kRouteMeds);
+      expect(page, isA<WellnessScreen>());
+      expect((page! as WellnessScreen).initialTab, WellnessScreen.medsTab);
+    });
+
+    test('the alarm notification opens the alarm schedule', () {
+      expect(screenForRoute(kRouteAlarm), isA<AlarmScreen>());
+    });
+
+    test('the profile link opens Profile; the recap link its page', () {
+      expect(screenForRoute(kRouteProfile), isA<ProfileHome>());
+      expect(screenForRoute(kRouteRecap), isA<WhatChangedScreen>());
     });
   });
 }
