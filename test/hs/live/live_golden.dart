@@ -10,7 +10,9 @@
 // CI compares and never rewrites them (this folder is outside the
 // *_golden.dart glob that does). Synthetic data only.
 import 'dart:io';
+import 'dart:typed_data' show Uint8List;
 
+import 'package:clock/clock.dart' as pc;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,6 +57,27 @@ const _feed = LiveFeed(
   gpsActive: true,
   bandConnected: true,
 );
+
+/// A band reading in zone [z] (1 to 5), same session numbers as [_feed].
+LiveFeed _zoneFeed(int z) => LiveFeed(
+  hr: [0, 98, 120, 142, 163, 180][z],
+  maxHr: 181,
+  zone: z,
+  calories: 214,
+  strain: 8.4,
+  distanceKm: 3.24,
+  steps: 3120,
+  zoneMinutes: const [4, 9, 12, 5, 1],
+  zoneMaxHr: 190,
+  zoneLowerBpm: const [96, 115, 134, 153, 172],
+  route: const [Offset(0, .8), Offset(.3, .4), Offset(.6, .5), Offset(1, .1)],
+  position: LatLng(0, 120 / _mPerDeg),
+  gpsActive: true,
+  bandConnected: true,
+);
+
+/// Wall time the screens read (their zone hold): advanced by the pumps.
+var _now = DateTime(2026, 10, 1, 8);
 
 Activity get _run => activityByName('running')!;
 Activity get _lift => activityByName('weight_training')!;
@@ -184,7 +207,76 @@ final _cases = <String, _Case>{
     activity: () => _of(Arch.match),
   ),
   'interval': _case(() => _measuredArch(Arch.interval)),
+  ..._zoneCases(),
 };
+
+/// Every one of these first lets the zone hold for 3 s and the fade finish, so
+/// the screen is drawn in its colour.
+Future<void> _held(WidgetTester t) async {
+  for (var i = 0; i < 5; i++) {
+    _now = _now.add(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+  }
+  await t.pump(const Duration(milliseconds: 400));
+}
+
+Map<String, _Case> _zoneCases() {
+  Widget on(Arch arch, LiveFeed f) =>
+      liveFor(_of(arch), weightKg: 75, host: ActivityHost(feed: () => f));
+  const score = {
+    'score': [6, 4, 3, 6],
+    'me': 2,
+    'them': 1,
+  };
+  _Case match(LiveFeed f, {bool paused = false}) => _case(
+    () => on(Arch.match, f),
+    draft: paused ? score : null,
+    activity: () => _of(Arch.match),
+    act: _held,
+  );
+  return {
+    // The five zones on one sport, plain buttons running.
+    for (var z = 1; z <= 5; z++) 'zone${z}_match': match(_zoneFeed(z)),
+    // No heart rate: the same layout on the light screen.
+    'plain_match': _case(
+      () => on(Arch.match, const LiveFeed(bandConnected: true)),
+      activity: () => _of(Arch.match),
+      act: _held,
+    ),
+    'paused_match': match(_zoneFeed(4), paused: true),
+    'zone4_interval': _case(() => on(Arch.interval, _zoneFeed(4)), act: _held),
+    'plain_interval': _case(
+      () => on(Arch.interval, const LiveFeed(bandConnected: false)),
+      act: _held,
+    ),
+    'zone3_measured': _case(
+      () => liveFor(
+        _run,
+        weightKg: 75,
+        host: ActivityHost(feed: () => _zoneFeed(3)),
+      ),
+      act: _held,
+    ),
+    // Private session: the lock in the header.
+    'locked_measured': _case(
+      () => liveFor(
+        _run,
+        weightKg: 75,
+        private: true,
+        host: ActivityHost(feed: () => _zoneFeed(5)),
+      ),
+      act: _held,
+    ),
+    'zone2_swim': _case(
+      () => on(Arch.laps, _zoneFeed(2)),
+      draft: const {
+        'lap_at': [41, 85, 128],
+      },
+      activity: () => _of(Arch.laps),
+      act: _held,
+    ),
+  };
+}
 
 /// One line per thing with a place on screen. No colours, radii or shadows.
 String _geometry(WidgetTester t) {
@@ -242,22 +334,27 @@ Future<void> _open(WidgetTester t, _Case c, double scale) async {
     c.draft!.forEach(d.put);
     d.setPaused(true);
   }
-  await t.pumpWidget(
-    MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(scale)),
-        child: child!,
+  _now = DateTime(2026, 10, 1, 8);
+  await pc.withClock(
+    pc.Clock(() => _now),
+    () => t.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Brightness.light),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
+        home: c.screen(),
       ),
-      home: c.screen(),
     ),
   );
   Future<void> settle() async {
     for (var i = 0; i < 5; i++) {
+      _now = _now.add(const Duration(milliseconds: 200));
       await t.pump(const Duration(milliseconds: 200));
     }
   }
@@ -272,8 +369,42 @@ Future<void> _open(WidgetTester t, _Case c, double scale) async {
 Finder _painted<T extends CustomPainter>() =>
     find.byWidgetPredicate((w) => w is CustomPaint && w.painter is T);
 
+/// Compares as usual, and keeps the image it was given next to the failures
+/// when it differs or has no baseline, so a deliberate change can be looked at
+/// and committed from the CI artifact.
+class _KeepActual extends LocalFileComparator {
+  _KeepActual(super.testFile);
+
+  @override
+  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    var ok = false;
+    try {
+      ok =
+          File.fromUri(basedir.resolve(golden.path)).existsSync() &&
+          await super.compare(imageBytes, golden);
+    } finally {
+      if (!ok) {
+        final name = golden.pathSegments.last.replaceAll('.png', '');
+        final out = File.fromUri(
+          basedir.resolve('failures/${name}_actual.png'),
+        );
+        out.parent.createSync(recursive: true);
+        out.writeAsBytesSync(imageBytes);
+      }
+    }
+    return ok;
+  }
+}
+
 void main() {
-  setUpAll(loadFonts);
+  setUpAll(() async {
+    await loadFonts();
+    goldenFileComparator = _KeepActual(
+      (goldenFileComparator as LocalFileComparator).basedir.resolve(
+        'live_golden.dart',
+      ),
+    );
+  });
 
   for (final scale in [1.0, 1.3]) {
     testWidgets('pose name and hold are clear of the breath ring x$scale', (
@@ -353,10 +484,18 @@ void main() {
           file.parent.createSync(recursive: true);
           file.writeAsStringSync(now);
         } else {
+          final want = file.existsSync() ? file.readAsStringSync() : '';
+          if (want != now) {
+            final out = File.fromUri(
+              file.parent.uri.resolve('../failures/$name.txt'),
+            );
+            out.parent.createSync(recursive: true);
+            out.writeAsStringSync(now);
+          }
           expect(
             now.split('\n'),
-            file.readAsStringSync().split('\n'),
-            reason: '$name: layout moved from main',
+            want.split('\n'),
+            reason: '$name: layout moved from the committed baseline',
           );
         }
         await expectLater(
