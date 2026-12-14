@@ -278,6 +278,9 @@ class _GhostPanelState extends State<GhostPanel> {
   @override
   void didUpdateWidget(GhostPanel old) {
     super.didUpdateWidget(old);
+    // Paused: the screen still redraws for a new heart rate, and the position
+    // keeps coming. With the clock standing still that would be free ground.
+    if (widget.keep?.paused?.call() ?? false) return;
     if (old.elapsedSec == widget.elapsedSec && old.fix == widget.fix) return;
     final before = _r.state;
     _r = _step();

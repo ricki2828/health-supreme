@@ -1,6 +1,8 @@
 // Run WITHOUT --dart-define=HS_CLOUD_FEATURES: this is what ships. No _test
 // suffix, so the shards (which turn the flag on) do not pick it up.
 import 'package:flutter/material.dart';
+import 'sleep_check.dart' as sleep_check;
+import 'today_check.dart' as today_check;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/progress_inputs.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
@@ -10,6 +12,10 @@ import 'package:openstrap_edge/coach/coach_config.dart';
 import 'package:openstrap_edge/data/day_label.dart' show todayLabel;
 import 'package:openstrap_edge/data/off_lookup.dart';
 import 'package:openstrap_edge/hs/today_hero.dart';
+import 'package:openstrap_edge/hs/trend_chart.dart' show HsTrendChart;
+import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage, hsMetricScreen;
+import 'package:openstrap_edge/ui2/screens/metric_detail.dart'
+    show MetricData, MetricDetail;
 import 'package:openstrap_edge/hs/today_progress.dart';
 import 'package:openstrap_edge/ui2/screens/home_screen.dart';
 import 'package:openstrap_edge/ui2/activity/catalogue.dart';
@@ -17,6 +23,9 @@ import 'package:openstrap_edge/ui2/activity/live.dart';
 import 'package:openstrap_edge/hs/activities.dart';
 import 'package:openstrap_edge/hs/activity_screen.dart';
 import 'package:openstrap_edge/hs/recap_screen.dart';
+import 'package:openstrap_edge/hs/settings_one.dart';
+import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/ui2/guides/guide_copy.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:provider/provider.dart';
 import 'package:openstrap_edge/hs/locales.dart';
@@ -26,7 +35,8 @@ import 'package:openstrap_edge/l10n/date_text.dart';
 import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:openstrap_edge/hs/sleep_model.dart';
-import 'package:openstrap_edge/ui2/screens/sleep_tab.dart';
+import 'package:openstrap_edge/hs/sleep_one.dart';
+import 'package:openstrap_edge/ui2/screens/sleep_detail.dart' show SleepData;
 
 import 'hs_fakes.dart';
 
@@ -53,6 +63,20 @@ class _Nights extends HsSleepModel {
 }
 
 void main() {
+  today_check.main();
+  sleep_check.main();
+  test('texts that send people to Settings name pages that are there', () {
+    final l = lookupAppLocalizations(const Locale('en'));
+    final alarm = GuideCopy.alarmFooter0Body.of(l);
+    expect(alarm, contains(kHsSettingsPageTitles[HsSettingsPage.alerts]!));
+    expect(alarm, isNot(contains(l.settingsGroupTheBand)));
+    expect(
+      kHsDataPlace,
+      'Settings, ${kHsSettingsPageTitles[HsSettingsPage.data]}, '
+      '${l.settingsExportBackupImportRowTitle}',
+    );
+  });
+
   test('Supreme ink stays legible on its darkest surface', () {
     const p = P(false, supreme: true);
     for (final ink in [p.ink, p.ink2, p.ink3, p.on(C.health)]) {
@@ -155,8 +179,81 @@ void main() {
     expect(find.text('Heart rate'), findsNothing);
     expect(find.text('—'), findsWidgets);
     expect(find.text('No resting heart rate'), findsNothing);
-    expect(find.text("Today's plan"), findsOneWidget);
+    // The plan left Today: its rows live on the Sleep tab and the Strain page.
+    expect(find.text("Today's plan"), findsNothing);
+    expect(find.text('Your day, hour by hour'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Today\'s four tiles each open the trend page on their own measure', (t) async {
+    t.view.physicalSize = const Size(412, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day, 12);
+    Future<MetricData> load(String key) async => MetricData(
+      series: [
+        for (var k = 39; k >= 0; k--)
+          (
+            t: day.subtract(Duration(days: k)).millisecondsSinceEpoch ~/ 1000,
+            v: 55.0 + k % 6,
+          ),
+      ],
+      daysAvailable: 40,
+    );
+    // A pushed route reads the theme controller, as in the app.
+    await t.pumpWidget(ChangeNotifierProvider<ThemeController>.value(
+      value: ThemeController.seed(AppThemeChoice.light, Brightness.light),
+      child: MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Scaffold(
+        body: HomeScreen(
+          data: HomeData(dayId: todayLabel()),
+          hour: 9,
+          trendLoader: load,
+          progressSeries: HsProgressSeries(
+            recovery: List<double?>.filled(40, 70),
+            rhr: List<double?>.filled(40, 55),
+            hrv: List<double?>.filled(40, 58),
+            rhrBand: const UsualRange(50, 60),
+          ),
+        ),
+      ),
+    )));
+    await t.pump();
+    for (final e in {
+      'HRV': 'hrv',
+      'RESTING HR': 'resting_hr',
+      'RECOVERY': 'readiness',
+      'SLEEP': 'sleep',
+    }.entries) {
+      await t.ensureVisible(find.text(e.key).first);
+      await t.pump();
+      await t.tap(find.text(e.key).first);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.byType(HsTrendPage), findsOneWidget, reason: e.key);
+      expect(t.widget<HsTrendPage>(find.byType(HsTrendPage)).metricKey, e.value,
+          reason: e.key);
+      expect(find.byType(HsTrendChart), findsOneWidget, reason: e.key);
+      Navigator.of(t.element(find.byType(HsTrendPage))).pop();
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(seconds: 1));
+      expect(find.byType(HsTrendPage), findsNothing, reason: e.key);
+    }
+    await t.pumpWidget(const SizedBox());
+  });
+
+  test('Health rows open the trend page for the five, the detail for the rest', () {
+    for (final k in ['hrv', 'resting_hr', 'sleep', 'readiness', 'resp_rate']) {
+      expect(hsMetricScreen(k), isA<HsTrendPage>(), reason: k);
+      expect((hsMetricScreen(k) as HsTrendPage).metricKey, k);
+    }
+    for (final k in ['steps', 'stress', 'efficiency', 'skin_temp']) {
+      expect(hsMetricScreen(k), isA<MetricDetail>(), reason: k);
+    }
   });
 
   testWidgets('no series to read: the rings and the heart-rate tile stay', (t) async {
@@ -186,7 +283,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a plan with no rows draws no heading', (t) async {
+  testWidgets('with nothing for the grid to read, the glance stands in', (t) async {
     t.view.physicalSize = const Size(412, 3000);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -204,28 +301,52 @@ void main() {
       ),
     ));
     await t.pump();
+    // The usual grid has nothing to read here, so the glance stands in for it
+    // once that read settles.
+    await t.pump(const Duration(milliseconds: 100));
+    await t.pump(const Duration(milliseconds: 100));
     expect(find.text('At a glance'), findsOneWidget);
-    expect(find.text("Today's plan"), findsNothing);
+    // (The old "plan with no rows draws no heading" check is dropped: the plan
+    // is not on this look at all, so that assertion could no longer fail.)
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the Sleep tab holds the night midpoints', (t) async {
+  testWidgets('the night midpoints are one tap in, under More about this night', (t) async {
     t.view.physicalSize = const Size(412, 4000);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     HsSleepModel.instance.value = _Nights();
     addTearDown(() => HsSleepModel.instance.value = null);
-    final app = AppState.forTesting();
+    // The page opened by the door reads its night from a repository.
+    final app = AppState.forTesting()
+      ..repo = sleep_check.SleepFakeRepo(night: (d) => {'duration_min': 400});
     addTearDown(app.dispose);
-    await t.pumpWidget(ChangeNotifierProvider<AppState>.value(
-      value: app,
+    await t.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AppState>.value(value: app),
+        ChangeNotifierProvider<ThemeController>.value(
+            value: ThemeController.seed(AppThemeChoice.light, Brightness.light)),
+      ],
       child: MaterialApp(
         theme: buildTheme(Brightness.light),
-        home: const Scaffold(body: SleepTab()),
+        home: Scaffold(
+          body: HsSleepPage(
+            embedded: true,
+            data: SleepData(
+                day: '2026-11-24',
+                latestDay: '2026-11-24',
+                night: const {'duration_min': 400}),
+          ),
+        ),
       ),
     ));
     await t.pump();
-    await t.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Earliest'), findsNothing);
+    await t.ensureVisible(find.byKey(const ValueKey('hs-sleep-door-more')));
+    await t.tap(find.byKey(const ValueKey('hs-sleep-door-more')));
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
     expect(find.textContaining('Earliest'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });

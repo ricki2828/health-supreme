@@ -29,6 +29,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../hs_flags.dart';
+import '../hs_zone_colors.dart';
 
 /// ── COLOUR ────────────────────────────────────────────────────────────────
 ///
@@ -150,34 +151,55 @@ class P {
   /// The app-level Supreme skin (warm paper, lavender, flat bordered cards).
   /// Set by the theme [buildTheme] makes.
   final bool supreme;
-  const P(this.dark, {this.supreme = false});
+  const P(this.dark, {this.supreme = false, this.zone});
+
+  /// The live screen's held heart-rate zone (1..5) when the whole screen takes
+  /// its colour; null everywhere else. Set by [ZoneSkin].
+  final int? zone;
 
   static P of(BuildContext c) {
     final t = Theme.of(c);
     return P(t.brightness == Brightness.dark,
-        supreme: t.extension<SupremeSkin>() != null);
+        supreme: t.extension<SupremeSkin>() != null,
+        zone: t.extension<ZoneSkin>()?.zone);
   }
+
+  // Zone surface: translucent card over the zone colour, darker where the text
+  // is white (so white only gains contrast), lighter where it is ink.
+  Color _zoneTint(int z) => hsZoneSmallInk(z) == kHsZoneWhite
+      ? kHsZoneInk.withValues(alpha: .22)
+      : kHsZoneWhite.withValues(alpha: .27);
+
+  /// Pale pill on the zone colour (white at 27 %) and the ink that goes on it:
+  /// ink clears 4.5:1 on that pill in every zone. Pause, stop and the round
+  /// buttons use these. Off the zone screen they are the usual card and ink.
+  Color get pill => zone != null ? kHsZoneWhite.withValues(alpha: .27) : card2;
+  Color get onPill => zone != null ? kHsZoneInk : ink;
+
+  /// Ink for BIG numerals. Equals [ink] except on zone 5, where small text is
+  /// white and big text is ink.
+  Color get big => zone != null ? hsZoneBigInk(zone!) : ink;
 
   // Ledger light (docs/design/ledger-spec.md v2): gated like the other Ledger
   // cuts so upstream's light tests keep the slate palette they were written for.
-  Color get bg => supreme ? const Color(0xFFF6F6F2) : dark ? const Color(0xFF0D0F13) : kHsDarkOnly ? const Color(0xFFF6F5F1) : C.n50;
-  Color get card => dark ? const Color(0xFF161921) : C.white;
-  Color get card2 => supreme ? const Color(0xFFECEAE2) : dark ? const Color(0xFF1E222D) : kHsDarkOnly ? const Color(0xFFECEDF1) : C.n100;
-  Color get line => supreme ? const Color(0xFFE2DFD6) : dark ? const Color(0xFF2A2F3B) : kHsDarkOnly ? const Color(0xFFE1E3E8) : C.n200;
-  Color get track => supreme ? const Color(0xFFE2DFD6) : dark ? const Color(0xFF2A2F3B) : kHsDarkOnly ? const Color(0xFFE1E3E8) : C.n200;
+  Color get bg => zone != null ? kHsZoneColors[zone! - 1] : supreme ? const Color(0xFFF6F6F2) : dark ? const Color(0xFF0D0F13) : kHsDarkOnly ? const Color(0xFFF6F5F1) : C.n50;
+  Color get card => zone != null ? _zoneTint(zone!) : dark ? const Color(0xFF161921) : C.white;
+  Color get card2 => zone != null ? _zoneTint(zone!) : supreme ? const Color(0xFFECEAE2) : dark ? const Color(0xFF1E222D) : kHsDarkOnly ? const Color(0xFFECEDF1) : C.n100;
+  Color get line => zone != null ? hsZoneSmallInk(zone!).withValues(alpha: .28) : supreme ? const Color(0xFFE2DFD6) : dark ? const Color(0xFF2A2F3B) : kHsDarkOnly ? const Color(0xFFE1E3E8) : C.n200;
+  Color get track => zone != null ? hsZoneSmallInk(zone!).withValues(alpha: .25) : supreme ? const Color(0xFFE2DFD6) : dark ? const Color(0xFF2A2F3B) : kHsDarkOnly ? const Color(0xFFE1E3E8) : C.n200;
 
   /// The colour an elevated surface casts. Black in the dark theme: a navy
   /// shadow is lighter than the dark page and reads as a glow, not a shadow.
   Color get shadow => dark ? const Color(0xFF000000) : C.n900;
 
-  Color get ink => supreme ? const Color(0xFF111317) : dark ? const Color(0xFFF3F5F8) : kHsDarkOnly ? const Color(0xFF14161B) : C.n900;
-  Color get ink2 => supreme ? const Color(0xFF454A55) : dark ? const Color(0xFFB4BAC7) : kHsDarkOnly ? const Color(0xFF4A4F5C) : C.n600;
+  Color get ink => zone != null ? hsZoneSmallInk(zone!) : supreme ? const Color(0xFF111317) : dark ? const Color(0xFFF3F5F8) : kHsDarkOnly ? const Color(0xFF14161B) : C.n900;
+  Color get ink2 => zone != null ? hsZoneSmallInk(zone!) : supreme ? const Color(0xFF454A55) : dark ? const Color(0xFFB4BAC7) : kHsDarkOnly ? const Color(0xFF4A4F5C) : C.n600;
 
   /// The muted caption ink. Hand-solved to clear 4.5:1 on [card2], the darkest
   /// (light theme) / lightest (dark theme) surface it can sit on — so it is
   /// legible on every surface, not just the one it was eyeballed against.
   /// The values it replaces measured 4.34:1 and 3.21:1 respectively.
-  Color get ink3 => supreme ? const Color(0xFF5C626E) : dark ? const Color(0xFF8C93A4) : kHsDarkOnly ? const Color(0xFF626878) : const Color(0xFF627188);
+  Color get ink3 => zone != null ? hsZoneSmallInk(zone!) : supreme ? const Color(0xFF5C626E) : dark ? const Color(0xFF8C93A4) : kHsDarkOnly ? const Color(0xFF626878) : const Color(0xFF627188);
 
   /// The ink that goes on top of a [fill]. White by construction — [fill]
   /// darkens the accent until white clears AA on it.
@@ -208,6 +230,7 @@ class P {
   /// solver only ever nudges toward the page ink, so clearing the second
   /// surface cannot un-clear the first.
   Color on(Color accent) {
+    if (zone != null) return hsZoneSmallInk(zone!);
     final toward = dark ? ink : C.n900;
     final flat = _solve(accent, toward, card2, dark);
     return _solve(flat, toward, Color.alphaBlend(wash(accent), card2), dark);
@@ -215,7 +238,7 @@ class P {
 
   /// [accent] rendered as a FILLED surface under [inkOnFill], darkened until
   /// white text on it clears [_aa]. Buttons, chips, CTA badges.
-  Color fill(Color accent) => _solve(accent, const Color(0xFF000000), C.white, false);
+  Color fill(Color accent) => zone != null ? kHsZoneInk : _solve(accent, const Color(0xFF000000), C.white, false);
 
   /// A tinted wash of [accent] — the InsightCard / Pill / active-tab
   /// background. Never carries text of its own colour; pair it with [on].
@@ -224,9 +247,10 @@ class P {
   /// solved against, and a caller asking for 1.6 was pushing muted ink to
   /// 2.99:1 on its own card. A wash darker than a wash is a fill.
   Color wash(Color accent, {double strength = 1}) =>
-      accent.withValues(alpha: (dark ? .18 : .11) * strength.clamp(0.0, 1.0));
+      zone != null ? _zoneTint(zone!) : accent.withValues(alpha: (dark ? .18 : .11) * strength.clamp(0.0, 1.0));
 
   List<BoxShadow> el(int level) {
+    if (zone != null) return const [];
     if (level <= 0) return const [];
     if (dark) {
       return [
@@ -385,6 +409,17 @@ class F {
       fontWeight: FontWeight.w800,
       letterSpacing: 0,
       fontFeatures: _tab);
+  // The live zone screen's big numerals (picture sizes; callers scale them
+  // down to fit rather than overflow).
+  static const nZoneHr = TextStyle(
+      fontFamily: _num, fontFamilyFallback: _fb, fontSize: 62, height: 1,
+      fontWeight: FontWeight.w800, letterSpacing: 0, fontFeatures: _tab);
+  static const nZoneHuge = TextStyle(
+      fontFamily: _num, fontFamilyFallback: _fb, fontSize: 150, height: 1,
+      fontWeight: FontWeight.w800, letterSpacing: 0, fontFeatures: _tab);
+  static const nZoneBig = TextStyle(
+      fontFamily: _num, fontFamilyFallback: _fb, fontSize: 96, height: 1,
+      fontWeight: FontWeight.w800, letterSpacing: 0, fontFeatures: _tab);
   static const n24 = TextStyle(
       fontFamily: _num,
       fontFamilyFallback: _fb,
@@ -500,6 +535,9 @@ class Motion {
   /// tick is how thirteen ungated tickers happened last time.
   static const tick = Duration(seconds: 1);
 
+  /// The live screen's colour cross-fade when the held zone changes.
+  static const zoneFade = Duration(milliseconds: 300);
+
   /// One full breath cycle for the paced-breathing ring — 5 s in, 5 s out is
   /// the pace the breathing session already uses. The PHASE is still owned by
   /// the screen (see `BreathRing.t`); this is only how long a cycle lasts, and
@@ -569,6 +607,17 @@ WidgetStateColor _picked(Color selected, Color other) => WidgetStateColor.resolv
         : states.contains(WidgetState.disabled)
             ? other.withValues(alpha: other.a * .38)
             : other);
+
+/// Puts the live screen on a heart-rate zone's colour: [P.of] reads it and
+/// every surface and ink below it follows. Only the live screen installs it.
+class ZoneSkin extends ThemeExtension<ZoneSkin> {
+  const ZoneSkin(this.zone);
+  final int zone;
+  @override
+  ZoneSkin copyWith({int? zone}) => ZoneSkin(zone ?? this.zone);
+  @override
+  ZoneSkin lerp(ZoneSkin? other, double t) => t < .5 ? this : (other ?? this);
+}
 
 /// Marks a theme as Supreme; [P.of] reads it. Carries nothing else.
 class SupremeSkin extends ThemeExtension<SupremeSkin> {

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import 'activity_changed.dart';
 import 'overlay_host.dart';
 import 'run_strain.dart';
 import 'timeline.dart';
@@ -205,9 +206,8 @@ class HsStoredGate implements HsDetectionGate {
       final sessions = reply.ok ? hsParseActivities(reply.json) : null;
       // Unlinked while it was in flight: nothing is written back.
       if (sessions == null || await tokens.read() != token) return;
-      await prefs.setString(
-        kHsKnownPref,
-        jsonEncode([
+      final was = prefs.getString(kHsKnownPref);
+      final list = jsonEncode([
           for (final s in sessions)
             if (s.from == HsFrom.run || s.from == HsFrom.gym)
               [
@@ -217,8 +217,11 @@ class HsStoredGate implements HsDetectionGate {
                 s.strain,
                 s.estimated,
               ],
-        ]),
-      );
+      ]);
+      await prefs.setString(kHsKnownPref, list);
+      // A page that read before this answer reads again. Never on the same
+      // answer: that read would ask, be told the same, and go round for ever.
+      if (list != (was ?? '[]')) hsActivityChanged.value++;
     } catch (_) {
       // Offline: the cache stands.
     }

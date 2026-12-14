@@ -29,6 +29,16 @@ import 'settings.dart';
 
 // ══════════════════ shared list furniture ══════════════════
 
+/// Health Supreme's settings pages: rows under it draw their sub-line and value
+/// in the body style, as the top page does, not the small bold one.
+class PlainRows extends InheritedWidget {
+  const PlainRows({super.key, required super.child});
+  static bool of(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<PlainRows>() != null;
+  @override
+  bool updateShouldNotify(PlainRows old) => false;
+}
+
 /// One row in a settings list. Shared by all three profile screens.
 class SetRow extends StatelessWidget {
   final IconData? icon;
@@ -69,6 +79,10 @@ class SetRow extends StatelessWidget {
   Widget build(BuildContext c) {
     final p = P.of(c);
     final accent = danger ? C.red : p.chrome(color);
+    final plain = PlainRows.of(c);
+    final valueStyle = plain
+        ? F.body.copyWith(color: p.ink2)
+        : F.cap.copyWith(color: p.ink3);
     return Pressable(
       onTap: onTap,
       semanticLabel: sub.isEmpty ? title : '$title. $sub',
@@ -93,10 +107,15 @@ class SetRow extends StatelessWidget {
                   style: F.body.copyWith(color: danger ? p.on(C.red) : p.ink)),
               if (value.isNotEmpty && bigText(c))
                 Text(value,
-                    style: F.cap.copyWith(
-                        color: p.ink3, fontWeight: FontWeight.w600)),
+                    style: plain
+                        ? valueStyle
+                        : F.cap.copyWith(
+                            color: p.ink3, fontWeight: FontWeight.w600)),
               if (sub.isNotEmpty)
-                Text(sub, style: F.over.copyWith(color: p.ink3)),
+                Text(sub,
+                    style: plain
+                        ? F.body.copyWith(color: p.ink2)
+                        : F.over.copyWith(color: p.ink3)),
             ]),
           ),
           // THE ROW RULE (see MetricRow): the title is the only flexible part,
@@ -111,7 +130,7 @@ class SetRow extends StatelessWidget {
           ],
           if (trailing == null && value.isNotEmpty && !bigText(c)) ...[
             const SizedBox(width: S.x2),
-            Text(value, style: F.cap.copyWith(color: p.ink3)),
+            Text(value, style: valueStyle),
           ],
           if (trailing == null && chevron && !danger) ...[
             const SizedBox(width: S.x2),
@@ -124,19 +143,20 @@ class SetRow extends StatelessWidget {
 }
 
 /// A titled card of [SetRow]s, hairline-separated.
-Widget settingsGroup(BuildContext c, String title, List<Widget> rows) {
+Widget settingsGroup(BuildContext c, String title, List<Widget> rows) =>
+    Section(title, settingsCard(c, rows));
+
+/// The card of [settingsGroup] without its title.
+Widget settingsCard(BuildContext c, List<Widget> rows) {
   final p = P.of(c);
-  return Section(
-    title,
-    Surface(
-      pad: const EdgeInsets.symmetric(horizontal: S.x4),
-      child: Column(children: [
-        for (var i = 0; i < rows.length; i++) ...[
-          rows[i],
-          if (i < rows.length - 1) Divider(color: p.line, height: 1),
-        ],
-      ]),
-    ),
+  return Surface(
+    pad: const EdgeInsets.symmetric(horizontal: S.x4),
+    child: Column(children: [
+      for (var i = 0; i < rows.length; i++) ...[
+        rows[i],
+        if (i < rows.length - 1) Divider(color: p.line, height: 1),
+      ],
+    ]),
   );
 }
 
@@ -245,6 +265,23 @@ Future<void> _pickLanguage(BuildContext c) async {
   );
 }
 
+/// The language row. One place in the Health Supreme look (Settings > Display);
+/// Profile's list in the upstream look.
+Widget languageRow() => Builder(builder: (c) => SetRow(
+    LucideIcons.languages, C.blue,
+    AppLocalizations.of(c)?.profileLanguage ?? 'Language',
+    sub: _languageLabel(c, c.watch<LocaleController>().code),
+    onTap: () => _pickLanguage(c)));
+
+/// The Connected apps row, shared by Profile and Settings > Your data.
+Widget connectedAppsRow(VoidCallback? onTap) => Builder(builder: (c) => SetRow(
+    LucideIcons.plug, C.purple,
+    uiText(c, 'Connected apps'),
+    sub: uiText(c, kHsCloudFeatures
+        ? 'AI coach, intervals.icu, weather, calendar, Hue'
+        : 'Weather'),
+    onTap: onTap));
+
 /// Human-readable byte size. No dependency for four lines of arithmetic.
 String formatBytes(int b) {
   if (b < 1024) return '$b B';
@@ -337,8 +374,12 @@ class ProfileHomeView extends StatelessWidget {
   final ProfileStats? stats;
   final VoidCallback? onDevices, onSettings, onExport, onEdit, onCoach, onHelp;
 
+  /// Health Supreme look: only the doors that are not in Settings. Test seam.
+  final bool simple;
+
   const ProfileHomeView(
       {super.key,
+      this.simple = kHsDarkOnly,
       this.stats,
       this.onDevices,
       this.onCoach,
@@ -365,7 +406,8 @@ class ProfileHomeView extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x4, S.x10),
               children: [
-                const SizedBox(height: S.x4),
+                if (!simple) const SizedBox(height: S.x4),
+                if (simple) ..._simpleGroups(c, l, s) else ...[
                 settingsGroup(c, l?.profileQuickAccessGroup ?? 'Quick access', [
                   // The band's battery rides the devices row: Profile is
                   // where "is my band all right?" is asked from every tab.
@@ -397,21 +439,11 @@ class ProfileHomeView extends StatelessWidget {
                   //
                   // `watch` rather than `read` so the sub-line stops saying
                   // "Not set up" the moment it is.
-                  Builder(builder: (c) => SetRow(
-                      LucideIcons.plug, C.purple,
-                      uiText(c, 'Connected apps'),
-                      sub: uiText(c, kHsCloudFeatures
-                          ? 'AI coach, intervals.icu, weather, calendar, Hue'
-                          : 'Weather'),
-                      onTap: onCoach)),
+                  connectedAppsRow(onCoach),
                   SetRow(LucideIcons.circleHelp, C.blue,
                       l?.profileHelpRow ?? 'Help',
                       onTap: onHelp),
-                  Builder(builder: (c) => SetRow(
-                      LucideIcons.languages, C.blue,
-                      AppLocalizations.of(c)?.profileLanguage ?? 'Language',
-                      sub: _languageLabel(c, c.watch<LocaleController>().code),
-                      onTap: () => _pickLanguage(c))),
+                  languageRow(),
                 ]),
                 settingsGroup(c, l?.profileYourDataGroup ?? 'Your data', [
                   SetRow(LucideIcons.database, C.green,
@@ -433,6 +465,7 @@ class ProfileHomeView extends StatelessWidget {
                           'Band, app, data, privacy and advanced',
                       onTap: onSettings),
                 ]),
+                ],
                 if (kHsCloudFeatures) settingsGroup(c, l?.profileCommunityGroup ?? 'Community', [
                   SetRow.brand(brandGlyph('assets/icons/github.svg'), C.n500,
                       l?.profileGithubTitle ?? 'GitHub',
@@ -466,5 +499,41 @@ class ProfileHomeView extends StatelessWidget {
       ),
     );
   }
+
+  /// The Health Supreme look: what Settings does not hold. Help, Connected
+  /// apps, Export and Language are in Settings; each setting has one place.
+  List<Widget> _simpleGroups(BuildContext c, AppLocalizations? l, ProfileStats? s) => [
+        // One card, no headings: "Your data" is a page in Settings now.
+        PlainRows(
+          child: settingsCard(c, [
+          Builder(builder: (c) {
+            final battery = deviceBatteryOf(c);
+            return SetRow(LucideIcons.watch, C.blue,
+                l?.profileMyDevices ?? 'My devices',
+                sub: [
+                  if (s != null)
+                    l?.profileSourcesCount(s.sources) ??
+                        '${s.sources} source${s.sources == 1 ? '' : 's'}',
+                  if (battery != null)
+                    l?.profileBandBattery(battery.$1.round()) ??
+                        'Band ${battery.$1.round()}%',
+                ].join(' · '),
+                onTap: onDevices);
+          }),
+          SetRow(LucideIcons.userPen, C.purple,
+              l?.profileEditProfile ?? 'Edit profile',
+              sub: l?.profileEditProfileSub ?? 'Sex, age, height, weight',
+              onTap: onEdit),
+          SetRow(LucideIcons.database, C.green,
+              l?.profileStorage ?? 'Storage',
+              value: s?.storageBytes == null ? '' : formatBytes(s!.storageBytes!),
+              chevron: false),
+          SetRow(LucideIcons.settings, C.n500,
+              l?.profileSettingsRow ?? 'Settings',
+              sub: 'Alarm, display, your data, help and advanced',
+              onTap: onSettings),
+          ]),
+        ),
+      ];
 
 }

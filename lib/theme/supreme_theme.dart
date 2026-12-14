@@ -9,6 +9,17 @@ abstract final class SupremeColors {
   static const Color health = Color(0xFF7C5CE6);
   static const Color healthSoft = Color(0xFFEFEAFF);
   static const Color glintLime = Color(0xFFC6F442);
+
+  /// One colour per measure (white text clears 4.6:1 on each). Used by the
+  /// trend page and list; the other screens keep their old colours until they
+  /// are restyled.
+  static const Color progress = Color(0xFF6D3FE0);
+  static const Color recovery = Color(0xFF7C5CE6);
+  static const Color sleep = Color(0xFF2E6BE6);
+  static const Color hrv = Color(0xFF007E93);
+  static const Color restingHr = Color(0xFFC2336E);
+  static const Color activity = Color(0xFF1B7A44);
+  static const Color breathing = Color(0xFF4A4F5C);
 }
 
 abstract final class SupremeShapes {

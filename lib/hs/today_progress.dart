@@ -3,24 +3,30 @@
 // below does).
 library;
 
+import 'dart:math' as math;
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:supreme_visuals/supreme_visuals.dart';
 
+import '../data/day_label.dart' show calendarDaysBetween;
 import '../data/local_repository.dart';
 import '../theme/hs_visual_look.dart';
 import '../theme/supreme_theme.dart';
 import '../ui2/sleep_ring_model.dart' show SleepStageMin;
 import '../ui2/screens/home_screen.dart' show denseDays, repoOf, valuesOf;
+import 'trend_measure.dart' show hsSpanOf;
 import '../ui2/revision.dart';
 import '../ui2/screens/metric_detail.dart' show MetricData;
 import '../ui2/theme.dart';
 import '../ui2/trend.dart' show usualRangeFor;
 import 'progress_inputs.dart';
+import 'caps_text.dart';
 import 'progress_view.dart';
+import 'simple_parts.dart';
 import 'today_usual.dart';
 import 'today_usual_view.dart'
-    show HsHomeToday, hsUsualViewOf, kUsualBandMinDays;
+    show HsHomeToday, HsStrainWeek, hsUsualViewOf, kUsualBandMinDays;
 import 'trend_chart.dart' show hsMonoLabel;
 
 class HsTodayProgress extends StatefulWidget {
@@ -62,79 +68,84 @@ class _HsTodayProgressState extends State<HsTodayProgress>
     final v = widget.view;
     final score = v.progress.score;
     final d = v.delta;
-    final look = HsVisualLook.hero(context);
-    return Container(
-      padding: const EdgeInsets.all(SupremeShapes.heroPad),
-      decoration: BoxDecoration(
-        color: p.dark ? p.card : SupremeColors.healthSoft,
-        borderRadius: BorderRadius.circular(SupremeShapes.rLg),
-        border: Border.all(color: SupremeColors.health.withValues(alpha: 0.18)),
-      ),
+    const white = Colors.white;
+    final look = HsVisualLook.hero(context).copyWith(
+      ink: white,
+      inkMuted: white,
+      rail: white.withValues(alpha: 0.28),
+      surface: SupremeColors.progress,
+      accent: white,
+      ghost: white.withValues(alpha: 0.55),
+      neutralSoft: white.withValues(alpha: 0.25),
+      label: hsMonoLabel(white),
+    );
+    return HsHeroCard(
+      color: SupremeColors.progress,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: Text('PROGRESS', style: hsMonoLabel(p.ink2))),
-              Text(_dateLine(v.today), style: hsMonoLabel(p.ink2)),
-            ],
-          ),
+          Text('PROGRESS', style: hsMonoLabel(white)),
           const SizedBox(height: S.x2),
-          Row(
+          // The chip sits right of the number when it fits, under it when not.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: S.x3,
+            runSpacing: S.x2,
             children: [
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Semantics(
-                    label: score == null
-                        ? 'Progress, no number yet'
-                        : 'Progress $score out of 100',
-                    child: ExcludeSemantics(
-                      child: AnimatedBuilder(
-                        animation: _c,
-                        builder: (c, _) => Text(
-                          score == null
-                              ? '—'
-                              : '${(score * Curves.easeOutCubic.transform(_c.value)).round()}',
-                          style: F.n48.copyWith(
-                            fontSize: 104,
-                            height: .92,
-                            fontWeight: FontWeight.w800,
-                            color: p.ink,
-                          ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  label: score == null
+                      ? 'Progress, no number yet'
+                      : 'Progress $score out of 100',
+                  child: ExcludeSemantics(
+                    child: AnimatedBuilder(
+                      animation: _c,
+                      builder: (c, _) => Text(
+                        score == null
+                            ? '—'
+                            : '${(score * Curves.easeOutCubic.transform(_c.value)).round()}',
+                        style: F.n48.copyWith(
+                          fontSize: 104,
+                          height: .92,
+                          fontWeight: FontWeight.w800,
+                          color: white,
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
+              if (d != null && d != 0)
+                Semantics(
+                  label:
+                      'Progress ${d > 0 ? 'up' : 'down'} ${d.abs()} on a week ago',
+                  child: ExcludeSemantics(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: S.x3,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: SupremeColors.glintLime,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: CapsText(
+                        '${d > 0 ? '+$d' : '−${d.abs()}'} vs last week',
+                        style: F.cap.copyWith(
+                          color: SupremeColors.ink900,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
-          if (d != null && d != 0) ...[
-            const SizedBox(height: S.x2),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: DeltaChip(
-                text: '${d > 0 ? '+$d' : '−${d.abs()}'} vs last week',
-                tone: d > 0 ? DeltaTone.better : DeltaTone.worse,
-                look: look,
-                semanticLabel:
-                    'Progress ${d > 0 ? 'up' : 'down'} ${d.abs()} on a week ago',
-              ),
-            ),
-          ],
           const SizedBox(height: S.x3),
-          Text(
-            v.line,
-            style: F.cap.copyWith(
-              fontSize: 16,
-              height: 1.35,
-              fontWeight: FontWeight.w600,
-              color: p.ink,
-            ),
-          ),
+          CapsText(v.line, style: F.title.copyWith(color: white)),
           if (score != null) ...[
             const SizedBox(height: S.x3),
             UsualBandRange(
@@ -158,7 +169,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                 child: ExcludeSemantics(
                   child: Text(
                     'Usual ${v.usualLo!.round()}–${v.usualHi!.round()}',
-                    style: F.cap.copyWith(color: p.ink2),
+                    style: F.cap.copyWith(color: white),
                   ),
                 ),
               ),
@@ -178,7 +189,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                     Expanded(
                       child: Text(
                         'Load and Health',
-                        style: F.cap.copyWith(color: p.ink2),
+                        style: F.cap.copyWith(color: white),
                       ),
                     ),
                     SizedBox(
@@ -195,7 +206,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                     const SizedBox(width: S.x2),
                     Icon(
                       _open ? Icons.expand_less : Icons.expand_more,
-                      color: p.ink2,
+                      color: white,
                     ),
                   ],
                 ),
@@ -221,54 +232,50 @@ class _HsTodayProgressState extends State<HsTodayProgress>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: hsMonoLabel(p.ink2)),
+              Text(label, style: hsMonoLabel(Colors.white)),
               Text(
                 score == null ? '—' : '${score.round()}',
-                style: F.n34.copyWith(fontSize: 30, color: p.ink),
+                style: F.n34.copyWith(fontSize: 30, color: Colors.white),
               ),
             ],
           ),
         ),
         Expanded(
-          child: Text(sub, style: F.cap.copyWith(color: p.ink2)),
+          child: Text(sub, style: F.cap.copyWith(color: Colors.white)),
         ),
       ],
     ),
   );
-
-  String _dateLine(DateTime d) {
-    const wd = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-    const mo = [
-      'JAN',
-      'FEB',
-      'MAR',
-      'APR',
-      'MAY',
-      'JUN',
-      'JUL',
-      'AUG',
-      'SEP',
-      'OCT',
-      'NOV',
-      'DEC',
-    ];
-    return '${wd[d.weekday - 1]} ${d.day} ${mo[d.month - 1]}';
-  }
 }
 
 /// The stored series behind Progress; null without a repository.
-Future<HsProgressSeries?> hsReadProgressSeries(BuildContext context) async {
+Future<HsProgressSeries?> hsReadProgressSeries(
+  BuildContext context, {
+  int? days = kHsScoreDays,
+}) async {
   final repo = repoOf(context);
-  return repo == null ? null : hsProgressSeriesOf(repo);
+  return repo == null ? null : hsProgressSeriesOf(repo, days: days);
 }
 
+/// The score sent to the server reads this many days, and so does Progress.
+/// Today's tiles read the whole history ([days] null), like the trend page.
+const int kHsScoreDays = 40;
+
 /// The same read without a screen, for the score sent to the server.
-Future<HsProgressSeries> hsProgressSeriesOf(LocalRepository repo) async {
+/// [days] is 40 for the score sent to the server; null reads every stored day
+/// (at least 40), the way the trend page does, so a past day or a long gap says
+/// what the trend page says.
+Future<HsProgressSeries> hsProgressSeriesOf(
+  LocalRepository repo, {
+  int? days = kHsScoreDays,
+}) async {
   final failed = <String>{};
   Future<(List<double?>, MetricData?)> one(String key) async {
     try {
       final d = await MetricData.load(repo, key);
-      return (denseDays(d.series, 40), d);
+      final span = hsSpanOf(d.series);
+      final n = days ?? (span > kHsScoreDays ? span : kHsScoreDays);
+      return (denseDays(d.series, n), d);
     } catch (_) {
       failed.add(key);
       return (const <double?>[], null);
@@ -308,17 +315,24 @@ class HsTodayProgressHost extends StatefulWidget {
     this.loader,
     this.stages,
     this.onOpen,
-    this.onOpenStrain,
+    this.onWeek,
     this.today,
     this.home,
     this.onFallback,
+    this.back = 0,
   });
+
+  /// Whole days before today this screen is showing: the tiles and the week
+  /// are that day's, and there is no Progress hero (none is stored for it).
+  final int back;
 
   /// Today's recovery and sleep as Home's loader has them.
   final HsHomeToday? home;
 
   /// Told when the usual grid cannot stand in for the old rings and the
-  /// resting-HR tile: the read finished with nothing (null, failed, empty).
+  /// resting-HR tile: the read finished with nothing (null, thrown, or no
+  /// reading ever). Measures that failed one by one keep their tiles, which say
+  /// so.
   /// False while the read is still going, so a slow read does not flash them.
   final ValueChanged<bool>? onFallback;
 
@@ -330,7 +344,10 @@ class HsTodayProgressHost extends StatefulWidget {
 
   /// What a tile of the usual grid opens (Today passes its detail screens).
   final HsUsualOpen? onOpen;
-  final VoidCallback? onOpenStrain;
+
+  /// Told the week's strain when it changes (null while there is none), for
+  /// the "Strain, last 7 days" door's line under the tiles.
+  final ValueChanged<HsStrainWeek?>? onWeek;
 
   /// For tests and goldens.
   final HsProgressSeries? series;
@@ -354,6 +371,8 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
   /// Null until the first build, so the first computed answer is always told
   /// (a Today that comes back from a past day starts with a stale Home).
   bool? _needFallback;
+  String? _toldWeek;
+  bool _toldAny = false;
 
   @override
   void initState() {
@@ -365,6 +384,14 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
     if (_s == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _load());
     }
+  }
+
+  @override
+  void didUpdateWidget(HsTodayProgressHost old) {
+    super.didUpdateWidget(old);
+    // A new day answers afresh, even with the same words: the screen cleared
+    // the old day's week when it switched.
+    if (old.back != widget.back) _toldAny = false;
   }
 
   @override
@@ -389,7 +416,9 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
     final at = _askedAt;
     HsProgressSeries? s;
     try {
-      s = await (widget.loader ?? () => hsReadProgressSeries(context))();
+      s =
+          await (widget.loader ??
+              () => hsReadProgressSeries(context, days: null))();
     } catch (_) {
       s = null;
     }
@@ -399,7 +428,8 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
       // A read that came back empty keeps what was shown: it is the last
       // good read, and the grid said so when it was drawn.
       if (s != null) {
-        _s = s;
+        final passed = _s == null ? 0 : calendarDaysBetween(_readAt, at);
+        _s = s.keepingFailed(_s, daysPassed: passed < 0 ? 0 : passed);
         _readAt = at;
       }
     });
@@ -409,8 +439,20 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
 
   @override
   Widget build(BuildContext context) {
-    final s = _s;
-    final today = widget.today ?? _readAt;
+    // The tiles read the whole history up to the day shown, as the trend page
+    // does; only Progress (and the score) read its newest 40 days.
+    // [widget.back] counts from today, the lists end on the day of the read:
+    // past midnight those differ until a new read lands.
+    final late = widget.series != null || widget.today != null
+        ? 0
+        : math.max(0, calendarDaysBetween(_readAt, clock.now()));
+    final s = _s?.padded(late).endingBack(widget.back);
+    final dayNow =
+        widget.today ??
+        DateTime(_readAt.year, _readAt.month, _readAt.day + late);
+    final today = widget.back == 0
+        ? dayNow
+        : DateTime(dayNow.year, dayNow.month, dayNow.day - widget.back);
     final need =
         _done &&
         (s == null || hsUsualViewOf(s, today, home: widget.home).isEmpty);
@@ -418,6 +460,19 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
       _needFallback = need;
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => mounted ? widget.onFallback?.call(need) : null,
+      );
+    }
+    final week = s == null
+        ? null
+        : hsUsualViewOf(s, today, home: widget.home).week;
+    final told = week == null
+        ? null
+        : '${week.weekText}|${week.usualText}|${week.building}';
+    if (!_toldAny || told != _toldWeek) {
+      _toldAny = true;
+      _toldWeek = told;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => mounted ? widget.onWeek?.call(week) : null,
       );
     }
     if (s == null) return const SizedBox.shrink();
@@ -430,19 +485,19 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: S.x3),
-          child: HsTodayProgress(
-            view: hsProgressViewOf(s, widget.today ?? _readAt),
+        if (widget.back == 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: S.x3),
+            child: HsTodayProgress(
+              view: hsProgressViewOf(s.lastDays(kHsScoreDays), today),
+            ),
           ),
-        ),
         HsTodayUsualGrid(
           series: s,
           today: today,
           home: widget.home,
           stages: widget.stages,
           onOpen: widget.onOpen,
-          onOpenStrain: widget.onOpenStrain,
         ),
       ],
     );

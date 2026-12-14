@@ -97,9 +97,10 @@ void main() {
         ),
       ));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text(l.workoutTabHistory));
+      // The totals are on All sessions, one tap from the Activity page.
+      await t.ensureVisible(find.byKey(const ValueKey('hs-act-door-sessions')));
       await t.pumpAndSettle();
-      await t.tap(find.text(l.workoutTabHistory));
+      await t.tap(find.byKey(const ValueKey('hs-act-door-sessions')));
       await t.pumpAndSettle();
       final label = find.text('Week load');
       await Scrollable.ensureVisible(t.element(label), alignment: 0.5);

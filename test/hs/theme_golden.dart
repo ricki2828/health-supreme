@@ -128,7 +128,7 @@ void main() {
           await t.pump(const Duration(milliseconds: 200));
         }
         if (screen.key == 'theme_today_lower') {
-          await t.scrollUntilVisible(find.text('Daybook'), 300,
+          await t.scrollUntilVisible(find.text('Your day, hour by hour'), 300,
               scrollable: find.byType(Scrollable).first);
           await t.pump(const Duration(milliseconds: 300));
         }

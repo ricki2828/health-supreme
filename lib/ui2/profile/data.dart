@@ -29,6 +29,7 @@ import '../../compute/derivation_engine.dart' show CompactStep;
 import '../../data/db.dart';
 import '../../data/export_retention.dart';
 import '../../data/substrate_archive.dart' show SubstrateArchivePolicy;
+import '../../hs_flags.dart';
 import '../../import/backup_crypto.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
@@ -465,7 +466,11 @@ class _DataScreenState extends State<DataScreen> {
         child: Column(children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: S.x4),
-            child: NavBar(l?.dataNavTitle ?? 'Your data'),
+            child: NavBar(kHsDarkOnly
+                // "Your data" is the Settings page this one opens from.
+                ? l?.settingsExportBackupImportRowTitle ??
+                    'Export, backup, import'
+                : l?.dataNavTitle ?? 'Your data'),
           ),
           Expanded(
             child: ListView(

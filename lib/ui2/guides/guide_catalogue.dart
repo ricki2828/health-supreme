@@ -4,6 +4,7 @@
 // The contract is in the doc comments and pinned by
 // test/ui2/guide_catalogue_test.dart.
 
+import '../../hs_flags.dart' show kHsDarkOnly;
 import '../../sync/paired_device.dart' show PairedDevice;
 import 'guide.dart';
 import 'guide_add_nap.dart';
@@ -45,6 +46,29 @@ List<GuideEntry> get kGuideCatalogue => [
       GuideEntry(GuideTopic.activity, startStopWorkoutGuide),
       GuideEntry(GuideTopic.activity, logPastWorkoutGuide),
     ];
+
+/// Health Supreme: guides whose steps lead through the Activity sub-tabs (the
+/// START A SESSION card, the History tab), which that build no longer has. They
+/// stay out of the Help list there until the guides are rewritten for the one
+/// Activity page. The upstream build lists all eight. The heart-rate zones
+/// guide starts at the Strain ring, which that build's Today no longer has.
+const Set<String> kHsHiddenGuideIds = {
+  'heart-rate-zones',
+  'delete-workout',
+  'start-workout',
+  'log-past-workout',
+};
+
+/// [all] without [kHsHiddenGuideIds] when [hsBuild] (the shipped build); the
+/// whole list otherwise.
+List<GuideEntry> hsGuideEntries(List<GuideEntry> all,
+        {bool hsBuild = kHsDarkOnly}) =>
+    hsBuild
+        ? [
+            for (final e in all)
+              if (!kHsHiddenGuideIds.contains(e.guide.id)) e,
+          ]
+        : all;
 
 /// The groups to show for [band]: topics in [GuideTopic] order, empty topics
 /// left out, entries in [entries] order.

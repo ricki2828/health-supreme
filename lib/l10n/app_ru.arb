@@ -9604,5 +9604,54 @@
       }
     }
   },
-  "hsCouldNotOpenRunSupreme": "Не удалось открыть Run Supreme."
+  "hsCouldNotOpenRunSupreme": "Не удалось открыть Run Supreme.",
+  "hsOpensGymSupreme": "{name}, открывает Gym Supreme",
+  "@hsOpensGymSupreme": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hsCouldNotOpenGymSupreme": "Не удалось открыть Gym Supreme.",
+  "activityLiveHeartRateLabel": "Пульс",
+  "@activityLiveHeartRateLabel": {
+    "description": "Live zone screen: label above the heart-rate number."
+  },
+  "activityLiveStopButton": "Стоп",
+  "@activityLiveStopButton": {
+    "description": "Live zone screen: visible label of the stop (finish session) button."
+  },
+  "activityLiveTotalLabel": "Всего",
+  "@activityLiveTotalLabel": {
+    "description": "Live zone screen: label above the whole-session time."
+  },
+  "activityLiveRoundOfLabel": "РАУНД {n} ИЗ {m}",
+  "@activityLiveRoundOfLabel": {
+    "description": "Live interval zone screen: title, round N of M.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "activityLiveZoneNamed": "Зона {z} · {name}",
+  "@activityLiveZoneNamed": {
+    "description": "Live zone screen: zone number and its name, e.g. Zone 4 · Threshold.",
+    "placeholders": {
+      "z": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityLiveThenLabel": "Затем",
+  "@activityLiveThenLabel": {
+    "description": "Live interval zone screen: word before the next phase, e.g. THEN REST."
+  }
 }

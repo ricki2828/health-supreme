@@ -21,6 +21,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 import '../../hs/import_guard.dart';
+import '../../hs_flags.dart';
 import '../../import/backup_crypto.dart';
 import '../../import/import_container.dart';
 import '../../import/journal_csv_import.dart';
@@ -412,7 +413,10 @@ Future<ImportOutcome> runImport(
         continue;
       }
       if (askPassphrase == null) {
-        cryptoError = l?.welcomeEncryptedBackupUseSettings ??
+        cryptoError = kHsDarkOnly
+            ? 'That file is an encrypted backup. Open it from $kHsDataPlace, '
+                'where the passphrase can be asked for.'
+            : l?.welcomeEncryptedBackupUseSettings ??
             'That file is an encrypted backup. Open it from '
                 'Settings → Your data, where the passphrase can be asked for.';
         continue;
@@ -1028,7 +1032,11 @@ class ImportReport extends StatelessWidget {
         StatusCard(
           l?.welcomeSummariesDidNotTitle ??
               'The days landed, the summaries did not',
-          l?.welcomeSummariesDidNotBody('${o.rollupError}') ??
+          kHsDarkOnly
+              ? 'Every imported row is saved, but updating your trends failed '
+                  '(${o.rollupError}). To fix it, open $kHsDataPlace and tap '
+                  'Re-analyze everything.'
+              : l?.welcomeSummariesDidNotBody('${o.rollupError}') ??
               'Every imported row is saved, but updating your trends failed (${o.rollupError}). To fix it, open Your data and tap Re-analyze everything.',
           icon: LucideIcons.triangleAlert,
         ),

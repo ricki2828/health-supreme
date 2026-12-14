@@ -9,3 +9,7 @@ const bool kHsCloudFeatures = bool.fromEnvironment('HS_CLOUD_FEATURES');
 // the cloud flag only because that is the one switch the suite already sets:
 // it is not a claim that theme and cloud features are related.
 const bool kHsDarkOnly = !kHsCloudFeatures;
+
+/// Where export, backup, import and Re-analyze are in Health Supreme, for texts
+/// that send people there.
+const kHsDataPlace = 'Settings, Your data, Export, backup, import';

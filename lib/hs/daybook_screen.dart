@@ -8,7 +8,15 @@ import 'timeline.dart';
 import 'today_section.dart';
 
 class HsDaybookScreen extends StatefulWidget {
-  const HsDaybookScreen({super.key, this.book, this.now = DateTime.now});
+  const HsDaybookScreen({
+    super.key,
+    this.book,
+    this.now = DateTime.now,
+    this.day,
+  });
+
+  /// The day to write about (`yyyy-MM-dd`); today when null.
+  final String? day;
 
   /// Replaced in tests.
   final HsDaybook? book;
@@ -27,7 +35,7 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
   bool _moving = false;
   final _text = TextEditingController();
   HsDaybook? _book;
-  late String _day = hsDay(widget.now());
+  late String _day = widget.day ?? hsDay(widget.now());
   String? _status;
 
   @override
