@@ -84,16 +84,16 @@ class HsMoodCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: S.x1),
-          Row(
+          // Side by side while they fit; under each other at large text.
+          Wrap(
+            spacing: S.x5,
             children: [
-              if (failed && onRetry != null) ...[
+              if (failed && onRetry != null)
                 _link(
                   const Key('hs-log-mood-retry'),
                   l?.homeTryAgain ?? 'Try again',
                   onRetry!,
                 ),
-                const SizedBox(width: S.x5),
-              ],
               _link(
                 const Key('hs-log-note'),
                 'Add a note ›',
