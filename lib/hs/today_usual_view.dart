@@ -12,6 +12,7 @@ import 'package:supreme_visuals/supreme_visuals.dart' show DeltaTone, signed;
 import '../ui2/trend.dart' show Side, UsualRange;
 import 'progress_inputs.dart';
 import 'progress_score.dart' show kProgressLoadMinDays;
+import 'today_week.dart';
 
 enum HsUsualKey { recovery, sleep, hrv, rhr }
 
@@ -63,6 +64,7 @@ class HsUsualTile {
     required this.usualText,
     required this.semantic,
     this.provisional = false,
+    this.week,
   });
   final HsUsualKey key;
   final String kicker;
@@ -93,6 +95,9 @@ class HsUsualTile {
   /// Today's night is still arriving (the number can move): drawn quiet, no
   /// delta.
   final bool provisional;
+
+  /// The week against your usual, from the trend rule: what the tile writes.
+  final HsTileWeek? week;
 }
 
 /// Today's recovery, sleep, resting HR and strain as Home's own loader gives them. The loader
@@ -190,6 +195,7 @@ HsUsualView hsUsualViewOf(
     String? bandUnit,
     String name = '',
     required String failedKey,
+    required String trendKey,
     ({double? v, bool provisional})? given,
   }) {
     final own = hsOwnUsual(series);
@@ -264,6 +270,7 @@ HsUsualView hsUsualViewOf(
       usualText: usualText,
       semantic: semantic,
       provisional: provisional,
+      week: series.isEmpty ? null : hsTileWeekOf(trendKey, series),
     );
   }
 
@@ -279,6 +286,7 @@ HsUsualView hsUsualViewOf(
       ceil: 100,
       name: 'recovery',
       failedKey: 'readiness',
+      trendKey: 'readiness',
       given: home == null
           ? null
           : (v: home.recovery, provisional: home.recoveryProvisional),
@@ -295,6 +303,7 @@ HsUsualView hsUsualViewOf(
       floor: 0,
       name: 'sleep',
       failedKey: 'sleep',
+      trendKey: 'sleep',
       given: home == null
           ? null
           : (v: home.sleepMin, provisional: home.sleepProvisional),
@@ -311,6 +320,7 @@ HsUsualView hsUsualViewOf(
       bandFmt: _int,
       name: 'overnight HRV',
       failedKey: 'hrv',
+      trendKey: 'hrv',
     ),
     tile(
       HsUsualKey.rhr,
@@ -325,6 +335,7 @@ HsUsualView hsUsualViewOf(
       bandFmt: _int,
       name: 'resting heart rate',
       failedKey: 'resting_hr',
+      trendKey: 'resting_hr',
       given: home == null ? null : (v: home.rhr, provisional: false),
     ),
   ];

@@ -307,13 +307,7 @@ void main() {
         ),
       ),
     );
-    for (final k in [
-      'RECOVERY',
-      'SLEEP',
-      'HRV',
-      'RESTING HR',
-      '7-DAY STRAIN',
-    ]) {
+    for (final k in ['RECOVERY', 'SLEEP', 'HRV', 'RESTING HR']) {
       expect(find.text(k), findsOneWidget);
     }
     expect(
@@ -321,7 +315,6 @@ void main() {
       findsOneWidget,
     );
     expect(find.bySemanticsLabel(RegExp('stages approximate')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^7-day strain')), findsOneWidget);
     sem.dispose();
   });
 
@@ -331,22 +324,18 @@ void main() {
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
     final opened = <HsUsualKey>[];
-    var strain = 0;
     await t.pumpWidget(
       host(
         HsTodayUsualGrid(
           series: goodMorning(),
           today: today,
           onOpen: opened.add,
-          onOpenStrain: () => strain++,
         ),
       ),
     );
     await t.pump();
     t.semantics.tap(find.semantics.byLabel(RegExp('^resting heart rate')));
-    t.semantics.tap(find.semantics.byLabel(RegExp('^7-day strain')));
     expect(opened, [HsUsualKey.rhr]);
-    expect(strain, 1);
     sem.dispose();
   });
 
@@ -355,22 +344,18 @@ void main() {
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
     final opened = <HsUsualKey>[];
-    var strain = 0;
     await t.pumpWidget(
       host(
         HsTodayUsualGrid(
           series: goodMorning(),
           today: today,
           onOpen: opened.add,
-          onOpenStrain: () => strain++,
         ),
       ),
     );
     await t.tap(find.text('RESTING HR'));
     await t.tap(find.text('RECOVERY'));
-    await t.tap(find.text('7-DAY STRAIN'));
     expect(opened, [HsUsualKey.rhr, HsUsualKey.recovery]);
-    expect(strain, 1);
   });
 
   testWidgets('reduce motion: final figures at once, nothing ticking', (

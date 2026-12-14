@@ -60,7 +60,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 100));
     expect(find.text('—'), findsOneWidget);
     expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsNothing);
-    expect(find.textContaining('1 of 3 parts so far.'), findsOneWidget);
+    expect(find.textContaining('1 OF 3 PARTS SO FAR.'), findsOneWidget);
   });
 
   testWidgets(
@@ -98,7 +98,7 @@ void main() {
       ),
     );
     expect(
-      find.text('Recovery is good. Load is on track, 100% of your usual week.'),
+      find.text('RECOVERY IS GOOD. LOAD IS ON TRACK, 100% OF YOUR USUAL WEEK.'),
       findsOneWidget,
     );
     expect(find.textContaining('WHAT MAKES'), findsNothing);

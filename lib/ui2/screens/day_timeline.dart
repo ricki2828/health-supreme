@@ -24,6 +24,10 @@ import '../../l10n/display_text.dart';
 // says what it is.
 
 import 'dart:convert' show jsonDecode;
+import '../../hs/daybook_screen.dart' show HsDaybookScreen;
+import '../../hs/simple_parts.dart';
+import '../../hs/sleep_model.dart' show HsSleepModel;
+import '../../hs_flags.dart';
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -1018,6 +1022,25 @@ class _DayTimelineScreenState extends State<DayTimelineScreen> {
           const SizedBox(height: S.x2),
         ],
         ...timelineBody(c, d, fineDetail: _device == null),
+        // Health Supreme: the Daybook opens from here (it left Today's list).
+        if (kHsDarkOnly)
+          ValueListenableBuilder(
+            valueListenable: HsSleepModel.instance,
+            builder: (c, sleep, _) => sleep == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: S.x3),
+                    child: HsDoorList(doors: [
+                      HsDoor(
+                        key: const ValueKey('hs-door-daybook'),
+                        title: 'Daybook',
+                        sub: 'Write down the day',
+                        onTap: () => Navigator.of(c).push(MaterialPageRoute<void>(
+                            builder: (_) => const HsDaybookScreen())),
+                      ),
+                    ]),
+                  ),
+          ),
       ],
     ]);
   }

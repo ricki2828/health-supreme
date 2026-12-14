@@ -17,7 +17,9 @@ import '../ui2/screens/metric_detail.dart' show MetricData;
 import '../ui2/theme.dart';
 import '../ui2/trend.dart' show usualRangeFor;
 import 'progress_inputs.dart';
+import 'caps_text.dart';
 import 'progress_view.dart';
+import 'simple_parts.dart';
 import 'today_usual.dart';
 import 'today_usual_view.dart'
     show HsHomeToday, hsUsualViewOf, kUsualBandMinDays;
@@ -62,22 +64,27 @@ class _HsTodayProgressState extends State<HsTodayProgress>
     final v = widget.view;
     final score = v.progress.score;
     final d = v.delta;
-    final look = HsVisualLook.hero(context);
-    return Container(
-      padding: const EdgeInsets.all(SupremeShapes.heroPad),
-      decoration: BoxDecoration(
-        color: p.dark ? p.card : SupremeColors.healthSoft,
-        borderRadius: BorderRadius.circular(SupremeShapes.rLg),
-        border: Border.all(color: SupremeColors.health.withValues(alpha: 0.18)),
-      ),
+    const white = Colors.white;
+    final look = HsVisualLook.hero(context).copyWith(
+      ink: white,
+      inkMuted: white,
+      rail: white.withValues(alpha: 0.28),
+      surface: SupremeColors.progress,
+      accent: white,
+      ghost: white.withValues(alpha: 0.55),
+      neutralSoft: white.withValues(alpha: 0.25),
+      label: hsMonoLabel(white),
+    );
+    return HsHeroCard(
+      color: SupremeColors.progress,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: Text('PROGRESS', style: hsMonoLabel(p.ink2))),
-              Text(_dateLine(v.today), style: hsMonoLabel(p.ink2)),
+              Expanded(child: Text('PROGRESS', style: hsMonoLabel(white))),
+              Text(_dateLine(v.today), style: hsMonoLabel(white)),
             ],
           ),
           const SizedBox(height: S.x2),
@@ -102,7 +109,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                             fontSize: 104,
                             height: .92,
                             fontWeight: FontWeight.w800,
-                            color: p.ink,
+                            color: white,
                           ),
                         ),
                       ),
@@ -116,25 +123,33 @@ class _HsTodayProgressState extends State<HsTodayProgress>
             const SizedBox(height: S.x2),
             Align(
               alignment: Alignment.centerLeft,
-              child: DeltaChip(
-                text: '${d > 0 ? '+$d' : '−${d.abs()}'} vs last week',
-                tone: d > 0 ? DeltaTone.better : DeltaTone.worse,
-                look: look,
-                semanticLabel:
+              child: Semantics(
+                label:
                     'Progress ${d > 0 ? 'up' : 'down'} ${d.abs()} on a week ago',
+                child: ExcludeSemantics(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: S.x3,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: SupremeColors.glintLime,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: CapsText(
+                      '${d > 0 ? '+$d' : '−${d.abs()}'} vs last week',
+                      style: F.cap.copyWith(
+                        color: SupremeColors.ink900,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
           const SizedBox(height: S.x3),
-          Text(
-            v.line,
-            style: F.cap.copyWith(
-              fontSize: 16,
-              height: 1.35,
-              fontWeight: FontWeight.w600,
-              color: p.ink,
-            ),
-          ),
+          CapsText(v.line, style: F.title.copyWith(color: white)),
           if (score != null) ...[
             const SizedBox(height: S.x3),
             UsualBandRange(
@@ -158,7 +173,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                 child: ExcludeSemantics(
                   child: Text(
                     'Usual ${v.usualLo!.round()}–${v.usualHi!.round()}',
-                    style: F.cap.copyWith(color: p.ink2),
+                    style: F.cap.copyWith(color: white),
                   ),
                 ),
               ),
@@ -178,7 +193,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                     Expanded(
                       child: Text(
                         'Load and Health',
-                        style: F.cap.copyWith(color: p.ink2),
+                        style: F.cap.copyWith(color: white),
                       ),
                     ),
                     SizedBox(
@@ -195,7 +210,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                     const SizedBox(width: S.x2),
                     Icon(
                       _open ? Icons.expand_less : Icons.expand_more,
-                      color: p.ink2,
+                      color: white,
                     ),
                   ],
                 ),
@@ -221,16 +236,16 @@ class _HsTodayProgressState extends State<HsTodayProgress>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: hsMonoLabel(p.ink2)),
+              Text(label, style: hsMonoLabel(Colors.white)),
               Text(
                 score == null ? '—' : '${score.round()}',
-                style: F.n34.copyWith(fontSize: 30, color: p.ink),
+                style: F.n34.copyWith(fontSize: 30, color: Colors.white),
               ),
             ],
           ),
         ),
         Expanded(
-          child: Text(sub, style: F.cap.copyWith(color: p.ink2)),
+          child: Text(sub, style: F.cap.copyWith(color: Colors.white)),
         ),
       ],
     ),
@@ -308,7 +323,7 @@ class HsTodayProgressHost extends StatefulWidget {
     this.loader,
     this.stages,
     this.onOpen,
-    this.onOpenStrain,
+    this.onWeek,
     this.today,
     this.home,
     this.onFallback,
@@ -330,7 +345,10 @@ class HsTodayProgressHost extends StatefulWidget {
 
   /// What a tile of the usual grid opens (Today passes its detail screens).
   final HsUsualOpen? onOpen;
-  final VoidCallback? onOpenStrain;
+
+  /// Told the week's strain when it changes (null while there is none), for
+  /// the "Strain, last 7 days" door's line under the tiles.
+  final ValueChanged<HsStrainWeek?>? onWeek;
 
   /// For tests and goldens.
   final HsProgressSeries? series;
@@ -354,6 +372,7 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
   /// Null until the first build, so the first computed answer is always told
   /// (a Today that comes back from a past day starts with a stale Home).
   bool? _needFallback;
+  String? _toldWeek;
 
   @override
   void initState() {
@@ -420,6 +439,18 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
         (_) => mounted ? widget.onFallback?.call(need) : null,
       );
     }
+    final week = s == null
+        ? null
+        : hsUsualViewOf(s, today, home: widget.home).week;
+    final told = week == null
+        ? null
+        : '${week.weekText}|${week.usualText}|${week.building}';
+    if (told != _toldWeek) {
+      _toldWeek = told;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => mounted ? widget.onWeek?.call(week) : null,
+      );
+    }
     if (s == null) return const SizedBox.shrink();
     // The slots are dated from the read, so a new day needs a new read.
     final now = clock.now();
@@ -442,7 +473,6 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
           home: widget.home,
           stages: widget.stages,
           onOpen: widget.onOpen,
-          onOpenStrain: widget.onOpenStrain,
         ),
       ],
     );

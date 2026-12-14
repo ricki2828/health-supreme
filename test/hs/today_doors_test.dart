@@ -8,7 +8,7 @@ import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/state/clock_format.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
-import 'package:openstrap_edge/ui2/screens/day_timeline.dart';
+import 'package:openstrap_edge/ui2/activity/day_strain.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:provider/provider.dart';
@@ -106,14 +106,16 @@ void main() {
     expect(find.textContaining('goal 8,000'), findsOneWidget);
   });
 
-  testWidgets('the strain target has its own door when there is one', (
-    t,
-  ) async {
-    await _pump(t);
-    expect(find.byKey(const ValueKey('hs-door-strain-target')), findsNothing);
+  testWidgets('the strain target is the top row of the Strain page', (t) async {
     await _pump(t, target: {'value': 12.0, 'low': 10.2, 'high': 13.8});
-    expect(find.byKey(const ValueKey('hs-door-strain-target')), findsOneWidget);
-    expect(find.textContaining('12.0'), findsWidgets);
+    expect(find.byKey(const ValueKey('hs-door-strain-target')), findsNothing);
+    expect(find.textContaining('Aim for'), findsNothing);
+    await t.ensureVisible(find.byKey(const ValueKey('hs-door-strain')));
+    await t.tap(find.byKey(const ValueKey('hs-door-strain')));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byType(DayStrainDetail), findsOneWidget);
+    expect(find.text('Aim for 12.0 strain'), findsOneWidget);
+    expect(find.text('10.2–13.8'), findsOneWidget);
   });
 
   testWidgets('hour by hour opens the day page', (t) async {

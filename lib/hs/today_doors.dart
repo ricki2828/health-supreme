@@ -1,0 +1,125 @@
+// Today's list of doors (one card under the tiles) plus the two doors that
+// only exist when they apply: Health Age (when its number shows today) and
+// the wearable's readings (when a wearable is active). Everything else is
+// handed in by Home.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../compute/inputs/canonical.dart' show activeWearable;
+import '../ui2/profile/wearable_numbers.dart'
+    show WearableCells, kHomeWearableRows, wearableName;
+import '../ui2/theme.dart';
+import 'caps_text.dart';
+import 'health_age_tile.dart';
+import 'overlay_host.dart';
+import 'simple_parts.dart';
+
+class HsTodayDoors extends StatefulWidget {
+  const HsTodayDoors({
+    super.key,
+    required this.doors,
+    this.host,
+    this.wearable = true,
+    this.wearableProbe,
+  });
+
+  /// The doors Home always has, in order.
+  final List<HsDoor> doors;
+  final HsOverlayHost? host;
+
+  /// False when Home is handed its data (goldens): no wearable is read.
+  final bool wearable;
+
+  /// For tests: stands in for the active-wearable read (the device's name).
+  final Future<String?> Function()? wearableProbe;
+
+  @override
+  State<HsTodayDoors> createState() => _HsTodayDoorsState();
+}
+
+class _HsTodayDoorsState extends State<HsTodayDoors> {
+  String? _wearable;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.wearable) unawaited(_probe());
+  }
+
+  Future<void> _probe() async {
+    String? name;
+    try {
+      final probe = widget.wearableProbe;
+      if (probe != null) {
+        name = await probe();
+      } else {
+        final w = await activeWearable();
+        name = w == null ? null : wearableName(w.$2);
+      }
+    } catch (_) {
+      name = null;
+    }
+    if (mounted && name != _wearable) setState(() => _wearable = name);
+  }
+
+  void _page(String title, Widget body) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (c) => Scaffold(
+        appBar: AppBar(title: CapsText(title, style: F.title)),
+        body: ListView(padding: const EdgeInsets.all(S.x4), children: [body]),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext c) => ValueListenableBuilder(
+    valueListenable: HsOverlayHost.instance,
+    builder: (c, instance, _) {
+      final h = widget.host ?? instance;
+      if (h == null) return _list(null);
+      return ListenableBuilder(
+        listenable: Listenable.merge([h, h.controller]),
+        builder: (c, _) => _list(h.loaded && h.controller.visible ? h : null),
+      );
+    },
+  );
+
+  Widget _list(HsOverlayHost? ageHost) {
+    final doors = [...widget.doors];
+    if (ageHost != null) {
+      final age = ageHost.controller.snapshot?.healthAge;
+      final value = age?.value ?? age?.offsetY;
+      doors.add(
+        HsDoor(
+          key: const ValueKey('hs-door-health-age'),
+          title: 'Health Age',
+          sub: age == null || !age.hasNumber
+              ? 'Not enough yet'
+              : value?.toStringAsFixed(1),
+          onTap: () => _page(
+            'Health Age',
+            HsHealthAgeTile(
+              controller: ageHost.controller,
+              sources: ageHost.factorSources,
+            ),
+          ),
+        ),
+      );
+    }
+    if (_wearable != null) {
+      doors.add(
+        HsDoor(
+          key: const ValueKey('hs-door-wearable'),
+          title: 'Wearable readings',
+          sub: _wearable,
+          onTap: () =>
+              _page('Wearable readings', WearableCells(kHomeWearableRows)),
+        ),
+      );
+    }
+    return HsDoorList(doors: doors);
+  }
+}

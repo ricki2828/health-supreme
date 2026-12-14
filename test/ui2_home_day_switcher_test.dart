@@ -122,8 +122,8 @@ void main() {
     // canvas-painted), and so is the stepper.
     expect(find.text('70'), findsOneWidget);
     expect(find.bySemanticsLabel('Previous day'), findsOneWidget);
-    // The newest day: forward is a dead arrow.
-    expect(find.bySemanticsLabel('Next day'), findsOneWidget);
+    // The newest day: there is no forward arrow at all.
+    expect(find.bySemanticsLabel('Next day'), findsNothing);
 
     await t.tap(find.bySemanticsLabel('Previous day'));
     await _settle(t);

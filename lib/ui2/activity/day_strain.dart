@@ -221,7 +221,14 @@ class DayStrainDetail extends StatefulWidget {
 
   /// The day to read, as a local label. Null means today.
   final String? day;
-  const DayStrainDetail({super.key, this.data, this.day});
+
+  /// Today's strain target (`value`, `low`, `high`), handed over by Today's
+  /// strain door: it is the top row of this page. Null draws nothing.
+  final Map<String, dynamic>? target;
+
+  /// The strain so far today, to say when the target is met.
+  final double? doneStrain;
+  const DayStrainDetail({super.key, this.data, this.day, this.target, this.doneStrain});
 
   @override
   State<DayStrainDetail> createState() => _DayStrainDetailState();
@@ -312,6 +319,7 @@ class _DayStrainDetailState extends State<DayStrainDetail> {
       c,
       l?.dayStrainTitle ?? 'Day strain',
       [
+        ..._target(p, l),
         ...dayNavRow(_day ?? d.shownDay, d.days, _goDay),
         // While a step loads, the previous day's curve must not sit under
         // the new day's name.
@@ -327,6 +335,32 @@ class _DayStrainDetailState extends State<DayStrainDetail> {
       ],
       sub: sub,
     );
+  }
+
+  /// Today's strain target, when Today handed it over (and only for today).
+  List<Widget> _target(P p, AppLocalizations? l) {
+    final t = widget.target;
+    final aim = t?['value'];
+    if (t == null || aim is! num || widget.day != null) return const [];
+    String f(Object? v) => v is num ? displayFixed(v, 1) : '';
+    final met = (widget.doneStrain ?? -1) >= aim;
+    return [
+      Surface(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            met
+                ? (l?.homeStrainTargetMet ?? 'Strain target met')
+                : (l?.homeAimForStrain(displayFixed(aim, 1)) ??
+                    'Aim for ${displayFixed(aim, 1)} strain'),
+            style: F.head.copyWith(color: p.ink),
+          ),
+          if (!met && t['low'] is num && t['high'] is num)
+            Text('${f(t['low'])}–${f(t['high'])}',
+                style: F.body.copyWith(color: p.ink2)),
+        ]),
+      ),
+      const SizedBox(height: S.x3),
+    ];
   }
 
   // ── the curve, and only then the number ────────────────────────────────────
