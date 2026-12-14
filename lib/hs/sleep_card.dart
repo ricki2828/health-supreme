@@ -25,6 +25,41 @@ class HsSleepSection extends StatelessWidget {
       );
 }
 
+/// Today's only piece of the sleep signal: the card, and only on a night whose
+/// signal was low (it changes how far to trust today's numbers). Otherwise the
+/// signal is on the Sleep tab.
+class HsSleepWarning extends StatefulWidget {
+  const HsSleepWarning({super.key});
+
+  @override
+  State<HsSleepWarning> createState() => _HsSleepWarningState();
+}
+
+class _HsSleepWarningState extends State<HsSleepWarning> {
+  HsSleepModel? _asked;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: HsSleepModel.instance,
+        builder: (c, model, _) {
+          if (model == null) return const SizedBox.shrink();
+          if (!identical(_asked, model)) {
+            _asked = model;
+            model.load();
+          }
+          return ListenableBuilder(
+            listenable: model,
+            builder: (c, _) => model.nights.isNotEmpty && model.nights.last.low
+                ? Padding(
+                    padding: const EdgeInsets.only(top: S.x3),
+                    child: HsSleepCard(model: model),
+                  )
+                : const SizedBox.shrink(),
+          );
+        },
+      );
+}
+
 class HsSleepCard extends StatefulWidget {
   const HsSleepCard({super.key, required this.model, this.detail = false});
   final HsSleepModel model;

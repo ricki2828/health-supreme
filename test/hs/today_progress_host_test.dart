@@ -73,6 +73,54 @@ void main() {
     });
   });
 
+  testWidgets('a measure that fails after midnight does not carry yesterday', (
+    t,
+  ) async {
+    var now = DateTime(2026, 11, 23, 23, 50);
+    List<double?> flat(double v, double last) => [
+      ...List<double?>.filled(39, v),
+      last,
+    ];
+    var n = 0;
+    Future<HsProgressSeries?> twice() async {
+      n++;
+      return HsProgressSeries(
+        recovery: n == 1 ? flat(70, 88) : const [],
+        strain: flat(8, 8),
+        rhr: flat(55, 55),
+        hrv: flat(57, 57),
+        sleepMin: flat(430, 430),
+        failed: n == 1 ? const {} : const {'readiness'},
+      );
+    }
+
+    Widget host(_App app) => InheritedProvider<AppState>.value(
+      value: app,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light),
+        builder: (c, child) => MediaQuery(
+          data: MediaQuery.of(c).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: ListView(children: [HsTodayProgressHost(loader: twice)]),
+        ),
+      ),
+    );
+    await withClock(Clock(() => now), () async {
+      final app = _App();
+      await t.pumpWidget(host(app));
+      await t.pumpAndSettle();
+      expect(find.text('88'), findsWidgets);
+      now = DateTime(2026, 11, 24, 0, 10);
+      await t.pumpWidget(host(app));
+      await t.pumpAndSettle();
+      expect(n, 2);
+      // Yesterday's 88 is not today's recovery.
+      expect(find.text('88'), findsNothing);
+    });
+  });
+
   group('the rings come back when the usual grid has nothing', () {
     Widget hostWith({
       Future<HsProgressSeries?> Function()? loader,
@@ -121,7 +169,7 @@ void main() {
       expect(seen, [false, true]);
     });
 
-    testWidgets('every key failed: an empty series asks for them', (t) async {
+    testWidgets('every key failed: the tiles stay and say so', (t) async {
       final seen = <bool>[];
       await t.pumpWidget(
         hostWith(
@@ -133,7 +181,9 @@ void main() {
       );
       await t.pumpAndSettle();
       // Injected, so already read: the first answer is the answer.
-      expect(seen, [true]);
+      expect(seen, [false]);
+      // The tiles are there, each saying it could not be read.
+      expect(find.text("Couldn't read"), findsNWidgets(4));
     });
 
     testWidgets('a read with readings does not', (t) async {

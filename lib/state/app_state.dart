@@ -12,6 +12,7 @@
 
 import '../hs/overnight_radio.dart';
 import '../hs/reset.dart';
+import '../hs/sleep_corrections.dart';
 import '../hs/start.dart';
 import '../hs_flags.dart';
 import 'dart:async';
@@ -722,6 +723,7 @@ class AppState extends ChangeNotifier {
     String path, {
     void Function(int days)? onProgress,
   }) async {
+    final waiting = await _waitingCorrections();
     final res = await NoopImporter.importFile(
       path,
       _profile,
@@ -729,6 +731,7 @@ class AppState extends ChangeNotifier {
       onProgress: onProgress,
     );
     lastNoopImport = res;
+    await _settleCorrections(waiting);
     // The rows are durable — tell the screens that read them. Without this an
     // import landed days, sessions and journal rows into a database every live
     // tab had already finished reading, and the only way to see them was to
@@ -755,6 +758,7 @@ class AppState extends ChangeNotifier {
     List<String> paths, {
     void Function(int days)? onProgress,
   }) async {
+    final waiting = await _waitingCorrections();
     final res = await WhoopImporter.importFiles(
       paths,
       engine: _derive,
@@ -762,6 +766,7 @@ class AppState extends ChangeNotifier {
       onProgress: onProgress,
     );
     lastWhoopImport = res;
+    await _settleCorrections(waiting);
     bumpInsights(); // see importNoopCsv — imported rows have to reach the tabs
     notifyListeners();
     return res.days;
@@ -827,6 +832,7 @@ class AppState extends ChangeNotifier {
     // Invalidated however the import ends: it commits page by page, so a later
     // page that throws can still leave merged calibration runs behind, and the
     // refit can fail after a clean import. The cache holds runs, not profiles.
+    final waiting = await _waitingCorrections();
     final ImportSummary counts;
     try {
       counts = await LocalDb.importFromDbFile(path);
@@ -837,6 +843,7 @@ class AppState extends ChangeNotifier {
       if (isConnected) await _armNextAlarmOccurrence();
       rethrow;
     }
+    await _settleCorrections(waiting);
     // Rows are committed from here on. A later failure must not discard the
     // day count, so it is surfaced through importRollupError instead.
     try {
@@ -3144,6 +3151,7 @@ class AppState extends ChangeNotifier {
       // the new one. The re-derive below re-pins once the night is final.
       // run() drops a call while another pass holds the latch, so wait it out
       // and release right before ours takes it (as _reanalyzeForOverride).
+      final waiting = await _waitingCorrections();
       do {
         while (_derive.running) {
           await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -3175,6 +3183,7 @@ class AppState extends ChangeNotifier {
       );
       await LocalDb.refreshComputeFreshness();
       bumpInsights();
+      await _settleCorrections(waiting);
       return (
         days: n,
         failedDays: failedDays,
@@ -3324,7 +3333,9 @@ class AppState extends ChangeNotifier {
   /// only among days that still have substrate, and it keeps the stored night
   /// when the prune has cut into the asked-for window — callers check both
   /// first ([sleepCorrectable]).
-  Future<void> _reanalyzeForOverride([String? editedDay]) async {
+  Future<bool> _reanalyzeForOverride([String? editedDay]) async {
+    var ok = false;
+    int? before;
     // run() returns 0 without queueing while ANY pass holds the derive latch
     // (a drain's light pass, the post-drain rescan, another edit), and only a
     // force pass reaches a finalized edited day. Wait our turn rather than
@@ -3344,11 +3355,14 @@ class AppState extends ChangeNotifier {
           await Future<void>.delayed(const Duration(milliseconds: 250));
         }
         if (editedDay != null) await LocalDb.releaseFrozenHeadline(editedDay);
+        before = editedDay == null ? null : await _derivedAt(editedDay);
       } while (_derive.running);
+      String? runError;
       await _derive.run(
         _profile,
         force: true,
         editedDays: {?editedDay},
+        onOutcome: (_, error) => runError = error,
       );
       if (editedDay != null) {
         // A finalized day behind the export cursor is never re-written, so
@@ -3365,13 +3379,64 @@ class AppState extends ChangeNotifier {
       // The day_result rows just changed — without this no RevisionReload screen
       // re-reads, so an override/nap edit only showed up after a restart.
       bumpInsights();
+      // run() never throws: a day it could not work out is only counted. Judge
+      // the edited day alone, so another day that always fails can't make
+      // this one look failed.
+      final after = editedDay == null ? null : await _derivedAt(editedDay);
+      ok = editedDay == null
+          ? runError == null
+          : after != null && after != before;
     } catch (e) {
       _log('[derive] sleep-override re-derive failed: $e');
     } finally {
       reanalyzing = false;
       notifyListeners();
     }
+    return ok;
   }
+
+  /// The nights with a correction still to be worked out, as they stand before
+  /// a pass or an import over many days.
+  Future<Map<String, ({int? ticket, int? at})>> _waitingCorrections() async {
+    try {
+      return {
+        for (final e in sleepCorrectionFailures.waiting.entries)
+          e.key: (ticket: e.value, at: await _derivedAt(e.key)),
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// Takes away the warning of each of [before] that really was worked out
+  /// again. The others keep it: such a pass skips a night without calling it
+  /// a failure, and an import leaves a night the band measured alone.
+  Future<void> _settleCorrections(
+    Map<String, ({int? ticket, int? at})> before,
+  ) async {
+    for (final e in before.entries) {
+      try {
+        final at = await _derivedAt(e.key);
+        if (at != null && at != e.value.at) {
+          sleepCorrectionFailures.took(e.key, e.value.ticket);
+        }
+      } catch (_) {
+        // Not known: the warning stays.
+      }
+    }
+  }
+
+  /// When [day]'s stored result was worked out; null without a real one. A
+  /// derive that fails or declines leaves it as it was.
+  Future<int?> _derivedAt(String day) async {
+    final row = await LocalDb.dayResult(day);
+    if (row == null || row['skipped'] == 1) return null;
+    return (row['computed_at'] as num?)?.toInt();
+  }
+
+  /// Work [day]'s night out again, exactly as after a correction (including
+  /// the health-store rewind). False when it failed.
+  Future<bool> reanalyzeNight(String day) => _reanalyzeForOverride(day);
 
   Future<void> refreshActivityReviews({bool retry = false}) =>
       _deriveCoordinator.refreshActivityReviews(retry: retry);
@@ -6928,6 +6993,7 @@ class AppState extends ChangeNotifier {
       _workoutController.routeLocationIssue = value;
 
   int? get liveZone => _workoutController.liveZone;
+  int? liveZoneFor(int? hr) => _workoutController.zoneOf(hr);
   double? get liveDistanceKm => _workoutController.liveDistanceKm;
   bool get routeTracking => _workoutController.routeTracking;
 

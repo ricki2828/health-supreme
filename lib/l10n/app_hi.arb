@@ -4200,5 +4200,47 @@
   "hsLogPastRunTitle": "पिछली दौड़ दर्ज करें",
   "hsLogPastRunBody": "समय दर्ज करें; आपकी हृदय गति से स्कोर किया जाता है",
   "hsOpensRunSupreme": "{name}, Run Supreme खोलता है",
-  "hsCouldNotOpenRunSupreme": "Run Supreme नहीं खुल सका।"
+  "hsCouldNotOpenRunSupreme": "Run Supreme नहीं खुल सका।",
+  "hsOpensGymSupreme": "{name}, Gym Supreme खोलता है",
+  "hsCouldNotOpenGymSupreme": "Gym Supreme नहीं खुल सका।",
+  "activityLiveHeartRateLabel": "हृदय गति",
+  "@activityLiveHeartRateLabel": {
+    "description": "Live zone screen: label above the heart-rate number."
+  },
+  "activityLiveStopButton": "रोकें",
+  "@activityLiveStopButton": {
+    "description": "Live zone screen: visible label of the stop (finish session) button."
+  },
+  "activityLiveTotalLabel": "कुल",
+  "@activityLiveTotalLabel": {
+    "description": "Live zone screen: label above the whole-session time."
+  },
+  "activityLiveRoundOfLabel": "राउंड {n} / {m}",
+  "@activityLiveRoundOfLabel": {
+    "description": "Live interval zone screen: title, round N of M.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "activityLiveZoneNamed": "ज़ोन {z} · {name}",
+  "@activityLiveZoneNamed": {
+    "description": "Live zone screen: zone number and its name, e.g. Zone 4 · Threshold.",
+    "placeholders": {
+      "z": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityLiveThenLabel": "फिर",
+  "@activityLiveThenLabel": {
+    "description": "Live interval zone screen: word before the next phase, e.g. THEN REST."
+  }
 }

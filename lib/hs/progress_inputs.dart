@@ -26,6 +26,96 @@ class HsProgressSeries {
   /// Recovery 0-100, day strain 0-21, resting HR bpm, HRV ms, time asleep min.
   final List<double?> recovery, strain, rhr, hrv, sleepMin;
   final UsualRange? rhrBand, hrvBand;
+
+  /// Only the newest [n] slots: the window the rule and the score read, however
+  /// much more history was fetched for a past day.
+  HsProgressSeries lastDays(int n) {
+    List<double?> tail(List<double?> v) =>
+        v.length <= n ? v : v.sublist(v.length - n);
+    return HsProgressSeries(
+      recovery: tail(recovery),
+      strain: tail(strain),
+      rhr: tail(rhr),
+      hrv: tail(hrv),
+      sleepMin: tail(sleepMin),
+      rhrBand: rhrBand,
+      hrvBand: hrvBand,
+      failed: failed,
+    );
+  }
+
+  /// This read, but a key that failed this time keeps what [old] had for it
+  /// (list and band): one bad read must not blank a tile that was good.
+  ///
+  /// [daysPassed] is how many calendar days the old read is behind this one:
+  /// its lists end on an earlier day, so each is padded with one empty slot per
+  /// day passed, or yesterday's value would show as today's.
+  HsProgressSeries keepingFailed(
+    HsProgressSeries? older, {
+    int daysPassed = 0,
+  }) {
+    if (older == null || failed.isEmpty) return this;
+    final old = older.padded(daysPassed);
+    List<double?> olderOf(String k) => switch (k) {
+      'readiness' => old.recovery,
+      'strain' => old.strain,
+      'resting_hr' => old.rhr,
+      'hrv' => old.hrv,
+      _ => old.sleepMin,
+    };
+    // An older list of empty slots is nothing to keep: the key stays failed.
+    bool keep(String k) =>
+        failed.contains(k) && olderOf(k).any((v) => v != null);
+    return HsProgressSeries(
+      recovery: keep('readiness') ? old.recovery : recovery,
+      strain: keep('strain') ? old.strain : strain,
+      rhr: keep('resting_hr') ? old.rhr : rhr,
+      hrv: keep('hrv') ? old.hrv : hrv,
+      sleepMin: keep('sleep') ? old.sleepMin : sleepMin,
+      rhrBand: keep('resting_hr') ? old.rhrBand : rhrBand,
+      hrvBand: keep('hrv') ? old.hrvBand : hrvBand,
+      // Still failed only where there is nothing older to show.
+      failed: {
+        for (final k in failed)
+          if (!keep(k)) k,
+      },
+    );
+  }
+
+  /// This read seen [days] calendar days later: one empty slot for each, so
+  /// the lists end on the later day.
+  HsProgressSeries padded(int days) {
+    if (days <= 0) return this;
+    List<double?> pad(List<double?> v) =>
+        v.isEmpty ? v : [...v, ...List<double?>.filled(days, null)];
+    return HsProgressSeries(
+      recovery: pad(recovery),
+      strain: pad(strain),
+      rhr: pad(rhr),
+      hrv: pad(hrv),
+      sleepMin: pad(sleepMin),
+      rhrBand: rhrBand,
+      hrvBand: hrvBand,
+      failed: failed,
+    );
+  }
+
+  /// The same history as it stood [back] days ago: every slot after that day
+  /// dropped. The stored usual bands are today's, so a past day works its own
+  /// out from what it had.
+  HsProgressSeries endingBack(int back) {
+    if (back <= 0) return this;
+    List<double?> cut(List<double?> v) =>
+        v.length <= back ? const [] : v.sublist(0, v.length - back);
+    return HsProgressSeries(
+      recovery: cut(recovery),
+      strain: cut(strain),
+      rhr: cut(rhr),
+      hrv: cut(hrv),
+      sleepMin: cut(sleepMin),
+      failed: failed,
+    );
+  }
 }
 
 /// Present values in the [days] slots ending [back] days before the newest.

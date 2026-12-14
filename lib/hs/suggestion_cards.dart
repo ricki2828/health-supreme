@@ -32,7 +32,16 @@ class HsSuggestionSection extends StatefulWidget {
     required this.onDiscard,
     this.onReview,
     this.reload,
+    this.onPending,
+    this.onRestore,
   });
+
+  /// A card was dismissed and its undo is running: it is not saved yet, so a
+  /// page that re-reads in the meantime must keep it hidden.
+  final void Function(String id)? onPending;
+
+  /// The undo was tapped: the card is back.
+  final void Function(String id)? onRestore;
 
   /// Every pending detected workout, shown or hidden.
   final List<HsPlaced> placed;
@@ -63,10 +72,17 @@ class _HsSuggestionSectionState extends State<HsSuggestionSection> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final start = p.verdict.facts.start;
     setState(() => _gone.add(p.id));
+    widget.onPending?.call(p.id);
     Future<void> commit() async {
       // Discarded before it is recorded: a kill in between loses a lesson,
       // never leaves a learned time behind a live suggestion.
-      await widget.onDiscard(p.id);
+      try {
+        await widget.onDiscard(p.id);
+      } catch (_) {
+        // Not saved: the card comes back, and nothing is learned from it.
+        if (mounted) setState(() => _gone.remove(p.id));
+        return;
+      }
       if (teach) await hsRecordDismissal(p.id, start);
     }
 
@@ -100,6 +116,7 @@ class _HsSuggestionSectionState extends State<HsSuggestionSection> {
         )
         .closed;
     if (reason == SnackBarClosedReason.action) {
+      widget.onRestore?.call(p.id);
       if (mounted) setState(() => _gone.remove(p.id));
     } else {
       await commit();

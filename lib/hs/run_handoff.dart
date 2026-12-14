@@ -1,4 +1,6 @@
-// Runs are recorded in Run Supreme (card b_1d1ebb8ecc80, 12-Dec-2026).
+// Runs are recorded in Run Supreme (card b_1d1ebb8ecc80, 12-Dec-2026) and
+// weights in Gym Supreme (card b_554fd6f2b408, 14-Dec-2026); both go through
+// the code below.
 //
 // Health no longer opens its own live recorder for a run: every place that
 // used to start one opens Run Supreme instead (its store page when it is not
@@ -22,6 +24,12 @@ export 'run_types.dart';
 
 bool hsIsRunHandoff(Activity a) => kHsRunHandoffTypes.contains(a.typeKey);
 
+/// Every activity tracked in sets: weights are recorded in Gym Supreme.
+bool hsIsGymHandoff(Activity a) => kHsGymHandoffTypes.contains(a.typeKey);
+
+/// The tap leaves for a sibling app instead of opening a live screen.
+bool hsIsHandoff(Activity a) => hsIsRunHandoff(a) || hsIsGymHandoff(a);
+
 /// The launcher the start points use. Replaced in tests.
 HsLauncher hsRunLauncher = const HsAndroidLauncher();
 
@@ -40,8 +48,26 @@ Future<void> hsStartRun(BuildContext c) async {
   }
 }
 
+/// The launcher the weights start points use. Replaced in tests.
+HsLauncher hsGymLauncher = const HsAndroidLauncher();
+
+/// Open Gym Supreme, else its store page. Says so when neither opened.
+Future<void> hsStartGym(BuildContext c) async {
+  final messenger = ScaffoldMessenger.maybeOf(c);
+  final l = AppLocalizations.of(c);
+  if (!await hsOpenSibling(kHsGymPackages, hsGymLauncher)) {
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          l?.hsCouldNotOpenGymSupreme ?? 'Could not open $kHsGymAppName.',
+        ),
+      ),
+    );
+  }
+}
+
 /// The one way a start tile or row opens an activity: Run Supreme for a run,
-/// the setup screen for everything else.
+/// Gym Supreme for weights, the setup screen for everything else.
 Future<void> hsStartActivity(
   BuildContext c,
   Activity a, {
@@ -49,6 +75,7 @@ Future<void> hsStartActivity(
   ActivityHost host = ActivityHost.none,
 }) async {
   if (hsIsRunHandoff(a)) return hsStartRun(c);
+  if (hsIsGymHandoff(a)) return hsStartGym(c);
   await Navigator.of(c).push(
     MaterialPageRoute<void>(
       builder: (_) => ActivitySetup(a, weightKg: weightKg, host: host),
@@ -60,3 +87,13 @@ Future<void> hsStartActivity(
 String hsOpensRunSupremeLabel(BuildContext c, String name) =>
     AppLocalizations.of(c)?.hsOpensRunSupreme(name) ??
     '$name, opens $kHsRunAppName';
+
+/// "Weight training, opens Gym Supreme".
+String hsOpensGymSupremeLabel(BuildContext c, String name) =>
+    AppLocalizations.of(c)?.hsOpensGymSupreme(name) ??
+    '$name, opens $kHsGymAppName';
+
+/// The spoken label of a start point for [a]: names the app it opens.
+String hsOpensLabel(BuildContext c, Activity a) => hsIsGymHandoff(a)
+    ? hsOpensGymSupremeLabel(c, a.displayName(c))
+    : hsOpensRunSupremeLabel(c, a.displayName(c));

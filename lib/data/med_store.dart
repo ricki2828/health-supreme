@@ -66,6 +66,23 @@ class MedSchedule {
 
   bool onDay(DateTime d) => days.isEmpty || days.contains(d.weekday);
 
+  /// [rest] plus [add]: a time already in [rest] keeps one entry with the days
+  /// of both. No days means every day, so that wins.
+  static List<MedSchedule> merged(List<MedSchedule> rest, MedSchedule add) {
+    var days = add.days;
+    for (final r in rest) {
+      if (r.minuteOfDay != add.minuteOfDay) continue;
+      days = days.isEmpty || r.days.isEmpty
+          ? const []
+          : ({...days, ...r.days}.toList()..sort());
+    }
+    return [
+      for (final r in rest)
+        if (r.minuteOfDay != add.minuteOfDay) r,
+      MedSchedule(add.minuteOfDay, days),
+    ];
+  }
+
   Map<String, Object?> toJson() => {'minute_of_day': minuteOfDay, 'days': days};
 
   static MedSchedule fromJson(Map<String, Object?> j) => MedSchedule(

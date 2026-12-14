@@ -7,6 +7,7 @@ import 'package:health/health.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:openstrap_edge/health/auto_workout_import.dart';
+import 'package:openstrap_edge/hs/activity_changed.dart';
 import 'package:openstrap_edge/health/health_import_state.dart';
 import 'package:openstrap_edge/health/health_workout_import.dart';
 
@@ -134,10 +135,15 @@ void main() {
         () async {
       await AutoWorkoutImport.setEnabled(true);
       final imp = _FakeImporter(true, 3);
+      hsImportProblem.value = 'refused';
+      final moved = hsActivityChanged.value;
 
       expect(await AutoWorkoutImport.maybeRun(importer: imp),
           AutoImportOutcome.ran);
       expect(imp.syncCalls, 1);
+      // An earlier refusal is answered, and the open pages are told.
+      expect(hsImportProblem.value, isNull);
+      expect(hsActivityChanged.value, moved + 1);
 
       // The imported cursor only advances on real rows.
       final lastMs =

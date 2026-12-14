@@ -8,6 +8,7 @@
 // and quotes the app verbatim [guide_conformance_test 'CLAIM(guide-quotes)'].
 
 import '../../compute/nap_edits.dart' show kMinManualNapSec, kMaxManualNapSec;
+import '../../hs_flags.dart';
 import '../../l10n/app_localizations.dart';
 import 'guide_text.dart';
 
@@ -92,11 +93,19 @@ enum GuideCopy implements GuideText {
         GuideCopy.hrZonesFooter1Title => l.guideHrZonesMissingTitle(l.dayStrainTimeInZonesSection),
         GuideCopy.hrZonesFooter1Body => l.guideHrZonesMissingBody,
         GuideCopy.alarmTitle => l.guideAlarmTitle,
-        GuideCopy.alarmCaptionOpenAlarm => l.guideAlarmStep1(l.tabSleep, l.sleepTabMoreTitle, l.settingsAlarmRowTitle),
+        // Health Supreme: the Alarm row has no heading of its own there.
+        GuideCopy.alarmCaptionOpenAlarm => kHsDarkOnly
+            ? 'On the **${l.tabSleep}** tab, scroll down and tap **${l.settingsAlarmRowTitle}**.'
+            : l.guideAlarmStep1(l.tabSleep, l.sleepTabMoreTitle, l.settingsAlarmRowTitle),
         GuideCopy.alarmCaptionPickDay => l.guideAlarmStep2(l.alarmScheduleGroup, l.wellnessTue),
         GuideCopy.alarmCaptionSetWakeTime => l.guideAlarmStep3(l.alarmWakeTimeRowTitle),
         GuideCopy.alarmFooter0Title => l.guideAnotherWayInTitle,
-        GuideCopy.alarmFooter0Body => l.guideAlarmAltBody(l.profileTitle, l.profileSettingsRow, l.settingsGroupTheBand, l.settingsAlarmRowTitle),
+        GuideCopy.alarmFooter0Body => l.guideAlarmAltBody(
+            l.profileTitle,
+            l.profileSettingsRow,
+            // The page holding the Alarm row: kHsSettingsPageTitles, alerts.
+            kHsDarkOnly ? 'Alarm and alerts' : l.settingsGroupTheBand,
+            l.settingsAlarmRowTitle),
         GuideCopy.alarmFooter1Title => l.guideAlarmMissingTitle(l.alarmScheduleGroup),
         GuideCopy.alarmFooter1Body => l.guideAlarmMissingBody(l.alarmScheduleGroup),
         GuideCopy.addNapTitle => l.guideAddNapTitle,
@@ -115,7 +124,7 @@ enum GuideCopy implements GuideText {
         GuideCopy.removeFooter0Title => l.guideRemoveSavedTitle,
         GuideCopy.removeFooter0Body => l.guideRemoveSavedBody(l.tabSleep, l.sleepDetailEditNaps, l.napsNotANapLabel, l.napsDeleteLabel),
         GuideCopy.removeFooter1Title => l.guideRemoveMissingTitle(l.activityReviewTitle),
-        GuideCopy.removeFooter1Body => l.guideRemoveMissingBody(l.tabSleep, l.sleepDetailEditNaps, l.tabActivity, l.workoutTabHistory),
+        GuideCopy.removeFooter1Body => l.guideRemoveMissingBody(l.tabSleep, l.sleepDetailEditNaps, l.tabActivity, kHsDarkOnly ? 'All sessions' : l.workoutTabHistory),
         GuideCopy.fixTimesTitle => l.guideFixTimesTitle,
         GuideCopy.fixTimesCaptionChangeTimes => l.guideFixTimesStep1(l.tabSleep, l.sleepDetailChangeTimes, l.sleepDetailSetTimesMyself),
         GuideCopy.fixTimesCaptionBackToAutomatic => l.guideFixTimesStep2(l.sleepDetailBackToAutomatic),
