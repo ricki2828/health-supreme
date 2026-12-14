@@ -1,17 +1,19 @@
-// The sprint-look trend chart (spec v2.1 section 10): scrub, your usual band,
-// dashed gaps, draw-on. Data in, nothing out: no repo, no AppState, so a
-// fixture can drive it and the same widget can serve any metric.
+// The trend chart (spec v2.1 section 10): the 7-night average as a line, your
+// usual as a band that moves with it, each night as a dot (up to 90 days),
+// dashed where a night is missing, drag to read any night. Data in, nothing
+// out: no repo, no AppState, so a fixture can drive it and the same widget
+// serves every measure. The rule that makes the line and band is
+// trend_rule.dart; this file only draws them.
 library;
 
 import 'dart:math' as math;
-import 'dart:ui' show PathMetric;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart' show HapticFeedback;
 
+import '../theme/supreme_theme.dart';
 import '../ui2/theme.dart';
-import '../ui2/trend.dart' show UsualRange;
+import 'trend_rule.dart' show TrendBand;
 
 /// JetBrains Mono, used for kickers and small labels only.
 const String kHsMono = 'JetBrains Mono';
@@ -26,16 +28,23 @@ TextStyle hsMonoLabel(Color color) => TextStyle(
   color: color,
 );
 
-const double _pad = 14, _bottom = 26, _top = 12;
+const double _pad = 14;
 
 /// The slot nearest [x] that holds a value, or null when nothing does.
 /// Slots are one per calendar day; a missing night is null, never zero.
-int? hsSnapSlot(List<double?> slots, double x, double width) {
+/// [left] and [right] are the plot's insets inside [width].
+int? hsSnapSlot(
+  List<double?> slots,
+  double x,
+  double width, {
+  double left = _pad,
+  double right = _pad,
+}) {
   if (slots.isEmpty) return null;
-  final span = width - 2 * _pad;
+  final span = width - left - right;
   final raw = slots.length == 1
       ? 0
-      : ((x - _pad) / span * (slots.length - 1)).round();
+      : ((x - left) / span * (slots.length - 1)).round();
   final at = raw.clamp(0, slots.length - 1);
   for (var d = 0; d < slots.length; d++) {
     if (at - d >= 0 && slots[at - d] != null) return at - d;
@@ -58,159 +67,109 @@ bool hsTicks(List<double?> slots, int? prev, int next) {
   return false;
 }
 
-class HsTrendChart extends StatefulWidget {
+/// The chart. [raw], [line] and [bands] are one entry per calendar night of the
+/// window, oldest first, ending today; null is "no reading" (a dash, never zero).
+class HsTrendChart extends StatelessWidget {
   const HsTrendChart({
     super.key,
-    required this.slots,
+    required this.raw,
+    required this.line,
+    required this.bands,
     required this.color,
-    this.band,
+    this.onFlood = true,
     this.selected,
     this.onSelect,
     this.onTick,
-    this.startLabel = '',
-    this.height = 230,
+    this.yLabel,
+    this.xLabel,
+    this.compact = false,
+    this.height = 210,
   });
 
-  /// One slot per calendar day, oldest first, ending today. Null = no reading.
-  final List<double?> slots;
-  final UsualRange? band;
+  /// Each night's own reading (the dots, and where the line turns dashed).
+  final List<double?> raw;
+
+  /// The headline (7-night average) at each night: the line and the cursor.
+  final List<double?> line;
+
+  /// Your usual at each night.
+  final List<TrendBand?> bands;
+
+  /// The measure's colour: the card's fill when [onFlood], the ink when not.
   final Color color;
+  final bool onFlood;
   final int? selected;
   final ValueChanged<int>? onSelect;
 
   /// Defaults to a light haptic tick. Injectable so a test can count them.
   final VoidCallback? onTick;
-  final String startLabel;
+
+  /// How a value reads on the axis, and the date a slot stands for.
+  final String Function(double)? yLabel;
+  final String Function(int slot)? xLabel;
+
+  /// The list's strip: no axis, no labels, no cursor, not draggable.
+  final bool compact;
   final double height;
 
-  @override
-  State<HsTrendChart> createState() => _HsTrendChartState();
-}
+  static const double _left = 34, _right = 10, _cLeft = 2, _cRight = 6;
 
-class _HsTrendChartState extends State<HsTrendChart>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
-  late final AnimationController _draw = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  );
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2400),
-  );
-  bool _reduce = false, _started = false, _resumed = true;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _resumed =
-        SchedulerBinding.instance.lifecycleState != AppLifecycleState.paused &&
-        SchedulerBinding.instance.lifecycleState !=
-            AppLifecycleState.inactive &&
-        SchedulerBinding.instance.lifecycleState != AppLifecycleState.hidden;
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _reduce = MediaQuery.disableAnimationsOf(context);
-    if (_reduce) {
-      // Reduce motion: the final state at once, and no ticker runs.
-      _draw.value = 1;
-      _pulse.stop();
-    } else if (!_started) {
-      _started = true;
-      _draw.forward(from: 0);
-    }
-    _syncPulse();
-  }
-
-  @override
-  void didUpdateWidget(HsTrendChart old) {
-    super.didUpdateWidget(old);
-    // A new range draws on again; moving the cursor does not.
-    if (!identical(old.slots, widget.slots)) {
-      _last = null; // a new range: the old cursor slot means nothing
-      if (!_reduce) _draw.forward(from: 0);
-      _syncPulse();
-    }
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState s) {
-    _resumed = s == AppLifecycleState.resumed;
-    _syncPulse();
-  }
-
-  void _syncPulse() {
-    // Only the 'now' halo pulses; without a reading today there is none.
-    if (_reduce ||
-        !_resumed ||
-        widget.slots.isEmpty ||
-        widget.slots.last == null) {
-      _pulse.stop();
-    } else if (!_pulse.isAnimating) {
-      _pulse.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _draw.dispose();
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  int? _last;
-
-  void _pick(Offset local, double width) {
-    final i = hsSnapSlot(widget.slots, local.dx, width);
+  void _pick(int? i, List<double?> l) {
     if (i == null) return;
-    if (i != widget.selected) {
-      if (hsTicks(widget.slots, _last ?? widget.selected, i)) {
-        (widget.onTick ?? HapticFeedback.selectionClick).call();
+    if (i != selected) {
+      if (hsTicks(l, selected ?? l.length - 1, i)) {
+        (onTick ?? HapticFeedback.selectionClick).call();
       }
-      widget.onSelect?.call(i);
+      onSelect?.call(i);
     }
-    _last = i;
   }
 
   @override
   Widget build(BuildContext context) {
     final p = P.of(context);
+    final scale = (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(
+      1.0,
+      1.5,
+    );
+    final left = compact ? _cLeft : _left * scale;
+    final right = compact ? _cRight : _right;
+    final tx = onFlood ? Colors.white : p.ink2;
     return LayoutBuilder(
       builder: (c, box) {
         final w = box.maxWidth;
+        void at(Offset o) =>
+            _pick(hsSnapSlot(line, o.dx, w, left: left, right: right), line);
+        final paint = SizedBox(
+          width: w,
+          height: height * (compact ? 1 : (1 + (scale - 1) * .35)),
+          child: CustomPaint(
+            painter: _TrendPainter(
+              raw: raw,
+              line: line,
+              bands: bands,
+              color: color,
+              onFlood: onFlood,
+              selected: selected,
+              compact: compact,
+              left: left,
+              right: right,
+              labelColor: tx,
+              labelSize: 10 * scale,
+              yLabel: yLabel,
+              xLabel: xLabel,
+              cardEdge: p.card,
+            ),
+          ),
+        );
+        if (compact) return paint;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapDown: (d) => _pick(d.localPosition, w),
-          onHorizontalDragStart: (d) => _pick(d.localPosition, w),
-          onHorizontalDragUpdate: (d) => _pick(d.localPosition, w),
+          onTapDown: (d) => at(d.localPosition),
+          onHorizontalDragStart: (d) => at(d.localPosition),
+          onHorizontalDragUpdate: (d) => at(d.localPosition),
           child: Semantics(
             label: 'Trend chart. Drag to read each night.',
-            child: SizedBox(
-              width: w,
-              height: widget.height,
-              child: AnimatedBuilder(
-                animation: Listenable.merge([_draw, _pulse]),
-                builder: (c, _) => CustomPaint(
-                  painter: _TrendPainter(
-                    slots: widget.slots,
-                    band: widget.band,
-                    color: widget.color,
-                    selected: widget.selected,
-                    draw: Curves.easeOutCubic.transform(_draw.value),
-                    pulse: _pulse.value,
-                    animatePulse: !_reduce && _resumed,
-                    ink: p.ink,
-                    card: p.card,
-                    label: hsMonoLabel(p.ink3),
-                    startLabel: widget.startLabel,
-                  ),
-                ),
-              ),
-            ),
+            child: paint,
           ),
         );
       },
@@ -220,175 +179,188 @@ class _HsTrendChartState extends State<HsTrendChart>
 
 class _TrendPainter extends CustomPainter {
   _TrendPainter({
-    required this.slots,
-    required this.band,
+    required this.raw,
+    required this.line,
+    required this.bands,
     required this.color,
+    required this.onFlood,
     required this.selected,
-    required this.draw,
-    required this.pulse,
-    required this.animatePulse,
-    required this.ink,
-    required this.card,
-    required this.label,
-    required this.startLabel,
+    required this.compact,
+    required this.left,
+    required this.right,
+    required this.labelColor,
+    required this.labelSize,
+    required this.yLabel,
+    required this.xLabel,
+    required this.cardEdge,
   });
 
-  final List<double?> slots;
-  final UsualRange? band;
-  final Color color, ink, card;
+  final List<double?> raw, line;
+  final List<TrendBand?> bands;
+  final Color color, labelColor, cardEdge;
+  final bool onFlood, compact;
   final int? selected;
-  final double draw, pulse;
-  final bool animatePulse;
-  final TextStyle label;
-  final String startLabel;
+  final double left, right, labelSize;
+  final String Function(double)? yLabel;
+  final String Function(int)? xLabel;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final vals = [for (final v in slots) ?v];
+    final days = raw.length;
+    if (days == 0) return;
+    final w = size.width, h = size.height;
+    final top = compact ? 8.0 : 26.0;
+    final base = h - (compact ? 6.0 : 22.0 * (labelSize / 10));
+    final dots = days <= 90;
+    final ink = onFlood ? Colors.white : color;
+
+    // The value range: the line, the band, and the dots when they are drawn.
+    final vals = <double>[
+      for (final v in line) ?v,
+      for (final b in bands) ...?(b == null ? null : [b.lo, b.hi]),
+      if (dots)
+        for (final v in raw) ?v,
+    ];
     if (vals.isEmpty) return;
     var lo = vals.reduce(math.min), hi = vals.reduce(math.max);
-    final b = band;
-    if (b != null) {
-      lo = math.min(lo, b.lo);
-      hi = math.max(hi, b.hi);
-    }
-    final room = (hi - lo) == 0 ? 1.0 : (hi - lo) * .12;
+    final pad = (hi - lo) * .08;
+    final room = pad == 0 ? 1.0 : pad;
     lo -= room;
     hi += room;
-    final w = size.width, h = size.height;
-    final base = h - _bottom;
-    double x(int i) => slots.length == 1
-        ? w / 2
-        : _pad + i * (w - 2 * _pad) / (slots.length - 1);
-    double y(double v) => base - (v - lo) / (hi - lo) * (base - _top);
+    double x(int i) => days == 1
+        ? (left + w - right) / 2
+        : left + i * (w - left - right) / (days - 1);
+    double y(double v) => base - (v - lo) / (hi - lo) * (base - top);
 
-    // Your usual range, shaded behind the line.
-    if (b != null) {
-      final r = RRect.fromLTRBR(
-        _pad,
-        y(b.hi),
-        w - _pad,
-        y(b.lo),
-        const Radius.circular(8),
-      );
-      canvas.drawRRect(r, Paint()..color = color.withValues(alpha: .16));
-      _text(
-        canvas,
-        'YOUR USUAL RANGE',
-        Offset(w - _pad - 4, y(b.lo) - 6),
-        right: true,
-        up: true,
-      );
-    }
-
-    // Runs of consecutive readings; gaps are bridged with a dashed line.
-    final runs = <List<int>>[];
-    for (var i = 0; i < slots.length; i++) {
-      if (slots[i] == null) continue;
-      if (runs.isNotEmpty && runs.last.last == i - 1) {
-        runs.last.add(i);
-      } else {
-        runs.add([i]);
-      }
-    }
-    final line = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final dash = Paint()
-      ..color = color.withValues(alpha: .55)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    final solid = Path(), fill = Path();
-    for (final r in runs) {
-      if (r.length == 1) {
-        canvas.drawCircle(
-          Offset(x(r.first), y(slots[r.first]!)),
-          2.5,
-          Paint()..color = color,
+    // Gridlines and the value axis.
+    if (!compact) {
+      for (final t in const [.1, .5, .9]) {
+        final v = lo + (hi - lo) * t;
+        canvas.drawLine(
+          Offset(left, y(v)),
+          Offset(w - right, y(v)),
+          Paint()
+            ..color = labelColor.withValues(alpha: .18)
+            ..strokeWidth = 1,
         );
-        continue;
+        _text(
+          canvas,
+          yLabel?.call(v) ?? v.round().toString(),
+          Offset(left - 5, y(v)),
+          align: _Align.end,
+          middle: true,
+        );
       }
-      final path = Path()..moveTo(x(r.first), y(slots[r.first]!));
-      for (final i in r.skip(1)) {
-        path.lineTo(x(i), y(slots[i]!));
-      }
-      solid.addPath(path, Offset.zero);
-      fill
-        ..moveTo(x(r.first), base)
-        ..lineTo(x(r.first), y(slots[r.first]!));
-      for (final i in r.skip(1)) {
-        fill.lineTo(x(i), y(slots[i]!));
-      }
-      fill
-        ..lineTo(x(r.last), base)
-        ..close();
-    }
-    canvas.save();
-    canvas.clipRect(Rect.fromLTWH(0, 0, w * draw, h));
-    canvas.drawPath(
-      fill,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [color.withValues(alpha: .30), color.withValues(alpha: 0)],
-        ).createShader(Rect.fromLTWH(0, _top, w, base - _top)),
-    );
-    for (final PathMetric m in solid.computeMetrics()) {
-      canvas.drawPath(m.extractPath(0, m.length), line);
-    }
-    for (var k = 0; k + 1 < runs.length; k++) {
-      _dashed(
-        canvas,
-        Offset(x(runs[k].last), y(slots[runs[k].last]!)),
-        Offset(x(runs[k + 1].first), y(slots[runs[k + 1].first]!)),
-        dash,
-      );
-    }
-    canvas.restore();
-
-    // The 'now' point pulses (2.4 s loop); still under reduce motion.
-    final lastI = slots.lastIndexWhere((v) => v != null);
-    if (lastI == slots.length - 1) {
-      final c = Offset(x(lastI), y(slots[lastI]!));
-      final t = animatePulse ? math.sin(pulse * math.pi) : 0.0;
-      canvas.drawCircle(
-        c,
-        4 + 5 * t,
-        Paint()..color = color.withValues(alpha: 1 - .8 * t),
-      );
-      canvas.drawCircle(c, 4, Paint()..color = color);
     }
 
-    final s = selected;
-    if (s != null && s >= 0 && s < slots.length && slots[s] != null) {
-      final cx = x(s);
-      _dashed(
-        canvas,
-        Offset(cx, 10),
-        Offset(cx, base),
-        Paint()
-          ..color = ink.withValues(alpha: .25)
-          ..strokeWidth = 1.5,
-        on: 3,
-        off: 4,
+    // Your usual, as it was at each night. Past 180 days one point in 14.
+    final up = <Offset>[], dn = <Offset>[];
+    for (var i = 0; i < days; i++) {
+      final b = bands[i];
+      if (b == null || !(days <= 180 || (days - 1 - i) % 14 == 0)) continue;
+      up.add(Offset(x(i), y(b.hi)));
+      dn.add(Offset(x(i), y(b.lo)));
+    }
+    if (up.length > 1) {
+      final path = Path()..moveTo(up.first.dx, up.first.dy);
+      for (final o in up.skip(1)) {
+        path.lineTo(o.dx, o.dy);
+      }
+      for (final o in dn.reversed) {
+        path.lineTo(o.dx, o.dy);
+      }
+      path.close();
+      canvas.drawPath(
+        path,
+        Paint()..color = color.withValues(alpha: onFlood ? .24 : .14),
       );
-      final c = Offset(cx, y(slots[s]!));
-      canvas.drawCircle(c, 6, Paint()..color = card);
+    }
+
+    // Each night.
+    if (dots) {
+      final r = days <= 30 ? (compact ? 1.6 : 2.8) : 1.6;
+      final dp = Paint()..color = ink.withValues(alpha: onFlood ? .62 : .4);
+      for (var i = 0; i < days; i++) {
+        final v = raw[i];
+        if (v != null) canvas.drawCircle(Offset(x(i), y(v)), r, dp);
+      }
+    }
+
+    // The line: one segment a night (a week past 180 days); dashed where the
+    // night at either end has no reading.
+    final g = days > 180 ? 7 : 1;
+    final solid = Paint()
+      ..color = ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = compact ? 2.6 : 3.6
+      ..strokeCap = StrokeCap.round;
+    final dashed = Paint()
+      ..color = ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = compact ? 2.6 : 3.6;
+    for (var i = days - 1; i - g >= 0; i -= g) {
+      final a = line[i - g], b = line[i];
+      if (a == null || b == null) continue;
+      final miss = g == 1 && (raw[i] == null || raw[i - 1] == null);
+      final pa = Offset(x(i - g), y(a)), pb = Offset(x(i), y(b));
+      if (miss) {
+        _dashed(canvas, pa, pb, dashed, on: 3, off: 3);
+      } else {
+        canvas.drawLine(pa, pb, solid);
+      }
+    }
+
+    // The cursor: the night read, today unless dragged.
+    final now = selected != null && selected! >= 0 && selected! < days
+        ? selected!
+        : days - 1;
+    final nv = line[now];
+    if (nv != null) {
+      if (!compact) {
+        _dashed(
+          canvas,
+          Offset(x(now), top - 6),
+          Offset(x(now), base),
+          Paint()
+            ..color = ink.withValues(alpha: .7)
+            ..strokeWidth = 1.5,
+          on: 2,
+          off: 4,
+        );
+      }
+      final c = Offset(x(now), y(nv));
+      final rad = compact ? 4.5 : 7.0;
       canvas.drawCircle(
         c,
-        6,
+        rad,
+        Paint()..color = onFlood ? SupremeColors.glintLime : color,
+      );
+      canvas.drawCircle(
+        c,
+        rad,
         Paint()
-          ..color = color
+          ..color = onFlood ? SupremeColors.ink900 : cardEdge
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 3,
+          ..strokeWidth = 2,
       );
     }
-    _text(canvas, startLabel, Offset(_pad, h - 6), up: true);
-    _text(canvas, 'TODAY', Offset(w - _pad, h - 6), right: true, up: true);
+
+    // Three dates along the bottom, the last always "Today".
+    if (!compact) {
+      final idx = days <= 7
+          ? [0, 3, 6]
+          : [0, ((days - 1) / 2).round(), days - 1];
+      for (var j = 0; j < 3; j++) {
+        final i = idx[j].clamp(0, days - 1);
+        _text(
+          canvas,
+          j == 2 ? 'Today' : (xLabel?.call(i) ?? ''),
+          Offset(x(i), h - 5),
+          align: const [_Align.start, _Align.middle, _Align.end][j],
+          bottom: true,
+        );
+      }
+    }
   }
 
   void _dashed(
@@ -411,37 +383,42 @@ class _TrendPainter extends CustomPainter {
     Canvas canvas,
     String t,
     Offset at, {
-    bool right = false,
-    bool up = false,
+    _Align align = _Align.start,
+    bool middle = false,
+    bool bottom = false,
   }) {
     if (t.isEmpty) return;
     final tp = TextPainter(
-      text: TextSpan(text: t, style: label),
+      text: TextSpan(
+        text: t,
+        style: hsMonoLabel(labelColor)
+            .copyWith(fontSize: labelSize, letterSpacing: labelSize * .04),
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
-    canvas.drawLabel(tp, at, right: right, up: up);
+    final dx = switch (align) {
+      _Align.start => at.dx,
+      _Align.middle => at.dx - tp.width / 2,
+      _Align.end => at.dx - tp.width,
+    };
+    final dy = middle
+        ? at.dy - tp.height / 2
+        : bottom
+        ? at.dy - tp.height
+        : at.dy;
+    tp.paint(canvas, Offset(dx, dy));
   }
 
   @override
   bool shouldRepaint(_TrendPainter o) =>
-      !identical(o.slots, slots) ||
-      o.band != band ||
+      !identical(o.raw, raw) ||
+      !identical(o.line, line) ||
+      !identical(o.bands, bands) ||
       o.selected != selected ||
-      o.draw != draw ||
-      o.pulse != pulse ||
       o.color != color ||
-      o.animatePulse != animatePulse ||
-      o.startLabel != startLabel;
+      o.onFlood != onFlood ||
+      o.labelSize != labelSize ||
+      o.labelColor != labelColor;
 }
 
-extension on Canvas {
-  void drawLabel(
-    TextPainter tp,
-    Offset at, {
-    required bool right,
-    required bool up,
-  }) => tp.paint(
-    this,
-    Offset(right ? at.dx - tp.width : at.dx, up ? at.dy - tp.height : at.dy),
-  );
-}
+enum _Align { start, middle, end }

@@ -2,7 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/trend_chart.dart';
-import 'package:openstrap_edge/hs/trend_page.dart';
+import 'package:openstrap_edge/hs/trend_measure.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 
 void main() {
@@ -34,24 +34,35 @@ void main() {
   });
 
   test(
-    'ranges: only those the history can fill; ALL once it passes the longest',
+    'ranges: open once the history fills them; ALL once it passes a week',
     () {
-      expect([for (final r in hsRangesFor(5, 5)) r.label], ['7D']);
-      expect([for (final r in hsRangesFor(30, 30)) r.label], ['7D', '30D']);
-      expect(
-        [for (final r in hsRangesFor(60, 60)) r.label],
-        ['7D', '30D', 'ALL'],
-      );
-      expect(
-        [for (final r in hsRangesFor(400, 400)) r.label],
-        ['7D', '30D', '90D', '1Y', 'ALL'],
-      );
-      expect(
-        [for (final r in hsRangesFor(365, 365)) r.label],
-        ['7D', '30D', '90D', '1Y'],
-      );
+      String open(int span) => [
+        for (final r in hsRangesFor(span))
+          if (r.open) r.label,
+      ].join(' ');
+      expect(open(5), '7D');
+      expect(open(8), '7D ALL');
+      expect(open(29), '7D ALL');
+      expect(open(30), '7D 30D ALL');
+      expect(open(120), '7D 30D 90D ALL');
+      expect(open(365), '7D 30D 90D 1Y ALL');
+      expect(hsDefaultRange(hsRangesFor(11)), 0);
+      expect(hsDefaultRange(hsRangesFor(60)), 1);
     },
   );
+
+  test('a closed range says why, with the one count it was gated on', () {
+    final r = hsRangesFor(120);
+    expect(hsLockedText(r[3], 120), '1Y opens after 365 nights. You have 120.');
+    expect(hsLockedText(r[4], 5), 'ALL opens after 7 nights. You have 5.');
+  });
+
+  test('the snap respects the plot insets', () {
+    final slots = <double?>[50, 52, 53, 54, 55];
+    // Plot from 34 to 350 of 360: slot 2 sits at 34 + 316 / 2.
+    expect(hsSnapSlot(slots, 192, 360, left: 34, right: 10), 2);
+    expect(hsSnapSlot(slots, 0, 360, left: 34, right: 10), 0);
+  });
 
   Widget host(Widget child, {bool still = false}) => MaterialApp(
     theme: buildTheme(Brightness.light),
@@ -74,8 +85,10 @@ void main() {
         host(
           StatefulBuilder(
             builder: (c, set) => HsTrendChart(
-              slots: slots,
-              color: kHsTrendInk,
+              raw: slots,
+              line: slots,
+              bands: List.filled(slots.length, null),
+              color: Colors.teal,
               selected: sel,
               onTick: () => ticks++,
               onSelect: (i) => set(() => sel = i),
@@ -109,8 +122,10 @@ void main() {
       host(
         StatefulBuilder(
           builder: (c, set) => HsTrendChart(
-            slots: flat,
-            color: kHsTrendInk,
+            raw: flat,
+            line: flat,
+            bands: List.filled(flat.length, null),
+            color: Colors.teal,
             selected: sel,
             onTick: () => ticks++,
             onSelect: (i) => set(() => sel = i),
@@ -129,15 +144,25 @@ void main() {
     expect(ticks, 0);
   });
 
-  testWidgets('reduce motion starts no ticker (no pulse, no draw-on)', (
-    t,
-  ) async {
+  testWidgets('the compact strip is not draggable', (t) async {
+    int? sel;
+    final line = <double?>[for (var i = 0; i < 20; i++) 50.0 + i];
     await t.pumpWidget(
       host(
-        HsTrendChart(slots: const [50, 51, 52], color: kHsTrendInk),
-        still: true,
+        HsTrendChart(
+          raw: line,
+          line: line,
+          bands: List.filled(20, null),
+          color: Colors.teal,
+          compact: true,
+          height: 58,
+          onSelect: (i) => sel = i,
+        ),
       ),
     );
-    expect(t.binding.transientCallbackCount, 0);
+    await t.tapAt(
+      t.getTopLeft(find.byType(HsTrendChart)) + const Offset(100, 30),
+    );
+    expect(sel, isNull);
   });
 }

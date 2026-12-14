@@ -51,40 +51,63 @@ class TrendReading {
   final TrendSide? side;
 }
 
-/// STAGED RED (not the rule): the naive version, an average of whatever the
-/// last 7 slots hold and quartiles of the last 28 slots, with no minimums, no
-/// gap between them and no margin. Replaced by the real rule in the next commit.
+/// The reading at slot [i] of [slots]. The headline is slots i-6..i, the usual
+/// is slots i-34..i-7 (the 28 nights before those 7), the previous headline is
+/// the one at i-7.
 TrendReading trendReadingAt(List<double?> slots, int i) {
-  final week = <double>[
-    for (var k = i; k > i - kTrendHeadlineNights && k >= 0; k--) ?slots[k],
-  ];
-  if (week.isEmpty) return const TrendReading();
-  final head = week.reduce((a, b) => a + b) / week.length;
-  final usual = trendUsualOf([
-    for (var k = i; k > i - kTrendUsualNights && k >= 0; k--) ?slots[k],
-  ]);
+  if (i < 0 || i >= slots.length) return const TrendReading();
+  final head = _headlineAt(slots, i);
+  final usual = _usualAt(slots, i);
+  TrendSide? side;
+  if (head != null && usual != null) {
+    final margin = usual.width * kTrendMovedFraction;
+    side = head < usual.lo - margin
+        ? TrendSide.below
+        : head > usual.hi + margin
+        ? TrendSide.above
+        : TrendSide.inside;
+  }
   return TrendReading(
     headline: head,
     usual: usual,
-    side: usual == null
-        ? null
-        : head < usual.lo
-        ? TrendSide.below
-        : head > usual.hi
-        ? TrendSide.above
-        : TrendSide.inside,
+    previous: _headlineAt(slots, i - kTrendHeadlineNights),
+    side: side,
   );
 }
 
 /// The reading at every slot from [from] on (the line, the band and the scrub).
 List<TrendReading> trendReadings(List<double?> slots, {int from = 0}) => [
-  for (var i = from; i < slots.length; i++) trendReadingAt(slots, i),
+  for (var i = from < 0 ? 0 : from; i < slots.length; i++)
+    trendReadingAt(slots, i),
 ];
 
-/// The quartile band of [values], or null when there are none.
+double? _headlineAt(List<double?> slots, int i) {
+  if (i < 0) return null;
+  var sum = 0.0, n = 0;
+  for (var k = i - kTrendHeadlineNights + 1; k <= i; k++) {
+    final v = k >= 0 ? slots[k] : null;
+    if (v != null) {
+      sum += v;
+      n++;
+    }
+  }
+  return n >= kTrendHeadlineMin ? sum / n : null;
+}
+
+TrendBand? _usualAt(List<double?> slots, int i) {
+  final end = i - kTrendHeadlineNights; // the last night of the usual
+  if (end < 0) return null;
+  final start = end - kTrendUsualNights + 1;
+  return trendUsualOf([
+    for (var k = start < 0 ? 0 : start; k <= end; k++) ?slots[k],
+  ]);
+}
+
+/// The quartile band of [values] (the middle half, interpolated: the same
+/// method as Today's usual), or null under [kTrendUsualMin] of them.
 TrendBand? trendUsualOf(Iterable<double> values) {
   final w = values.toList()..sort();
-  if (w.isEmpty) return null;
+  if (w.length < kTrendUsualMin) return null;
   double q(double f) {
     final x = (w.length - 1) * f;
     final a = x.floor(), b = x.ceil();
@@ -96,4 +119,10 @@ TrendBand? trendUsualOf(Iterable<double> values) {
 
 /// Whether a move is good news: null when inside, or when the metric has no
 /// better direction.
-bool? trendGood(TrendSide? side, String metricKey) => null;
+bool? trendGood(TrendSide? side, String metricKey) {
+  final dir = kTrendGoodDirection[metricKey];
+  if (side == null || side == TrendSide.inside || dir == null || dir == 0) {
+    return null;
+  }
+  return (side == TrendSide.above) == (dir > 0);
+}

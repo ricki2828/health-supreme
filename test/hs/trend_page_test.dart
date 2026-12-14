@@ -1,77 +1,192 @@
-// Trend page claims and idle behaviour. Synthetic nights only.
+// Trend page behaviour. Synthetic nights only; today is pinned to 24 Nov 2026.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/today_usual_view.dart' show HsUsualKey;
 import 'package:openstrap_edge/hs/trend_chart.dart' show HsTrendChart;
 import 'package:openstrap_edge/hs/trend_page.dart';
-import 'package:openstrap_edge/ui2/screens/metric_detail.dart' show MetricData;
+import 'package:openstrap_edge/theme/theme_controller.dart';
+import 'package:openstrap_edge/ui2/screens/metric_detail.dart'
+    show MetricData, MetricDetail;
 import 'package:openstrap_edge/ui2/theme.dart';
+import 'package:provider/provider.dart';
 
-MetricData nights(int n, {Set<int> gaps = const {}}) {
-  final now = DateTime.now();
-  final noon = DateTime(now.year, now.month, now.day, 12);
-  return MetricData(
-    series: [
-      for (var k = n - 1; k >= 0; k--)
-        if (!gaps.contains(k))
-          (
-            t: noon.subtract(Duration(days: k)).millisecondsSinceEpoch ~/ 1000,
-            v: 60.0 + k % 5,
-          ),
-    ],
-    daysAvailable: n,
-  );
-}
+import 'trend_fixtures.dart';
 
-Widget host(Widget page) =>
-    MaterialApp(theme: buildTheme(Brightness.light), home: page);
+Widget host(Widget page) => ChangeNotifierProvider<ThemeController>.value(
+  value: ThemeController.seed(AppThemeChoice.light, Brightness.light),
+  child: MaterialApp(theme: buildTheme(Brightness.light), home: page),
+);
 
 HsTrendChart chart(WidgetTester t) =>
     t.widget<HsTrendChart>(find.byType(HsTrendChart));
 
+Future<void> open(
+  WidgetTester t,
+  Map<String, MetricData> data, {
+  String key = 'hrv',
+  HsTrendLoader? loader,
+}) async {
+  t.view.physicalSize = const Size(412, 2600);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(
+    host(HsTrendPage(metricKey: key, data: data, loader: loader)),
+  );
+  await t.pump();
+  await t.pump(const Duration(milliseconds: 50));
+}
+
 void main() {
-  testWidgets('the axis start matches the oldest night on screen', (t) async {
-    await t.pumpWidget(host(HsTrendPage(data: nights(60))));
-    await t.pump(const Duration(milliseconds: 1300));
-    expect(chart(t).startLabel, '29 NIGHTS AGO');
-    await t.tap(find.text('7D'));
-    await t.pump(const Duration(milliseconds: 1300));
-    expect(chart(t).startLabel, '6 NIGHTS AGO');
+  testWidgets('opens on the measure asked for, with a chart', (t) async {
+    await atFixtureDay(() async {
+      await open(t, fixtureAll(120), key: 'resting_hr');
+      expect(find.byType(HsTrendChart), findsOneWidget);
+      expect(find.text('LAST 7 NIGHTS, AVERAGE'), findsOneWidget);
+      // The pills name all five.
+      for (final n in ['HRV', 'Resting HR', 'Sleep', 'Recovery', 'Breathing']) {
+        expect(find.text(n), findsOneWidget, reason: n);
+      }
+    });
   });
 
-  testWidgets('7D compares with earlier nights that are off screen', (t) async {
-    await t.pumpWidget(host(HsTrendPage(data: nights(60))));
-    await t.pump(const Duration(milliseconds: 1300));
-    await t.tap(find.text('7D'));
-    await t.pump(const Duration(milliseconds: 1300));
-    chart(t).onSelect!(0);
-    await t.pump();
-    expect(find.textContaining('on your last 7 readings'), findsOneWidget);
-    expect(find.textContaining('Not enough readings'), findsNothing);
+  testWidgets('pills switch the measure in place', (t) async {
+    await atFixtureDay(() async {
+      await open(t, fixtureAll(120));
+      expect(find.text('What made up last night’s score'), findsNothing);
+      await t.tap(find.text('Recovery'));
+      await t.pump();
+      expect(find.text('What made up last night’s score'), findsOneWidget);
+      expect(find.byType(HsTrendPage), findsOneWidget);
+      await t.tap(find.text('Sleep'));
+      await t.pump();
+      expect(find.text('Last night’s sleep'), findsOneWidget);
+      expect(find.text('What made up last night’s score'), findsNothing);
+    });
   });
 
-  testWidgets('no stat tiles and no method caption', (t) async {
-    await t.pumpWidget(host(HsTrendPage(data: nights(60))));
-    await t.pump(const Duration(milliseconds: 1300));
-    for (final cut in ['AVG', 'USUAL', 'COVERAGE', 'TRENDS · HRV OVERNIGHT']) {
-      expect(find.text(cut), findsNothing, reason: cut);
-    }
-    expect(find.textContaining('Drag across'), findsNothing);
+  testWidgets('a closed range stays closed and says why', (t) async {
+    await atFixtureDay(() async {
+      await open(t, fixtureAll(120));
+      await t.tap(find.text('1Y'));
+      await t.pump();
+      expect(
+        find.text('1Y opens after 365 nights. You have 120.'),
+        findsOneWidget,
+      );
+      // Still on 30D: 30 nights in the window.
+      expect(find.textContaining(' of 30'), findsOneWidget);
+      await t.tap(find.text('90D'));
+      await t.pump();
+      expect(find.textContaining(' of 90'), findsOneWidget);
+      expect(find.textContaining('opens after'), findsNothing);
+    });
+  });
+
+  testWidgets('1Y opens with a year of history', (t) async {
+    await atFixtureDay(() async {
+      await open(t, fixtureAll(420));
+      await t.tap(find.text('1Y'));
+      await t.pump();
+      expect(find.textContaining(' of 365'), findsOneWidget);
+    });
+  });
+
+  testWidgets('under 21 nights the usual is still building', (t) async {
+    await atFixtureDay(() async {
+      await open(t, fixtureAll(11));
+      expect(find.text('BUILDING YOUR USUAL'), findsOneWidget);
+      expect(
+        find.text('Your usual appears after 21 nights. 11 so far.'),
+        findsOneWidget,
+      );
+      expect(find.text('Your usual'), findsNothing);
+    });
+  });
+
+  testWidgets('three nights this week: a dash, never a zero', (t) async {
+    await atFixtureDay(() async {
+      // Only 3 of the last 7 nights recorded.
+      final d = fixtureData('hrv', 60, gaps: {0, 1, 2, 3});
+      await open(t, {'hrv': d});
+      expect(find.text('NOT ENOUGH NIGHTS'), findsOneWidget);
+      expect(find.text('–'), findsWidgets);
+      expect(find.text('0'), findsNothing);
+    });
+  });
+
+  testWidgets('a missing night is a dash in last night', (t) async {
+    await atFixtureDay(() async {
+      await open(t, {
+        'hrv': fixtureData('hrv', 60, gaps: {0}),
+      });
+      expect(find.text('Last night'), findsOneWidget);
+      expect(find.text('–'), findsOneWidget);
+    });
+  });
+
+  testWidgets('dragging reads an earlier night, headline and date', (t) async {
+    await atFixtureDay(() async {
+      await open(t, fixtureAll(120));
+      final tl = t.getTopLeft(find.byType(HsTrendChart));
+      await t.tapAt(tl + const Offset(60, 100));
+      await t.pump();
+      expect(find.text('LAST 7 NIGHTS, AVERAGE'), findsNothing);
+      expect(find.textContaining('7 NIGHTS TO '), findsOneWidget);
+    });
   });
 
   testWidgets('a failed load does not read as no data', (t) async {
     await t.pumpWidget(
-      host(HsTrendPage(loader: () async => throw StateError('synthetic'))),
+      host(HsTrendPage(loader: (k) async => throw StateError('synthetic'))),
     );
     await t.pumpAndSettle();
-    expect(find.textContaining('load HRV'), findsOneWidget);
+    expect(find.text('Couldn’t load HRV.'), findsOneWidget);
     expect(find.textContaining('No HRV yet'), findsNothing);
   });
 
-  testWidgets('no reading today: nothing keeps animating', (t) async {
-    await t.pumpWidget(host(HsTrendPage(data: nights(60, gaps: {0}))));
-    await t.pump(const Duration(milliseconds: 100));
-    await t.pump(const Duration(milliseconds: 2000));
-    await t.pump(const Duration(milliseconds: 2000));
-    expect(t.binding.transientCallbackCount, 0);
+  testWidgets('no nights at all: says so', (t) async {
+    await t.pumpWidget(
+      host(HsTrendPage(loader: (k) async => const MetricData())),
+    );
+    await t.pumpAndSettle();
+    expect(find.textContaining('No HRV yet'), findsOneWidget);
+  });
+
+  testWidgets('All the detail opens the old detail for that measure', (
+    t,
+  ) async {
+    await atFixtureDay(() async {
+      await open(t, fixtureAll(120), key: 'resting_hr');
+      await t.tap(find.text('All the detail'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      expect(find.byType(MetricDetail), findsOneWidget);
+    });
+  });
+
+  testWidgets('How this is worked out states the rule and the method', (
+    t,
+  ) async {
+    await atFixtureDay(() async {
+      await open(t, fixtureAll(120));
+      await t.tap(find.text('How this is worked out'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining('last 7 nights'), findsOneWidget);
+      expect(find.textContaining('a quarter'), findsOneWidget);
+      expect(find.textContaining('RMSSD'), findsOneWidget);
+    });
+  });
+
+  test('a Today tile opens the page on its own measure', () {
+    for (final e in {
+      HsUsualKey.hrv: 'hrv',
+      HsUsualKey.rhr: 'resting_hr',
+      HsUsualKey.sleep: 'sleep',
+      HsUsualKey.recovery: 'readiness',
+    }.entries) {
+      final w = hsTodayTileScreen(e.key) as HsTrendPage;
+      expect(w.metricKey, e.value);
+    }
   });
 }

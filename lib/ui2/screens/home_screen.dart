@@ -1,6 +1,6 @@
 import '../../hs/today_progress.dart' show HsTodayProgressHost;
 import '../../hs/progress_inputs.dart' show HsProgressSeries;
-import '../../hs/today_usual_view.dart' show HsHomeToday, HsUsualKey;
+import '../../hs/today_usual_view.dart' show HsHomeToday;
 import '../../hs/caps_text.dart';
 import '../../l10n/date_text.dart';
 // HOME — decision-oriented. "What matters today?"
@@ -86,6 +86,7 @@ import 'ai_briefing.dart' show AiBriefingScreen;
 import 'coach.dart';
 import 'detected_activities.dart';
 import 'day_timeline.dart' show DayTimelineScreen;
+import '../../hs/trend_page.dart' show hsMetricScreen, hsTodayTileScreen;
 import 'metric_detail.dart';
 import 'readiness_detail.dart';
 import 'sleep_detail.dart';
@@ -2643,15 +2644,10 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
           ),
           today: widget.progressSeries == null ? null : widget.now,
           stages: d.sleepStages,
-          onOpen: (k) => go(
-            c,
-            switch (k) {
-              HsUsualKey.recovery => const ReadinessDetail(),
-              HsUsualKey.sleep => const SleepDetail(),
-              HsUsualKey.hrv => const MetricDetail('hrv'),
-              HsUsualKey.rhr => const MetricDetail('resting_hr'),
-            },
-          ),
+          // All four open the trend page on that measure: one tap. The detail
+          // screens they used to open are linked from it.
+          onOpen: (k) =>
+              go(c, hsTodayTileScreen(k, loader: widget.trendLoader)),
           onOpenStrain: () => go(c, const DayStrainDetail()),
         ),
       HsTodayHero(
@@ -2851,7 +2847,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
                 : (l?.homeIllnessBodyBelow ??
                     'Recent nights together put your resting heart rate above your usual, though that night alone was below it. A pattern, not a cause.')),
         advice: l?.homeIllnessAdvice ?? 'Worth noting if it continues past a couple of days.',
-        onTap: () => go(c, const MetricDetail('resting_hr')),
+        onTap: () => go(c, hsMetricScreen('resting_hr')),
       ),
       const SizedBox(height: S.x3),
     ];
@@ -2911,7 +2907,9 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     // today's window — tapping "11,204" landed on today's count. A past day's
     // tile opens the screen for the day it is showing instead.
     Widget detail(String key) =>
-        isToday || _day == null ? MetricDetail(key) : metricDayScreen(key, _day!);
+        isToday || _day == null
+            ? hsMetricScreen(key)
+            : metricDayScreen(key, _day!);
 
     // Sleep is a RING now, duration and all — the card here was the same
     // number twice on one screen, and the ring is the one that says what the

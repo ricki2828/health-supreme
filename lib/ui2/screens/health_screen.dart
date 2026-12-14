@@ -26,7 +26,9 @@ import '../../l10n/app_localizations.dart';
 import '../../models/metric.dart';
 import '../../models/payloads.dart' show todayHeadlineOf;
 import '../../state/app_state.dart';
+import '../../hs_flags.dart' show kHsDarkOnly;
 import '../../hs/trend_page.dart' show hsMetricScreen;
+import '../../hs/trends_list.dart' show HsTrendsList;
 import '../profile/profile.dart' show ProfileAvatar;
 import '../profile/wearable_numbers.dart'
     show WearableCells, kHealthWearableRows;
@@ -1143,6 +1145,13 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // Health Supreme: the five measures on one screen, the moved ones first.
+      // Resting HR, HRV and sleep are cards in it; recovery and breathing join
+      // them; the hold-to-read is the drag on the page a card opens, and the
+      // sleep need is on the sleep page that page links to. Consistency stays.
+      if (kHsDarkOnly)
+        const HsTrendsList()
+      else ...[
       trend('resting_hr', l?.healthRowRestingHr ?? 'Resting heart rate', 'bpm',
           C.red, higherBetter: false),
       const SizedBox(height: S.x3),
@@ -1160,6 +1169,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
 
       // Body clock (natural bedtime, weekend shift, consistency) moved to
       // the Sleep tab, beside the night it is about.
+      ],
 
       Section(
         l?.healthConsistencyTitle ?? 'Consistency',
