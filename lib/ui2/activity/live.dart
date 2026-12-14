@@ -1006,21 +1006,19 @@ class LiveShellState extends State<LiveShell> {
                           children: [
                             Text(label.toUpperCase(), style: _zoneLabel(p)),
                             // Scaled down, never clipped, at large text sizes.
+                            // ONE size whatever the digits: the scale is set by the
+                            // widest case (188 and 100 %), drawn invisibly, so a
+                            // reading crossing 99 to 100 or going missing cannot
+                            // resize this block or move anything below it.
                             FittedBox(
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.baseline,
-                                textBaseline: TextBaseline.alphabetic,
+                              child: Stack(
+                                alignment: Alignment.centerLeft,
                                 children: [
-                                  Text(hr == null ? '–' : '$hr',
-                                      style: F.nZoneHr.copyWith(color: p.big)),
-                                  if (pct != null) ...[
-                                    const SizedBox(width: S.x2),
-                                    Text('$pct%',
-                                        style: F.n34.copyWith(color: p.big)),
-                                  ],
+                                  _hrRow(p, '188', '100%', hidden: true),
+                                  _hrRow(p, hr == null ? '–' : '$hr',
+                                      pct == null ? null : '$pct%'),
                                 ],
                               ),
                             ),
@@ -1036,8 +1034,22 @@ class LiveShellState extends State<LiveShell> {
                                 (l?.activityLiveTotalLabel ?? 'Total')
                                     .toUpperCase(),
                                 style: _zoneLabel(p)),
-                            Text(_clockText(e),
-                                style: F.n34.copyWith(color: p.big)),
+                            // Sized for "8:88:88", so a total past the hour does
+                            // not narrow the heart-rate number beside it.
+                            Stack(
+                              alignment: Alignment.centerRight,
+                              children: [
+                                ExcludeSemantics(
+                                  child: Opacity(
+                                    opacity: 0,
+                                    child: Text('8:88:88',
+                                        style: F.n34),
+                                  ),
+                                ),
+                                Text(_clockText(e),
+                                    style: F.n34.copyWith(color: p.big)),
+                              ],
+                            ),
                           ],
                         ),
                     ],
@@ -1052,6 +1064,24 @@ class LiveShellState extends State<LiveShell> {
         );
       },
     );
+  }
+
+  Widget _hrRow(P p, String hr, String? pct, {bool hidden = false}) {
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(hr, style: F.nZoneHr.copyWith(color: p.big)),
+        if (pct != null) ...[
+          const SizedBox(width: S.x2),
+          Text(pct, style: F.n34.copyWith(color: p.big)),
+        ],
+      ],
+    );
+    return hidden
+        ? ExcludeSemantics(child: Opacity(opacity: 0, child: row))
+        : row;
   }
 
   /// Pause and stop as two labelled pills, 60 high. The handlers and the

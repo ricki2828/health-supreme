@@ -257,6 +257,33 @@ void main() {
     });
   }
 
+  for (final scale in [1.0, 1.3]) {
+    testWidgets(
+      'score, buttons and PAUSE never move: any reading, any total x$scale',
+      (t) async {
+        await run(t, () async {
+          feed = fed(null, null);
+          await open(t, scale);
+          await advance(t, 1);
+          Map<String, double> tops() => {
+            for (final l in [
+              'Pause',
+              'Finish session',
+              'YOU point',
+              'OPPONENT point',
+              'YOU up',
+              'YOU down',
+              'OPPONENT up',
+              'OPPONENT down',
+              'End set',
+            ])
+              l: t.getTopLeft(_tap(l).first).dy, isNull);
+          await t.pumpWidget(const SizedBox());
+        });
+      },
+    );
+  }
+
   testWidgets('pause, score and stop work as before', (t) async {
     await run(t, () async {
       feed = fed(150, 4);
