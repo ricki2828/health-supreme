@@ -1,10 +1,12 @@
 // Health on one page: the five trend rows and the two door cards. Synthetic
 // nights; today is pinned to 24 Nov 2026.
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/health_one.dart';
 import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage;
 import 'package:openstrap_edge/hs/trends_list.dart';
+import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
 import 'package:openstrap_edge/ui2/screens/metric_detail.dart' show MetricData;
 import 'package:openstrap_edge/ui2/theme.dart';
@@ -132,6 +134,81 @@ void main() {
         t.widget<HsTrendPage>(find.byType(HsTrendPage)).metricKey,
         'sleep',
       );
+    });
+  });
+
+  testWidgets('rows: coming back after midnight reads all five again', (
+    t,
+  ) async {
+    var calls = 0;
+    Future<MetricData> load(String k) async {
+      calls++;
+      return fixtureData(k, 90);
+    }
+
+    await withClock(Clock.fixed(DateTime(2026, 11, 24, 23, 50)), () async {
+      await host(t, HsTrendsList(rows: true, loader: load));
+    });
+    expect(calls, 5);
+    // The same day: back from the background is not a reason to read again.
+    await withClock(Clock.fixed(DateTime(2026, 11, 24, 23, 55)), () async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+    });
+    expect(calls, 5);
+    await withClock(Clock.fixed(DateTime(2026, 11, 25, 0, 10)), () async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+    });
+    expect(calls, 10);
+    expect(find.text('RESTING HR'), findsOneWidget);
+  });
+
+  testWidgets('rows: a new sync reads again, keeping the rows until it lands', (
+    t,
+  ) async {
+    final app = AppState.forTesting();
+    addTearDown(app.dispose);
+    var calls = 0;
+    await atFixtureDay(() async {
+      t.view.physicalSize = const Size(360, 2400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        ChangeNotifierProvider<AppState>.value(
+          value: app,
+          child: ChangeNotifierProvider<ThemeController>.value(
+            value: ThemeController.seed(AppThemeChoice.light, Brightness.light),
+            child: MaterialApp(
+              theme: buildTheme(Brightness.light),
+              home: Scaffold(
+                body: ListView(
+                  children: [
+                    HsTrendsList(
+                      rows: true,
+                      loader: (k) async {
+                        calls++;
+                        return fixtureData(k, 90);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(calls, 5);
+      app.insightsRevision.value++;
+      await t.pump();
+      expect(calls, 10);
+      expect(find.text('2 OF 5 HAVE MOVED'), findsOneWidget);
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('2 OF 5 HAVE MOVED'), findsOneWidget);
     });
   });
 

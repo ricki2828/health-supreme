@@ -28,6 +28,7 @@ import '../../models/payloads.dart' show todayHeadlineOf;
 import '../../state/app_state.dart';
 import '../../hs_flags.dart' show kHsDarkOnly;
 import '../../hs/health_one.dart';
+import '../../hs/simple_parts.dart' show HsHeading;
 import '../../hs/trend_page.dart' show hsMetricScreen;
 import '../../hs/trends_list.dart' show HsTrendsList;
 import '../profile/profile.dart' show ProfileAvatar;
@@ -1252,6 +1253,10 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
   Widget? _hsGap(BuildContext c, HealthData d) {
     final l = AppLocalizations.of(c);
     final noScored = d.sleepMin.isEmpty;
+    // These are about the night, and the rows above average a week: say so, so
+    // the card cannot read as a contradiction of a week's sleep.
+    final held = heldOverNightOf(d.today);
+    final when = held == null ? 'last night' : prettyDay(held, l);
     final cases = <(Metric, String, String)>[
       (
         d.sleepMin,
@@ -1290,11 +1295,8 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     for (final (m, name, why) in cases) {
       if (!m.isEmpty) continue;
       final s = StatusCard.forMetric(
-          l?.healthNoMetric(nounInSentence(l, name)) ??
-              'No ${name.toLowerCase()}',
-          m,
-          why: why,
-          gap: d.nightGap);
+          'No ${name.toLowerCase()} for $when', m,
+          why: why, gap: d.nightGap);
       if (s != null) return s;
     }
     return null;
@@ -1307,18 +1309,17 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     final l = AppLocalizations.of(c);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _explore(c),
-      Section(
-        l?.healthConsistencyTitle ?? 'Consistency',
-        Surface(
-          child: Consistency(
-            d.daysWithData.clamp(0, 30),
-            30,
-            l?.healthDaysWithRecord ?? 'Days with a score in the last 30 days',
-            C.domHealth,
-          ),
+      HsHeading(l?.healthConsistencyTitle ?? 'Consistency'),
+      Surface(
+        child: Consistency(
+          d.daysWithData.clamp(0, 30),
+          30,
+          l?.healthDaysWithRecord ?? 'Days with a score in the last 30 days',
+          C.domHealth,
         ),
       ),
-      Section('Readings by day', _vitals(c, d)),
+      const HsHeading('Readings by day'),
+      _vitals(c, d),
       if (widget.data == null) ...[
         const SizedBox(height: S.x4),
         const WearableCells(kHealthWearableRows),
@@ -1349,12 +1350,37 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
     final r = _hrRange()!;
     final behind = _behind(_v?.day);
     final isToday = behind == null || behind <= 0;
-    return MetricRow(LucideIcons.heart, C.red, _hrRangeTitle(l),
-        '${r.lo.round()} – ${r.hi.round()}',
-        sub: isToday
-            ? (l?.healthToday ?? 'Today')
-            : prettyDay(_v?.day, l),
-        unit: 'bpm');
+    final p = P.of(c);
+    final sub = isToday ? (l?.healthToday ?? 'Today') : prettyDay(_v?.day, l);
+    // Its own row, not MetricRow: that one clips the name when the value is
+    // wide, and the name has to be whole at large text.
+    return Semantics(
+      container: true,
+      label: '${_hrRangeTitle(l)}, ${r.lo.round()} to ${r.hi.round()} bpm, $sub',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: S.x3),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(LucideIcons.heart, size: 20, color: p.on(C.red)),
+          const SizedBox(width: S.x3),
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_hrRangeTitle(l), style: F.body.copyWith(color: p.ink)),
+                  Text(sub, style: F.over.copyWith(color: p.ink3)),
+                ]),
+          ),
+          const SizedBox(width: S.x3),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text('${r.lo.round()} – ${r.hi.round()}',
+                style: F.body
+                    .copyWith(color: p.ink, fontWeight: FontWeight.w600)),
+            Text('bpm', style: F.over.copyWith(color: p.ink3)),
+          ]),
+        ]),
+      ),
+    );
   }
 
 
@@ -1637,7 +1663,17 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
       // No "Sleep architecture" deep dive either: Sleep is a tab of its own,
       // and a second door into it from Vitals is a duplicate entry point, not
       // a feature.
-      if (rmssd != null)
+      if (rmssd != null && kHsDarkOnly)
+        HsHeading(l?.healthDeepDivesTitle ?? 'Deep dives'),
+      if (rmssd != null && kHsDarkOnly)
+        DeepDiveCard(
+            l?.healthHeartRateVariability ?? 'Heart rate variability',
+            '${rmssd.round()}',
+            'ms',
+            l?.healthTimeFrequencyNonLinear ?? 'Time, frequency and non-linear',
+            C.green,
+            onTap: () => go(c, const Investigate('hrv')))
+      else if (rmssd != null)
         Section(
           l?.healthDeepDivesTitle ?? 'Deep dives',
           DeepDiveCard(
@@ -1789,8 +1825,14 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
         if (!_haveRow(r, counts) && r.shown(counts)) r,
     ];
 
-    return Section(
-      _catTitle(l, f.title),
+    final heading = _catTitle(l, f.title);
+    Widget section(Widget body) => kHsDarkOnly
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            HsHeading(heading),
+            body,
+          ])
+        : Section(heading, body);
+    return section(
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

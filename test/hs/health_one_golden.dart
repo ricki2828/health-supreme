@@ -124,9 +124,20 @@ Future<void> show(
   await t.pump(const Duration(milliseconds: 100));
 }
 
+/// A day with its night scored, as the page normally is.
+const _day = HealthData(
+  daysWithData: 30,
+  today: {
+    'sleep': {'duration_min': 436},
+    'daily': {'resting_hr': 54},
+    'hrv': {'rmssd': 53},
+    'resp': 14.5,
+  },
+);
+
 HealthScreen home(Map<String, MetricData> trends, {ExploreData? explore}) =>
     HealthScreen(
-      data: const HealthData(daysWithData: 30),
+      data: _day,
       trends: trends,
       explore: explore ?? const ExploreData(counts: _counts),
       vitals: _vitals,
@@ -157,6 +168,7 @@ void main() {
       await atFixtureDay(() async {
         await show(t, home(fixtureAll(90)), scale: scale);
         expect(find.text('2 OF 5 HAVE MOVED'), findsOneWidget);
+        expect(find.textContaining('No sleep'), findsNothing);
         expect(find.text('Below'), findsOneWidget);
         expect(find.text('Above'), findsOneWidget);
         expect(find.text('All 22 measures'), findsOneWidget);
@@ -171,6 +183,26 @@ void main() {
         await expectLater(
           find.byType(MaterialApp),
           matchesGoldenFile('goldens/health_one_moved$sfx.png'),
+        );
+      });
+    });
+
+    testWidgets('health_one_gap$sfx', (t) async {
+      await atFixtureDay(() async {
+        await show(
+          t,
+          HealthScreen(
+            data: const HealthData(daysWithData: 30),
+            trends: fixtureAll(90),
+            explore: const ExploreData(counts: _counts),
+          ),
+          scale: scale,
+        );
+        // About last night, so it cannot contradict a week's sleep below it.
+        expect(find.text('No sleep for last night'), findsOneWidget);
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/health_one_gap$sfx.png'),
         );
       });
     });
@@ -235,6 +267,12 @@ void main() {
         expect(find.text('Stress'), findsOneWidget);
         expect(find.text('Heart rate range'), findsOneWidget);
         expect(find.textContaining('162'), findsOneWidget);
+        // The name is whole: wraps, never clipped, and inside the screen.
+        final name = t.widget<Text>(find.text('Heart rate range'));
+        expect(name.maxLines, isNull);
+        expect(name.overflow, isNull);
+        expect(t.getRect(find.text('Heart rate range')).right, lessThan(360));
+        expect(t.takeException(), isNull);
         await expectLater(
           find.byType(MaterialApp),
           matchesGoldenFile('goldens/health_measures$sfx.png'),
