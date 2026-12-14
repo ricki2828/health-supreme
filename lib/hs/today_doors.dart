@@ -23,8 +23,12 @@ class HsTodayDoors extends StatefulWidget {
     required this.doors,
     this.host,
     this.wearable = true,
+    this.healthAge = true,
     this.wearableProbe,
   });
+
+  /// False on a past day: the Health Age held is the current one.
+  final bool healthAge;
 
   /// The doors Home always has, in order.
   final List<HsDoor> doors;
@@ -82,7 +86,9 @@ class _HsTodayDoorsState extends State<HsTodayDoors> {
       if (h == null) return _list(null);
       return ListenableBuilder(
         listenable: Listenable.merge([h, h.controller]),
-        builder: (c, _) => _list(h.loaded && h.controller.visible ? h : null),
+        builder: (c, _) => _list(
+          widget.healthAge && h.loaded && h.controller.visible ? h : null,
+        ),
       );
     },
   );

@@ -2287,7 +2287,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     try {
       final day = _day;
       final l = AppLocalizations.of(context);
-      final d = day == null || day == todayLabel()
+      final d = day == null || day == todayLabel(widget.now ?? debugHomeWallClock())
           ? await HomeData.load(repo, l)
           : await HomeData.loadForDay(repo, day, l);
       final days = await repo.availableDays();
@@ -2485,11 +2485,11 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
           }),
         // A failed read of a day stepped back onto has no stepper on this
         // path, so this is the way home.
-        if (_day != null && _day != todayLabel())
+        if (_day != null && _day != todayLabel(widget.now ?? debugHomeWallClock()))
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
-              onPressed: () => _goDay(todayLabel()),
+              onPressed: () => _goDay(todayLabel(widget.now ?? debugHomeWallClock())),
               child: Text(l?.homeBackToToday ?? 'Back to today'),
             ),
           ),
@@ -2498,13 +2498,13 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
           firstWeekCard(c, days: _days.length, strainScored: false),
         ],
         // The alarm lives on AppState too, so a load failure must not hide it.
-        if (_day == null || _day == todayLabel())
+        if (_day == null || _day == todayLabel(widget.now ?? debugHomeWallClock()))
           if (alarmArmOfContext(c) case final (DateTime?, AlarmArmState) a) ...[
             const SizedBox(height: S.x3),
             alarmDoor(c, a.$1, a.$2),
           ],
         // The Today guide starts on the strain ring, which a past day does not draw.
-        if (_day == null || _day == todayLabel())
+        if (_day == null || _day == todayLabel(widget.now ?? debugHomeWallClock()))
           const HelpEntry(topic: GuideTopic.today),
       ]));
     }
@@ -2529,7 +2529,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     // Whether the switcher is showing today or a day stepped back onto —
     // gates the plan/live-workout copy below, which is about what to DO
     // today and reads as a stale instruction on a day already in the past.
-    final isToday = _day == null || _day == todayLabel();
+    final isToday = _day == null || _day == todayLabel(widget.now ?? debugHomeWallClock());
 
     // Until recovery can score for the first time: what arrives when.
     // Also while the readiness note still counts nights: missed nights push
@@ -2616,11 +2616,12 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       ],
       if (!kHsDarkOnly) ...dayNavRow(_day ?? d.dayId, _days, _goDay),
       // Stepped back through the record: one tap home.
-      if (!isToday)
+      // (In the Health Supreme look the forward arrow is that for yesterday.)
+      if (!isToday && !(kHsDarkOnly && _daysBack() <= 1))
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
-            onPressed: () => _goDay(todayLabel()),
+            onPressed: () => _goDay(todayLabel(widget.now ?? debugHomeWallClock())),
             child: Text(l?.homeBackToToday ?? 'Back to today'),
           ),
         ),
@@ -2634,7 +2635,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         ],
       // The active wearable's day, cell by cell. Nothing on a WHOOP-only
       // install, nor when the screen is handed its data.
-      if (widget.data == null && !(kHsDarkOnly && !bare && isToday))
+      if (widget.data == null && !(kHsDarkOnly && !bare))
         WearableCells(kHomeWearableRows, date: isToday ? null : _day),
 
       if (kHsCloudFeatures) const TelemetryNotice(),
@@ -2642,9 +2643,10 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       // Both stand whether or not the day has data. Progress is today's own
       // (a dash until it scores); the hero's Health Age is long-lived and keeps
       // its last value. Keyed so neither restarts when the day stops being bare.
-      if (kHsDarkOnly && isToday)
+      if (kHsDarkOnly && (isToday || !bare))
         HsTodayProgressHost(
           key: _progressKey,
+          back: _daysBack(),
           series: widget.progressSeries,
           onFallback: (v) {
             if (mounted && _gridFallback != v) setState(() => _gridFallback = v);
@@ -2669,7 +2671,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         ),
       // Health Supreme's Today keeps Health Age as a door under the list, so
       // the picture's order (hero, tiles, list) leads.
-      if (!(kHsDarkOnly && !bare && isToday))
+      if (!(kHsDarkOnly && !bare))
         HsTodayHero(
           key: _heroKey,
           healthAge: isToday,
@@ -2707,7 +2709,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // Health Supreme's Today reads its recovery, sleep, HRV, resting HR and
         // strain off the usual grid under the hero, each a door to the same
         // detail screen; the rings stay on a past day and in the upstream build.
-        if (kHsDarkOnly && isToday && !_gridFallback && RingTrio.has(d))
+        if (kHsDarkOnly && !_gridFallback && RingTrio.has(d))
           const SizedBox.shrink()
         else if (RingTrio.has(d))
           RingTrio(
@@ -2775,7 +2777,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // when" card follows them.
         // Health Supreme's Today (grid up) carries Steps as a door and the
         // rest on its own pages; the glance stays only when the grid is down.
-        if (!(kHsDarkOnly && isToday && !_gridFallback))
+        if (!(kHsDarkOnly && !_gridFallback))
           Section(l?.homeAtAGlance ?? 'At a glance',
               _glance(c, d, isToday: isToday)),
         if (firstWeeks) ...[
@@ -2800,9 +2802,9 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // Home decides; the day view is where you go to look, and until this
         // row existed the only ways in were two screens deep.
         // The tiles end with their own gap, so the list needs no more.
-        if (!(kHsDarkOnly && isToday)) const SizedBox(height: S.x5),
-        if (kHsDarkOnly && isToday)
-          _hsDoors(c, d, l)
+        if (!kHsDarkOnly) const SizedBox(height: S.x5),
+        if (kHsDarkOnly)
+          _hsDoors(c, d, l, isToday)
         else
           detailLinkRow(c, LucideIcons.chartGantt,
               l?.homeBreakdownTitle ?? 'Breakdown of your day',
@@ -2895,7 +2897,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     } catch (_) {
       // No AppState above us (goldens): nothing to sync.
     }
-    final isToday = _day == null || _day == todayLabel();
+    final isToday = _day == null || _day == todayLabel(widget.now ?? debugHomeWallClock());
     if (app != null && app.hasSource && isToday && widget.data == null) {
       _tapSync(() {});
       // ponytail: the spinner lets go after 90 s; a long backlog keeps going
@@ -2912,6 +2914,19 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
 
   /// The date with a way to yesterday in one tap: a back arrow, the date (which
   /// opens a picker of the days with data), and a forward arrow on a past day.
+  /// Whole days between the day on screen and today (0 for today).
+  int _daysBack() {
+    final cur = _day;
+    if (cur == null) return 0;
+    final a = DateTime.tryParse(cur);
+    final b = DateTime.tryParse(todayLabel(widget.now ?? debugHomeWallClock()));
+    if (a == null || b == null) return 0;
+    final n = DateTime.utc(b.year, b.month, b.day)
+        .difference(DateTime.utc(a.year, a.month, a.day))
+        .inDays;
+    return n < 0 ? 0 : n;
+  }
+
   Widget _hsDayBar(BuildContext c, HomeData d, AppLocalizations? l, bool isToday) {
     final p = P.of(c);
     final cur = _day ?? d.dayId ?? '';
@@ -2925,6 +2940,11 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
           tooltip: label,
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           padding: EdgeInsets.zero,
+          // The glyph sits on the page margin, in line with the title; the
+          // 48 target stays.
+          alignment: icon == LucideIcons.chevronLeft
+              ? Alignment.centerLeft
+              : Alignment.center,
           icon: Icon(icon, size: 22, color: to == null ? p.ink3 : p.ink),
           onPressed: to == null ? null : () => _goDay(to),
         );
@@ -2966,7 +2986,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
 
   /// Health Supreme's Today list: one card of doors under the four tiles.
   /// Health Age and a wearable's readings join it when they apply.
-  Widget _hsDoors(BuildContext c, HomeData d, AppLocalizations? l) {
+  Widget _hsDoors(BuildContext c, HomeData d, AppLocalizations? l, bool isToday) {
     final w = _week;
     final strainSub = w == null || w.weekText == '—'
         ? ''
@@ -2983,7 +3003,9 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
             ?stepSensorLabel(d.steps, l),
           ].join(' · ');
     return HsTodayDoors(
-      wearable: widget.data == null,
+      // Health Age and a wearable's readings are today's; a past day has neither.
+      wearable: widget.data == null && isToday,
+      healthAge: isToday,
       doors: [
         HsDoor(
           key: const ValueKey('hs-door-strain'),
@@ -2992,10 +3014,13 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
           // Today's strain target is the top row of this page.
           onTap: () => go(
             c,
-            DayStrainDetail(
-              target: d.strainTarget?['value'] is num ? d.strainTarget : null,
-              doneStrain: d.strain.value?.toDouble(),
-            ),
+            isToday
+                ? DayStrainDetail(
+                    target:
+                        d.strainTarget?['value'] is num ? d.strainTarget : null,
+                    doneStrain: d.strain.value?.toDouble(),
+                  )
+                : DayStrainDetail(day: _day),
           ),
         ),
         if (!_gridFallback)
@@ -3003,7 +3028,8 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
             key: const ValueKey('hs-door-steps'),
             title: l?.homeSteps ?? 'Steps',
             sub: steps,
-            onTap: () => go(c, hsMetricScreen('steps')),
+            onTap: () => go(
+                c, isToday || _day == null ? hsMetricScreen('steps') : metricDayScreen('steps', _day!)),
           ),
         HsDoor(
           key: const ValueKey('hs-door-day'),

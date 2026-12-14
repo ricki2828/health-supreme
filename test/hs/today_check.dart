@@ -3,7 +3,6 @@
 // the cloud flag on (the upstream look); this runs from flag_off_check.dart,
 // which is the look that ships.
 import 'package:flutter/material.dart';
-import 'package:openstrap_edge/data/day_label.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/simple_parts.dart';
@@ -20,8 +19,10 @@ import 'package:provider/provider.dart';
 import '../support/bundled_fonts.dart';
 import 'today_usual_fixture.dart';
 
-final _today = todayLabel();
-final _yesterday = dayLabelOf(DateTime.now().subtract(const Duration(days: 1)));
+// A fixed calendar: the screen's own clock is pinned to it in the tests below.
+const _today = '2026-11-24';
+const _yesterday = '2026-11-23';
+const _older = '2026-11-22';
 
 /// Two days, so the previous-day arrow has somewhere to go.
 class _Repo extends LocalRepository {
@@ -41,7 +42,7 @@ class _Repo extends LocalRepository {
   @override
   Future<Map<String, dynamic>> getProfile() async => const {'name': 'Alex'};
   @override
-  Future<List<String>> availableDays() async => [_today, _yesterday];
+  Future<List<String>> availableDays() async => [_today, _yesterday, _older];
   @override
   Future<Map<String, dynamic>> getDayOverview(String date) async => {
     'readiness': 42,
@@ -181,8 +182,13 @@ void main() {
   });
 
   testWidgets(
-    'yesterday is one tap: a back arrow beside the date, forward only on a past day',
+    'yesterday is one tap, and a past day is the same page on that day',
     (t) async {
+      debugHomeWallClock = () => DateTime(2026, 11, 24, 9);
+      addTearDown(() => debugHomeWallClock = DateTime.now);
+      t.view.physicalSize = const Size(360 * 2, 1800 * 2);
+      t.view.devicePixelRatio = 2;
+      addTearDown(t.view.reset);
       final app = AppState.forTesting()..repo = _Repo();
       addTearDown(app.dispose);
       await t.pumpWidget(
@@ -190,13 +196,23 @@ void main() {
           value: app,
           child: MaterialApp(
             theme: buildTheme(Brightness.light),
-            home: const Scaffold(body: HomeScreen(hour: 9)),
+            home: Scaffold(
+              body: HomeScreen(
+                hour: 9,
+                now: DateTime(2026, 11, 24, 9),
+                progressSeries: goodMorning(),
+              ),
+            ),
           ),
         ),
       );
-      for (var i = 0; i < 40; i++) {
-        await t.pump(const Duration(milliseconds: 20));
+      Future<void> settle() async {
+        for (var i = 0; i < 40; i++) {
+          await t.pump(const Duration(milliseconds: 20));
+        }
       }
+
+      await settle();
       expect(find.byKey(const ValueKey('hs-day-back')), findsOneWidget);
       expect(find.byTooltip('Previous day'), findsOneWidget);
       expect(find.byKey(const ValueKey('hs-day-forward')), findsNothing);
@@ -205,19 +221,32 @@ void main() {
         greaterThanOrEqualTo(48),
       );
 
+      // Yesterday: the forward arrow is the way home, so no second button.
       await t.tap(find.byKey(const ValueKey('hs-day-back')));
-      for (var i = 0; i < 40; i++) {
-        await t.pump(const Duration(milliseconds: 20));
-      }
-      expect(find.text('Back to today'), findsOneWidget);
+      await settle();
       expect(find.byKey(const ValueKey('hs-day-forward')), findsOneWidget);
+      expect(find.text('Back to today'), findsNothing);
+      // The new look, on that day: tiles, then the doors; nothing of today.
+      expect(find.text('RECOVERY'), findsOneWidget);
+      expect(find.text('PROGRESS'), findsNothing);
+      expect(find.text('At a glance'), findsNothing);
+      expect(find.text('Breakdown of your day'), findsNothing);
+      expect(find.text("Today's plan"), findsNothing);
+      expect(find.text('Your day, hour by hour'), findsOneWidget);
+      expect(find.byKey(const ValueKey('hs-door-strain')), findsOneWidget);
+      expect(find.byKey(const ValueKey('hs-door-health-age')), findsNothing);
+      expect(find.byKey(const ValueKey('hs-door-wearable')), findsNothing);
 
-      await t.tap(find.byKey(const ValueKey('hs-day-forward')));
-      for (var i = 0; i < 40; i++) {
-        await t.pump(const Duration(milliseconds: 20));
-      }
+      // Older than yesterday: the way home is named.
+      await t.tap(find.byKey(const ValueKey('hs-day-back')));
+      await settle();
+      expect(find.text('Back to today'), findsOneWidget);
+
+      await t.tap(find.text('Back to today'));
+      await settle();
       expect(find.text('Back to today'), findsNothing);
       expect(find.byKey(const ValueKey('hs-day-forward')), findsNothing);
+      expect(find.text('PROGRESS'), findsOneWidget);
     },
   );
 }

@@ -26,6 +26,23 @@ class HsProgressSeries {
   /// Recovery 0-100, day strain 0-21, resting HR bpm, HRV ms, time asleep min.
   final List<double?> recovery, strain, rhr, hrv, sleepMin;
   final UsualRange? rhrBand, hrvBand;
+
+  /// The same history as it stood [back] days ago: every slot after that day
+  /// dropped. The stored usual bands are today's, so a past day works its own
+  /// out from what it had.
+  HsProgressSeries endingBack(int back) {
+    if (back <= 0) return this;
+    List<double?> cut(List<double?> v) =>
+        v.length <= back ? const [] : v.sublist(0, v.length - back);
+    return HsProgressSeries(
+      recovery: cut(recovery),
+      strain: cut(strain),
+      rhr: cut(rhr),
+      hrv: cut(hrv),
+      sleepMin: cut(sleepMin),
+      failed: failed,
+    );
+  }
 }
 
 /// Present values in the [days] slots ending [back] days before the newest.

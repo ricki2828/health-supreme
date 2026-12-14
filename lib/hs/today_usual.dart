@@ -144,7 +144,8 @@ class _Tile extends StatelessWidget {
     // A read that failed says so in place of the usual line.
     final failed = t.building != null && t.building!.contains("ouldn't");
     final line = w?.line ?? (t.building ?? 'No reading');
-    final range = failed ? t.building! : (w?.range ?? '');
+    // A failed read says so once, in the line; the range stays empty.
+    final range = failed ? '' : (w?.range ?? '');
     final body = HsHeroCard(
       color: _colour(t.key),
       padding: const EdgeInsets.all(S.x4),

@@ -69,8 +69,9 @@ class _HsTodaySectionState extends State<HsTodaySection>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed)
+    if (state == AppLifecycleState.resumed) {
       unawaited(_host?.resume() ?? Future.value());
+    }
   }
 
   @override

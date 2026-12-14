@@ -300,7 +300,12 @@ class HsTodayProgressHost extends StatefulWidget {
     this.today,
     this.home,
     this.onFallback,
+    this.back = 0,
   });
+
+  /// Whole days before today this screen is showing: the tiles and the week
+  /// are that day's, and there is no Progress hero (none is stored for it).
+  final int back;
 
   /// Today's recovery and sleep as Home's loader has them.
   final HsHomeToday? home;
@@ -401,8 +406,11 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
 
   @override
   Widget build(BuildContext context) {
-    final s = _s;
-    final today = widget.today ?? _readAt;
+    final s = _s?.endingBack(widget.back);
+    final dayNow = widget.today ?? _readAt;
+    final today = widget.back == 0
+        ? dayNow
+        : DateTime(dayNow.year, dayNow.month, dayNow.day - widget.back);
     final need =
         _done &&
         (s == null || hsUsualViewOf(s, today, home: widget.home).isEmpty);
@@ -434,12 +442,11 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: S.x3),
-          child: HsTodayProgress(
-            view: hsProgressViewOf(s, widget.today ?? _readAt),
+        if (widget.back == 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: S.x3),
+            child: HsTodayProgress(view: hsProgressViewOf(s, today)),
           ),
-        ),
         HsTodayUsualGrid(
           series: s,
           today: today,
