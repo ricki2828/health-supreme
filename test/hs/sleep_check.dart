@@ -6,12 +6,16 @@ import 'dart:async';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/hs/sleep_one.dart';
+import 'package:openstrap_edge/hs_flags.dart';
 import 'package:openstrap_edge/hs/trend_chart.dart' show HsTrendChart;
 import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage;
 import 'package:openstrap_edge/hs/trend_rule.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/state/app_state.dart';
+import 'package:openstrap_edge/ui2/guides/guide_fix_sleep_times.dart';
+import 'package:openstrap_edge/ui2/guides/guide_target.dart';
 import 'package:openstrap_edge/sync/paired_device.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
 import 'package:openstrap_edge/ui2/profile/alarm.dart';
@@ -22,6 +26,7 @@ import 'package:openstrap_edge/ui2/screens/naps.dart';
 import 'package:openstrap_edge/ui2/screens/sleep_detail.dart';
 import 'package:openstrap_edge/ui2/screens/wellness_screen.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../support/bundled_fonts.dart';
@@ -36,9 +41,18 @@ final _onset = DateTime(2026, 11, 23, 23, 7).millisecondsSinceEpoch ~/ 1000;
 /// The picture's night, in order: light, deep, light, REM, light, deep, a wake,
 /// light, REM, a wake, light, REM (minutes).
 const _segments = [
-  ('light', 18), ('deep', 42), ('light', 50), ('rem', 22), ('light', 58),
-  ('deep', 46), ('wake', 8), ('light', 56), ('rem', 34), ('wake', 12),
-  ('light', 50), ('rem', 40),
+  ('light', 18),
+  ('deep', 42),
+  ('light', 50),
+  ('rem', 22),
+  ('light', 58),
+  ('deep', 46),
+  ('wake', 8),
+  ('light', 56),
+  ('rem', 34),
+  ('wake', 12),
+  ('light', 50),
+  ('rem', 40),
 ];
 
 List<Map<String, dynamic>> _hypno() {
@@ -95,6 +109,8 @@ SleepData data(
   String latest = _today,
   bool provisional = false,
   String? heldOver,
+  double? unobserved,
+  Set<String> failed = const {},
 }) => SleepData(
   day: day,
   latestDay: latest,
@@ -103,6 +119,86 @@ SleepData data(
   tstSeries: series(day, nights, last: last),
   provisional: provisional,
   heldOver: heldOver,
+  unobservedMin: unobserved,
+  sideFailed: failed,
+);
+
+/// A repository that serves [night] for any day and fails the charts named.
+class _Repo extends LocalRepository {
+  _Repo({required this.night, this.failCharts = const {}});
+  Map<String, dynamic> Function(String day) night;
+  Set<String> failCharts;
+  int reads = 0;
+  @override
+  Future<Map<String, dynamic>> getToday() async => {
+    'status': {'today_day': _today},
+  };
+  @override
+  Future<List<String>> availableDays() async => const [
+    _today,
+    _yesterday,
+    _older,
+  ];
+  @override
+  Future<Map<String, dynamic>> getDaySleepV2(String date) async {
+    reads++;
+    return night(date);
+  }
+
+  @override
+  Future<Map<String, dynamic>> getDayTimeline(String date) async => const {};
+  @override
+  Future<Map<String, dynamic>> getInsights() async => const {};
+  @override
+  Future<List<Map<String, dynamic>>> sleepWindows({
+    int days = 60,
+    String? before,
+  }) async => const [];
+  @override
+  Future<Map<String, dynamic>> getChart(
+    String metric, {
+    int? from,
+    int? to,
+    Set<String> signals = const {},
+  }) async {
+    if (failCharts.contains(metric)) throw StateError('chart $metric');
+    if (metric != 'sleep') return {'points': <Map<String, dynamic>>[]};
+    return {
+      'points': [
+        for (final c in series(_today, 45)) {'t': c.t, 'v': c.v},
+      ],
+    };
+  }
+}
+
+/// An app whose corrections are held by the test and can be made to fail.
+class _App extends AppState {
+  _App() : super.forTesting() {
+    paired = PairedDevice('band', null);
+  }
+  Future<void> Function()? onClear;
+  @override
+  Future<bool> sleepCorrectable(
+    String date, {
+    String sleepSource = 'auto',
+    int? onsetSec,
+  }) async => true;
+  @override
+  Future<bool> sleepRecordingsPruned(String date) async => false;
+  @override
+  Future<void> clearSleepOverride(String date) => onClear!();
+}
+
+Map<String, dynamic> _rejected() => {
+  'sleep_source': 'rejected',
+  'has_sleep': false,
+};
+
+Finder _words(String k, RegExp re) => find.descendant(
+  of: _key(k),
+  matching: find.byWidgetPredicate(
+    (w) => w is RichText && re.hasMatch(w.text.toPlainText()),
+  ),
 );
 
 class _Seen extends NavigatorObserver {
@@ -223,30 +319,34 @@ void main() {
       );
       expect(_key('hs-sleep-strip'), findsOneWidget);
       // The strip is the night in its real order, one run per change.
-      expect(
-        hsStripRuns(data(_today).stages).map((r) => r.stage).toList(),
-        [
-          SleepStage.light, SleepStage.deep, SleepStage.light, SleepStage.rem,
-          SleepStage.light, SleepStage.deep, SleepStage.awake, SleepStage.light,
-          SleepStage.rem, SleepStage.awake, SleepStage.light, SleepStage.rem,
-        ],
-      );
+      expect(hsStripRuns(data(_today).stages).map((r) => r.stage).toList(), [
+        SleepStage.light,
+        SleepStage.deep,
+        SleepStage.light,
+        SleepStage.rem,
+        SleepStage.light,
+        SleepStage.deep,
+        SleepStage.awake,
+        SleepStage.light,
+        SleepStage.rem,
+        SleepStage.awake,
+        SleepStage.light,
+        SleepStage.rem,
+      ]);
     });
     sem.dispose();
   });
 
-  testWidgets('a night with totals and no timeline: blocks, and it says so', (
+  testWidgets('a night with totals and no timeline: no strip, the bars stay', (
     t,
   ) async {
-    final sem = t.ensureSemantics();
     await withClock(_clock, () async {
       final n = night()..remove('hypnogram');
       await _pump(t, HsSleepPage(data: data(_today, n: n), embedded: true));
-      expect(_key('hs-sleep-strip'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('not the order of the night')),
-          findsOneWidget);
+      expect(_key('hs-sleep-strip'), findsNothing);
+      expect(_key('hs-sleep-stages'), findsOneWidget);
+      expect(_key('hs-sleep-bar-deep'), findsOneWidget);
     });
-    sem.dispose();
   });
 
   testWidgets('a day with no night has no More about this night door', (
@@ -256,7 +356,9 @@ void main() {
       await _pump(
         t,
         HsSleepPage(
-            data: data(_today, n: {'sleep_source': 'rejected'}), embedded: true),
+          data: data(_today, n: {'sleep_source': 'rejected'}),
+          embedded: true,
+        ),
       );
       expect(_key('hs-sleep-door-more'), findsNothing);
       expect(_key('hs-sleep-door-clock'), findsOneWidget);
@@ -348,11 +450,19 @@ void main() {
       expect(fractions.fold<double>(0, (a, b) => a + b), closeTo(1, 1e-9));
       // Drawn, not only asked for: each fill is that share of its track, in the
       // stage's own colour, on one scale.
-      final track = t.getSize(find.descendant(
-        of: _key('hs-sleep-stages'),
-        matching: find.byWidgetPredicate(
-            (w) => w is ColoredBox && w.color == const Color(0xFFECEAE2)),
-      ).first).width;
+      final track = t
+          .getSize(
+            find
+                .descendant(
+                  of: _key('hs-sleep-stages'),
+                  matching: find.byWidgetPredicate(
+                    (w) =>
+                        w is ColoredBox && w.color == const Color(0xFFECEAE2),
+                  ),
+                )
+                .first,
+          )
+          .width;
       final want = {
         SleepStage.deep: const Color(0xFF1B3FA0),
         SleepStage.light: const Color(0xFF7FA4F2),
@@ -364,7 +474,11 @@ void main() {
         final f = _key('hs-sleep-bar-${r.stage.name}');
         final w = t.getSize(f).width;
         expect(w, greaterThan(1), reason: '${r.stage} bar is drawn');
-        expect(w / track, closeTo(r.minutes / total, .01), reason: '${r.stage}');
+        expect(
+          w / track,
+          closeTo(r.minutes / total, .01),
+          reason: '${r.stage}',
+        );
         expect(t.widget<ColoredBox>(f).color, want[r.stage]);
       }
     });
@@ -684,6 +798,356 @@ void main() {
         expect(_key(k), findsOneWidget, reason: k);
       }
       expect(find.text('SHORTER THAN USUAL'), findsOneWidget);
+    });
+  });
+
+  // ── review round 1 ──
+
+  Future<(_App, _Repo)> pumpRejected(
+    WidgetTester t, {
+    Completer<void>? gate,
+  }) async {
+    final repo = _Repo(night: (d) => _rejected());
+    final app = _App()..repo = repo;
+    addTearDown(app.dispose);
+    app.onClear = () => gate!.future;
+    await _pump(t, const HsSleepPage(embedded: true), app: app);
+    return (app, repo);
+  }
+
+  testWidgets('a correction that throws after Back is told on the Sleep page', (
+    t,
+  ) async {
+    sleepCorrectionFailures.clearAll();
+    await withClock(_clock, () async {
+      final gate = Completer<void>();
+      await pumpRejected(t, gate: gate);
+      expect(
+        _words('hs-sleep-fix', RegExp('undo', caseSensitive: false)),
+        findsOneWidget,
+        reason: 'a night marked not sleep offers UNDO',
+      );
+      await t.tap(_key('hs-sleep-fix'));
+      await _settle(t);
+      // Back while "Re-analysing the night" is running.
+      Navigator.of(t.element(find.byType(HsSleepPage))).pop();
+      await _settle(t);
+      expect(_key('hs-sleep-correction-failed'), findsNothing);
+      gate.completeError(StateError('write failed'));
+      await _settle(t);
+      expect(_key('hs-sleep-correction-failed'), findsOneWidget);
+      expect(_drawn('write failed'), isTrue);
+      expect(_key('hs-sleep-correction-retry'), findsOneWidget);
+    });
+    sleepCorrectionFailures.clearAll();
+  });
+
+  testWidgets(
+    'a correction that was not applied (run busy) is told after Back',
+    (t) async {
+      sleepCorrectionFailures.clearAll();
+      await withClock(_clock, () async {
+        final gate = Completer<void>();
+        await pumpRejected(t, gate: gate);
+        await t.tap(_key('hs-sleep-fix'));
+        await _settle(t);
+        Navigator.of(t.element(find.byType(HsSleepPage))).pop();
+        await _settle(t);
+        // The write returns; the forced re-derive was skipped, so the night is
+        // still the rejected one.
+        gate.complete();
+        await _settle(t);
+        expect(_key('hs-sleep-correction-failed'), findsOneWidget);
+        expect(_drawn('another run was busy'), isTrue);
+      });
+      sleepCorrectionFailures.clearAll();
+    },
+  );
+
+  testWidgets('a failure with the Sleep page gone is shown when it opens', (
+    t,
+  ) async {
+    sleepCorrectionFailures.clearAll();
+    await withClock(_clock, () async {
+      sleepCorrectionFailures.set(_today, 'Earlier failure');
+      final repo = _Repo(night: (d) => _rejected());
+      final app = _App()..repo = repo;
+      addTearDown(app.dispose);
+      await _pump(t, const HsSleepPage(embedded: true), app: app);
+      expect(_key('hs-sleep-correction-failed'), findsOneWidget);
+      expect(_drawn('Earlier failure'), isTrue);
+    });
+    sleepCorrectionFailures.clearAll();
+  });
+
+  testWidgets('the fix page for real: Undo on a rejected night, failure said', (
+    t,
+  ) async {
+    sleepCorrectionFailures.clearAll();
+    await withClock(_clock, () async {
+      final gate = Completer<void>();
+      final repo = _Repo(night: (d) => _rejected());
+      final app = _App()..repo = repo;
+      addTearDown(app.dispose);
+      app.onClear = () => gate.future;
+      await _pump(
+        t,
+        const SleepDetail(day: _today, view: SleepView.fix),
+        app: app,
+      );
+      final undo = find.textContaining('Undo');
+      expect(undo, findsOneWidget);
+      await t.tap(undo);
+      await _settle(t);
+      expect(_drawn('Re-analysing the night'), isTrue);
+      gate.completeError(StateError('no luck'));
+      await _settle(t);
+      expect(_drawn('That correction has not been applied'), isTrue);
+      expect(_drawn('no luck'), isTrue);
+    });
+    sleepCorrectionFailures.clearAll();
+  });
+
+  testWidgets('the fix page for real: the buttons of a night', (t) async {
+    await withClock(_clock, () async {
+      await _pump(
+        t,
+        SleepDetail(data: data(_today), day: _today, view: SleepView.fix),
+      );
+      expect(find.text('Fix times'), findsWidgets);
+      expect(find.text('Set the times myself'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a night with a length but no times: the fix page says why', (
+    t,
+  ) async {
+    await withClock(_clock, () async {
+      final n = night()
+        ..remove('onset_ts')
+        ..remove('wake_ts');
+      await _pump(
+        t,
+        SleepDetail(
+          data: data(_today, n: n),
+          day: _today,
+          view: SleepView.fix,
+        ),
+      );
+      expect(_key('hs-fix-no-times'), findsOneWidget);
+      expect(find.text('Set the times myself'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a past night does not carry the newest night\'s signal', (
+    t,
+  ) async {
+    await withClock(_clock, () async {
+      Future<void> body(String day) async {
+        await _pump(
+          t,
+          SleepDetail(
+            data: data(day),
+            day: day,
+            view: SleepView.full,
+            footer: [Container(key: const ValueKey('hs-test-signal'))],
+          ),
+        );
+      }
+
+      await body(_today);
+      expect(_key('hs-test-signal'), findsOneWidget);
+      await body(_older);
+      expect(_key('hs-test-signal'), findsNothing);
+    });
+  });
+
+  testWidgets('a failed trend read is said, never "no nights"', (t) async {
+    await withClock(_clock, () async {
+      await _pump(
+        t,
+        HsSleepPage(data: data(_today, failed: {'sleep'}), embedded: true),
+      );
+      expect(_key('hs-sleep-hero'), findsOneWidget, reason: 'the night stays');
+      expect(_key('hs-sleep-chart-failed'), findsOneWidget);
+      expect(_key('hs-sleep-chart'), findsNothing);
+      expect(find.text('USUAL NOT READ'), findsOneWidget);
+      expect(find.text('BUILDING YOUR USUAL'), findsNothing);
+      expect(_drawn('Not enough nights'), isFalse);
+    });
+  });
+
+  testWidgets('through the repository: one failed side read keeps the night', (
+    t,
+  ) async {
+    await withClock(_clock, () async {
+      final repo = _Repo(
+        night: (d) => night(),
+        failCharts: {'sleep', 'unobserved_min'},
+      );
+      final app = _App()..repo = repo;
+      addTearDown(app.dispose);
+      await _pump(t, const HsSleepPage(embedded: true), app: app);
+      expect(_key('hs-sleep-hero'), findsOneWidget);
+      expect(_key('hs-sleep-chart-failed'), findsOneWidget);
+      expect(
+        _drawn('of the time'),
+        isFalse,
+        reason: 'no share when the unwatched time could not be read',
+      );
+      expect(find.text('No night to show'), findsNothing);
+    });
+  });
+
+  testWidgets('part of the bed time unwatched: "of the time we watched"', (
+    t,
+  ) async {
+    await withClock(_clock, () async {
+      await _pump(
+        t,
+        HsSleepPage(data: data(_today, unobserved: 30), embedded: true),
+      );
+      expect(_drawn('Asleep 95% of the time we watched.'), isTrue);
+      expect(_drawn('in bed.'), isFalse);
+    });
+  });
+
+  testWidgets('other sleep in the day: the Plus line', (t) async {
+    await withClock(_clock, () async {
+      final n = night(
+        extra: {
+          'total_asleep_min': 470,
+          'periods': [
+            {'is_main': false, 'duration_min': 54},
+          ],
+        },
+      );
+      await _pump(t, HsSleepPage(data: data(_today, n: n), embedded: true));
+      expect(
+        _drawn('Plus ${hm(54)} of other sleep, ${hm(470)} in all'),
+        isTrue,
+      );
+    });
+  });
+
+  testWidgets('a missed night offers I WAS ASLEEP, not an undo icon', (
+    t,
+  ) async {
+    await withClock(_clock, () async {
+      await _pump(
+        t,
+        HsSleepPage(
+          data: data(_today, n: {'sleep_source': 'auto', 'has_sleep': false}),
+          embedded: true,
+        ),
+      );
+      expect(
+        _words('hs-sleep-fix', RegExp('i was asleep', caseSensitive: false)),
+        findsOneWidget,
+      );
+      expect(find.byIcon(LucideIcons.undo2), findsNothing);
+    });
+  });
+
+  testWidgets('resume re-reads the night', (t) async {
+    await withClock(_clock, () async {
+      var calls = 0;
+      Future<SleepData> loader(String? w) async {
+        calls++;
+        return data(_today);
+      }
+
+      await _pump(t, HsSleepPage(loader: loader, embedded: true));
+      final before = calls;
+      WidgetsBinding.instance.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      );
+      await _settle(t);
+      expect(calls, before + 1);
+    });
+  });
+
+  testWidgets('the day turning re-reads the night', (t) async {
+    var now = DateTime(2026, 11, 24, 23, 59);
+    await withClock(Clock(() => now), () async {
+      var calls = 0;
+      Future<SleepData> loader(String? w) async {
+        calls++;
+        return data(_today);
+      }
+
+      await _pump(t, HsSleepPage(loader: loader, embedded: true));
+      final before = calls;
+      now = DateTime(2026, 11, 25, 0, 1);
+      // Anything that rebuilds the page: a changed window.
+      t.view.physicalSize = const Size(361 * 2, 3200 * 2);
+      await _settle(t);
+      expect(calls, greaterThan(before));
+    });
+  });
+
+  testWidgets('a slow older read landing after a newer one is dropped', (
+    t,
+  ) async {
+    await withClock(_clock, () async {
+      final slow = Completer<SleepData>();
+      var calls = 0;
+      Future<SleepData> loader(String? w) {
+        calls++;
+        if (calls == 1) return slow.future;
+        return Future.value(data(_today, n: night(tst: 300), last: 300));
+      }
+
+      final app = AppState.forTesting()..paired = PairedDevice('band', null);
+      addTearDown(app.dispose);
+      await _pump(t, HsSleepPage(loader: loader, embedded: true), app: app);
+      app.insightsRevision.value += 1;
+      await _settle(t);
+      expect(_drawn(hm(300)), isTrue);
+      slow.complete(data(_today, n: night(tst: 480), last: 480));
+      await _settle(t);
+      expect(_drawn(hm(300)), isTrue, reason: 'the newer read stays');
+      expect(_drawn(hm(480)), isFalse);
+    });
+  });
+
+  testWidgets('closing FIX TIMES or NAPS reads the night again', (t) async {
+    await withClock(_clock, () async {
+      var calls = 0;
+      Future<SleepData> loader(String? w) async {
+        calls++;
+        return data(_today);
+      }
+
+      final seen = await _pump(t, HsSleepPage(loader: loader, embedded: true));
+      var before = calls;
+      await _open(t, seen, _key('hs-sleep-fix'));
+      expect(calls, greaterThan(before), reason: 'after FIX TIMES');
+      before = calls;
+      await _open(t, seen, _key('hs-sleep-naps'));
+      expect(calls, greaterThan(before), reason: 'after NAPS');
+    });
+  });
+
+  testWidgets('the guide for fixing times starts at FIX TIMES on this look', (
+    t,
+  ) async {
+    expect(kHsDarkOnly, isTrue);
+    final g = fixSleepTimesGuide;
+    final steps = g.variants.first.steps;
+    expect(steps.first.id, 'open-fix-times');
+    await withClock(_clock, () async {
+      await _pump(t, HsSleepPage(data: data(_today), embedded: true));
+      var ctx = t.element(find.byType(HsSleepPage));
+      var l = AppLocalizations.of(ctx)!;
+      expect(steps[0].target.resolve(ctx, l), isA<TargetFound>());
+      await _pump(
+        t,
+        SleepDetail(data: data(_today), day: _today, view: SleepView.fix),
+      );
+      ctx = t.element(find.byType(SleepDetail));
+      l = AppLocalizations.of(ctx)!;
+      expect(steps[1].target.resolve(ctx, l), isA<TargetFound>());
     });
   });
 }

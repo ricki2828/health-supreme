@@ -166,6 +166,7 @@ class _HsSleepPageState extends State<HsSleepPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    sleepCorrectionFailures.addListener(_failuresChanged);
     _day = widget.day;
     if (widget.data != null) {
       _d = _nav = widget.data;
@@ -189,6 +190,7 @@ class _HsSleepPageState extends State<HsSleepPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    sleepCorrectionFailures.removeListener(_failuresChanged);
     super.dispose();
   }
 
@@ -198,6 +200,10 @@ class _HsSleepPageState extends State<HsSleepPage>
       _stamp = _dayNow();
       _load();
     }
+  }
+
+  void _failuresChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -213,7 +219,7 @@ class _HsSleepPageState extends State<HsSleepPage>
     try {
       final d = await (custom != null
           ? custom(want)
-          : SleepData.load(repo!, want: want));
+          : SleepData.load(repo!, want: want, guard: true));
       if (!stillNewest(#sleep, token)) return;
       setState(() {
         _d = d;
@@ -252,11 +258,21 @@ class _HsSleepPageState extends State<HsSleepPage>
     _load();
   }
 
-  /// A page opened over this one may have corrected the night.
-  Future<void> _push(Widget w) async {
+  /// A page opened over this one may have corrected the night. The night is
+  /// pinned while it is open (a Not sleep can change which night is newest),
+  /// and let go again once it is the newest night.
+  Future<void> _push(Widget w, {String? pin}) async {
+    if (pin != null && _day == null) _day = pin;
     await Navigator.of(context)
         .push(themedRoute<void>((_) => w, name: w.runtimeType.toString()));
-    if (mounted) _load();
+    if (!mounted) return;
+    await _load();
+    if (mounted && pin != null && !_failed && _day == pin) {
+      final latest = (_d ?? _nav)?.latestDay;
+      if (latest == pin) {
+        setState(() => _day = null);
+      }
+    }
   }
 
   @override
@@ -398,6 +414,8 @@ class _HsSleepPageState extends State<HsSleepPage>
     final data = d ?? const SleepData();
     return [
       if (_failed) _refreshFailed(p, l),
+      if (shown != null && sleepCorrectionFailures.value[shown] != null)
+        _correctionFailed(p, l, shown, sleepCorrectionFailures.value[shown]!),
       if (data.hasNight)
         ..._night(c, p, l, data)
       else
@@ -408,6 +426,39 @@ class _HsSleepPageState extends State<HsSleepPage>
       if (widget.embedded) const HelpEntry(topic: GuideTopic.sleep),
     ];
   }
+
+  /// A correction that did not take, with a way to try it again.
+  Widget _correctionFailed(P p, AppLocalizations? l, String day, String why) =>
+      Container(
+        key: const ValueKey('hs-sleep-correction-failed'),
+        margin: const EdgeInsets.only(bottom: S.x3),
+        padding: const EdgeInsets.all(S.x3),
+        decoration: _card(p),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l?.sleepDetailCorrectionFailedTitle ??
+                  'That correction has not been applied',
+              style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: S.x1),
+            Text(why, style: F.body.copyWith(color: p.ink)),
+            TextButton(
+              key: const ValueKey('hs-sleep-correction-retry'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () {
+                sleepCorrectionFailures.clear(day);
+                _push(
+                  SleepDetail(day: day, view: SleepView.fix),
+                  pin: day,
+                );
+              },
+              child: Text(l?.homeTryAgain ?? 'Try again'),
+            ),
+          ],
+        ),
+      );
 
   Widget _refreshFailed(P p, AppLocalizations? l) => Container(
     key: const ValueKey('hs-sleep-refresh-failed'),
@@ -441,7 +492,7 @@ class _HsSleepPageState extends State<HsSleepPage>
       const SizedBox(height: S.x3),
       _stages(c, p, l, n),
       const SizedBox(height: S.x3),
-      _chart(c, p, view),
+      _chart(c, p, view, failed: d.sideFailed.contains('sleep')),
     ];
   }
 
@@ -470,9 +521,13 @@ class _HsSleepPageState extends State<HsSleepPage>
     final String say;
     final m = HsSleepMeasure.format;
     final u = view?.usual;
+    final seriesFailed = d.sideFailed.contains('sleep');
     if (tst == null || view == null) {
       verdict = '';
       say = '';
+    } else if (seriesFailed) {
+      verdict = 'USUAL NOT READ';
+      say = 'Couldn’t read your other nights, so there is no usual to compare with.';
     } else if (u == null) {
       verdict = 'BUILDING YOUR USUAL';
       say = view.progress.fresh
@@ -501,7 +556,7 @@ class _HsSleepPageState extends State<HsSleepPage>
     final partlyWatched = inBed != null && unobserved != null && unobserved > 0;
     final times = [
       if (from.isNotEmpty && to.isNotEmpty) '$from to $to.',
-      if (eff != null)
+      if (eff != null && !d.sideFailed.contains('unobserved_min'))
         'Asleep ${(eff * 100).round()}% of the time '
             '${partlyWatched ? 'we watched' : 'in bed'}.',
     ].join(' ');
@@ -526,14 +581,8 @@ class _HsSleepPageState extends State<HsSleepPage>
       else if (source == 'vendor_staged')
         l?.sleepDetailStagedByRing ?? 'Staged by your device',
     ];
-    final ordered = hsStripRuns(d.stages);
-    // No timeline for the night: the totals as blocks, and it says so.
-    final runs = ordered.isNotEmpty
-        ? ordered
-        : <HsStripRun>[
-            for (final r in sleepStageRows(n))
-              (stage: r.stage, columns: math.max(r.minutes.round(), 1)),
-          ];
+    // The night in its real order, or no strip: totals alone are not a night.
+    final runs = hsStripRuns(d.stages);
     final colors = kSleepStageColors;
     const white = Colors.white;
     final spoken = [
@@ -544,8 +593,6 @@ class _HsSleepPageState extends State<HsSleepPage>
       if (times.isNotEmpty) times,
       ?otherLine,
       ...notes,
-      if (runs.isNotEmpty && ordered.isEmpty)
-        'The bar shows the totals of each stage, not the order of the night.',
     ].join(' ');
     return HsHeroCard(
       key: const ValueKey('hs-sleep-hero'),
@@ -748,8 +795,31 @@ class _HsSleepPageState extends State<HsSleepPage>
   }
 
   // ── last 14 nights ──
-  Widget _chart(BuildContext c, P p, HsSleepView? v) {
+  Widget _chart(BuildContext c, P p, HsSleepView? v, {bool failed = false}) {
     final color = SupremeColors.sleep;
+    if (failed) {
+      return Container(
+        key: const ValueKey('hs-sleep-chart-failed'),
+        width: double.infinity,
+        padding: const EdgeInsets.all(S.x4),
+        decoration: _card(p),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Couldn’t read the last $kSleepChartNights nights.',
+                style: F.body.copyWith(color: p.ink),
+              ),
+            ),
+            TextButton(
+              onPressed: _retry,
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: const Text('Try again'),
+            ),
+          ],
+        ),
+      );
+    }
     final recorded = v?.recorded ?? 0;
     final last = v?.raw.last;
     final spoken = v == null || recorded == 0
@@ -837,7 +907,7 @@ class _HsSleepPageState extends State<HsSleepPage>
             ? ''
             : (l?.sleepDetailNoNightFix ??
                   'Wear your device overnight and sync in the morning'),
-        icon: rejected ? LucideIcons.undo2 : LucideIcons.moon,
+        icon: LucideIcons.moon,
       ),
       if (nap >= 15) ...[
         const SizedBox(height: S.x3),
@@ -854,6 +924,14 @@ class _HsSleepPageState extends State<HsSleepPage>
   List<Widget> _actions(BuildContext c, P p, SleepData d) {
     final day = d.day;
     if (day == null) return const [];
+    final rejected = (d.night['sleep_source'] as String?) == 'rejected';
+    // The first button names what this night needs: take back a Not sleep,
+    // add a night the band missed, or fix the times of a night.
+    final (label, start) = d.hasNight
+        ? ('Fix times', null)
+        : rejected
+        ? ('Undo', 'undo')
+        : ('I was asleep', 'asleep');
     Widget pill(String label, Key key, VoidCallback onTap) => Expanded(
       child: Material(
         color: p.card,
@@ -886,9 +964,12 @@ class _HsSleepPageState extends State<HsSleepPage>
       Row(
         children: [
           pill(
-            'Fix times',
+            label,
             const ValueKey('hs-sleep-fix'),
-            () => _push(SleepDetail(day: day, view: SleepView.fix)),
+            () => _push(
+              SleepDetail(day: day, view: SleepView.fix, start: start),
+              pin: day,
+            ),
           ),
           const SizedBox(width: S.x3),
           pill(

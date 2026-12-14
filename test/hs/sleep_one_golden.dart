@@ -23,6 +23,10 @@ void main() {
     'sleep_one_short': () => data(_today, n: night(tst: 300), last: 300),
     'sleep_one_past': () => data('2026-11-22', n: night(tst: 450), last: 450),
     'sleep_one_none': () => data(_today, n: {'sleep_source': 'rejected'}),
+    'sleep_one_missed': () =>
+        data(_today, n: {'sleep_source': 'auto', 'has_sleep': false}),
+    'sleep_one_failed_correction': () => data(_today),
+    'sleep_one_failed_trend': () => data(_today, failed: {'sleep'}),
   };
   for (final scale in [1.0, 1.3]) {
     for (final e in cases.entries) {
@@ -31,6 +35,16 @@ void main() {
         t.view.physicalSize = const Size(360 * 2, 900 * 2);
         t.view.devicePixelRatio = 2;
         addTearDown(t.view.reset);
+        sleepCorrectionFailures.clearAll();
+        addTearDown(sleepCorrectionFailures.clearAll);
+        if (e.key == 'sleep_one_failed_correction') {
+          sleepCorrectionFailures.set(
+            _today,
+            'The night wasn\u2019t re-analysed; another run was busy or it '
+            'failed. Your times are saved: open Your data and tap '
+            'Re-analyze everything.',
+          );
+        }
         await withClock(Clock.fixed(DateTime(2026, 11, 24, 9)), () async {
           await t.pumpWidget(
             MaterialApp(

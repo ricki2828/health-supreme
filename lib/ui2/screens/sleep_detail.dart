@@ -338,7 +338,13 @@ class SleepData {
     this.tstSeries = const [],
     this.provisional = false,
     this.heldOver,
+    this.sideFailed = const {},
   });
+
+  /// Side reads that failed while the night itself read fine (guarded loads
+  /// only): 'sleep' is the nightly series (chart and usual),
+  /// 'unobserved_min' says how much of the bed time was watched.
+  final Set<String> sideFailed;
 
   /// Every stored night's total sleep, dated (what the last-14-nights chart and
   /// the usual night are read from). Includes the night on screen.
@@ -440,7 +446,22 @@ class SleepData {
     return null;
   }
 
-  static Future<SleepData> load(LocalRepository repo, {String? want}) async {
+  /// [guard] (the simple Sleep page) lets one failed side read leave the night
+  /// on screen, naming what could not be read in [sideFailed]; unguarded, any
+  /// failed read fails the whole load as it always did.
+  static Future<SleepData> load(LocalRepository repo,
+      {String? want, bool guard = false}) async {
+    final failedReads = <String>{};
+    Future<T?> side<T>(String k, Future<T> Function() f) async {
+      if (!guard) return f();
+      try {
+        return await f();
+      } catch (_) {
+        failedReads.add(k);
+        return null;
+      }
+    }
+
     final today = await repo.getToday();
     // THE NIGHT `getToday` ACTUALLY SERVED. Home's Sleep card is that night, so
     // tapping it has to open that night. Resolving on `today_day` alone opened
@@ -475,9 +496,14 @@ class SleepData {
       deviceNights = await repo.getDeviceNights(day);
     } on UnimplementedError {
       // A repository without per-device nights: ours only.
+    } catch (_) {
+      if (!guard) rethrow;
+      failedReads.add('devices');
     }
-    final timeline = await repo.getDayTimeline(day);
-    final cd = await repo.getInsights();
+    final timeline = await side('timeline', () => repo.getDayTimeline(day)) ??
+        const <String, dynamic>{};
+    final cd = await side('insights', () => repo.getInsights()) ??
+        const <String, dynamic>{};
     final coach = cd['sleep_coach'];
     final needEnv = coach is Map ? coach['need'] : null;
     final needSec = envValue(needEnv)?['need_sec'] as num?;
@@ -490,21 +516,29 @@ class SleepData {
     // costs three scalar queries and one window query rather than 28 payload
     // decodes.
     final cut = _noonOf(day);
-    final tstChart = await repo.getChart('sleep');
+    final tstChart = await side('sleep', () => repo.getChart('sleep'));
     final tst = _trailing(tstChart, cut);
-    final deep = _trailing(await repo.getChart('deep'), cut);
+    final deep =
+        _trailing(await side('deep', () => repo.getChart('deep')), cut);
     // Stored as whole percent; the night's own `efficiency` is 0…1.
-    final eff = _trailing(await repo.getChart('efficiency'), cut);
+    final eff = _trailing(
+        await side('efficiency', () => repo.getChart('efficiency')), cut);
     // The shape of THIS night. Four scalar series, read for one day each — the
     // day bundle's `accounting` carries the same figures but `_daySleep` does
     // not re-export them, and metric_series is one row per day per key.
-    final unobserved = _on(await repo.getChart('unobserved_min'), cut);
-    final wakeups = _on(await repo.getChart('awakenings'), cut);
-    final longest = _on(await repo.getChart('longest_sleep_min'), cut);
-    final sol = _on(await repo.getChart('sol_min'), cut);
+    final unobserved = _on(
+        await side('unobserved_min', () => repo.getChart('unobserved_min')),
+        cut);
+    final wakeups =
+        _on(await side('awakenings', () => repo.getChart('awakenings')), cut);
+    final longest = _on(
+        await side('longest', () => repo.getChart('longest_sleep_min')), cut);
+    final sol = _on(await side('sol', () => repo.getChart('sol_min')), cut);
     // The nights BEFORE this one, like the series above. The newest nights
     // overall would compare a past night against nights that came after it.
-    final wins = await repo.sleepWindows(days: _window, before: day);
+    final wins = await side('windows',
+            () => repo.sleepWindows(days: _window, before: day)) ??
+        const <Map<String, dynamic>>[];
     final onsets = <int>[
       for (final w in wins.reversed)
         if (w['onset_ts'] is num) (w['onset_ts'] as num).round(),
@@ -532,6 +566,7 @@ class SleepData {
       tstSeries: pointsOf(tstChart),
       provisional: provisional,
       heldOver: heldOver,
+      sideFailed: failedReads,
     );
   }
 }
@@ -571,6 +606,24 @@ String sleepScrubTempDelta(num v) {
   return v < 0 ? '−$s' : '+$s';
 }
 
+/// Why the last correction of a night did not take, by day. Written by the
+/// correction flow even when its screen has been closed, read by the Sleep page.
+class SleepCorrectionFailures extends ValueNotifier<Map<String, String>> {
+  SleepCorrectionFailures() : super(const {});
+
+  void set(String day, String message) =>
+      value = {...value, day: message};
+
+  void clear(String day) {
+    if (value.containsKey(day)) value = {...value}..remove(day);
+  }
+
+  void clearAll() => value = const {};
+}
+
+final SleepCorrectionFailures sleepCorrectionFailures =
+    SleepCorrectionFailures();
+
 /// Which screen a [SleepDetail] is. [auto] is the shipped look's simple page
 /// when nothing was handed in, else the full screen below.
 enum SleepView { auto, full, fix }
@@ -582,6 +635,11 @@ class SleepDetail extends StatelessWidget {
   final List<Widget> footer, todayFooter;
   final SleepView view;
 
+  /// For [SleepView.fix]: begin the action the person asked for on the Sleep
+  /// page's own button, once the night is read: 'undo' (take back a Not sleep)
+  /// or 'asleep' (add a night the band missed).
+  final String? start;
+
   const SleepDetail(
       {super.key,
       this.data,
@@ -589,7 +647,8 @@ class SleepDetail extends StatelessWidget {
       this.embedded = false,
       this.footer = const [],
       this.todayFooter = const [],
-      this.view = SleepView.auto});
+      this.view = SleepView.auto,
+      this.start});
 
   @override
   Widget build(BuildContext c) {
@@ -602,13 +661,15 @@ class SleepDetail extends StatelessWidget {
         embedded: embedded,
         footer: footer,
         todayFooter: todayFooter,
-        view: view);
+        view: view,
+        start: start);
   }
 }
 
 class _SleepBody extends StatefulWidget {
   final SleepData? data;
   final SleepView view;
+  final String? start;
 
   /// The night to open. Null means last night — which is what every caller
   /// passed before this existed and what the stepper starts from.
@@ -631,7 +692,8 @@ class _SleepBody extends StatefulWidget {
       this.embedded = false,
       this.footer = const [],
       this.todayFooter = const [],
-      this.view = SleepView.full});
+      this.view = SleepView.full,
+      this.start});
 
   @override
   State<_SleepBody> createState() => _SleepDetailState();
@@ -650,7 +712,15 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
   Widget _frame(BuildContext c, String title, List<Widget> body,
       {String sub = ''}) {
     if (!widget.embedded) {
-      return detailScaffold(c, title, [...body, ...widget.footer], sub: sub);
+      return detailScaffold(
+          c,
+          title,
+          [
+            ...body,
+            // The signal card is the newest night's: not under an older one.
+            if (_d?.isLatestNight ?? true) ...widget.footer,
+          ],
+          sub: sub);
     }
     final p = P.of(c);
     return RefreshIndicator(
@@ -690,6 +760,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
   /// the band recorded nothing, and on a day step it must not leave the
   /// previous night drawn under the new date.
   bool _failed = false;
+  bool _started = false;
   bool _saving = false; // an override write + its forced re-derive is in flight
   /// The instant both night charts have selected, in epoch seconds. One value
   /// for both: a device's night and ours can have different bounds, so a
@@ -822,6 +893,20 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
               Prefs.getString(kRoughNightDismissed, '') != d.day
           ? await loadRoughNight(repo, d.day!, c: mounted ? context : null)
           : null;
+      if (mounted && gen == _loadGen && !_started && widget.start != null) {
+        _started = true;
+        final start = widget.start;
+        final day = d.day;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || day == null) return;
+          final rejected = (d.night['sleep_source'] as String?) == 'rejected';
+          if (start == 'undo' && rejected && correctable && wholeNightKept) {
+            _clearWindow(day);
+          } else if (start == 'asleep' && !d.hasNight && correctable) {
+            _addWindow(day);
+          }
+        });
+      }
       if (mounted && gen == _loadGen) {
         setState(() => (
               _d = d,
@@ -1010,7 +1095,25 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
         if (from.isNotEmpty && to.isNotEmpty)
           Text('$from → $to',
               style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w600)),
-        ...?_windowCard(c, p, d, n),
+        if (_windowCard(c, p, d, n) case final card?)
+          ...card
+        else ...[
+          // A night with a length but no start or end: nothing to show or move.
+          const SizedBox(height: S.x3),
+          Text(
+              'The start and end of this night are not known, so there are no '
+              'times to correct.',
+              key: const ValueKey('hs-fix-no-times'),
+              style: F.body.copyWith(color: p.ink)),
+          if (_correctable && d.day != null) ...[
+            const SizedBox(height: S.x2),
+            TextButton(
+              style: _pill(p),
+              onPressed: _saving || _loading ? null : () => _addWindow(d.day!),
+              child: Text(l?.sleepDetailSetTimesMyself ?? 'Set the times myself'),
+            ),
+          ],
+        ],
       ]);
     }
     final unusual = _unusual(c, p, d, n);
@@ -1447,6 +1550,9 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
       _overrideFailed = null;
     });
     final l = AppLocalizations.of(context);
+    // Held now: the screen may be closed before the re-derive is done.
+    final repo = repoOf(context);
+    sleepCorrectionFailures.clear(day);
     String? failed;
     try {
       await write();
@@ -1474,7 +1580,12 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
     // already stepped away from it.
     if (_day == null && _d?.day == day) _day = day;
     if (mounted) await _load();
-    if (!mounted) return;
+    if (!mounted) {
+      // Backed out while it ran. The result is still owed to the person: it
+      // goes to the Sleep page (or to the next time that night opens).
+      await _reportClosed(repo, l, day, failed, applied, before);
+      return;
+    }
     // Only a reload that worked says which night is latest now; after a
     // failed one `_d` is the old result and releasing the pin could make a
     // retry open another night.
@@ -1492,11 +1603,45 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
         ? applied(_d?.night ?? const <String, dynamic>{})
         : _source != before;
     if (failed != null || !took) {
-      setState(() => _overrideFailed = failed ??
+      final msg = failed ??
           _userWindowEmpty(_d?.night ?? const <String, dynamic>{}, l) ??
           l?.sleepDetailReanalyseFailed ??
-          'The night wasn’t re-analysed; another run was busy or it failed. Your times are saved: open Your data and tap Re-analyze everything.');
+          _kReanalyseFailed;
+      setState(() => _overrideFailed = msg);
+      sleepCorrectionFailures.set(day, msg);
     }
+  }
+
+  static const _kReanalyseFailed =
+      'The night wasn’t re-analysed; another run was busy or it failed. Your times are saved: open Your data and tap Re-analyze everything.';
+
+  /// The screen was closed before the correction finished: read the night
+  /// again without it and record how it went.
+  Future<void> _reportClosed(
+    LocalRepository? repo,
+    AppLocalizations? l,
+    String day,
+    String? failed,
+    bool Function(Map<String, dynamic> night)? applied,
+    String? before,
+  ) async {
+    String? msg = failed;
+    if (msg == null && repo != null) {
+      try {
+        final d = await SleepData.load(repo, want: day);
+        final took = applied != null
+            ? applied(d.night)
+            : ((d.night['sleep_source'] as String?) ?? 'auto') != before;
+        if (!took) {
+          msg = _userWindowEmpty(d.night, l) ??
+              l?.sleepDetailReanalyseFailed ??
+              _kReanalyseFailed;
+        }
+      } catch (_) {
+        msg = 'The night could not be read after the correction. Try again.';
+      }
+    }
+    if (msg != null) sleepCorrectionFailures.set(day, msg);
   }
 
   /// Why a night the user set the times for still has nothing to show, or
