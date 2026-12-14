@@ -154,7 +154,7 @@ class HsTrendView {
     readings = trendReadings(
       full,
       from: from,
-      minMove: trendMinMoveFor(measure.key),
+      step: trendStepFor(measure.key),
     );
     line = [for (final r in readings) r.headline];
     bands = [for (final r in readings) r.usual];

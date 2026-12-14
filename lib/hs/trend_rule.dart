@@ -18,10 +18,11 @@ const int kTrendUsualMin = 14;
 /// of the usual's width.
 const double kTrendMovedFraction = 0.25;
 
-/// The unit each measure is shown in (1 bpm, 1 ms, 1 min, 1 point; 0.1 breaths
-/// a minute). A headline has only MOVED when its distance outside the usual
-/// still reads as at least one such unit once rounded, i.e. at least half of it.
-const Map<String, double> kTrendMinMove = {
+/// The step each measure is shown in (1 bpm, 1 ms, 1 min, 1 point; 0.1 breaths
+/// a minute). A headline has only MOVED when, as DISPLAYED (both the headline
+/// and the band edge rounded to this step), it sits at least one whole step
+/// outside the usual, as well as outside by the quarter-width margin.
+const Map<String, double> kTrendStep = {
   'hrv': 1,
   'resting_hr': 1,
   'sleep': 1,
@@ -29,7 +30,17 @@ const Map<String, double> kTrendMinMove = {
   'resp_rate': 0.1,
 };
 
-double trendMinMoveFor(String key) => kTrendMinMove[key] ?? 0;
+double trendStepFor(String key) => kTrendStep[key] ?? 0;
+
+/// [v] in whole steps of [step], rounded the way it is shown: a whole unit as
+/// `round()`, a tenth as the number format does it (whole part, then the
+/// fraction), so a tie such as 14.45 cannot read 14.4 on screen and 14.5 here.
+int trendSteps(double v, double step) {
+  if (step >= 1) return (v / step).round();
+  final perUnit = (1 / step).round();
+  final whole = v.floor();
+  return whole * perUnit + ((v - whole) * perUnit).round();
+}
 
 /// Which way is good, per metric: 1 up, -1 down, 0 neither.
 const Map<String, int> kTrendGoodDirection = {
@@ -49,7 +60,13 @@ class TrendBand {
 }
 
 class TrendReading {
-  const TrendReading({this.headline, this.usual, this.previous, this.side});
+  const TrendReading({
+    this.headline,
+    this.usual,
+    this.previous,
+    this.side,
+    this.steps,
+  });
 
   /// The 7-night average at this night, or null under the minimum.
   final double? headline;
@@ -62,32 +79,49 @@ class TrendReading {
 
   /// Where the headline sits against the usual; null when either is missing.
   final TrendSide? side;
+
+  /// How far outside the usual, in whole displayed steps (see [kTrendStep]);
+  /// 0 when inside, null when there is no verdict or no step was given.
+  final int? steps;
 }
 
 /// The reading at slot [i] of [slots]. The headline is slots i-6..i, the usual
 /// is slots i-34..i-7 (the 28 nights before those 7), the previous headline is
 /// the one at i-7.
-TrendReading trendReadingAt(List<double?> slots, int i, {double minMove = 0}) {
+/// [step] is the displayed step (0: none, so only the quarter-width margin
+/// decides, as in the shared vectors).
+TrendReading trendReadingAt(List<double?> slots, int i, {double step = 0}) {
   if (i < 0 || i >= slots.length) return const TrendReading();
   final head = _headlineAt(slots, i);
   final usual = _usualAt(slots, i);
   TrendSide? side;
+  int? steps;
   if (head != null && usual != null) {
-    // Outside by more than a quarter of the band AND by at least one displayed
-    // unit once rounded (half a unit or more), so "0 bpm over" cannot happen.
     final margin = usual.width * kTrendMovedFraction;
-    bool far(double d) => d > margin && d >= minMove / 2 - 1e-9;
-    side = far(usual.lo - head)
+    // Whole displayed steps outside each edge (0 when no step is given).
+    int out(double edge, double v) =>
+        step == 0 ? 1 : trendSteps(edge, step) - trendSteps(v, step);
+    final below = usual.lo - head > margin && out(usual.lo, head) >= 1;
+    final above = head - usual.hi > margin && out(head, usual.hi) >= 1;
+    side = below
         ? TrendSide.below
-        : far(head - usual.hi)
+        : above
         ? TrendSide.above
         : TrendSide.inside;
+    if (step != 0) {
+      steps = below
+          ? out(usual.lo, head)
+          : above
+          ? out(head, usual.hi)
+          : 0;
+    }
   }
   return TrendReading(
     headline: head,
     usual: usual,
     previous: _headlineAt(slots, i - kTrendHeadlineNights),
     side: side,
+    steps: steps,
   );
 }
 
@@ -95,10 +129,10 @@ TrendReading trendReadingAt(List<double?> slots, int i, {double minMove = 0}) {
 List<TrendReading> trendReadings(
   List<double?> slots, {
   int from = 0,
-  double minMove = 0,
+  double step = 0,
 }) => [
   for (var i = from < 0 ? 0 : from; i < slots.length; i++)
-    trendReadingAt(slots, i, minMove: minMove),
+    trendReadingAt(slots, i, step: step),
 ];
 
 double? _headlineAt(List<double?> slots, int i) {

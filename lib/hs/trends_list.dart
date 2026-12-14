@@ -30,7 +30,8 @@ class HsTrendsList extends StatefulWidget {
   State<HsTrendsList> createState() => _HsTrendsListState();
 }
 
-class _HsTrendsListState extends State<HsTrendsList> with RevisionReload {
+class _HsTrendsListState extends State<HsTrendsList>
+    with RevisionReload, WidgetsBindingObserver {
   final Map<String, MetricData> _data = {};
   final Set<String> _failed = {};
 
@@ -53,12 +54,31 @@ class _HsTrendsListState extends State<HsTrendsList> with RevisionReload {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final given = widget.data;
     if (given != null) {
       _data.addAll(given);
       _settled = true;
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) => reload());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Back from the background: the day may have turned.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    if (_dayNow() == _day) return;
+    if (revisionReloads) {
+      reload();
+    } else {
+      setState(() => _day = _dayNow());
     }
   }
 

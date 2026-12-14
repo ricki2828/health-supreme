@@ -206,7 +206,11 @@ class HsTrendChart extends StatelessWidget {
           if (i != null) _pick(i, line);
         }
 
+        // The gesture detector adds scroll and tap actions to the node, and
+        // Android's screen reader runs those before increase/decrease; the
+        // node says only what the chart can do: read, and step.
         return GestureDetector(
+          excludeFromSemantics: true,
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) => at(d.localPosition),
           onHorizontalDragStart: (d) => at(d.localPosition),
