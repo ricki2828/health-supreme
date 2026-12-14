@@ -170,6 +170,12 @@ class P {
       ? kHsZoneInk.withValues(alpha: .22)
       : kHsZoneWhite.withValues(alpha: .27);
 
+  /// Pale pill on the zone colour (white at 27 %) and the ink that goes on it:
+  /// ink clears 4.5:1 on that pill in every zone. Pause, stop and the round
+  /// buttons use these. Off the zone screen they are the usual card and ink.
+  Color get pill => zone != null ? kHsZoneWhite.withValues(alpha: .27) : card2;
+  Color get onPill => zone != null ? kHsZoneInk : ink;
+
   /// Ink for BIG numerals. Equals [ink] except on zone 5, where small text is
   /// white and big text is ink.
   Color get big => zone != null ? hsZoneBigInk(zone!) : ink;

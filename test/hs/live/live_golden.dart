@@ -90,6 +90,7 @@ typedef _Case = ({
   Map<String, Object?>? draft,
   Activity Function()? activity,
   Future<void> Function(WidgetTester)? act,
+  double height,
 });
 
 _Case _case(
@@ -97,7 +98,14 @@ _Case _case(
   Map<String, Object?>? draft,
   Activity Function()? activity,
   Future<void> Function(WidgetTester)? act,
-}) => (screen: screen, draft: draft, activity: activity, act: act);
+  double height = 800,
+}) => (
+  screen: screen,
+  draft: draft,
+  activity: activity,
+  act: act,
+  height: height,
+);
 
 const _sets = <String, Object?>{
   'exercise_plan': ['bench_press', 'back_squat'],
@@ -244,6 +252,26 @@ Map<String, _Case> _zoneCases() {
       act: _held,
     ),
     'paused_match': match(_zoneFeed(4), paused: true),
+    // A short phone: everything whole at 360 x 640.
+    'short_match': _case(
+      () => on(Arch.match, _zoneFeed(4)),
+      draft: score,
+      activity: () => _of(Arch.match),
+      act: _held,
+      height: 640,
+    ),
+    'zone5_interval': _case(
+      () => on(Arch.interval, _zoneFeed(5)),
+      act: _held,
+    ),
+    'zone5_swim': _case(
+      () => on(Arch.laps, _zoneFeed(5)),
+      draft: const {
+        'lap_at': [41, 85, 128],
+      },
+      activity: () => _of(Arch.laps),
+      act: _held,
+    ),
     'zone4_interval': _case(() => on(Arch.interval, _zoneFeed(4)), act: _held),
     'plain_interval': _case(
       () => on(Arch.interval, const LiveFeed(bandConnected: false)),
@@ -325,7 +353,7 @@ Future<void> _open(WidgetTester t, _Case c, double scale) async {
   SharedPreferences.setMockInitialValues({});
   await Prefs.ensureLoaded();
   LiveDraft.clear();
-  t.view.physicalSize = const Size(360 * 2, 800 * 2);
+  t.view.physicalSize = Size(360 * 2, c.height * 2);
   t.view.devicePixelRatio = 2;
   addTearDown(t.view.reset);
   addTearDown(LiveDraft.clear);

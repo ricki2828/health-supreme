@@ -85,10 +85,22 @@ void main() {
           // Over a translucent card the ink must still clear 4.5.
           final card = Color.alphaBlend(p.card, bg);
           expect(P.contrast(ink, card), greaterThanOrEqualTo(4.5));
+          // The route pill and the pool chips: wash behind, solved ink on it.
+          final wash = Color.alphaBlend(p.wash(const Color(0xFF2E9E5B)), bg);
+          expect(P.contrast(p.on(const Color(0xFF2E9E5B)), wash),
+              greaterThanOrEqualTo(4.5));
           final card2 = Color.alphaBlend(p.card2, bg);
           expect(P.contrast(ink, card2), greaterThanOrEqualTo(4.5));
         }
         expect(P.contrast(p.big, bg), greaterThanOrEqualTo(3.0));
+        // Pause, stop and the round buttons: the pale pill, its own ink.
+        final pill = Color.alphaBlend(p.pill, bg);
+        expect(P.contrast(p.onPill, pill), greaterThanOrEqualTo(4.5),
+            reason: 'ink on the pill in zone $z');
+        // The plain screen's pill and ink are the usual card and ink.
+        final plain = P(false, supreme: true);
+        expect(plain.onPill, plain.ink);
+        expect(plain.pill, plain.card2);
         // Filled buttons: white on the dark fill.
         expect(
           P.contrast(p.inkOnFill, p.fill(const Color(0xFF2E9E5B))),

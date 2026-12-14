@@ -32,6 +32,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 // screens describe a session, the caller owns it. Prefs is a synchronous
 // key/value façade, not the app.
 import '../../gps/gps_source.dart' show GpsPermissionStatus;
+import '../../hs/trend_chart.dart' show hsZoneLabel;
 import '../../hs_flags.dart';
 import '../../hs_zone_colors.dart';
 import '../../l10n/app_localizations.dart';
@@ -557,6 +558,12 @@ class LiveShell extends StatefulWidget {
   /// layout, for screens whose body has no clock of its own.
   final bool totalInHeader;
 
+  /// The large title of the zone layout, e.g. "ROUND 1 OF 8" or "FOOTBALL,
+  /// SET 3". Null: the activity's name. [zoneSub] is the small line under it;
+  /// null: the subtitle when there is no [zoneTitle], else nothing.
+  final String? zoneTitle;
+  final String? zoneSub;
+
   /// Whether the whole screen may take the heart-rate zone's colour: the
   /// Health Supreme build only, so the upstream suite keeps today's screens.
   /// Tests that run with the upstream flag set [debugZoneLook].
@@ -577,6 +584,8 @@ class LiveShell extends StatefulWidget {
     this.summaryExtra,
     this.zoneFeed,
     this.totalInHeader = false,
+    this.zoneTitle,
+    this.zoneSub,
   });
 
   @override
@@ -790,6 +799,48 @@ class LiveShellState extends State<LiveShell> {
         ),
       );
 
+  /// Minimise arrow, then the title large and left in the display face (the
+  /// picture), the small line under it, and the private lock. Ink, never the
+  /// activity's colour, so it reads on every zone and on the plain screen.
+  Widget _zoneHeader(P p, AppLocalizations? l, Activity a) {
+    final name = a.displayName(context).toUpperCase();
+    final title = widget.zoneTitle ?? name;
+    final sub = widget.zoneSub ??
+        (widget.zoneTitle == null && widget.subtitle.isNotEmpty
+            ? widget.subtitle
+            : null);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: S.x5),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Pressable(
+          semanticLabel: l?.activityLiveMinimiseLabel ?? 'Minimise',
+          onTap: () => Navigator.maybePop(context),
+          child: Icon(LucideIcons.chevronDown, size: 24, color: p.ink3),
+        ),
+        const SizedBox(width: S.x2),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: S.x2),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: F.title.copyWith(color: p.big)),
+              if (sub != null)
+                Text(sub,
+                    style: _zoneLabel(p), maxLines: 2, overflow: TextOverflow.ellipsis),
+            ]),
+          ),
+        ),
+        if (widget.private)
+          Padding(
+            padding: const EdgeInsets.only(top: S.x3),
+            child: Icon(LucideIcons.lock, size: 18, color: p.ink3),
+          ),
+      ]),
+    );
+  }
+
   void _togglePause() => setState(() {
         paused = !paused;
         LiveDraft.current?.setPaused(paused);
@@ -881,7 +932,7 @@ class LiveShellState extends State<LiveShell> {
                         padding: const EdgeInsets.only(
                             right: _railWidth + S.x2),
                         child: Column(children: [
-                          _header(p, l, a),
+                          _zoneHeader(p, l, a),
                           _zoneHeart(p, l),
                           _bodyArea(),
                           if (widget.footer != null)
@@ -939,52 +990,56 @@ class LiveShellState extends State<LiveShell> {
           child: ExcludeSemantics(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(S.x5, S.x3, S.x5, S.x2),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(label.toUpperCase(), style: _zoneLabel(p)),
-                        // Scaled down, never clipped, at large text sizes.
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Text(hr == null ? '–' : '$hr',
-                                  style: F.nZoneHr.copyWith(color: p.big)),
-                              if (pct != null) ...[
-                                const SizedBox(width: S.x2),
-                                Text('$pct%',
-                                    style: F.n34.copyWith(color: p.big)),
-                              ],
-                            ],
-                          ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(label.toUpperCase(), style: _zoneLabel(p)),
+                            // Scaled down, never clipped, at large text sizes.
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.baseline,
+                                textBaseline: TextBaseline.alphabetic,
+                                children: [
+                                  Text(hr == null ? '–' : '$hr',
+                                      style: F.nZoneHr.copyWith(color: p.big)),
+                                  if (pct != null) ...[
+                                    const SizedBox(width: S.x2),
+                                    Text('$pct%',
+                                        style: F.n34.copyWith(color: p.big)),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        Text(third.toUpperCase(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: _zoneLabel(p)),
-                      ],
-                    ),
+                      ),
+                      if (widget.totalInHeader)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                                (l?.activityLiveTotalLabel ?? 'Total')
+                                    .toUpperCase(),
+                                style: _zoneLabel(p)),
+                            Text(_clockText(e),
+                                style: F.n34.copyWith(color: p.big)),
+                          ],
+                        ),
+                    ],
                   ),
-                  if (widget.totalInHeader)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                            (l?.activityLiveTotalLabel ?? 'Total')
-                                .toUpperCase(),
-                            style: _zoneLabel(p)),
-                        Text(_clockText(e),
-                            style: F.n34.copyWith(color: p.big)),
-                      ],
-                    ),
+                  // Full width under the number, so a zone name is never cut;
+                  // it wraps instead.
+                  Text(third.toUpperCase(), style: _zoneLabel(p)),
                 ],
               ),
             ),
@@ -1005,19 +1060,19 @@ class LiveShellState extends State<LiveShell> {
             height: 60,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: p.card2,
+              color: p.pill,
               borderRadius: R.rPill,
               border: Border.all(color: p.line, width: 1.5),
             ),
             child: ExcludeSemantics(
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(icon, size: 22, color: p.big),
+                Icon(icon, size: 22, color: p.onPill),
                 const SizedBox(width: S.x2),
                 Flexible(
                   child: Text(text.toUpperCase(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: F.button.copyWith(color: p.big)),
+                      style: F.button.copyWith(color: p.onPill)),
                 ),
               ]),
             ),
@@ -1075,9 +1130,8 @@ String _zoneNamed(AppLocalizations? l, int z) {
   return l?.activityLiveZoneNamed(z, name) ?? 'Zone $z · $name';
 }
 
-/// A small label on the zone screen: 15 sp, so it is never under 14 on red.
-TextStyle _zoneLabel(P p) => F.body
-    .copyWith(color: p.ink3, fontWeight: FontWeight.w600, letterSpacing: .5);
+/// A small label on the zone screen: the mono label, 14 sp.
+TextStyle _zoneLabel(P p) => hsZoneLabel(p.ink3);
 
 /// Whether the screen below is the zone layout (a live heart rate and zone
 /// exist right now). False outside a [LiveShell] and in the plain screen.
@@ -1195,10 +1249,15 @@ Widget statRow(P p, List<(String, String)> items, {bool large = false}) =>
             child: Column(children: [
               // The zone layout's figures are bigger and its labels 15 sp,
               // so nothing on a coloured screen is under 14.
-              FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(items[i].$1,
-                      style: (large ? F.n48 : F.n24).copyWith(color: p.big))),
+              // At least 12 px between neighbours: the figure scales down
+              // inside its own cell rather than touching the next one.
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: large ? S.x2 : 0),
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(items[i].$1,
+                        style: (large ? F.n34 : F.n24).copyWith(color: p.big))),
+              ),
               const SizedBox(height: S.x1),
               Text(items[i].$2,
                   style: large ? _zoneLabel(p) : F.over.copyWith(color: p.ink3),
@@ -1221,8 +1280,8 @@ Widget counterButton(P p, IconData i, Color col, String label,
       child: Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(color: p.card2, shape: BoxShape.circle),
-        child: Icon(i, size: size * .42, color: col),
+        decoration: BoxDecoration(color: p.pill, shape: BoxShape.circle),
+        child: Icon(i, size: size * .42, color: p.zone != null ? p.onPill : col),
       ),
     );
 
@@ -3134,6 +3193,8 @@ class _LiveMatchState extends State<LiveMatch> {
       widget.a,
       zoneFeed: widget.feed,
       totalInHeader: true,
+      zoneTitle:
+          '${widget.a.displayName(c).toUpperCase()}, ${l?.activityLiveMatchSetSubtitle(sets.length + 1) ?? 'SET ${sets.length + 1}'}',
       subtitle: l?.activityLiveMatchSetSubtitle(sets.length + 1) ??
           'SET ${sets.length + 1}',
       private: widget.private,
@@ -3169,11 +3230,47 @@ class _LiveMatchState extends State<LiveMatch> {
                     () => _score(() => them = (them - 1).clamp(0, 99)))),
           ]),
           const SizedBox(height: S.x5),
+          if (zone) ...[
+            // The picture: the sets in one line, END SET at the right. The
+            // line wraps when there are many sets.
+            Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Expanded(
+                child: sets.isEmpty
+                    ? const SizedBox.shrink()
+                    : Text(
+                        '${l?.activityLiveSetsListHeader ?? 'SETS'} '
+                        '${[for (final x in sets) '${x.$1}-${x.$2}'].join(', ')}',
+                        style: F.button.copyWith(color: p.big)),
+              ),
+              const SizedBox(width: S.x3),
+              Pressable(
+                semanticLabel: l?.activityLiveEndSet ?? 'End set',
+                onTap: () => _score(() {
+                  sets.add((me, them));
+                  me = 0;
+                  them = 0;
+                }),
+                child: Container(
+                  height: 56,
+                  padding: const EdgeInsets.symmetric(horizontal: S.x6),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      color: p.fill(widget.a.color), borderRadius: R.rPill),
+                  child: ExcludeSemantics(
+                    child: Text(
+                        (l?.activityLiveEndSet ?? 'End set').toUpperCase(),
+                        style: F.button.copyWith(color: p.inkOnFill)),
+                  ),
+                ),
+              ),
+            ]),
+            const SizedBox(height: S.x5),
+          ] else ...[
           BigButton(
-              minHeight: zone ? 56 : _buttonHeight,
+              minHeight: _buttonHeight,
               l?.activityLiveEndSet ?? 'End set',
               color: widget.a.color,
-              soft: !zone,
+              soft: true,
               dataColor: true,
               onTap: () => _score(() {
                     sets.add((me, them));
@@ -3210,6 +3307,7 @@ class _LiveMatchState extends State<LiveMatch> {
               ]),
             ),
             const SizedBox(height: S.x5),
+          ],
           ],
           LiveHeart(f),
         ]);
@@ -3414,6 +3512,11 @@ class _LiveIntervalState extends State<LiveInterval> {
       widget.a,
       zoneFeed: widget.feed,
       totalInHeader: true,
+      zoneTitle: l?.activityLiveRoundOfLabel(
+              round, round > widget.rounds ? round : widget.rounds) ??
+          'ROUND $round OF ${round > widget.rounds ? round : widget.rounds}',
+      zoneSub:
+          '${widget.a.displayName(c).toUpperCase()} · ${l?.activityLiveIntervalSubtitle(widget.workSec, widget.restSec) ?? '${widget.workSec} S WORK · ${widget.restSec} S REST'}',
       subtitle: l?.activityLiveIntervalSubtitle(widget.workSec, widget.restSec) ??
           '${widget.workSec} S WORK · ${widget.restSec} S REST',
       private: widget.private,
@@ -3454,11 +3557,6 @@ class _LiveIntervalState extends State<LiveInterval> {
           // bar, what comes next. The same values, laid out for a coloured
           // screen.
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const SizedBox(height: S.x3),
-            Text(
-                l?.activityLiveRoundOfLabel(round, pips) ??
-                    'ROUND $round OF $pips',
-                style: F.title.copyWith(color: p.big)),
             const SizedBox(height: S.x4),
             Text(phaseWord, style: F.title.copyWith(color: p.big)),
             FittedBox(
