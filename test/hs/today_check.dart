@@ -2,11 +2,22 @@
 // entry point went. Synthetic data only. No _test suffix: the shards run with
 // the cloud flag on (the upstream look); this runs from flag_off_check.dart,
 // which is the look that ships.
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/collector.dart' show HsDaySource;
+import 'package:openstrap_edge/hs/progress_inputs.dart' show HsProgressSeries;
 import 'package:openstrap_edge/hs/simple_parts.dart';
-import 'package:openstrap_edge/hs/today_usual_view.dart' show hsUsualViewOf;
+import 'package:openstrap_edge/hs/sleep_model.dart';
+import 'package:openstrap_edge/hs/today_doors.dart' show HsTodayDoors;
+import 'package:openstrap_edge/hs/today_progress.dart';
+import 'package:openstrap_edge/hs/today_section.dart' show HsTodaySection;
+import 'package:openstrap_edge/hs/today_usual.dart' show HsTodayUsualGrid;
+import 'package:openstrap_edge/hs/today_usual_view.dart'
+    show HsHomeToday, HsStrainWeek, hsUsualViewOf;
+import 'package:openstrap_edge/ui2/profile/profile.dart'
+    show ProfileAvatar, ProfileHome;
 import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage;
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/models/metric.dart';
@@ -139,6 +150,131 @@ Future<Widget> _open(WidgetTester t, _Pushed seen, Finder f) async {
   await _settleHome(t);
   return page;
 }
+
+class _NoDays implements HsDaySource {
+  @override
+  Future<List<Map<String, dynamic>>> recent(int limit) async => [];
+  @override
+  Future<Map<String, dynamic>?> day(String dayId) async => null;
+}
+
+/// A sleep model whose newest night is a low-signal one, so the warning shows
+/// wherever it is allowed to.
+class _LowNight extends HsSleepModel {
+  _LowNight()
+    : super(days: _NoDays(), hrNight: (_) async => null, now: DateTime.now) {
+    nights = const [
+      HsNight('2026-11-23', coveragePct: 90, midMin: 190),
+      HsNight('2026-11-24', coveragePct: 40, midMin: 178),
+    ];
+  }
+  @override
+  Future<void> load() async {}
+}
+
+/// The real read path behind Today: every series comes from `getChart`, today's
+/// figures from `getToday`. Nothing here builds a series by hand.
+class _LoadedRepo extends _Repo {
+  _LoadedRepo({this.chart});
+
+  /// metric -> days back (newest first) that have a reading, and its value.
+  final Map<String, ({Iterable<int> back, double value})>? chart;
+
+  @override
+  Future<Map<String, dynamic>> getToday() async => {
+    'daily': {
+      'readiness': {'value': 70, 'confidence': .8, 'tier': 'HIGH'},
+      'strain': {'value': 11.4, 'confidence': .8, 'tier': 'HIGH'},
+      'steps': {'value': 1000, 'confidence': .8, 'tier': 'ESTIMATE'},
+    },
+    'sleep': {
+      'duration_min': {'value': 400, 'confidence': .8, 'tier': 'HIGH'},
+    },
+    'coach': {
+      'strain_target': {'value': 12.0, 'low': 10.2, 'high': 13.8},
+    },
+    'status': {'today_day': _today},
+  };
+
+  @override
+  Future<Map<String, dynamic>> getChart(
+    String metric, {
+    int? from,
+    int? to,
+    Set<String> signals = const {},
+  }) async {
+    final c =
+        chart?[metric] ??
+        (
+          back: [for (var b = 1; b <= 30; b++) b],
+          value: metric == 'strain' ? 10.0 : 60.0,
+        );
+    final now = clock.now();
+    return {
+      'points': [
+        for (final b in c.back)
+          {
+            't':
+                DateTime(
+                  now.year,
+                  now.month,
+                  now.day - b,
+                  12,
+                ).millisecondsSinceEpoch ~/
+                1000,
+            'v': c.value,
+          },
+      ],
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> getJournalInsights({
+    String range = '90d',
+  }) async => const {};
+}
+
+Future<void> _pumpLoadedHome(WidgetTester t, _Repo repo) async {
+  t.view.physicalSize = const Size(360 * 2, 2400 * 2);
+  t.view.devicePixelRatio = 2;
+  addTearDown(t.view.reset);
+  final app = AppState.forTesting()..repo = repo;
+  addTearDown(app.dispose);
+  await t.pumpWidget(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AppState>.value(value: app),
+        ChangeNotifierProvider<ThemeController>.value(
+          value: ThemeController.seed(AppThemeChoice.light, Brightness.light),
+        ),
+        ChangeNotifierProvider<ClockFormatController>.value(
+          value: ClockFormatController.seed(ClockFormat.h24),
+        ),
+      ],
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        navigatorObservers: [_pushedNow = _Pushed()],
+        home: Scaffold(
+          body: HomeScreen(hour: 9, now: DateTime(2026, 11, 24, 9)),
+        ),
+      ),
+    ),
+  );
+  await _settleHome(t);
+}
+
+_Pushed _pushedNow = _Pushed();
+
+Widget _hostOf(Widget w) => MaterialApp(
+  theme: buildTheme(Brightness.light),
+  builder: (c, child) => MediaQuery(
+    data: MediaQuery.of(c).copyWith(disableAnimations: true),
+    child: child!,
+  ),
+  home: Scaffold(body: ListView(children: [w])),
+);
 
 Metric _m(num v) => Metric(value: v, confidence: .8, tier: MetricTier.high);
 
@@ -467,5 +603,194 @@ void main() {
     await _settleHome(t);
     expect(t.takeException(), isNull);
     expect(find.byType(DatePickerDialog), findsOneWidget);
+  });
+  testWidgets(
+    'Strain: the door, the page and Today\'s words come from what the screen loads',
+    (t) async {
+      await withClock(Clock.fixed(DateTime(2026, 11, 24, 9)), () async {
+        final repo = _LoadedRepo();
+        await _pumpLoadedHome(t, repo);
+        // The week and the usual are worked out from thirty days of 10.0 read
+        // through getChart: 7 x 10, against a usual week of 7 x 10.
+        final sub = find.descendant(
+          of: find.byKey(const ValueKey('hs-door-strain')),
+          matching: find.byType(Text),
+        );
+        expect([
+          for (final e in sub.evaluate()) (e.widget as Text).data,
+        ], containsAll(['Strain, last 7 days', '70.0, usual 70.0']));
+        // Today's own strain is told apart from the week ("so far").
+        final series = await hsProgressSeriesOf(repo, days: null);
+        final week = hsUsualViewOf(
+          series,
+          DateTime(2026, 11, 24, 9),
+          home: const HsHomeToday(strain: 11.4),
+        ).week;
+        expect(week.todayText, 'Today 11.4 so far');
+        expect(week.weekText, '70.0');
+        expect(week.usualText, 'Usual 70.0');
+        // The door hands the page today's value and today's target, as loaded.
+        final page = await _open(
+          t,
+          _pushedNow,
+          find.byKey(const ValueKey('hs-door-strain')),
+        );
+        expect(page, isA<DayStrainDetail>());
+        final strain = page as DayStrainDetail;
+        expect(strain.day, isNull);
+        expect(strain.doneStrain, 11.4);
+        expect(strain.target, {'value': 12.0, 'low': 10.2, 'high': 13.8});
+        await t.pumpWidget(const SizedBox());
+      });
+    },
+  );
+
+  testWidgets('a usual that could not be read is said so out loud', (t) async {
+    t.view.physicalSize = const Size(360 * 2, 1600 * 2);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final handle = t.ensureSemantics();
+    addTearDown(handle.dispose);
+    final good = goodMorning();
+    // Recovery's read failed: nothing came back for it.
+    final failed = HsProgressSeries(
+      failed: const {'readiness'},
+      strain: good.strain,
+      rhr: good.rhr,
+      hrv: good.hrv,
+      sleepMin: good.sleepMin,
+      rhrBand: good.rhrBand,
+      hrvBand: good.hrvBand,
+    );
+    // Home still holds today's recovery: only the usual is missing.
+    await t.pumpWidget(
+      _hostOf(
+        HsTodayUsualGrid(
+          series: failed,
+          today: DateTime(2026, 11, 24),
+          home: const HsHomeToday(recovery: 74),
+        ),
+      ),
+    );
+    expect(
+      find.bySemanticsLabel("recovery, 74, usual couldn't be read"),
+      findsOneWidget,
+    );
+    // With no number at all it says so once, not twice.
+    await t.pumpWidget(
+      _hostOf(HsTodayUsualGrid(series: failed, today: DateTime(2026, 11, 24))),
+    );
+    expect(find.bySemanticsLabel("recovery, couldn't be read"), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'a past day gives the wearable door that day, and no sleep warning about today',
+    (t) async {
+      HsSleepModel.instance.value = _LowNight();
+      addTearDown(() => HsSleepModel.instance.value = null);
+      await _pumpRepoHome(t, _Repo());
+      HsTodayDoors doors() => t.widget<HsTodayDoors>(find.byType(HsTodayDoors));
+      HsTodaySection section() =>
+          t.widget<HsTodaySection>(find.byType(HsTodaySection));
+      // Today: the wearable reads today, Health Age is held, the signal shows.
+      expect(doors().day, isNull);
+      expect(doors().healthAge, isTrue);
+      expect(section().sleepWarning, isTrue);
+      expect(find.text('Sleep signal'), findsOneWidget);
+      // Yesterday: the door is that day's, and nothing talks about last night.
+      await t.tap(find.byKey(const ValueKey('hs-day-back')));
+      await _settleHome(t);
+      expect(doors().day, _yesterday);
+      expect(doors().healthAge, isFalse);
+      expect(section().sleepWarning, isFalse);
+      expect(find.text('Sleep signal'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'a long history with no recent days: Progress reads 40 days, the week stays empty',
+    (t) async {
+      await withClock(Clock.fixed(DateTime(2026, 11, 24, 9)), () async {
+        // 240 days of strain, none of them in the newest 60; recovery only today.
+        final repo = _LoadedRepo(
+          chart: {
+            'strain': (back: [for (var b = 61; b <= 300; b++) b], value: 10.0),
+            'recovery': (back: const [0], value: 70.0),
+            'resting_hr': (back: const <int>[], value: 0.0),
+            'hrv': (back: const <int>[], value: 0.0),
+            'sleep': (back: const <int>[], value: 0.0),
+          },
+        );
+        final app = AppState.forTesting()..repo = repo;
+        addTearDown(app.dispose);
+        t.view.physicalSize = const Size(360 * 2, 2400 * 2);
+        t.view.devicePixelRatio = 2;
+        addTearDown(t.view.reset);
+        final weeks = <HsStrainWeek?>[];
+        await t.pumpWidget(
+          ChangeNotifierProvider<AppState>.value(
+            value: app,
+            child: MaterialApp(
+              theme: buildTheme(Brightness.light),
+              builder: (c, child) => MediaQuery(
+                data: MediaQuery.of(c).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: ListView(
+                  children: [HsTodayProgressHost(onWeek: weeks.add)],
+                ),
+              ),
+            ),
+          ),
+        );
+        await _settleHome(t);
+        expect(t.takeException(), isNull);
+        // No week, no usual, no figure made up for the weeks long gone.
+        expect(weeks.last?.weekText, '—');
+        expect(weeks.last?.usualText, '');
+        // Progress is told by the newest 40 days alone: with none of them to
+        // count, Load says it needs history, not "4 days in the last 7". (Upper
+        // case in this build.)
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w is Text &&
+                (w.data ?? '').toLowerCase().contains(
+                  '1 of 3 parts so far. load needs 14 days of history',
+                ),
+          ),
+          findsOneWidget,
+        );
+        await t.pumpWidget(const SizedBox());
+      });
+    },
+  );
+
+  testWidgets('no repository to read: nothing is drawn, nothing is thrown', (
+    t,
+  ) async {
+    final fallbacks = <bool>[];
+    await t.pumpWidget(_hostOf(HsTodayProgressHost(onFallback: fallbacks.add)));
+    await _settleHome(t);
+    expect(t.takeException(), isNull);
+    expect(find.text('PROGRESS'), findsNothing);
+    expect(fallbacks.last, isTrue);
+    await t.pumpWidget(const SizedBox());
+  });
+  testWidgets('the avatar opens Profile and Settings, one page', (t) async {
+    final seen = await _pumpRepoHome(t, _Repo());
+    final before = seen.routes.length;
+    await t.tap(find.byType(ProfileAvatar));
+    expect(seen.routes.length, before + 1);
+    final route = seen.routes.last as MaterialPageRoute<dynamic>;
+    expect(
+      route.builder(t.element(find.byType(HomeScreen))),
+      isA<ProfileHome>(),
+    );
+    // Ends here: the pushed page is never built.
+    await t.pumpWidget(const SizedBox());
   });
 }

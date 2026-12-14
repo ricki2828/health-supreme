@@ -364,7 +364,9 @@ HsUsualView hsUsualViewOf(
   const initials = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   final labels = [
     for (var i = 7; i >= 1; i--)
-      initials[today.subtract(Duration(days: i)).weekday - 1],
+      // Calendar arithmetic: subtracting 24 h lands on the wrong date from
+      // midnight (or just after it) across a clock change.
+      initials[DateTime(today.year, today.month, today.day - i).weekday - 1],
   ];
   final week = hsWeeklyStrain(s.strain, 1);
   final usualWeek = hsUsualWeeklyStrain(s.strain, 1);

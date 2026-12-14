@@ -71,6 +71,11 @@ class _Repo extends LocalRepository {
   List<Map<String, Object?>> rows;
   bool failWorkouts = false, failProfile = false;
   List<HsPlaced> placed = const [];
+
+  /// The next read waits for this, then answers with the rows as they were
+  /// when it was asked: a slow answer.
+  Completer<void>? holdNext;
+  int reads = 0;
   @override
   Future<Map<String, dynamic>> getProfile() async {
     if (failProfile) throw StateError('profile');
@@ -79,8 +84,13 @@ class _Repo extends LocalRepository {
 
   @override
   Future<Map<String, dynamic>> getWorkouts({String range = 'month'}) async {
+    reads++;
     if (failWorkouts) throw StateError('workouts');
-    return {'workouts': rows};
+    final asked = rows;
+    final hold = holdNext;
+    holdNext = null;
+    if (hold != null) await hold.future;
+    return {'workouts': asked};
   }
 
   @override
@@ -524,6 +534,48 @@ void main() {
     await _settle(t);
     expect(find.text('1h 18'), findsOneWidget);
     expect(_text('could not refresh'), findsOneWidget);
+    await _end(t);
+  });
+
+  fixTest('a slow answer that lands after a newer one is dropped', (t) async {
+    final repo = _Repo([_row('a', 'cycling', _at(1, 18), 30, 5.0)]);
+    await mount(t, repo);
+    expect(find.text('Yesterday, 30 min'), findsOneWidget);
+    // A read is asked and is slow: it will answer with the list as it is now.
+    final slow = Completer<void>();
+    repo.holdNext = slow;
+    hsActivityChanged.value++;
+    await _settle(t);
+    // Then a session lands, and a newer read answers at once.
+    repo.rows = [...repo.rows, _row('b', 'walking', _at(0, 9), 20, 2.0)];
+    hsActivityChanged.value++;
+    await _settle(t);
+    expect(find.text('Today, 20 min'), findsOneWidget);
+    // The slow one answers now, with the old list.
+    slow.complete();
+    await _settle(t);
+    expect(find.text('Today, 20 min'), findsOneWidget);
+    // Nothing is rolled back, and a failed read still falls back to the NEWER
+    // good page, not to the slow one's.
+    repo.failWorkouts = true;
+    hsActivityChanged.value++;
+    await _settle(t);
+    expect(find.text('Today, 20 min'), findsOneWidget);
+    expect(_text('could not refresh'), findsOneWidget);
+    await _end(t);
+  });
+
+  fixTest('two reads at once show each session once', (t) async {
+    final repo = _Repo([_row('a', 'cycling', _at(1, 18), 60, 12.0)]);
+    await mount(t, repo);
+    final before = repo.reads;
+    // Coming back from the background and a changed server list, together.
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    hsActivityChanged.value++;
+    await _settle(t);
+    expect(repo.reads - before, greaterThanOrEqualTo(2));
+    expect(find.textContaining('Yesterday, 1h 00'), findsOneWidget);
+    expect(find.text('1h 00'), findsOneWidget);
     await _end(t);
   });
 

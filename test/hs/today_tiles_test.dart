@@ -139,9 +139,7 @@ void main() {
     }
   });
 
-  testWidgets('a past day: the tiles are that day, with the week before it', (
-    t,
-  ) async {
+  testWidgets('a past day shows no Progress hero', (t) async {
     t.view.physicalSize = const Size(360 * 2, 1600 * 2);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
