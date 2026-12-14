@@ -311,7 +311,8 @@ class GhostRace {
 
   /// [elapsedMs] is your session clock; [lat]/[lng] your latest fix, or null
   /// when there is none (then the state is [GhostState.waiting]).
-  GhostReading update(int elapsedMs, {double? lat, double? lng}) {
+  GhostReading update(int elapsedMs,
+      {double? lat, double? lng, bool paused = false}) {
     final g = track.at(elapsedMs);
     GhostReading r(
       GhostState s, {

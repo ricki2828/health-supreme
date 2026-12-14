@@ -190,6 +190,30 @@ void main() {
     });
   });
 
+  group('a ghost pause break', () {
+    // ~111 m, then a 30 s step of ~111 m taken while paused, then ~111 m.
+    const pts = [
+      RoutePoint(seq: 0, tsMs: 0, lat: 0, lng: 0),
+      RoutePoint(seq: 1, tsMs: 30000, lat: 0.001, lng: 0),
+      RoutePoint(seq: 2, tsMs: 60000, lat: 0.002, lng: 0, gapBefore: true),
+      RoutePoint(seq: 3, tsMs: 90000, lat: 0.003, lng: 0),
+    ];
+
+    test('is not distance, moving time or a split, and breaks the line', () {
+      expect(totalDistanceMeters(pts), closeTo(222, 2));
+      expect(movingSeconds(pts), 60);
+      final splits = computeSplits(pts, const [], unitMeters: 200);
+      expect(splits.fold(0.0, (a, s) => a + s.meters), closeTo(222, 2));
+      expect(buildVertices(pts, const [], null)[2].gapBefore, isTrue);
+    });
+
+    test('survives the database row', () {
+      final back = [for (final p in pts) RoutePoint.fromRow(p.toRow('s'))];
+      expect([for (final p in back) p.gapBefore], [false, false, true, false]);
+      expect(totalDistanceMeters(back), closeTo(222, 2));
+    });
+  });
+
   group('computeSplits', () {
     test('partitions a constant-pace route into per-km splits', () {
       // 26 pts × 100 m = 2500 m, 30 s each ⇒ 300 s/km (5:00/km), HR 150.

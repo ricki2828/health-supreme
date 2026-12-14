@@ -10,6 +10,12 @@ import 'package:flutter_test/flutter_test.dart' hide test;
 import 'package:flutter_test/flutter_test.dart' as ft show test;
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/gps/gps_source.dart';
+import 'package:openstrap_edge/gps/route_math.dart' show totalDistanceMeters;
+import 'package:openstrap_edge/gps/route_models.dart';
+import 'package:openstrap_edge/state/prefs.dart';
+import 'package:openstrap_edge/ui2/activity/catalogue.dart';
+import 'package:openstrap_edge/ui2/activity/live.dart' show LiveDraft;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 
 import 'support/app_state_workout_harness.dart';
@@ -184,6 +190,52 @@ void main() {
       await app.retryRouteTracking();
       expect(spies.geolocator, isEmpty);
       await finish(app);
+    });
+  });
+
+  group('pause', () {
+    /// Two fixes ~56 m apart, pause, walk ~111 m over two fixes, resume, then
+    /// two more fixes ~56 m apart. Returns (live km, stored route metres).
+    Future<(double, double)> pausedRun(String id, {required bool ghost}) async {
+      SharedPreferences.setMockInitialValues({});
+      await Prefs.ensureLoaded();
+      final app = await run(id, 'running');
+      final d = LiveDraft.begin(activityByName('running')!);
+      if (ghost) d.put('ghost_id', 'an-earlier-run');
+      final t0 = DateTime.now().millisecondsSinceEpoch;
+      Future<void> fix(int i, double lat) async {
+        spies.emitFix(lat, 0.0, tsMs: t0 + i * 20000);
+        await until(() => app.routeTracker!.current.value?.latitude == lat);
+      }
+
+      await fix(0, 51.0);
+      await fix(1, 51.0005);
+      d.setPaused(true);
+      await fix(2, 51.001);
+      await fix(3, 51.0015);
+      d.setPaused(false);
+      await fix(4, 51.002);
+      await fix(5, 51.0025);
+      final km = app.liveDistanceKm!;
+      await finish(app);
+      LiveDraft.clear();
+      final stored = [
+        for (final r in await LocalDb.routePoints(id)) RoutePoint.fromRow(r),
+      ];
+      return (km, totalDistanceMeters(stored));
+    }
+
+    test('a ghost race counts no distance for the pause, live or saved',
+        () async {
+      final (km, saved) = await pausedRun('w4-gp1', ghost: true);
+      expect(km, closeTo(0.111, 0.005));
+      expect(saved, closeTo(111, 5));
+    });
+
+    test('a run without a ghost counts as before', () async {
+      final (km, saved) = await pausedRun('w4-gp2', ghost: false);
+      expect(km, closeTo(0.278, 0.008));
+      expect(saved, closeTo(278, 8));
     });
   });
 

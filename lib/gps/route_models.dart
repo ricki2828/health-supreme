@@ -48,6 +48,9 @@ class RoutePoint {
   /// available. See [GpsSample.speed] / RouteTracker's EMA smoothing.
   final double? speed;
 
+  /// First fix after a ghost race pause: the step into it is not distance.
+  final bool gapBefore;
+
   const RoutePoint({
     required this.seq,
     required this.tsMs,
@@ -56,6 +59,7 @@ class RoutePoint {
     this.alt,
     this.accuracy,
     this.speed,
+    this.gapBefore = false,
   });
 
   LatLng get latLng => LatLng(lat, lng);
