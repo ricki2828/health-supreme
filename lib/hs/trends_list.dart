@@ -21,7 +21,10 @@ const Color _rest = Color(0xFFB9B5A8);
 class HsTrendsList extends StatefulWidget {
   /// [data] is for tests and goldens (measure key to its nights); live, the
   /// five are read from the repository.
-  const HsTrendsList({super.key, this.data, this.loader});
+  const HsTrendsList({super.key, this.data, this.loader, this.rows = false});
+
+  /// Health's one page: five compact rows in one card, not five cards.
+  final bool rows;
 
   final Map<String, MetricData>? data;
   final HsTrendLoader? loader;
