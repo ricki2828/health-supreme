@@ -226,6 +226,7 @@ void main() {
             explore: const ExploreData(counts: _counts),
             vitals: _vitals,
             page: HsHealthPage.measures,
+            pushed: true,
           ),
           scale: scale,
           height: 3400,
@@ -250,6 +251,7 @@ void main() {
             explore: ExploreData(),
             vitals: VitalsData(),
             page: HsHealthPage.measures,
+            pushed: true,
           ),
           scale: scale,
           height: 2400,
@@ -269,6 +271,7 @@ void main() {
           data: const HealthData(),
           labs: _labs,
           page: HsHealthPage.labs,
+          pushed: true,
         ),
         scale: scale,
       );
@@ -286,6 +289,7 @@ void main() {
           data: HealthData(),
           labs: LabsData(),
           page: HsHealthPage.labs,
+          pushed: true,
         ),
         scale: scale,
       );
