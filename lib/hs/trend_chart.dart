@@ -216,6 +216,9 @@ class HsTrendChart extends StatelessWidget {
           onHorizontalDragStart: (d) => at(d.localPosition),
           onHorizontalDragUpdate: (d) => at(d.localPosition),
           child: Semantics(
+            // Its own stop: without this the chart's label, value and steps
+            // fold into the headline text above it.
+            container: true,
             label: 'Trend chart',
             hint: 'Swipe up or down to step through the nights.',
             value: line.isEmpty ? null : readingLabel?.call(now),
