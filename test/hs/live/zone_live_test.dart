@@ -549,7 +549,7 @@ void main() {
         } else {
           expect(find.text('$hr'), findsOneWidget, reason: why);
           expect(find.textContaining('ZONE $z'), findsOneWidget, reason: why);
-          expect(railFilled(z), findsOneWidget, reason: why);
+          expect(railFilled(z!), findsOneWidget, reason: why);
           expect(_bg(t), kHsZoneColors[z! - 1], reason: why);
           expect(find.text('No heart rate yet'), findsNothing, reason: why);
         }
