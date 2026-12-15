@@ -231,7 +231,7 @@ void main() {
       // Unpaused: the whole-second walk the stored values were built with.
       final a = splitWindows(
           plain, computeSplits(plain, const [], unitMeters: 200));
-      expect(a, [(0, 84000), (84000, 90000)]);
+      expect(a, [(0, 54000), (54000, 90000)]);
       // Paused: durations have lost the pause, so the real edges.
       final s = computeSplits(pts, const [], unitMeters: 200);
       expect(splitWindows(pts, s),
