@@ -7,7 +7,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/collector.dart';
 import 'package:openstrap_edge/hs/upload_queue.dart';
-import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'hs_fakes.dart';
 
