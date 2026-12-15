@@ -1,76 +1,35 @@
 // WHOOP importer extensions (additive, no schema bump): skin temp, sleep
 // need/debt/consistency/performance, average/max HR and workout HR zones, all
-// under vendor-prefixed series keys. SYNTHETIC fixtures only: every number
-// below is made up for the test, none comes from a real export.
+// under vendor-prefixed series keys. SYNTHETIC fixtures only (see
+// fixtures/whoop_synth.dart): every number is made up for the test.
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:openstrap_edge/data/csv_export.dart';
 import 'package:openstrap_edge/data/db.dart';
+import 'package:openstrap_edge/data/series_codec.dart';
 import 'package:openstrap_edge/import/whoop_import.dart';
 
-const _cycleHeader =
-    'Cycle start time,Cycle end time,Cycle timezone,Recovery score %,'
-    'Resting heart rate (bpm),Heart rate variability (ms),Skin temp (celsius),'
-    'Blood oxygen %,Day Strain,Energy burned (cal),Max HR (bpm),'
-    'Average HR (bpm),Sleep onset,Wake onset,Sleep performance %,'
-    'Respiratory rate (rpm),Asleep duration (min),In bed duration (min),'
-    'Light sleep duration (min),Deep (SWS) duration (min),REM duration (min),'
-    'Awake duration (min),Sleep need (min),Sleep debt (min),'
-    'Sleep efficiency %,Sleep consistency %';
-
-// The pre-extension column set: no skin temp, avg/max HR, need, debt,
-// performance or consistency.
-const _oldCycleHeader =
-    'Cycle start time,Cycle end time,Cycle timezone,Recovery score %,'
-    'Resting heart rate (bpm),Heart rate variability (ms),Blood oxygen %,'
-    'Day Strain,Energy burned (cal),Sleep onset,Wake onset,'
-    'Respiratory rate (rpm),Asleep duration (min),In bed duration (min),'
-    'Light sleep duration (min),Deep (SWS) duration (min),REM duration (min),'
-    'Awake duration (min),Sleep efficiency %';
-
-// Eleven made-up values for the new columns, in header order, for a night
-// that ends on [wakeDate] (UTC+00:00).
-String _cycleRow(
-  String wakeDate, {
-  String zone = 'UTC+00:00',
-  String skin = '33.4',
-  String need = '480',
-  String debt = '35',
-  String perf = '88',
-  String cons = '71',
-  String avg = '66',
-  String max = '151',
-}) {
-  return '${wakeDate}T00:00:00Z,${wakeDate}T23:59:00Z,$zone,64,52,70,$skin,'
-      '96,10.2,2300,$max,$avg,${wakeDate}T00:00:00Z,${wakeDate}T08:00:00Z,'
-      '$perf,15.1,420,470,220,90,110,50,$need,$debt,89,$cons';
-}
-
-String _oldCycleRow(String wakeDate) =>
-    '${wakeDate}T00:00:00Z,${wakeDate}T23:59:00Z,UTC+00:00,64,52,70,96,10.2,'
-    '2300,${wakeDate}T00:00:00Z,${wakeDate}T08:00:00Z,15.1,420,470,220,90,'
-    '110,50,89';
-
-const _workoutHeader =
-    'Cycle start time,Cycle end time,Cycle timezone,Workout start time,'
-    'Workout end time,Duration (min),Activity name,Activity Strain,'
-    'Energy burned (cal),Max HR (bpm),Average HR (bpm),HR Zone 1 %,'
-    'HR Zone 2 %,HR Zone 3 %,HR Zone 4 %,HR Zone 5 %';
-
-const _oldWorkoutHeader =
-    'Cycle start time,Cycle end time,Cycle timezone,Workout start time,'
-    'Workout end time,Activity name,Activity Strain,Max HR (bpm)';
+import 'fixtures/whoop_synth.dart';
 
 void main() {
   late Directory tmp;
   var n = 0;
 
-  File csv(String name, String header, List<String> rows) =>
-      File(p.join(tmp.path, '${n++}_$name'))
-        ..writeAsStringSync('$header\n${rows.join('\n')}\n');
+  File file(String name, String body) =>
+      File(p.join(tmp.path, '${n++}_$name'))..writeAsStringSync(body);
+
+  Future<void> importCycles(List<SynthNight> nights, {bool old = false}) async {
+    await WhoopImporter.importFiles([
+      file(
+        'physiological_cycles.csv',
+        synthCyclesCsv(nights, oldShape: old),
+      ).path,
+    ]);
+  }
 
   Future<Map<String, double?>> seriesOf(String date) async {
     final db = await LocalDb.instance;
@@ -83,6 +42,12 @@ void main() {
       for (final r in rows)
         r['key'] as String: (r['value'] as num?)?.toDouble(),
     };
+  }
+
+  Future<Map> scalarsOf(String date) async {
+    final row = await LocalDb.dayResult(date);
+    final payload = SeriesCodec.decodePayloadJson(row!['payload_json'])!;
+    return payload['scalars'] as Map;
   }
 
   setUpAll(() async {
@@ -123,11 +88,7 @@ void main() {
 
   group('day extras', () {
     test('new columns land under vendor-prefixed keys only', () async {
-      final f = csv('physiological_cycles.csv', _cycleHeader, [
-        _cycleRow('2023-05-10'),
-      ]);
-      final res = await WhoopImporter.importFiles([f.path]);
-      expect(res.days, 1);
+      await importCycles([const SynthNight('2023-05-10')]);
       final s = await seriesOf('2023-05-10');
       expect(s['whoop_skin_temp_c'], 33.4);
       expect(s['whoop_sleep_need_min'], 480);
@@ -140,36 +101,73 @@ void main() {
       expect(s.containsKey('sleep_need_min'), isFalse);
       expect(s.containsKey('sleep_debt_min'), isFalse);
       expect(s.containsKey('skin_temp_c'), isFalse);
-      // the existing keys still carry the existing values
       expect(s['rhr'], 52);
       expect(s['readiness'], 64);
     });
 
     test('a blank cell is absent, never a 0', () async {
-      final f = csv('physiological_cycles.csv', _cycleHeader, [
-        _cycleRow(
-          '2023-05-11',
-          skin: '',
-          need: '',
-          debt: '',
-          perf: '',
-          cons: '',
-          avg: '',
-          max: '',
-        ),
-      ]);
-      await WhoopImporter.importFiles([f.path]);
+      const blank = {
+        'Skin temp (celsius)': '',
+        'Sleep need (min)': '',
+        'Sleep debt (min)': '',
+        'Sleep performance %': '',
+        'Sleep consistency %': '',
+        'Average HR (bpm)': '',
+        'Max HR (bpm)': '',
+      };
+      await importCycles([const SynthNight('2023-05-11', cells: blank)]);
       final s = await seriesOf('2023-05-11');
       expect(s.keys.where((k) => k.startsWith('whoop_')), isEmpty);
       expect(s['rhr'], 52);
     });
 
-    test('zero sleep debt is a real reading, zero skin temp is not', () async {
-      final f = csv('physiological_cycles.csv', _cycleHeader, [
-        _cycleRow('2023-05-12', debt: '0', skin: '0'),
-      ]);
-      await WhoopImporter.importFiles([f.path]);
-      final s = await seriesOf('2023-05-12');
+    test('range guards: out-of-range cells are no reading', () async {
+      // each night breaks one rule; the other six extras stay valid
+      Future<Map<String, double?>> one(
+        String date,
+        Map<String, String> c,
+      ) async {
+        await importCycles([SynthNight(date, cells: c)]);
+        return seriesOf(date);
+      }
+
+      var s = await one('2023-07-01', {
+        'Average HR (bpm)': '19',
+        'Max HR (bpm)': '251',
+      });
+      expect(s.containsKey('whoop_avg_hr'), isFalse);
+      expect(s.containsKey('whoop_max_hr'), isFalse);
+      s = await one('2023-07-02', {
+        'Average HR (bpm)': '20',
+        'Max HR (bpm)': '250',
+      });
+      expect(s['whoop_avg_hr'], 20);
+      expect(s['whoop_max_hr'], 250);
+
+      s = await one('2023-07-03', {'Sleep need (min)': '0'});
+      expect(s.containsKey('whoop_sleep_need_min'), isFalse);
+      s = await one('2023-07-04', {'Sleep need (min)': '-5'});
+      expect(s.containsKey('whoop_sleep_need_min'), isFalse);
+
+      s = await one('2023-07-05', {
+        'Sleep performance %': '0',
+        'Sleep consistency %': '101',
+      });
+      expect(s.containsKey('whoop_sleep_performance_pct'), isFalse);
+      expect(s.containsKey('whoop_sleep_consistency_pct'), isFalse);
+      s = await one('2023-07-06', {
+        'Sleep performance %': '100',
+        'Sleep consistency %': '1',
+      });
+      expect(s['whoop_sleep_performance_pct'], 100);
+      expect(s['whoop_sleep_consistency_pct'], 1);
+
+      s = await one('2023-07-07', {'Sleep debt (min)': '-1'});
+      expect(s.containsKey('whoop_sleep_debt_min'), isFalse);
+      s = await one('2023-07-08', {
+        'Sleep debt (min)': '0',
+        'Skin temp (celsius)': '0',
+      });
       expect(s['whoop_sleep_debt_min'], 0);
       expect(s.containsKey('whoop_skin_temp_c'), isFalse);
     });
@@ -177,11 +175,7 @@ void main() {
     test(
       'an old-shape export imports exactly the keys it always did',
       () async {
-        final f = csv('physiological_cycles.csv', _oldCycleHeader, [
-          _oldCycleRow('2023-05-13'),
-        ]);
-        final res = await WhoopImporter.importFiles([f.path]);
-        expect(res.days, 1);
+        await importCycles([const SynthNight('2023-05-13')], old: true);
         final s = await seriesOf('2023-05-13');
         expect(s.keys.toSet(), {
           'rhr',
@@ -201,64 +195,146 @@ void main() {
         expect(s['rhr'], 52);
         expect(s['rmssd'], 70);
         expect(s['tst_min'], 420);
+        expect(
+          (await scalarsOf('2023-05-13')).keys
+              .where((k) => k.startsWith('whoop_')),
+          isEmpty,
+        );
       },
     );
 
     test('re-importing the same file changes nothing', () async {
-      final f = csv('physiological_cycles.csv', _cycleHeader, [
-        _cycleRow('2023-05-14'),
-      ]);
-      await WhoopImporter.importFiles([f.path]);
-      final first = await seriesOf('2023-05-14');
+      final nights = synthNights('2023-08-01', 30, seed: 7);
+      await importCycles(nights);
       final db = await LocalDb.instance;
-      final before = await db.query('metric_series');
-      await WhoopImporter.importFiles([f.path]);
-      expect(await seriesOf('2023-05-14'), first);
-      expect((await db.query('metric_series')).length, before.length);
+      final before = await db.query('metric_series', orderBy: 'date, key');
+      await importCycles(nights);
+      expect(await db.query('metric_series', orderBy: 'date, key'), before);
+      expect(
+        before.where(
+          (r) =>
+              (r['date'] as String).startsWith('2023-08-') &&
+              (r['key'] as String).startsWith('whoop_'),
+        ),
+        hasLength(30 * 7),
+      );
     });
 
-    test('extras survive a later import of a file that lacks them', () async {
-      final cycles = csv('physiological_cycles.csv', _cycleHeader, [
-        _cycleRow('2023-05-15'),
+    test('a later file for the SAME night keeps the extras', () async {
+      await importCycles([const SynthNight('2023-05-15')]);
+      await WhoopImporter.importFiles([
+        file(
+          'sleeps.csv',
+          synthSleepsCsv([const SynthNight('2023-05-15')]),
+        ).path,
       ]);
-      await WhoopImporter.importFiles([cycles.path]);
-      final sleeps = csv(
-        'sleeps.csv',
-        'Cycle start time,Cycle end time,Cycle timezone,Sleep onset,'
-            'Wake onset,Asleep duration (min),In bed duration (min),Nap',
-        [
-          '2023-05-15T00:00:00Z,2023-05-15T23:59:00Z,UTC+00:00,'
-              '2023-05-15T00:00:00Z,2023-05-15T08:00:00Z,420,470,false',
-        ],
-      );
-      await WhoopImporter.importFiles([sleeps.path]);
+      final sc = await scalarsOf('2023-05-15');
+      expect(sc['whoop_skin_temp_c'], 33.4);
+      expect(sc['whoop_sleep_need_min'], 480);
+      expect(sc['whoop_sleep_debt_min'], 35);
+      expect(sc['whoop_sleep_consistency_pct'], 71);
+      expect(sc['whoop_sleep_performance_pct'], 88);
+      expect(sc['whoop_avg_hr'], 66);
       final s = await seriesOf('2023-05-15');
-      expect(s['whoop_skin_temp_c'], 33.4);
       expect(s['whoop_sleep_need_min'], 480);
       expect(s['whoop_avg_hr'], 66);
     });
 
-    test('a UTC++ row files under its own zone date', () async {
-      // 23:30 local on the 19th at +08:00 is 15:30 UTC; the wake onset is the
-      // 20th at 07:00 local. Under the phone-zone fallback the date could slip.
-      final f = csv('physiological_cycles.csv', _cycleHeader, [
-        '2023-05-19 23:00:00,2023-05-20 23:00:00,UTC++08:00,64,52,70,33.4,96,'
-            '10.2,2300,151,66,2023-05-19 23:30:00,2023-05-20 07:00:00,88,15.1,'
-            '420,470,220,90,110,50,480,35,89,71',
-      ]);
-      await WhoopImporter.importFiles([f.path]);
-      final row = await LocalDb.dayResult('2023-05-20');
-      expect(row, isNotNull);
-      final win = jsonDecode(row!['window_json'] as String) as Map;
-      expect(
-        win['onset_ms'],
-        DateTime.utc(2023, 5, 19, 15, 30).millisecondsSinceEpoch,
-      );
-      expect(
-        win['offset_ms'],
-        DateTime.utc(2023, 5, 19, 23, 0).millisecondsSinceEpoch,
-      );
-    });
+    test(
+      'a later file for a DIFFERENT night does not inherit its sleep extras',
+      () async {
+        await importCycles([const SynthNight('2023-05-16')]);
+        // same wake date, different window (later bedtime, later wake)
+        await WhoopImporter.importFiles([
+          file(
+            'sleeps.csv',
+            synthSleepsCsv([
+              const SynthNight(
+                '2023-05-16',
+                onsetClock: '01:30:00',
+                wakeClock: '09:30:00',
+              ),
+            ]),
+          ).path,
+        ]);
+        final sc = await scalarsOf('2023-05-16');
+        for (final k in [
+          'whoop_sleep_need_min',
+          'whoop_sleep_debt_min',
+          'whoop_sleep_consistency_pct',
+          'whoop_sleep_performance_pct',
+        ]) {
+          expect(sc.containsKey(k), isFalse, reason: k);
+        }
+        final s = await seriesOf('2023-05-16');
+        expect(
+          s.containsKey('whoop_sleep_need_min'),
+          isFalse,
+          reason: 'a stale row of the other night is cleared',
+        );
+        // day-level values are not about the night's window and stay
+        expect(sc['whoop_avg_hr'], 66);
+      },
+    );
+
+    test(
+      'a UTC++ row files under its own zone, whatever the host zone',
+      () async {
+        // +05:45 so the host's own zone can't make the fallback agree.
+        // Wake 03:00 local on the 20th is 21:15 UTC on the 19th.
+        await importCycles([
+          const SynthNight(
+            '2023-05-20',
+            zone: 'UTC++05:45',
+            onsetClock: '19:30:00',
+            wakeClock: '03:00:00',
+          ),
+        ]);
+        final row = await LocalDb.dayResult('2023-05-20');
+        expect(row, isNotNull, reason: 'filed under the local wake date');
+        final win = jsonDecode(row!['window_json'] as String) as Map;
+        expect(
+          win['offset_ms'],
+          DateTime.utc(2023, 5, 19, 21, 15).millisecondsSinceEpoch,
+        );
+        expect(
+          win['onset_ms'],
+          DateTime.utc(2023, 5, 19, 13, 45).millisecondsSinceEpoch,
+        );
+      },
+    );
+  });
+
+  group('coach and export do not see whoop_ keys', () {
+    test(
+      'v_metric and the metrics CSV set omit them; metric_series has them',
+      () async {
+        await importCycles([const SynthNight('2023-09-01')]);
+        final db = await LocalDb.instance;
+        final raw = await db.rawQuery(
+          "SELECT key FROM metric_series WHERE date = '2023-09-01'",
+        );
+        expect(raw.map((r) => r['key']), contains('whoop_skin_temp_c'));
+
+        final view = await db.rawQuery(
+          "SELECT key FROM v_metric WHERE date = '2023-09-01'",
+        );
+        expect(view, isNotEmpty);
+        expect(
+          view.map((r) => r['key']).where((k) => '$k'.startsWith('whoop_')),
+          isEmpty,
+        );
+        expect(view.map((r) => r['key']), contains('rhr'));
+
+        final metrics = kCsvExportSets.firstWhere((s) => s.name == 'metrics');
+        final exported = await db.rawQuery(metrics.sql);
+        expect(exported, isNotEmpty);
+        expect(
+          exported.where((r) => '${r['key']}'.startsWith('whoop_')),
+          isEmpty,
+        );
+      },
+    );
   });
 
   group('workout extras', () {
@@ -274,56 +350,127 @@ void main() {
       return rows.single;
     }
 
-    test('avg HR and zone minutes come from the export', () async {
-      final f = csv('workouts.csv', _workoutHeader, [
-        '2023-06-01 05:00:00,2023-06-02 05:00:00,UTC+00:00,'
-            '2023-06-01 18:00:00,2023-06-01 19:00:00,60,Running,11.2,'
-            '600,171,142,10,20,30,25,15',
+    Future<Map<String, dynamic>> run(
+      String day,
+      Map<String, String> cells, {
+      String end = '19:00:00',
+    }) async {
+      await WhoopImporter.importFiles([
+        file(
+          'workouts.csv',
+          synthWorkoutsCsv([
+            SynthWorkout(
+              '$day 18:00:00',
+              end.isEmpty ? '' : '$day $end',
+              cells: cells,
+            ),
+          ]),
+        ).path,
       ]);
-      final res = await WhoopImporter.importFiles([f.path]);
-      expect(res.workouts, 1);
-      final r = await sessionAt('2023-06-01T18:00:00Z');
+      return sessionAt('${day}T18:00:00Z');
+    }
+
+    List<double>? zonesOf(Map<String, dynamic> r) {
+      final j = r['zone_min_json'];
+      return j == null
+          ? null
+          : (jsonDecode(j as String) as List)
+                .map((e) => (e as num).toDouble())
+                .toList();
+    }
+
+    test('avg HR and zone minutes come from the export', () async {
+      final r = await run('2023-06-01', {});
       expect(r['avg_hr'], 142);
-      final zones = (jsonDecode(r['zone_min_json'] as String) as List)
-          .map((e) => (e as num).toDouble())
-          .toList();
-      expect(zones, hasLength(5));
+      final zones = zonesOf(r)!;
       const want = [6.0, 12.0, 18.0, 15.0, 9.0];
+      expect(zones, hasLength(5));
       for (var i = 0; i < 5; i++) {
         expect(zones[i], closeTo(want[i], 0.01), reason: 'zone ${i + 1}');
       }
     });
 
     test('blank zones stay null, they are not five zero zones', () async {
-      final f = csv('workouts.csv', _workoutHeader, [
-        '2023-06-02 05:00:00,2023-06-03 05:00:00,UTC+00:00,'
-            '2023-06-02 18:00:00,2023-06-02 19:00:00,60,Running,11.2,'
-            '600,171,,,,,,',
-      ]);
-      await WhoopImporter.importFiles([f.path]);
-      final r = await sessionAt('2023-06-02T18:00:00Z');
+      final r = await run('2023-06-02', {
+        for (var z = 1; z <= 5; z++) 'HR Zone $z %': '',
+        'Average HR (bpm)': '',
+      });
       expect(r['zone_min_json'], isNull);
       expect(r['avg_hr'], isNull);
     });
 
     test('a partly filled zone set is not guessed', () async {
-      final f = csv('workouts.csv', _workoutHeader, [
-        '2023-06-03 05:00:00,2023-06-04 05:00:00,UTC+00:00,'
-            '2023-06-03 18:00:00,2023-06-03 19:00:00,60,Running,11.2,'
-            '600,171,140,10,20,,25,15',
-      ]);
-      await WhoopImporter.importFiles([f.path]);
-      final r = await sessionAt('2023-06-03T18:00:00Z');
+      final r = await run('2023-06-03', {'HR Zone 3 %': ''});
       expect(r['zone_min_json'], isNull);
-      expect(r['avg_hr'], 140);
+      expect(r['avg_hr'], 142);
+    });
+
+    test(
+      'zones that add to more than 101 % are dropped, 100 is kept',
+      () async {
+        var r = await run('2023-06-10', {
+          'HR Zone 1 %': '40',
+          'HR Zone 2 %': '40',
+          'HR Zone 3 %': '40',
+          'HR Zone 4 %': '0',
+          'HR Zone 5 %': '0',
+        });
+        expect(zonesOf(r), isNull);
+        r = await run('2023-06-11', {
+          'HR Zone 1 %': '50',
+          'HR Zone 2 %': '50',
+          'HR Zone 3 %': '0',
+          'HR Zone 4 %': '0',
+          'HR Zone 5 %': '0',
+        });
+        expect(zonesOf(r), [30.0, 30.0, 0.0, 0.0, 0.0]);
+        r = await run('2023-06-12', {
+          for (var z = 1; z <= 5; z++) 'HR Zone $z %': '0',
+        });
+        expect(zonesOf(r), isNull, reason: 'all zeros is no split');
+        r = await run('2023-06-13', {'HR Zone 2 %': '120'});
+        expect(zonesOf(r), isNull, reason: 'one cell over 100');
+      },
+    );
+
+    test('with no end time the Duration column sizes the zones', () async {
+      var r = await run('2023-06-14', {
+        'Duration (min)': '40',
+        'HR Zone 1 %': '50',
+        'HR Zone 2 %': '50',
+        'HR Zone 3 %': '0',
+        'HR Zone 4 %': '0',
+        'HR Zone 5 %': '0',
+      }, end: '');
+      expect(zonesOf(r), [20.0, 20.0, 0.0, 0.0, 0.0]);
+      r = await run('2023-06-15', {'Duration (min)': ''}, end: '');
+      expect(zonesOf(r), isNull, reason: 'no end and no duration');
+    });
+
+    test('an implausible average HR is no reading', () async {
+      expect(
+        (await run('2023-06-16', {'Average HR (bpm)': '300'}))['avg_hr'],
+        isNull,
+      );
+      expect(
+        (await run('2023-06-17', {'Average HR (bpm)': '19'}))['avg_hr'],
+        isNull,
+      );
     });
 
     test('an old-shape workout export imports as it did', () async {
-      final f = csv('workouts.csv', _oldWorkoutHeader, [
-        '2023-06-04 05:00:00,2023-06-05 05:00:00,UTC+00:00,'
-            '2023-06-04 18:00:00,2023-06-04 18:45:00,Running,9.4,168',
+      final res = await WhoopImporter.importFiles([
+        file(
+          'workouts.csv',
+          synthWorkoutsCsv([
+            const SynthWorkout(
+              '2023-06-04 18:00:00',
+              '2023-06-04 18:45:00',
+              cells: {'Activity Strain': '9.4', 'Max HR (bpm)': '168'},
+            ),
+          ], oldShape: true),
+        ).path,
       ]);
-      final res = await WhoopImporter.importFiles([f.path]);
       expect(res.workouts, 1);
       final r = await sessionAt('2023-06-04T18:00:00Z');
       expect(r['avg_hr'], isNull);
@@ -334,11 +481,12 @@ void main() {
     });
 
     test('re-import leaves the workout row alone', () async {
-      final f = csv('workouts.csv', _workoutHeader, [
-        '2023-06-05 05:00:00,2023-06-06 05:00:00,UTC+00:00,'
-            '2023-06-05 18:00:00,2023-06-05 19:00:00,60,Running,11.2,'
-            '600,171,142,10,20,30,25,15',
-      ]);
+      final f = file(
+        'workouts.csv',
+        synthWorkoutsCsv([
+          const SynthWorkout('2023-06-05 18:00:00', '2023-06-05 19:00:00'),
+        ]),
+      );
       await WhoopImporter.importFiles([f.path]);
       final first = await sessionAt('2023-06-05T18:00:00Z');
       final again = await WhoopImporter.importFiles([f.path]);

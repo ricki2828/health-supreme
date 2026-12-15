@@ -366,12 +366,18 @@ class WhoopImporter {
       'resp': s['resp_rate'],
       'spo2': s['spo2'],
       'skinTempC': s['whoop_skin_temp_c'],
-      'sleepNeedMin': s['whoop_sleep_need_min'],
-      'sleepDebtMin': s['whoop_sleep_debt_min'],
-      'sleepConsistencyPct': s['whoop_sleep_consistency_pct'],
-      'sleepPerformancePct': s['whoop_sleep_performance_pct'],
       'avgHr': s['whoop_avg_hr'],
       'maxHr': s['whoop_max_hr'],
+      // About THIS night's sleep: carried only when the prior row describes the
+      // same sleep window, so a different night's need/debt never lands on it.
+      // (Independent of the stage-minute group above: a sleeps file with its
+      // own stages but no need column still keeps the same night's need.)
+      if (sameWindow) ...{
+        'sleepNeedMin': s['whoop_sleep_need_min'],
+        'sleepDebtMin': s['whoop_sleep_debt_min'],
+        'sleepConsistencyPct': s['whoop_sleep_consistency_pct'],
+        'sleepPerformancePct': s['whoop_sleep_performance_pct'],
+      },
       if (sameWindow && !_sleepKeys.any((k) => f[k] != null)) ...{
         'asleepMin': s['tst_min'],
         'inBedMin': div(acct['in_bed_sec'], 60),
@@ -526,6 +532,11 @@ class WhoopImporter {
       // byte-identical. Same tag the payload already carries, so the side table
       // and the bundle cannot drift apart.
       source: 'whoop_export',
+      // The whoop_* rows mirror the merged day: a key this import ends up with
+      // no value for (a different night than the one before, say) is cleared,
+      // not left stale. A blank cell on a LATER import of the SAME night does
+      // not clear it: mergeWithPriorWhoopImport carries the earlier value.
+      clearIfAbsent: extras.keys.toSet(),
       rhr: d(rhr),
       rmssd: d(rmssd),
       readiness: d(recovery),
@@ -620,6 +631,9 @@ class WhoopImporter {
       'duration_min': (end != null) ? ((end - start) / 60).round() : null,
       // WHOOP's own average and zone split, kept only when the export has
       // them. Absent columns/blank cells stay null (no 0 minutes in a zone).
+      // The zones are WHOOP's: binned against WHOOP's own heart-rate zones, not
+      // this app's bands or ceiling. Nothing here says so on the row yet; the
+      // display and summing guards (a `source == 'whoop'` check) are PR 3.
       'avg_hr': _bpm(n(['average hr (bpm)']))?.round(),
       'zone_min_json': _zoneMinutes(row, start, end),
       'created_at': DateTime.now().millisecondsSinceEpoch,
