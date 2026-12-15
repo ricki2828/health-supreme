@@ -70,6 +70,7 @@ GhostRefusal? ghostUnusableReason(List<RoutePoint> pts,
       pts[i].lng,
     );
     // Same rule as totalDistanceMeters: an implausible step is a break.
+    if (pts[i].gapBefore) continue; // a pause, not an unrecorded stretch
     if (!isImplausibleSegment(seg, dt)) m += seg;
     if (dt > 60000) gapMs += dt;
   }
@@ -108,7 +109,8 @@ class GhostTrack {
         pts[i].lat,
         pts[i].lng,
       );
-      final broken = isImplausibleSegment(seg, pts[i].tsMs - pts[i - 1].tsMs);
+      final broken = pts[i].gapBefore ||
+          isImplausibleSegment(seg, pts[i].tsMs - pts[i - 1].tsMs);
       cum.add(cum.last + (broken ? 0.0 : seg));
     }
     return GhostTrack._(pts, cum);
@@ -292,6 +294,10 @@ class GhostReading {
   });
 }
 
+/// How far up the route a pause can have put you, given the straight line
+/// [walkedM]: twice it, for bends, plus the off-route allowance each end.
+double _pauseLimitM(double walkedM) => 2 * walkedM + 2 * kGhostOffRouteM;
+
 /// One race against a [GhostTrack]. Feed it the race clock and your latest fix.
 class GhostRace {
   final GhostTrack track;
@@ -303,6 +309,18 @@ class GhostRace {
   // The runner's own path length since anchoring (every fix, on route or not).
   double _pathM = 0;
   double? _prevLat, _prevLng;
+  // Ground covered while paused: the ghost is moved on by its own time for it,
+  // so it neither gains nor loses you anything.
+  int _skipMs = 0;
+  bool _pausedBeforeAnchor = false;
+  // Paused, waiting for the first fix that moved since.
+  bool _resuming = false;
+  // Waiting for the first accepted fix since a pause: the straight line walked
+  // in it, how far up the route that reached, the run clock it took, and the
+  // path run since.
+  bool _pending = false;
+  double _chordM = 0, _jumpM = 0, _runSinceM = 0;
+  int _jumpRunMs = 0;
 
   // The gap at the moment the runner first finished: kept for the rest of the
   // race, so standing at the line does not turn a win into a loss.
@@ -311,15 +329,23 @@ class GhostRace {
 
   /// [elapsedMs] is your session clock; [lat]/[lng] your latest fix, or null
   /// when there is none (then the state is [GhostState.waiting]).
-  GhostReading update(int elapsedMs, {double? lat, double? lng}) {
-    final g = track.at(elapsedMs);
+  GhostReading update(int elapsedMs,
+      {double? lat, double? lng, bool paused = false}) {
+    if (paused && _lastAlong != null) {
+      // Nothing moves until the clock does.
+      _resuming = true;
+      lat = _prevLat;
+      lng = _prevLng;
+    }
     GhostReading r(
       GhostState s, {
       double? gapM,
       double? gapSec,
       double? along,
       double off = 0,
-    }) => GhostReading(
+    }) {
+      final g = track.at(elapsedMs + _skipMs);
+      return GhostReading(
       s,
       gapM: gapM,
       gapSec: gapSec,
@@ -329,6 +355,8 @@ class GhostRace {
       ghostAlongM: g.distM,
       offsetM: off,
     );
+    }
+
     if (_finGapSec != null) {
       return r(
         GhostState.finished,
@@ -338,6 +366,11 @@ class GhostRace {
       );
     }
     if (_unavailable) return r(GhostState.unavailable);
+    if (paused && _lastAlong == null) {
+      // No anchoring on a paused fix: the walk to it is charged on anchoring.
+      _pausedBeforeAnchor = true;
+      return r(GhostState.waiting);
+    }
     if (lat == null || lng == null) return r(GhostState.waiting);
     // Anchoring is only allowed in the start window of the RUN (the race
     // clock, not this object's first fix): a runner who is not at the start
@@ -348,8 +381,28 @@ class GhostRace {
       _unavailable = true;
       return r(GhostState.unavailable);
     }
-    if (!anchoring && _prevLat != null) {
-      _pathM += haversineMeters(_prevLat!, _prevLng!, lat, lng);
+    final step = _prevLat == null
+        ? 0.0
+        : haversineMeters(_prevLat!, _prevLng!, lat, lng);
+    // The first fix that moved since the pause.
+    final first =
+        !paused && _resuming && (lat != _prevLat || lng != _prevLng);
+    if (first) {
+      _resuming = false;
+      _pending = true;
+      _runSinceM = 0;
+      _chordM += step;
+      _jumpRunMs += math.max(0, elapsedMs - _lastElapsedMs);
+      final window = _pauseLimitM(_chordM);
+      final up = track
+              .project(lat, lng, nearM: _lastAlong, aheadM: window)
+              .alongM -
+          _lastAlong!;
+      // A match further than the walk could reach is another leg.
+      if (up.abs() <= window) _jumpM += math.max(0.0, up);
+    } else {
+      if (_pending) _runSinceM += step;
+      if (!anchoring) _pathM += step;
     }
     _prevLat = lat;
     _prevLng = lng;
@@ -361,11 +414,13 @@ class GhostRace {
         return r(GhostState.offRoute, off: d);
       }
     }
+    final reachM = _pauseLimitM(_chordM + _runSinceM);
     final p = track.project(
       lat,
       lng,
       nearM: _lastAlong,
       atStart: anchoring,
+      aheadM: _pending ? reachM : 600,
     );
     // Off the start stretch while anchoring is still inside the window: keep
     // looking (shown as off route, not as "waiting for GPS").
@@ -377,20 +432,38 @@ class GhostRace {
     final last = _lastAlong;
     if (last != null) {
       final dtSec = math.max(0, elapsedMs - _lastElapsedMs) / 1000.0;
-      if ((p.alongM - last).abs() >
-          kGhostMaxSpeedMps * dtSec + 2 * kGhostOffRouteM) {
+      final limit = _pending
+          ? reachM
+          : kGhostMaxSpeedMps * dtSec + 2 * kGhostOffRouteM;
+      if ((p.alongM - last).abs() > limit) {
         return r(GhostState.offRoute, off: p.offsetM);
       }
+    }
+    if (_pending) {
+      final stretch = math.min(math.max(0.0, p.alongM - last!), _jumpM);
+      if (stretch > 0) {
+        final extraMs = track.timeAtDistM(last + stretch) -
+            track.timeAtDistM(last) -
+            _jumpRunMs;
+        if (extraMs > 0) _skipMs += extraMs.round();
+      }
+      _pending = false;
+      _chordM = _jumpM = _runSinceM = 0;
+      _jumpRunMs = 0;
+    }
+    if (anchoring && _pausedBeforeAnchor) {
+      final extraMs = track.timeAtDistM(p.alongM) - elapsedMs;
+      if (extraMs > 0) _skipMs += extraMs.round();
     }
     final covered = _maxAlong;
     _lastAlong = p.alongM;
     _maxAlong = math.max(_maxAlong, p.alongM);
     _lastElapsedMs = elapsedMs;
-    final gapM = p.alongM - g.distM;
+    final gapM = p.alongM - track.at(elapsedMs + _skipMs).distM;
     // Seconds: the ghost stood where you stand at time tg; you are here at
     // `elapsed`. Arriving sooner is ahead, so the gap is tg - elapsed.
     final tg = track.timeAtDistM(p.alongM);
-    final gapSec = (tg - elapsedMs) / 1000.0;
+    final gapSec = (tg - elapsedMs - _skipMs) / 1000.0;
     final endD = haversineMeters(lat, lng, track.pts.last.lat, track.pts.last.lng);
     // Finishing needs real progress first: on a loop the end is also the start.
     // The runner's own path must cover it too, or a shortcut across a loop
@@ -580,6 +653,12 @@ GhostComparison? compareRuns(
   // path) would be credited as time gained.
   var pathSince = 0.0;
   var skipped = false;
+  // As the live race: ground covered in a pause costs the ghost's time for it.
+  var skipMs = 0;
+  var pausedM = 0.0;
+  var pending = false;
+  var chordM = 0.0, jumpM = 0.0, runSinceM = 0.0;
+  var jumpRunMs = 0;
   int pausedBefore(int ts) {
     var sum = 0;
     for (final (a, b) in pausedMs) {
@@ -590,8 +669,23 @@ GhostComparison? compareRuns(
 
   RoutePoint? prev;
   for (final p in you) {
+    final runMs = p.tsMs - t0Ms - pausedBefore(p.tsMs);
     if (prev != null) {
-      pathSince += haversineMeters(prev.lat, prev.lng, p.lat, p.lng);
+      final step = haversineMeters(prev.lat, prev.lng, p.lat, p.lng);
+      pathSince += step;
+      if (p.gapBefore && marks.isNotEmpty) {
+        pending = true;
+        runSinceM = 0;
+        chordM += step;
+        jumpRunMs +=
+            math.max(0, runMs - (prev.tsMs - t0Ms - pausedBefore(prev.tsMs)));
+        final window = _pauseLimitM(chordM);
+        final up =
+            g.project(p.lat, p.lng, nearM: near, aheadM: window).alongM - best;
+        if (up.abs() <= window) jumpM += math.max(0.0, up);
+      } else if (pending) {
+        runSinceM += step;
+      }
     }
     prev = p;
     // Same start window and start distance as the live race: joining the
@@ -605,9 +699,28 @@ GhostComparison? compareRuns(
         continue;
       }
     }
-    final pr = g.project(p.lat, p.lng, nearM: near, atStart: near == null);
+    final reachM = _pauseLimitM(chordM + runSinceM);
+    final pr = g.project(p.lat, p.lng,
+        nearM: near, atStart: near == null, aheadM: pending ? reachM : 600);
     if (pr.offsetM > kGhostOffRouteM) continue;
-    if (marks.isNotEmpty && pr.alongM - best > pathSince * 1.1 + kGhostOffRouteM) {
+    if (pending) {
+      if ((pr.alongM - near!).abs() > reachM) {
+        skipped = true;
+        continue;
+      }
+      final stretch = math.min(math.max(0.0, pr.alongM - best), jumpM);
+      if (stretch > 0) {
+        final extraMs = g.timeAtDistM(best + stretch) -
+            g.timeAtDistM(best) -
+            jumpRunMs;
+        if (extraMs > 0) skipMs += extraMs.round();
+        pausedM += stretch;
+      }
+      pending = false;
+      chordM = jumpM = runSinceM = 0;
+      jumpRunMs = 0;
+    } else if (marks.isNotEmpty &&
+        pr.alongM - best > pathSince * 1.1 + kGhostOffRouteM) {
       skipped = true;
       continue;
     }
@@ -616,13 +729,18 @@ GhostComparison? compareRuns(
     if (pr.alongM <= best) continue;
     best = pr.alongM;
     pathSince = 0;
-    marks.add((best, p.tsMs - t0Ms - pausedBefore(p.tsMs)));
+    // Paused before the first mark: the walk to it costs the ghost's time.
+    if (marks.isEmpty && pausedBefore(p.tsMs) > 0) {
+      final extraMs = g.timeAtDistM(best) - runMs;
+      if (extraMs > 0) skipMs += extraMs.round();
+    }
+    marks.add((best, runMs + skipMs));
   }
   // The run ends on a stretch it did not cover: no honest comparison.
   if (skipped || marks.length < 2) return null;
   // Splits and shared distance start where your run joins the ghost route.
   final startM = marks.first.$1;
-  final shared = marks.last.$1 - startM;
+  final shared = marks.last.$1 - startM - pausedM;
   if (shared < math.min(splitM, kGhostMinMeters)) return null;
   final endM = marks.last.$1;
 

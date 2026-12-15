@@ -430,4 +430,29 @@ void main() {
     LiveDraft.clear();
     await t.pump(const Duration(seconds: 3));
   });
+
+  testWidgets('walking while paused does not put you ahead', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    await Prefs.ensureLoaded();
+    var paused = false;
+    int? live = 0;
+    final keep = GhostKeep('pause-walk', () => live, () => null,
+        paused: () => paused);
+    Future<void> show(int sec, double m) {
+      live = sec;
+      return t.pumpWidget(_frame(GhostPanel(
+          track: track, elapsedSec: sec, fix: at(m), keep: keep)));
+    }
+
+    await show(0, 0);
+    await show(60, 180);
+    paused = true;
+    await show(60, 380);
+    paused = false;
+    await show(61, 383);
+    expect(t.widget<Text>(find.byKey(const Key('ghost-gap'))).data,
+        'Level with your ghost');
+    live = null;
+    await t.pumpWidget(const SizedBox());
+  });
 }

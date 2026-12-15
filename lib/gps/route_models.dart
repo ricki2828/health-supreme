@@ -48,6 +48,9 @@ class RoutePoint {
   /// available. See [GpsSample.speed] / RouteTracker's EMA smoothing.
   final double? speed;
 
+  /// First fix after a ghost race pause: the step into it is not distance.
+  final bool gapBefore;
+
   const RoutePoint({
     required this.seq,
     required this.tsMs,
@@ -56,9 +59,13 @@ class RoutePoint {
     this.alt,
     this.accuracy,
     this.speed,
+    this.gapBefore = false,
   });
 
   LatLng get latLng => LatLng(lat, lng);
+
+  /// Stored in `accuracy`: no real fix has it, and it needs no new column.
+  static const double _kGapMark = -1000;
 
   /// A DB row for `workout_route` (session_id is supplied at write time).
   Map<String, Object?> toRow(String sessionId) => {
@@ -68,7 +75,7 @@ class RoutePoint {
         'lat': lat,
         'lng': lng,
         'alt': alt,
-        'accuracy': accuracy,
+        'accuracy': gapBefore ? _kGapMark : accuracy,
         'speed': speed,
       };
 
@@ -78,7 +85,10 @@ class RoutePoint {
         lat: (r['lat'] as num).toDouble(),
         lng: (r['lng'] as num).toDouble(),
         alt: (r['alt'] as num?)?.toDouble(),
-        accuracy: (r['accuracy'] as num?)?.toDouble(),
+        accuracy: r['accuracy'] == _kGapMark
+            ? null
+            : (r['accuracy'] as num?)?.toDouble(),
+        gapBefore: r['accuracy'] == _kGapMark,
         speed: (r['speed'] as num?)?.toDouble(),
       );
 }
@@ -113,11 +123,17 @@ class Split {
   final int durationSec;
   final double? avgHr; // null when no HR samples fell in this split
 
+  /// The clock times the split runs between. [durationSec] leaves out any
+  /// ghost pause inside them.
+  final int startMs, endMs;
+
   const Split({
     required this.index,
     required this.meters,
     required this.durationSec,
     this.avgHr,
+    required this.startMs,
+    required this.endMs,
   });
 
   /// Seconds per full unit (km or mi) — the split's pace. `unitMeters` is the
