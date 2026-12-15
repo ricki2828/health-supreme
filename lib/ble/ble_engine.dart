@@ -1814,6 +1814,8 @@ class BleEngine {
     bool? liveReady,
     bool armDrains = true,
     String remoteId = 'AA:BB:CC:DD:EE:FF',
+    // Set to drive the real characteristic write instead of [onWrite].
+    BluetoothCharacteristic? cmdTo,
   }) {
     final session = _Session(
       BluetoothDevice(remoteId: DeviceIdentifier(remoteId)),
@@ -1824,7 +1826,8 @@ class BleEngine {
     _session = session;
     if (listening) _phase = BleConnState.listening;
     _liveReady = liveReady ?? listening;
-    debugWriteHook = onWrite;
+    session.cmdTo = cmdTo;
+    debugWriteHook = cmdTo == null ? onWrite : null;
     // armDrains false: the state a real link is in before its connect
     // sequence builds the controllers (see _armForeignBuffer).
     _drain = null;

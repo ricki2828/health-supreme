@@ -32,6 +32,10 @@
 // batch). Said here rather than discovered later.
 library;
 
+/// What a pairing flow reports when a reset ran underneath it.
+const String kPairingResetText =
+    'Pairing was interrupted by a reset. Pair again.';
+
 /// Process-wide: is "delete everything" running right now?
 ///
 /// Every path that writes band data consults this before it writes. Refusing

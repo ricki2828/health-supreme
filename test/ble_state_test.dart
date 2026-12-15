@@ -85,6 +85,13 @@ void main() {
       }
     });
 
+    test('a long backfill of ACKs stays below the live range', () {
+      final s = SeqAllocator();
+      for (var i = 0; i < 1000; i++) {
+        expect(s.nextSync(), lessThan(SeqAllocator.liveFloor));
+      }
+    });
+
     test('live and sync ranges never collide at low values', () {
       final s = SeqAllocator();
       // The two ranges are disjoint by construction: sync wraps to 5 (well below
