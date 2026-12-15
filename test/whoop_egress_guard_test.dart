@@ -37,16 +37,19 @@ int _t(String date) =>
 
 class _Chart extends LocalRepository {
   @override
-  Future<Map<String, dynamic>> getChart(String metric,
-          {int? from, int? to, Set<String> signals = const {}}) async =>
-      {
-        'points': [
-          for (var d = 1; d <= 20; d++)
-            {'t': _t('2026-09-${d.toString().padLeft(2, '0')}'), 'v': 50 + d % 3},
-          {'t': _t('2026-10-01'), 'v': 55},
-        ],
-        'algo_breaks': const [],
-      };
+  Future<Map<String, dynamic>> getChart(
+    String metric, {
+    int? from,
+    int? to,
+    Set<String> signals = const {},
+  }) async => {
+    'points': [
+      for (var d = 1; d <= 20; d++)
+        {'t': _t('2026-09-${d.toString().padLeft(2, '0')}'), 'v': 50 + d % 3},
+      {'t': _t('2026-10-01'), 'v': 55},
+    ],
+    'algo_breaks': const [],
+  };
 }
 
 void main() {
@@ -80,12 +83,16 @@ void main() {
     await databaseFactory.deleteDatabase(p.join(dir, LocalDb.dbName));
     SharedPreferences.setMockInitialValues({});
     await WhoopImporter.importFiles([
-      file('physiological_cycles.csv',
-              synthCyclesCsv(synthNights('2023-06-01', 3)))
-          .path,
-      file('workouts.csv', synthWorkoutsCsv([
-        const SynthWorkout('2023-06-02 18:00:00', '2023-06-02 19:00:00'),
-      ])).path,
+      file(
+        'physiological_cycles.csv',
+        synthCyclesCsv(synthNights('2023-06-01', 3)),
+      ).path,
+      file(
+        'workouts.csv',
+        synthWorkoutsCsv([
+          const SynthWorkout('2023-06-02 18:00:00', '2023-06-02 19:00:00'),
+        ]),
+      ).path,
     ]);
     // A WHOOP day that carries curves, so v_series / v_hypnogram have rows.
     await LocalDb.putDayResult(
@@ -100,7 +107,11 @@ void main() {
             {'t': _t('2023-06-09') + 60, 'v': 62},
           ],
           'hypnogram': [
-            {'start': _t('2023-06-09'), 'end': _t('2023-06-09') + 600, 'stage': 'deep'},
+            {
+              'start': _t('2023-06-09'),
+              'end': _t('2023-06-09') + 600,
+              'stage': 'deep',
+            },
           ],
         },
       }),
@@ -131,10 +142,14 @@ void main() {
     await LocalDb.putSession(session('whoop_9', 'whoop', _t(_bandDay) + 7200));
   }
 
-  Future<List<String>> coach(String sql, String col,
-      {({String day, num? readiness})? today}) async {
-    final out = jsonDecode(await CoachDb.runCoachSql(sql, today: today))
-        as Map<String, dynamic>;
+  Future<List<String>> coach(
+    String sql,
+    String col, {
+    ({String day, num? readiness})? today,
+  }) async {
+    final out = jsonDecode(
+      await CoachDb.runCoachSql(sql, today: today),
+    ) as Map<String, dynamic>;
     expect(out['error'], isNull, reason: '$out');
     return [for (final r in out['rows'] as List) '${(r as Map)[col]}'];
   }
@@ -172,7 +187,9 @@ void main() {
       final daily = await coach('SELECT date FROM v_daily', 'date');
       expect(daily, [_bandDay]);
       final metric = await coach(
-          "SELECT DISTINCT date FROM v_metric WHERE key = 'rhr'", 'date');
+        "SELECT DISTINCT date FROM v_metric WHERE key = 'rhr'",
+        'date',
+      );
       expect(metric, [_bandDay]);
     });
 
@@ -182,41 +199,44 @@ void main() {
       // control: the full view does hold the WHOOP day's curves
       expect(
         (await db.rawQuery(
-                "SELECT 1 FROM v_series WHERE date = '2023-06-09' LIMIT 1"))
-            .length,
+          "SELECT 1 FROM v_series WHERE date = '2023-06-09' LIMIT 1",
+        )).length,
         1,
       );
-      expect(
-        await coach('SELECT DISTINCT date FROM v_series', 'date'),
-        [_bandDay],
-      );
+      expect(await coach('SELECT DISTINCT date FROM v_series', 'date'), [
+        _bandDay,
+      ]);
       expect(await coach('SELECT date FROM v_hypnogram', 'date'), isEmpty);
     });
 
     test('v_sessions drops WHOOP workouts, even on a band day', () async {
       await seed();
-      expect(
-        await coach('SELECT id FROM v_sessions ORDER BY id', 'id'),
-        ['band_1'],
-      );
+      expect(await coach('SELECT id FROM v_sessions ORDER BY id', 'id'), [
+        'band_1',
+      ]);
     });
 
     test('the pinned-today path serves the same filtered rows', () async {
       await seed();
-      final daily = await coach('SELECT date FROM v_daily ORDER BY date', 'date',
-          today: (day: _bandDay, readiness: 70));
+      final daily = await coach(
+        'SELECT date FROM v_daily ORDER BY date',
+        'date',
+        today: (day: _bandDay, readiness: 70),
+      );
       expect(daily, [_bandDay]);
       final metric = await coach(
-          "SELECT DISTINCT date FROM v_metric WHERE key = 'rhr'", 'date',
-          today: (day: _bandDay, readiness: 70));
+        "SELECT DISTINCT date FROM v_metric WHERE key = 'rhr'",
+        'date',
+        today: (day: _bandDay, readiness: 70),
+      );
       expect(metric, [_bandDay]);
     });
 
     test('raw tables are still refused after the views are shadowed', () async {
       await seed();
       final out = jsonDecode(
-              await CoachDb.runCoachSql('SELECT * FROM metric_series_version'))
-          as Map<String, dynamic>;
+        await CoachDb.runCoachSql('SELECT * FROM metric_series_version'),
+      ) as Map<String, dynamic>;
       expect(out['error'], isNotNull);
     });
   });
@@ -228,8 +248,11 @@ void main() {
     });
 
     test('imported days are not in the sweep history', () async {
-      final s = await collectSweepSeries(_Chart(), DateTime(2026, 10, 1, 12),
-          excludeDays: {'2026-09-03', '2026-09-04'});
+      final s = await collectSweepSeries(
+        _Chart(),
+        DateTime(2026, 10, 1, 12),
+        excludeDays: {'2026-09-03', '2026-09-04'},
+      );
       expect(s.first.history.length, 18);
     });
 
@@ -237,7 +260,9 @@ void main() {
       // generate() builds these, so a missing hand-off there is what this pins
       // from the other side.
       final src = File('lib/ai/briefing_engine.dart').readAsStringSync();
-      final call = src.substring(src.indexOf('await collectBriefingInputs(repo, period'));
+      final call = src.substring(
+        src.indexOf('await collectBriefingInputs(repo, period'),
+      );
       expect(call.substring(0, 200), contains('whoopImportedDayIds'));
     });
   });
@@ -250,16 +275,21 @@ void main() {
       PathProviderPlatform.instance = _Paths(dir.path);
       try {
         final path = await exportRecentSlice(now: DateTime(2026, 1, 12));
-        final out = await databaseFactory.openDatabase(path,
-            options: OpenDatabaseOptions(readOnly: true));
+        final out = await databaseFactory.openDatabase(
+          path,
+          options: OpenDatabaseOptions(readOnly: true),
+        );
         try {
-          Future<List<Object?>> col(String sql) async =>
-              [for (final r in await out.rawQuery(sql)) r.values.first];
+          Future<List<Object?>> col(String sql) async => [
+            for (final r in await out.rawQuery(sql)) r.values.first,
+          ];
           expect(await col('SELECT day_id FROM day_result'), [_bandDay]);
-          expect(await col('SELECT DISTINCT date FROM metric_series'),
-              [_bandDay]);
-          expect(await col('SELECT date FROM metric_series_version'),
-              [_bandDay]);
+          expect(await col('SELECT DISTINCT date FROM metric_series'), [
+            _bandDay,
+          ]);
+          expect(await col('SELECT date FROM metric_series_version'), [
+            _bandDay,
+          ]);
           expect(await col('SELECT id FROM sessions'), ['band_1']);
         } finally {
           await out.close();
@@ -267,10 +297,10 @@ void main() {
         // The live database keeps everything.
         final live = await LocalDb.instance;
         expect(
-            (await live.rawQuery(
-                    "SELECT 1 FROM sessions WHERE id = 'whoop_9'"))
-                .length,
-            1);
+          (await live.rawQuery("SELECT 1 FROM sessions WHERE id = 'whoop_9'"))
+              .length,
+          1,
+        );
       } finally {
         PathProviderPlatform.instance = provider;
         await dir.delete(recursive: true);
@@ -279,44 +309,48 @@ void main() {
   });
 
   group('whoopImportedDayIds', () {
-    test('an unstamped day is found by its bundle, a band seed is not',
-        () async {
-      await seed();
-      // Written before metric_series_version carried a source.
-      await LocalDb.putDayResult(
-        dayId: '2023-07-01',
-        algoVersion: kAlgoVersion,
-        payloadJson: jsonEncode({'imported': true, 'source': 'whoop_export'}),
-        windowJson: '{}',
-        finalized: true,
-        rhr: 50,
-        series: {'rhr': 50},
-      );
-      // A band day that merely carries WHOOP baselines as its seed.
-      await LocalDb.putDayResult(
-        dayId: '2026-01-11',
-        algoVersion: kAlgoVersion,
-        payloadJson: jsonEncode({
-          'baseline_seed': {'source': 'whoop_export'},
-        }),
-        windowJson: '{}',
-        finalized: true,
-        source: 'band',
-        rhr: 51,
-        series: {'rhr': 51},
-      );
-      final ids = await LocalDb.whoopImportedDayIds();
-      expect(ids, contains('2023-07-01'));
-      expect(ids, contains(_whoopDay));
-      expect(ids, isNot(contains('2026-01-11')));
-      expect(ids, isNot(contains(_bandDay)));
-    });
+    test(
+      'an unstamped day is found by its bundle, a band seed is not',
+      () async {
+        await seed();
+        // Written before metric_series_version carried a source.
+        await LocalDb.putDayResult(
+          dayId: '2023-07-01',
+          algoVersion: kAlgoVersion,
+          payloadJson: jsonEncode({'imported': true, 'source': 'whoop_export'}),
+          windowJson: '{}',
+          finalized: true,
+          rhr: 50,
+          series: {'rhr': 50},
+        );
+        // A band day that merely carries WHOOP baselines as its seed.
+        await LocalDb.putDayResult(
+          dayId: '2026-01-11',
+          algoVersion: kAlgoVersion,
+          payloadJson: jsonEncode({
+            'baseline_seed': {'source': 'whoop_export'},
+          }),
+          windowJson: '{}',
+          finalized: true,
+          source: 'band',
+          rhr: 51,
+          series: {'rhr': 51},
+        );
+        final ids = await LocalDb.whoopImportedDayIds();
+        expect(ids, contains('2023-07-01'));
+        expect(ids, contains(_whoopDay));
+        expect(ids, isNot(contains('2026-01-11')));
+        expect(ids, isNot(contains(_bandDay)));
+      },
+    );
   });
 
   group('workouts tracked', () {
     test('counts the band sessions, not imported WHOOP ones', () async {
       await seed();
-      await LocalDb.putSession(session('plain_id', 'whoop', _t(_bandDay) + 9000));
+      await LocalDb.putSession(
+        session('plain_id', 'whoop', _t(_bandDay) + 9000),
+      );
       expect(await LocalDb.finishedSessionCount(), 1);
     });
   });

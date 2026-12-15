@@ -4244,5 +4244,8 @@
   "activityLiveThenLabel": "接下来",
   "@activityLiveThenLabel": {
     "description": "Live interval zone screen: word before the next phase, e.g. THEN REST."
-  }
+  },
+  "activitySummaryWhoopNoTraceTitle": "来自 WHOOP 的心率",
+  "activitySummaryWhoopNoTraceBody": "WHOOP 只保留了本次训练的平均值和心率区间，没有逐分钟的心率，所以无法绘制曲线。",
+  "activitySummaryCalorieWhoop": "这些卡路里是 WHOOP 导出的数值，不是本应用的估算。"
 }

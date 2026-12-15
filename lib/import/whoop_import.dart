@@ -607,7 +607,11 @@ class WhoopImporter {
           // Only REMOVES the app's own stale Health sample at the old instant
           // (a pre-fix import may have written one); nothing is written, and the
           // moved row is not re-exported (D3).
-          if (oldEnd != null) {
+          // Not when a workout of the user's own sits in that window: the
+          // delete removes every sample this app wrote there.
+          if (oldEnd != null &&
+              !await LocalDb.ownSessionOverlaps(legacyStart, oldEnd,
+                  exceptId: legacyId)) {
             unawaited(HealthExporter.deleteWorkoutWindow(legacyStart, oldEnd));
           }
         }

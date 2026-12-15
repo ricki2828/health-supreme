@@ -11078,15 +11078,38 @@ class LocalDb {
   /// WHOOP history out; the import itself never reads it.
   static Future<Set<String>> whoopImportedDayIds() async {
     final db = await instance;
+    // The bundle's OWN top-level `source`, read as JSON: a text match anywhere
+    // in the bundle would also catch a band day that merely carries a WHOOP
+    // baseline seed (`baseline_seed.source`). The indexed `imported` flag
+    // narrows it to the imported days first, so the JSON is parsed for those
+    // alone.
+    final flagged = await _dayResultImportedFlagReady(db);
     final rows = await db.rawQuery(
       'SELECT date AS d FROM metric_series_version '
       "WHERE date IS NOT NULL AND source = 'whoop_export' "
       'UNION '
       'SELECT r.day_id AS d FROM day_result r '
       '$_servedDayJoin '
-      "WHERE r.day_id IS NOT NULL AND r.payload_json LIKE '%\"source\":\"whoop_export\"%'",
+      'WHERE r.day_id IS NOT NULL '
+      '${flagged ? 'AND r.imported = 1 ' : ''}'
+      'AND json_valid(r.payload_json) '
+      "AND json_extract(r.payload_json, '\$.source') = 'whoop_export'",
     );
     return {for (final r in rows) r['d'] as String};
+  }
+
+  /// True when a session of the user's own (not an imported WHOOP one, and not
+  /// [exceptId]) overlaps `[startTs, endTs]`.
+  static Future<bool> ownSessionOverlaps(int startTs, int endTs,
+      {String? exceptId}) async {
+    final db = await instance;
+    final r = await db.rawQuery(
+      'SELECT 1 FROM sessions WHERE id IS NOT ? '
+      "AND source IS NOT 'whoop' AND substr(id, 1, 6) <> 'whoop_' "
+      'AND start_ts < ? AND end_ts > ? LIMIT 1',
+      [exceptId, endTs, startTs],
+    );
+    return r.isNotEmpty;
   }
 
   /// Covering index for [availableDayIds] and [dayResultIds]. `skipped` and
@@ -16263,7 +16286,9 @@ class LocalDb {
   static Future<int> finishedSessionCount() async {
     final db = await instance;
     final r = await db.rawQuery(
-      "SELECT COUNT(*) c FROM sessions WHERE status IS NOT 'live'",
+      // Imported WHOOP workouts are not ones this app tracked.
+      "SELECT COUNT(*) c FROM sessions WHERE status IS NOT 'live' "
+      "AND source IS NOT 'whoop' AND substr(id, 1, 6) <> 'whoop_'",
     );
     return (r.first['c'] as num?)?.toInt() ?? 0;
   }

@@ -4244,5 +4244,8 @@
   "activityLiveThenLabel": "फिर",
   "@activityLiveThenLabel": {
     "description": "Live interval zone screen: word before the next phase, e.g. THEN REST."
-  }
+  },
+  "activitySummaryWhoopNoTraceTitle": "WHOOP से हृदय गति",
+  "activitySummaryWhoopNoTraceBody": "WHOOP ने इस सत्र के औसत और ज़ोन रखे हैं, मिनट-दर-मिनट हृदय गति नहीं, इसलिए दिखाने के लिए कोई ग्राफ़ नहीं है।",
+  "activitySummaryCalorieWhoop": "ये कैलोरी WHOOP द्वारा एक्सपोर्ट किया गया आँकड़ा हैं, इस ऐप का अनुमान नहीं।"
 }

@@ -1822,6 +1822,11 @@ class _ActivitySummaryState extends State<ActivitySummary> {
   /// effort measure that does not need one.
   String _calorieBasis() {
     final l = AppLocalizations.of(context);
+    if (r.zoneSource == 'whoop') {
+      return l?.activitySummaryCalorieWhoop ??
+          'These calories are the figure WHOOP exported, not an estimate '
+              'made in this app.';
+    }
     if (widget.weightKg == null) {
       return l?.activitySummaryCaloriesNeedWeight ??
           'Calories need your weight.';
@@ -2313,6 +2318,17 @@ class _ActivitySummaryState extends State<ActivitySummary> {
   /// user does not have.
   Widget _noHrCard(BuildContext c) {
     final l = AppLocalizations.of(c);
+    // An imported WHOOP workout keeps WHOOP's averages and zones, never the
+    // minute-by-minute trace. No band was involved, so none is blamed.
+    if (r.zoneSource == 'whoop') {
+      return StatusCard(
+        l?.activitySummaryWhoopNoTraceTitle ?? 'Heart rate from WHOOP',
+        l?.activitySummaryWhoopNoTraceBody ??
+            'WHOOP kept the averages and zones for this session, not the '
+                'minute-by-minute heart rate, so there is no trace to draw.',
+        icon: LucideIcons.heartPulse,
+      );
+    }
     return r.hr.any((v) => v != null)
         ? StatusCard(
             l?.activitySummaryTooShortTitle ?? 'Too short to chart',

@@ -19139,5 +19139,8 @@
   "activityLiveThenLabel": "Then",
   "@activityLiveThenLabel": {
     "description": "Live interval zone screen: word before the next phase, e.g. THEN REST."
-  }
+  },
+  "activitySummaryWhoopNoTraceTitle": "Heart rate from WHOOP",
+  "activitySummaryWhoopNoTraceBody": "WHOOP kept the averages and zones for this session, not the minute-by-minute heart rate, so there is no trace to draw.",
+  "activitySummaryCalorieWhoop": "These calories are the figure WHOOP exported, not an estimate made in this app."
 }

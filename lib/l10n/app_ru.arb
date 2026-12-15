@@ -9655,5 +9655,8 @@
   "activityLiveThenLabel": "Затем",
   "@activityLiveThenLabel": {
     "description": "Live interval zone screen: word before the next phase, e.g. THEN REST."
-  }
+  },
+  "activitySummaryWhoopNoTraceTitle": "Пульс от WHOOP",
+  "activitySummaryWhoopNoTraceBody": "WHOOP сохранил для этой тренировки средние значения и зоны, но не пульс по минутам, поэтому графика нет.",
+  "activitySummaryCalorieWhoop": "Эти калории взяты из экспорта WHOOP, это не оценка приложения."
 }

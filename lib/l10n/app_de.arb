@@ -4244,5 +4244,8 @@
   "activityLiveThenLabel": "Dann",
   "@activityLiveThenLabel": {
     "description": "Live interval zone screen: word before the next phase, e.g. THEN REST."
-  }
+  },
+  "activitySummaryWhoopNoTraceTitle": "Herzfrequenz von WHOOP",
+  "activitySummaryWhoopNoTraceBody": "WHOOP hat für diese Einheit die Durchschnittswerte und Zonen behalten, nicht die minutengenaue Herzfrequenz. Deshalb gibt es keine Kurve.",
+  "activitySummaryCalorieWhoop": "Diese Kalorien sind der Wert aus dem WHOOP-Export, keine Schätzung dieser App."
 }

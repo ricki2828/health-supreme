@@ -15,6 +15,7 @@ import '../sync/file_log.dart';
 import 'attach_copy.dart';
 import 'day_label.dart';
 import 'db.dart';
+import 'whoop_source.dart';
 
 const int kSliceDays = 14;
 
@@ -154,14 +155,16 @@ Future<String> exportRecentSlice({DateTime? now, int rawDays = kSliceDays}) asyn
       dayLabelOf(DateTime(t.year, t.month, t.day - kSliceDays));
   final dest = p.join((await getTemporaryDirectory()).path,
       'openstrap_slice_${DateTime.now().microsecondsSinceEpoch}.db');
+  // Imported WHOOP history is another vendor's data and is not uploaded (D3).
+  final whoopDays = await LocalDb.whoopImportedDayIds();
   await attachCopy(live.path, dest,
-      (db, name) => _where(db, name, cutoff, rawCutoff, cutoffDay));
+      (db, name) => _where(db, name, cutoff, rawCutoff, cutoffDay, whoopDays));
   return dest;
 }
 
 /// The WHERE clause that keeps [table]'s rows ('' = all), or null for none.
 Future<String?> _where(DatabaseExecutor db, String table, int cutoff,
-    int rawCutoff, String cutoffDay) async {
+    int rawCutoff, String cutoffDay, Set<String> whoopDays) async {
   var rule = kSliceTables[table];
   if (rule == null) {
     rule = await _fallback(db, table);
@@ -169,6 +172,8 @@ Future<String?> _where(DatabaseExecutor db, String table, int cutoff,
         '${rule.$1.name}${rule.$2 == null ? '' : ' on ${rule.$2}'}');
   }
   final col = rule.$2;
+  final notWhoop = _notWhoop(table, whoopDays);
+  if (notWhoop != null && rule.$1 == SliceKeep.all) return notWhoop;
   return switch (rule.$1) {
     SliceKeep.all => '',
     SliceKeep.none => null,
@@ -195,4 +200,24 @@ Future<(SliceKeep, String?, String)> _fallback(
   return n <= _smallTable
       ? (SliceKeep.all, null, 'unlisted, small')
       : (SliceKeep.none, null, 'unlisted, large, no time column');
+}
+
+/// The WHERE that leaves imported WHOOP rows out of [table], or null when the
+/// table holds none. Day labels only ever come from the database as
+/// YYYY-MM-DD; anything else is not interpolated.
+String? _notWhoop(String table, Set<String> whoopDays) {
+  final dayShape = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+  final list = [
+    for (final d in whoopDays)
+      if (dayShape.hasMatch(d)) "'$d'",
+  ].join(',');
+  String days(String col) => list.isEmpty ? '' : " WHERE $col NOT IN ($list)";
+  return switch (table) {
+    'day_result' => days('day_id'),
+    'metric_series' || 'metric_series_version' => days('date'),
+    'sessions' => " WHERE source IS NOT '$kWhoopSessionSource'"
+        " AND substr(id, 1, ${kWhoopSessionIdPrefix.length}) <> "
+        "'$kWhoopSessionIdPrefix'",
+    _ => null,
+  };
 }

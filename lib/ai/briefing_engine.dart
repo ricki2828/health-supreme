@@ -20,6 +20,7 @@
 import '../coach/coach_config.dart';
 import '../coach/coach_engine.dart';
 import '../data/day_label.dart';
+import '../data/db.dart' show LocalDb;
 import '../data/local_repository.dart';
 import '../models/metric.dart' show whyFromNote;
 import '../models/payloads.dart' show todayHeadlineOf;
@@ -303,6 +304,8 @@ Future<List<SweepSeries>> collectSweepSeries(
       final v = _num(p['v'])?.toDouble();
       if (t == null || v == null || !v.isFinite) continue;
       final day = todayLabel(DateTime.fromMillisecondsSinceEpoch(t * 1000));
+      // Another vendor's imported day is not this user's history with us.
+      if (excludeDays.contains(day)) continue;
       if (day == today) {
         todayValue = v;
       } else if (day.compareTo(today) < 0 && t >= cutoff) {
@@ -562,7 +565,9 @@ class BriefingEngine {
     final day = todayLabel(effectiveNow);
     final tod = partOfDay(effectiveNow);
     final inputs = await collectBriefingInputs(repo, period,
-        now: effectiveNow, wallNow: wallNow);
+        now: effectiveNow,
+        wallNow: wallNow,
+        excludeDays: await LocalDb.whoopImportedDayIds());
     // NOTHING TO SAY IS AN ANSWER. The evening sweep hands back an empty map on
     // any day where nothing was unusual for this user, which is most days. No
     // model is called — there is no question to ask — so nothing leaves the
