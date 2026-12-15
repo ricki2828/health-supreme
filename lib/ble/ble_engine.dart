@@ -5091,13 +5091,13 @@ class BleEngine {
         // write, flutter_blue_plus throws "value > mtu-3" if the negotiated MTU
         // never rose, and _send would swallow the alarm silently. Long writes are
         // a no-op for the small (<=20B) frames every other command uses.
-        await cmd
-            .write(raw, withoutResponse: false, allowLongWrite: true)
-            .timeout(_writeTimeout);
+        // The deadline goes INTO the call: an outer `Future.timeout` reports
+        // failure while flutter_blue_plus keeps the write queued.
+        await cmd.write(raw,
+            withoutResponse: false,
+            allowLongWrite: true,
+            timeout: _writeTimeout.inSeconds);
         return true;
-      } on TimeoutException {
-        _log('write timeout: no GATT response in ${_writeTimeout.inSeconds}s.');
-        return false;
       } catch (e) {
         _log('write error: $e');
         return false;

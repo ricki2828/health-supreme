@@ -1,7 +1,7 @@
 // "Delete everything" run while a ring or band is still being paired: the
 // pairing has to stop there, not go on to write into the fresh store.
-import 'dart:async';
 
+// ignore_for_file: depend_on_referenced_packages
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_blue_plus_platform_interface/flutter_blue_plus_platform_interface.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';

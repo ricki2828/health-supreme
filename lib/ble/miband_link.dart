@@ -581,6 +581,8 @@ List<String> staleMiBandRowIds(
 ///
 /// STILL HARDWARE-UNVERIFIED, like everything else on this path (R6).
 Future<String?> pairMiBand234(BluetoothDevice device) async {
+  // A reset run under this pairing ends it: nothing goes into the fresh store.
+  final resetGen = ResetGate.generation;
   final rnd = Random.secure();
   final key = List<int>.generate(16, (_) => rnd.nextInt(256));
   final reusedId =
@@ -633,6 +635,7 @@ Future<String?> pairMiBand234(BluetoothDevice device) async {
         try {
           await device.connect(timeout: const Duration(seconds: 20));
           final services = await device.discoverServices();
+          if (ResetGate.changedSince(resetGen)) return kPairingResetText;
           final localLink = GattBandLink(
             entry: kMiBand234,
             services: services,
@@ -756,6 +759,7 @@ Future<String?> pairMiBand234(BluetoothDevice device) async {
           // reachable: a row that exists is a band this app will try to
           // reconnect to, so it is only written once the key is stored AND
           // the band has proved it accepts it.
+          if (ResetGate.changedSince(resetGen)) return kPairingResetText;
           await LocalDb.upsertDevice(
             id: deviceId,
             adapterId: kMiBand234.id,
@@ -799,11 +803,14 @@ Future<String?> pairMiBand234(BluetoothDevice device) async {
     // it is put back, unless the band already took the new key, in which
     // case the new one is the only key it will answer to.
     if (!paired) {
-      switch (miBandFailedPairKey(
-        reused: reusedId != null,
-        keyInstalled: keyInstalled,
-        hadPriorKey: priorKey != null,
-      )) {
+      // After a reset there is no pairing to keep or restore a key for.
+      switch (ResetGate.changedSince(resetGen)
+          ? MiBandFailedPairKey.drop
+          : miBandFailedPairKey(
+              reused: reusedId != null,
+              keyInstalled: keyInstalled,
+              hadPriorKey: priorKey != null,
+            )) {
         case MiBandFailedPairKey.drop:
           await MiBand234Link._dropKey(deviceId);
         case MiBandFailedPairKey.keep:
