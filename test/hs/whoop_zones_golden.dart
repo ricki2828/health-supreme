@@ -32,7 +32,7 @@ void main() {
     ('own_zones', null, 1.0),
   ]) {
     testWidgets(name, (t) async {
-      t.view.physicalSize = const Size(412 * 2, 1100 * 2);
+      t.view.physicalSize = const Size(412 * 2, 1500 * 2);
       t.view.devicePixelRatio = 2;
       addTearDown(t.view.reset);
       await t.pumpWidget(
