@@ -2255,7 +2255,8 @@ class LocalRepositoryImpl extends LocalRepository {
     // baseline read takes, so the chart and the statistics agree on what an
     // imported day is. A series with no imported day gets an empty list and no
     // extra break: nothing here changes for it.
-    final importedSet = await LocalDb.importedDates();
+    final importedSet = await LocalDb.withReadExecutor(
+        (db) => LocalDb.importedDates(executor: db));
     final importedDays = importedDaysOf(dates, importedSet);
 
     return {

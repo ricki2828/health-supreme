@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/trend_page.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
-import 'package:openstrap_edge/ui2/screens/metric_detail.dart' show MetricData;
 import 'package:openstrap_edge/ui2/theme.dart';
 import 'package:provider/provider.dart';
 
