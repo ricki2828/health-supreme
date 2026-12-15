@@ -96,7 +96,7 @@ double totalDistanceMeters(List<RoutePoint> pts) {
   var up = 0.0, down = 0.0;
   for (var i = 1; i < pts.length; i++) {
     final a = pts[i].alt, b = pts[i - 1].alt;
-    if (a == null || b == null) continue;
+    if (pts[i].gapBefore || a == null || b == null) continue;
     final d = a - b;
     // A one-metre deadband: GPS altitude jitters by about that standing
     // still, and summing the jitter over an hour invents a mountain.
@@ -119,16 +119,18 @@ double totalDistanceMeters(List<RoutePoint> pts) {
 /// either end carried no altitude, because 0 reads as "flat".
 double? netElevation(List<RoutePoint> points, int fromMs, int toMs) {
   double? first, last;
+  var overPauses = 0.0;
   for (final p in points) {
     if (p.tsMs < fromMs) continue;
     if (p.tsMs > toMs) break;
     final a = p.alt;
     if (a == null) continue;
+    if (p.gapBefore && last != null) overPauses += a - last;
     first ??= a;
     last = a;
   }
   if (first == null || last == null) return null;
-  return last - first;
+  return last - first - overPauses;
 }
 
 /// Moving time in seconds: the sum of inter-fix intervals, EXCLUDING gaps
@@ -226,14 +228,30 @@ List<Split> computeSplits(
   var splitStartTsMs = pts.first.tsMs;
   var accum = 0.0; // metres accumulated in the current split
   var splitIndex = 1;
+  // Ghost pause steps so far: neither their time nor their HR is the split's.
+  final paused = <(int, int)>[];
 
   void emit(int endTsMs, double meters) {
-    final avg = _avgHrInWindow(hr, splitStartTsMs, endTsMs);
+    var pausedMs = 0;
+    for (final (a, b) in paused) {
+      pausedMs += math.max(0, math.min(b, endTsMs) - math.max(a, splitStartTsMs));
+    }
+    final avg = _avgHrInWindow(
+        paused.isEmpty
+            ? hr
+            : [
+                for (final s in hr)
+                  if (!paused.any((p) => s.tsMs > p.$1 && s.tsMs < p.$2)) s,
+              ],
+        splitStartTsMs,
+        endTsMs);
     splits.add(Split(
       index: splitIndex,
       meters: meters,
-      durationSec: ((endTsMs - splitStartTsMs) / 1000).round(),
+      durationSec: ((endTsMs - splitStartTsMs - pausedMs) / 1000).round(),
       avgHr: avg,
+      startMs: splitStartTsMs,
+      endMs: endTsMs,
     ));
     splitIndex++;
   }
@@ -243,6 +261,7 @@ List<Split> computeSplits(
     final cur = pts[i];
     final segStartTs = prev.tsMs;
     final segEndTs = cur.tsMs;
+    if (cur.gapBefore) paused.add((segStartTs, segEndTs));
     var segLen = haversineMeters(prev.lat, prev.lng, cur.lat, cur.lng);
     // SAME filter as [totalDistanceMeters]: a teleport across a recording gap
     // (tunnel, screen-off, signal loss) is a SEGMENT BREAK, not distance.

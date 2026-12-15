@@ -111,7 +111,13 @@ String buildTcx(TcxActivity a) {
     ..writeln('<Intensity>Active</Intensity>')
     ..writeln('<TriggerMethod>Manual</TriggerMethod>')
     ..writeln('<Track>');
+  var placed = false;
   for (final (time, bpm, p) in pts) {
+    // A ghost pause: no line across what was covered in it.
+    if (p != null) {
+      if (p.gapBefore && placed) b.writeln('</Track>\n<Track>');
+      placed = true;
+    }
     b.write('<Trackpoint><Time>${_t(time)}</Time>');
     if (p != null) {
       b.write('<Position><LatitudeDegrees>${p.lat}</LatitudeDegrees>'
@@ -153,7 +159,7 @@ Future<TcxActivity?> tcxActivityForSession(
   final gps = [
     for (final p in route?.points ?? const <RoutePoint>[])
       if (!p.lat.isNaN && !p.lng.isNaN && p.lat.abs() <= 90 && p.lng.abs() <= 180)
-        TcxPoint(DateTime.fromMillisecondsSinceEpoch(p.tsMs, isUtc: true), p.lat, p.lng, p.alt),
+        TcxPoint(DateTime.fromMillisecondsSinceEpoch(p.tsMs, isUtc: true), p.lat, p.lng, p.alt, p.gapBefore),
   ];
   if (hr.isEmpty && gps.isEmpty) return null;
   return TcxActivity(

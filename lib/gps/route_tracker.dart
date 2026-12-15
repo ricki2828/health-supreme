@@ -170,6 +170,10 @@ class RouteTracker {
   /// New points carry on after the highest stored seq, so they never replace
   /// a stored row, and distance / the live path pick up where they left off.
   void resumeFrom(List<RoutePoint> stored) {
+    // Pauses already behind the stored route. An open one is not: its end
+    // still has to mark the first fix.
+    final pause = pauseState?.call();
+    _pausesSeen = pause == null ? 0 : pause.pauses - (pause.held ? 1 : 0);
     if (stored.isEmpty) return;
     final pts = [...stored]..sort((a, b) => a.seq.compareTo(b.seq));
     _seq = pts.last.seq + 1;

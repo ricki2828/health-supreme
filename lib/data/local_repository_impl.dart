@@ -3792,20 +3792,14 @@ class LocalRepositoryImpl extends LocalRepository {
         unitMeters: rmath.kMetersPerKm,
       );
       if (splits.isEmpty) return;
-      // Splits are CONTIGUOUS in time by construction (each one starts where
-      // the last crossed), so walking the durations reproduces their exact
-      // boundaries without `computeSplits` having to return them.
-      var edgeMs = points.first.tsMs;
       final out = <Map<String, Object?>>[];
       for (final s in splits) {
-        final startMs = edgeMs;
-        edgeMs += s.durationSec * 1000;
         out.add({
           'km': s.index,
           'meters': s.meters,
           'duration_sec': s.durationSec,
           'avg_hr': s.avgHr,
-          'net_elev_m': rmath.netElevation(points, startMs, edgeMs),
+          'net_elev_m': rmath.netElevation(points, s.startMs, s.endMs),
         });
       }
       await LocalDb.putWorkoutSplits(id, out);
@@ -3854,12 +3848,9 @@ class LocalRepositoryImpl extends LocalRepository {
       final best = full.first;
       if (best.avgHr == null || best.durationSec <= 0) return null;
 
-      var edgeMs = points.first.tsMs;
       for (final s in splits) {
-        final startMs = edgeMs;
-        edgeMs += s.durationSec * 1000;
         if (s.index != best.index) continue;
-        final net = rmath.netElevation(points, startMs, edgeMs);
+        final net = rmath.netElevation(points, s.startMs, s.endMs);
         final grade = net == null ? null : net / best.meters * 100;
         final m = ana.vo2maxSubmaxEstimate(
           speedMps: best.meters / best.durationSec,
