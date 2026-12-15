@@ -2542,7 +2542,7 @@ class _JournalFindingsState extends State<JournalFindings> {
     if (_loading) {
       return detailScaffold(c, title, const [
         SizedBox(height: S.x8),
-        const LoadingCards(),
+        LoadingCards(),
       ]);
     }
     final p = P.of(c);

@@ -236,7 +236,7 @@ class _HsTrendPageState extends State<HsTrendPage>
           else if (d == null)
             const Padding(
               padding: EdgeInsets.only(top: S.x8),
-              child: const LoadingCards(),
+              child: LoadingCards(),
             )
           else if (d.series.isEmpty)
             ..._noData(c, p, m, _emptyText(m))

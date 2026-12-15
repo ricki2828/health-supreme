@@ -469,7 +469,7 @@ class _HsSleepPageState extends State<HsSleepPage>
       if (_loading) {
         return const [
           SizedBox(height: S.x8),
-          const LoadingCards(),
+          LoadingCards(),
         ];
       }
       if (_failed) {

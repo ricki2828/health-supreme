@@ -674,7 +674,7 @@ class _GhostPickerState extends State<_GhostPicker> {
                       if (snap.connectionState != ConnectionState.done) {
                         return const Padding(
                           padding: EdgeInsets.all(S.x8),
-                          child: const LoadingCards(),
+                          child: LoadingCards(),
                         );
                       }
                       final list = snap.data ?? const <GhostCandidate>[];

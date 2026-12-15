@@ -279,7 +279,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         } else {
           body = const [
             SizedBox(height: S.x8),
-            const LoadingCards(),
+            LoadingCards(),
           ];
         }
         // THE LIST DROPS ITS SIDE PADDING and hands it to each child instead,
@@ -364,7 +364,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           } else {
             body = const [
               SizedBox(height: S.x8),
-              const LoadingCards(),
+              LoadingCards(),
             ];
           }
           if (widget.pushed) {

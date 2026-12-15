@@ -364,7 +364,7 @@ class _SignalPriorityScreenState extends State<SignalPriorityScreen> {
             child: NavBar(l?.devicesWhichSourceWins ?? 'Which source wins'),
           ),
           if (_loading)
-            const Expanded(child: const LoadingCards())
+            const Expanded(child: LoadingCards())
           else
             Expanded(
               child: ListView(

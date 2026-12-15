@@ -159,7 +159,7 @@ class _HsTrendsListState extends State<HsTrendsList>
     if (!_settled) {
       return const Padding(
         padding: EdgeInsets.only(top: S.x8),
-        child: const LoadingCards(),
+        child: LoadingCards(),
       );
     }
     if (widget.rows) return _rowsCard(c, p);

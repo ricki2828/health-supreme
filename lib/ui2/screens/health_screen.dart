@@ -783,7 +783,7 @@ class _HealthScreenState extends State<HealthScreen>
       if (_loading && _d == null)
         const Padding(
           padding: EdgeInsets.only(top: S.x8),
-          child: const LoadingCards(),
+          child: LoadingCards(),
         )
       else
         switch (_tab) {
@@ -1222,7 +1222,7 @@ class _HealthScreenState extends State<HealthScreen>
     final Widget body = _loading && _d == null && page == HsHealthPage.measures
         ? const Padding(
             padding: EdgeInsets.only(top: S.x8),
-            child: const LoadingCards(),
+            child: LoadingCards(),
           )
         : switch (page) {
             HsHealthPage.home => _hsHome(c, d),
@@ -1655,7 +1655,7 @@ class _HealthScreenState extends State<HealthScreen>
               })
             : const Padding(
                 padding: EdgeInsets.only(top: S.x8),
-                child: const LoadingCards(),
+                child: LoadingCards(),
               ),
       ]);
     }
@@ -1908,7 +1908,7 @@ class _HealthScreenState extends State<HealthScreen>
             })
           : const Padding(
               padding: EdgeInsets.only(top: S.x8),
-              child: const LoadingCards(),
+              child: LoadingCards(),
             );
     }
 
@@ -2050,7 +2050,7 @@ class _HealthScreenState extends State<HealthScreen>
             })
           : const Padding(
               padding: EdgeInsets.only(top: S.x8),
-              child: const LoadingCards(),
+              child: LoadingCards(),
             );
     }
 
