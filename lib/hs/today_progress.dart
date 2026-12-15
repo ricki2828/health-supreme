@@ -276,7 +276,7 @@ Future<HsProgressSeries> hsProgressSeriesOf(
       // Another vendor's imported nights are not the band's own: not slots here,
       // and not in the usual band below (WHOOP import PR 2).
       final own = d.ownSeries;
-      final span = hsSpanOf(own);
+      final span = hsSpanOf(d.series);
       final n = days ?? (span > kHsScoreDays ? span : kHsScoreDays);
       return (denseDays(own, n), d);
     } catch (_) {

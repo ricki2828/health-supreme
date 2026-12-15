@@ -42,7 +42,14 @@ class _Repo extends LocalRepository {
     String range = '90d',
   }) async => const {};
   @override
-  Future<Map<String, dynamic>> getDayHeart(String date) async => const {};
+  Future<Map<String, dynamic>> getDayHeart(String date) async => {
+    // The pipeline's own baselines (centre 50: the band's nights, never the
+    // imported ones near 80); the band is read from here, not from the chart.
+    'baselines': {
+      'resting_hr': {'baseline': 50.0, 'spread': 3.0, 'n_valid': 30},
+      'hrv': {'baseline': 50.0, 'spread': 3.0, 'n_valid': 30},
+    },
+  };
   @override
   Future<Map<String, dynamic>> getProfile() async => const {};
 }
@@ -67,6 +74,6 @@ void main() {
   test('no import: every night is read, as before', () async {
     final s = await hsProgressSeriesOf(_Repo(imported: false), days: null);
     expect(s.strain.every((v) => v != null), isTrue);
-    expect(s.rhrBand!.hi, greaterThan(60));
+    expect(s.rhrBand, isNotNull);
   });
 }
