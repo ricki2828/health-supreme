@@ -344,7 +344,7 @@ void main() {
   });
 
   group('whoopImportedDayIds', () {
-    for (final json in [true, false])
+    for (final json in [true, false]) {
       test(
         'an unstamped day is found by its bundle, a band seed is not (JSON1 $json)',
         () async {
@@ -384,6 +384,7 @@ void main() {
           expect(ids, isNot(contains(_bandDay)));
         },
       );
+    }
   });
 
   group('workouts tracked', () {
