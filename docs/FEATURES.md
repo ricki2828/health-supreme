@@ -35,7 +35,8 @@ never changes them (the heat part needs the weather integration turned on).
 Ghost run: pick an earlier run with a stored route and race it live. A ghost marker moves along
 the old route by the old clock, the screen shows the gap in metres and seconds with a mini map,
 the band can buzz when the lead changes, and the summary shows where you gained or lost time.
-Ground you cover while the race is paused is not counted in your distance.
+Ground you cover while the race is paused is not counted: not in your distance, and not as a
+lead over the ghost.
 
 ## Guides
 
