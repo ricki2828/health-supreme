@@ -261,7 +261,10 @@ class _GhostPanelState extends State<GhostPanel> {
           _keeps.remove(keep.key);
           return;
         }
-        if (keep.paused?.call() ?? false) return;
+        if (keep.paused?.call() ?? false) {
+          _k.race.update(e * 1000, paused: true);
+          return;
+        }
         final f = keep.fix();
         final r = _k.race.update(e * 1000, lat: f?.latitude, lng: f?.longitude);
         if (on && _k.policy.shouldBuzz(r, e * 1000)) {
@@ -280,7 +283,10 @@ class _GhostPanelState extends State<GhostPanel> {
     super.didUpdateWidget(old);
     // Paused: the screen still redraws for a new heart rate, and the position
     // keeps coming. With the clock standing still that would be free ground.
-    if (widget.keep?.paused?.call() ?? false) return;
+    if (widget.keep?.paused?.call() ?? false) {
+      _race.update(widget.elapsedSec * 1000, paused: true);
+      return;
+    }
     if (old.elapsedSec == widget.elapsedSec && old.fix == widget.fix) return;
     final before = _r.state;
     _r = _step();
@@ -310,7 +316,9 @@ class _GhostPanelState extends State<GhostPanel> {
 
   GhostReading _step() {
     final f = widget.fix;
+    final paused = widget.keep?.paused?.call() ?? false;
     if (f != null &&
+        !paused &&
         (_trail.isEmpty ||
             const Distance().as(LengthUnit.Meter, _trail.last, f) >= 3)) {
       _trail.add(f);
@@ -326,6 +334,7 @@ class _GhostPanelState extends State<GhostPanel> {
       widget.elapsedSec * 1000,
       lat: f?.latitude,
       lng: f?.longitude,
+      paused: paused,
     );
   }
 

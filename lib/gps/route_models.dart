@@ -64,6 +64,9 @@ class RoutePoint {
 
   LatLng get latLng => LatLng(lat, lng);
 
+  /// Stored in `accuracy`: no real fix has it, and it needs no new column.
+  static const double _kGapMark = -1000;
+
   /// A DB row for `workout_route` (session_id is supplied at write time).
   Map<String, Object?> toRow(String sessionId) => {
         'session_id': sessionId,
@@ -72,7 +75,7 @@ class RoutePoint {
         'lat': lat,
         'lng': lng,
         'alt': alt,
-        'accuracy': accuracy,
+        'accuracy': gapBefore ? _kGapMark : accuracy,
         'speed': speed,
       };
 
@@ -82,7 +85,10 @@ class RoutePoint {
         lat: (r['lat'] as num).toDouble(),
         lng: (r['lng'] as num).toDouble(),
         alt: (r['alt'] as num?)?.toDouble(),
-        accuracy: (r['accuracy'] as num?)?.toDouble(),
+        accuracy: r['accuracy'] == _kGapMark
+            ? null
+            : (r['accuracy'] as num?)?.toDouble(),
+        gapBefore: r['accuracy'] == _kGapMark,
         speed: (r['speed'] as num?)?.toDouble(),
       );
 }

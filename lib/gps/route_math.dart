@@ -82,7 +82,10 @@ double totalDistanceMeters(List<RoutePoint> pts) {
   for (var i = 1; i < pts.length; i++) {
     final m = haversineMeters(
         pts[i - 1].lat, pts[i - 1].lng, pts[i].lat, pts[i].lng);
-    if (isImplausibleSegment(m, pts[i].tsMs - pts[i - 1].tsMs)) continue;
+    if (pts[i].gapBefore ||
+        isImplausibleSegment(m, pts[i].tsMs - pts[i - 1].tsMs)) {
+      continue;
+    }
     sum += m;
   }
   return sum;
@@ -97,7 +100,7 @@ int movingSeconds(List<RoutePoint> pts, {int maxGapSec = 60}) {
   var ms = 0;
   for (var i = 1; i < pts.length; i++) {
     final dt = pts[i].tsMs - pts[i - 1].tsMs;
-    if (dt <= 0 || dt > maxGapSec * 1000) continue;
+    if (pts[i].gapBefore || dt <= 0 || dt > maxGapSec * 1000) continue;
     ms += dt;
   }
   return (ms / 1000).round();
@@ -158,11 +161,12 @@ List<RouteVertex> buildVertices(
               : zoneForHr(bpm, zoneSet);
         }(),
         gapBefore: i > 0 &&
-            isImplausibleSegment(
-              haversineMeters(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat,
-                  pts[i].lng),
-              pts[i].tsMs - pts[i - 1].tsMs,
-            ),
+            (pts[i].gapBefore ||
+                isImplausibleSegment(
+                  haversineMeters(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat,
+                      pts[i].lng),
+                  pts[i].tsMs - pts[i - 1].tsMs,
+                )),
       ),
   ];
 }
@@ -206,7 +210,9 @@ List<Split> computeSplits(
     // while `splitsKm` emitted ~60 mostly-phantom splits on the same screen.
     // Time still elapses across the break, so the split it lands in keeps its
     // real duration — only the bogus distance is dropped.
-    if (isImplausibleSegment(segLen, segEndTs - segStartTs)) segLen = 0.0;
+    if (cur.gapBefore || isImplausibleSegment(segLen, segEndTs - segStartTs)) {
+      segLen = 0.0;
+    }
 
     // A single segment may cross one or more split boundaries. Walk the
     // boundaries, interpolating the crossing time linearly along the segment.
