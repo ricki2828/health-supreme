@@ -455,6 +455,28 @@ void main() {
       expect(c!.sharedM, closeTo(960, 20));
       expect(c.finalGapSec, closeTo(-35, 8));
     });
+    test('corner live: walked round a bend while paused, no lead', () {
+      final race = GhostRace(GhostTrack.tryBuild(loop)!)
+        ..update(0, lat: 0, lng: 0);
+      race.update(46667, lat: 0, lng: lngAt(140));
+      // 340 m up the route, but 141 m in a straight line.
+      race.update(46667, lat: 100 / _mPerDeg, lng: lngAt(240), paused: true);
+      final r = race.update(47667, lat: 103 / _mPerDeg, lng: lngAt(240));
+      expect(r.gapM!, closeTo(0, 4));
+    });
+    test('corner summary: walked round a bend while paused, no lead', () {
+      final you = square([
+        for (var i = 0; i <= 9; i++)
+          (i * 5, corner(15.0 * i).$1, corner(15.0 * i).$2),
+        // Paused 60 s at 135 m, walked to 345 m, then on round the lap.
+        for (var i = 0; i <= 41; i++)
+          (110 + i * 5, corner(345 + 15.0 * i).$1, corner(345 + 15.0 * i).$2),
+      ], gapAt: 10);
+      final c = compareRuns(you, loop,
+          pausedMs: [(1046000, 1106000)], startMs: 1000000)!;
+      expect(c.finalGapSec, closeTo(0, 2));
+      expect(c.sharedM, closeTo(960 - 210, 5));
+    });
     test('3 live: off route after resume, later running is still yours', () {
       final race = started();
       race.update(60000, lat: 0, lng: lngAt(180));
