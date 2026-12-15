@@ -383,6 +383,117 @@ void main() {
     });
   });
 
+  group('paused ground, review findings', () {
+    // A 960 m square: east, north, west, then south back to the start.
+    List<RoutePoint> square(List<(int, double, double)> xy, {int? gapAt}) => [
+          for (var i = 0; i < xy.length; i++)
+            RoutePoint(
+              seq: i,
+              tsMs: 1000000 + xy[i].$1 * 1000,
+              lat: xy[i].$3 / _mPerDeg,
+              lng: xy[i].$2 / _mPerDeg,
+              gapBefore: i == gapAt,
+            ),
+        ];
+    (double, double) corner(double d) => d <= 240
+        ? (d, 0)
+        : d <= 480
+            ? (240, d - 240)
+            : d <= 720
+                ? (720 - d, 240)
+                : (0, 960 - d);
+    final loop = square([
+      for (var i = 0; i <= 64; i++)
+        (i * 5, corner(15.0 * i).$1, corner(15.0 * i).$2),
+    ]);
+
+    test('1 live: paused before anchoring, the walk is no lead', () {
+      final race = GhostRace(ghost);
+      race.update(1000, lat: 0, lng: 0, paused: true);
+      race.update(1000, lat: 0, lng: lngAt(200), paused: true);
+      final r = race.update(2000, lat: 0, lng: lngAt(200));
+      expect(r.state, GhostState.level);
+      expect(r.gapM!, closeTo(0, 4));
+    });
+    test('1 summary: paused before the first mark, the walk is no lead', () {
+      final you = [
+        for (var i = 0; i <= 186; i++)
+          RoutePoint(
+            seq: i,
+            tsMs: 1000000 + 61000 + i * 5000,
+            lat: 0,
+            lng: lngAt(200 + 15.0 * i),
+          ),
+      ];
+      final c = compareRuns(you, line(),
+          pausedMs: [(1000500, 1060500)], startMs: 1000000)!;
+      expect(c.finalGapSec, closeTo(0, 2));
+    });
+    test('2 live: a resume on a loop does not jump to the finish leg', () {
+      final race = GhostRace(GhostTrack.tryBuild(loop)!)
+        ..update(0, lat: 0, lng: 0);
+      race.update(7000, lat: 0, lng: lngAt(21));
+      race.update(7000, lat: 80 / _mPerDeg, lng: 0, paused: true);
+      final r = race.update(8000, lat: 80 / _mPerDeg, lng: 0);
+      expect(r.state, GhostState.offRoute);
+      final back = race.update(60000, lat: 0, lng: lngAt(150));
+      expect(back.userAlongM ?? -1, closeTo(150, 3));
+    });
+    test('2 summary: a resume on a loop does not jump to the finish leg', () {
+      final you = square([
+        (0, 0, 0),
+        (5, 15, 0),
+        // 60 s paused, walked to the last leg, then back and round the lap.
+        for (var i = 0; i <= 5; i++) (70 + i * 5, 0, 80 - 15.0 * i),
+        for (var i = 1; i <= 64; i++)
+          (95 + i * 5, corner(15.0 * i).$1, corner(15.0 * i).$2),
+      ], gapAt: 2);
+      final c = compareRuns(you, loop,
+          pausedMs: [(1006000, 1066000)], startMs: 1000000);
+      expect(c, isNotNull);
+      expect(c!.sharedM, closeTo(960, 20));
+      expect(c.finalGapSec, closeTo(-35, 8));
+    });
+    test('3 live: off route after resume, later running is still yours', () {
+      final race = started();
+      race.update(60000, lat: 0, lng: lngAt(180));
+      race.update(60000, lat: 60 / _mPerDeg, lng: lngAt(180), paused: true);
+      race.update(61000, lat: 60 / _mPerDeg, lng: lngAt(183));
+      race.update(81000, lat: 60 / _mPerDeg, lng: lngAt(330));
+      final r = race.update(111000, lat: 0, lng: lngAt(480));
+      expect(r.gapM!, closeTo(147, 6));
+    });
+    test('3 live: walked up the route, first fix to the side, no lead', () {
+      final race = started();
+      race.update(60000, lat: 0, lng: lngAt(180));
+      race.update(60000, lat: 0, lng: lngAt(380), paused: true);
+      race.update(61000, lat: 60 / _mPerDeg, lng: lngAt(380));
+      final r = race.update(62000, lat: 0, lng: lngAt(383));
+      expect(r.gapM!, closeTo(0, 6));
+    });
+    test('3 summary: off route after resume, later running is still yours', () {
+      RoutePoint pt(int seq, int sec, double m, double north,
+              {bool gap = false}) =>
+          RoutePoint(
+              seq: seq,
+              tsMs: 1000000 + sec * 1000,
+              lat: north / _mPerDeg,
+              lng: lngAt(m),
+              gapBefore: gap);
+      final you = [
+        ...line(n: 13), // 180 m at 60 s
+        pt(13, 121, 180, 60, gap: true),
+        for (var i = 0; i < 5; i++) pt(14 + i, 130 + i * 10, 230 + 50.0 * i, 60),
+        // Back on the route at 480 m after 111 s of running, then 3 m/s.
+        for (var i = 0; i <= 168; i++) pt(19 + i, 171 + i * 5, 480 + 15.0 * i, 0),
+      ];
+      final c = compareRuns(you, line(),
+          pausedMs: [(1060000, 1120000)], startMs: 1000000)!;
+      expect(c.finalGapSec, closeTo(49, 3));
+      expect(c.sharedM, closeTo(3000, 5));
+    });
+  });
+
   group('a paused run in the store', () {
     test('a stored pause step is not route distance or a recording gap', () {
       final pts = [
