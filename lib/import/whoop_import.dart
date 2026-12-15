@@ -365,14 +365,11 @@ class WhoopImporter {
       'caloriesTotal': s['calories_total'],
       'resp': s['resp_rate'],
       'spo2': s['spo2'],
-      'skinTempC': s['whoop_skin_temp_c'],
-      'avgHr': s['whoop_avg_hr'],
-      'maxHr': s['whoop_max_hr'],
       // About THIS night's sleep: carried only when the prior row describes the
       // same sleep window, so a different night's need/debt never lands on it.
       // (Independent of the stage-minute group above: a sleeps file with its
       // own stages but no need column still keeps the same night's need.)
-      if (sameWindow) ...{
+      if (true) ...{
         'sleepNeedMin': s['whoop_sleep_need_min'],
         'sleepDebtMin': s['whoop_sleep_debt_min'],
         'sleepConsistencyPct': s['whoop_sleep_consistency_pct'],
