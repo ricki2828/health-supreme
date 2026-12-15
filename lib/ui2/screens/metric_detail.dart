@@ -19,6 +19,8 @@ import 'package:provider/provider.dart';
 
 import '../../ble/adapters/signals.dart';
 import '../../data/day_label.dart';
+import '../../hs/today_week.dart' show hsDetailUsualOf;
+import '../../hs/trend_measure.dart' show hsSpanOf, kHsTrendKeys;
 import '../../hs_flags.dart' show kHsDarkOnly;
 import '../../data/db.dart' show LocalDb;
 import '../../data/local_repository.dart';
@@ -1282,7 +1284,20 @@ class _MetricDetailState extends State<MetricDetail> {
     // Your usual range: the band behind the chart and the verdict on the
     // newest reading. Null under two weeks of history.
     final stored = valuesOf(all);
-    final band = usualRangeFor(widget.metricKey, stored, d.baselines);
+    // In Health Supreme a measure with a trend page is judged by the same usual
+    // as its tile and that page. Recovery keeps its score zones.
+    final key = widget.metricKey;
+    final hs =
+        kHsDarkOnly && key != 'readiness' && kHsTrendKeys.contains(key)
+        ? hsDetailUsualOf(
+            key,
+            denseDays(all, math.max(hsSpanOf(all), 1)),
+            latest,
+          )
+        : null;
+    final band = hs != null
+        ? hs.band
+        : usualRangeFor(key, stored, d.baselines);
     final ub = unitBeside(spec.unit);
     final u = ub.isEmpty ? '' : ' ${uiText(context, ub)}';
     final diff = band == null ? 0.0 : latest - band.usual;
@@ -1336,7 +1351,7 @@ class _MetricDetailState extends State<MetricDetail> {
           Align(
             alignment: Alignment.centerLeft,
             child: ReadingVerdict(
-              side: band.side(latest),
+              side: hs?.side ?? band.side(latest),
               detail: vsUsualText(
                 l,
                 '${signed(diff, _fmt(spec, diff.abs()))}$u',
@@ -1434,9 +1449,11 @@ class _MetricDetailState extends State<MetricDetail> {
                   // say what it is. Deliberately flat: a version change is
                   // provenance, not an event that happened to the user.
             footnote: marks.isEmpty
-                ? (band == null && stored.length - 1 < kUsualMinDays
-                    ? usualNeedsDaysText(l, stored.length)
-                    : null)
+                ? (hs != null
+                    ? (hs.building.isEmpty ? null : hs.building)
+                    : (band == null && stored.length - 1 < kUsualMinDays
+                        ? usualNeedsDaysText(l, stored.length)
+                        : null))
                 : (l?.metricDetailAlgoBreakFootnote(marks.length) ??
                     (marks.length == 1
                         ? 'The dotted line is a change in how these days were '
