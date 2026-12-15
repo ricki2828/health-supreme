@@ -399,7 +399,7 @@ class GhostRace {
               .alongM -
           _lastAlong!;
       // A match further than the walk could reach is another leg.
-      if (up.abs() <= window) _jumpM += up.clamp(0.0, step);
+      if (up.abs() <= window) _jumpM += math.max(0.0, up);
     } else {
       if (_pending) _runSinceM += step;
       if (!anchoring) _pathM += step;
@@ -682,7 +682,7 @@ GhostComparison? compareRuns(
         final window = _pauseLimitM(chordM);
         final up =
             g.project(p.lat, p.lng, nearM: near, aheadM: window).alongM - best;
-        if (up.abs() <= window) jumpM += up.clamp(0.0, step);
+        if (up.abs() <= window) jumpM += math.max(0.0, up);
       } else if (pending) {
         runSinceM += step;
       }
