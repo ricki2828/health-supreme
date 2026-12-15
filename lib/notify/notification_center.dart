@@ -662,11 +662,13 @@ class NotificationCenter {
     );
   }
 
-  /// The "alarm not confirmed" safety notice.
+  /// The "alarm not confirmed" safety notice. Reminders + critical is the alarm
+  /// class: neither Band alerts off nor quiet hours may swallow it. Its off
+  /// switch is `alarmLatchFailedEnabled`, checked by the caller.
   static NotificationEvent alarmLatchFailedEvent(int epoch, String date) =>
       NotificationEvent(
         dedupeKey: 'alarm_latch_failed:$epoch',
-        category: NotifCategory.device,
+        category: NotifCategory.reminders,
         priority: NotifPriority.critical,
         title: 'Alarm not confirmed',
         body: 'The band did not confirm this alarm — check the strap.',
@@ -714,7 +716,9 @@ class NotificationCenter {
     for (var t = startMin;
         t < endMin && slots.length < NotificationService.maxWaterSlots;
         t += interval) {
-      slots.add(t);
+      // A quiet window that does not wrap midnight (00:30-09:00, or a day
+      // sleeper's) does not shape the waking window above, so filter here.
+      if (!prefs.inQuietHours(t)) slots.add(t);
     }
     return slots;
   }

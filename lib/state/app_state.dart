@@ -6469,10 +6469,8 @@ class AppState extends ChangeNotifier {
   /// The "alarm not confirmed" safety notification (Feature 2.1): fires once
   /// per armed epoch, only once every retry this grace window can offer is
   /// exhausted and the strap still never confirmed. Respects its own toggle
-  /// (default ON). Category device + critical priority rides the same
-  /// quiet-hours exemption as the band's other own-failure alerts (flat
-  /// battery, gone quiet) — a wake alarm that silently didn't latch is
-  /// exactly the kind of thing quiet hours must not swallow.
+  /// (default ON). Emitted as the alarm class, so Band alerts off and quiet
+  /// hours cannot swallow it.
   Future<void> _notifyAlarmLatchFailed(int epoch) async {
     try {
       final prefs = await NotificationPrefs.load();
