@@ -96,7 +96,7 @@ const expiry = (createdIso: string, hasDb: boolean) =>
   new Date(Date.parse(createdIso) + (hasDb ? LIMITS.dbTtlDays : LIMITS.blobTtlDays) * DAY).toISOString();
 
 /** A client string on one line of Markdown: no line breaks, no live @mention. */
-const inline = (s: string) => s.replace(/[\r\n]+/g, " ").replace(/@/g, "@\u200b");
+const inline = (s: string) => s.replace(/[\r\n]+/g, " ").replace(/&/g, "&amp;").replace(/@/g, "@\u200b");
 /** The reporter's text in a code block, so nothing in it renders or pings anyone. */
 const fenced = (s: string) => {
   const fence = "`".repeat(Math.max(3, ...(s.match(/`+/g) ?? []).map((r) => r.length + 1)));
@@ -113,16 +113,17 @@ const githubHeaders = (token: string) => ({
  * GitHub still holds the earlier text in the issue's edit history.
  */
 async function scrubIssue(env: Env, id: string, issueUrl: string): Promise<boolean> {
-  const n = issueUrl.match(/\/issues\/(\d+)$/)?.[1];
-  if (!n || !env.GITHUB_TOKEN || !env.GITHUB_REPO) return false;
+  const [, repo, n] = issueUrl.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)$/) ?? [];
+  if (!repo || !env.GITHUB_TOKEN) return false;
   try {
-    const res = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/issues/${n}`, {
+    const res = await fetch(`https://api.github.com/repos/${repo}/issues/${n}`, {
       method: "PATCH",
       headers: githubHeaders(env.GITHUB_TOKEN),
       body: JSON.stringify({ title: `[${id}] deleted by reporter`, body: "Deleted by the reporter.", state: "closed" }),
       signal: AbortSignal.timeout(5000),
     });
-    return res.ok || res.status === 404 || res.status === 410; // already gone is done
+    // 410 is a deleted issue. 404 is also what a token without access gets, so it is not "done".
+    return res.ok || res.status === 410;
   } catch {
     return false;
   }
@@ -138,12 +139,13 @@ async function createIssue(env: Env, id: string, m: Meta): Promise<string | null
         ? [`**Band:** ${m.bandGeneration ?? "unknown"}, firmware ${m.bandFirmware ?? "unknown"}`]
         : []),
       `**Database attached:** ${m.hasDatabase ? "yes" : "no"} | **Screenshot:** ${m.hasScreenshot ? "yes" : "no"}`,
-      "", m.description ? fenced(m.description) : "(no description)",
+      // The reporter's title goes here, not in the issue title: GitHub shows old titles after a rename.
+      "", fenced(m.description ? `${m.title}\n\n${m.description}` : m.title),
     ].join("\n");
     const res = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/issues`, {
       method: "POST",
       headers: githubHeaders(env.GITHUB_TOKEN),
-      body: JSON.stringify({ title: `[${id}] ${m.category}: ${m.title}`, body, labels: [m.category, "report"] }),
+      body: JSON.stringify({ title: `[${id}] ${m.category}`, body, labels: [m.category, "report"] }),
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return null;

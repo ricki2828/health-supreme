@@ -232,7 +232,8 @@ describe("POST /v1/reports", () => {
     const [url, init] = spy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://api.github.com/repos/OpenStrap/reports/issues");
     const body = JSON.parse(init.body as string);
-    expect(body.title).toBe(`[${id}] sync: Sync stuck`);
+    expect(body.title).toBe(`[${id}] sync`);
+    expect(body.body).toContain("```text\nSync stuck\n\nIt hangs\n```");
     expect(body.labels).toContain("sync");
     // No band fields in this report: no Band line, rather than "unknown, unknown".
     expect(body.body).not.toContain("**Band:**");
@@ -318,10 +319,26 @@ describe("DELETE /v1/reports/:id", () => {
     spy.mockRestore();
   });
 
+  it("404 (token cannot see the repo) is a failure, so the delete can be retried", async () => {
+    const { j, spy } = await withIssue();
+    spy.mockResolvedValueOnce(new Response("not found", { status: 404 }));
+    expect((await del(j.id, j.deleteToken)).status).toBe(502);
+    spy.mockRestore();
+  });
+
+  it("scrubs in the repo the issue was made in, even after GITHUB_REPO changes", async () => {
+    const { j, spy } = await withIssue();
+    e.GITHUB_REPO = "OpenStrap/other";
+    spy.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    await del(j.id, j.deleteToken);
+    expect(spy.mock.calls[1][0]).toBe("https://api.github.com/repos/OpenStrap/reports/issues/7");
+    spy.mockRestore();
+  });
+
   it("user text cannot ping people or break out of its block in the issue", async () => {
     const { spy } = await withIssue("hi @octocat\n```\n@hubot", { deviceModel: "x\n@evil" });
     const body = JSON.parse((spy.mock.calls[0] as [string, RequestInit])[1].body as string).body as string;
-    expect(body).toContain("````text\nhi @octocat\n```\n@hubot\n````");
+    expect(body).toContain("````text\nSync stuck\n\nhi @octocat\n```\n@hubot\n````");
     expect(body).not.toContain("@evil");
     expect(body).not.toContain("x\n");
     spy.mockRestore();
