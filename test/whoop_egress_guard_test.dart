@@ -140,6 +140,16 @@ void main() {
     );
     await LocalDb.putSession(session('band_1', 'band', _t(_bandDay)));
     final raw = await LocalDb.instance;
+    for (final id in ['band_1', 'plain_whoop']) {
+      await raw.insert('session_sensor', {'session_id': id, 'source': 'band'});
+      await raw.insert('session_score_mask', {'session_id': id});
+      await raw.insert('workout_split', {
+        'session_id': id,
+        'km': 1,
+        'meters': 1000.0,
+        'duration_sec': 300,
+      });
+    }
     for (final k in ['crossday_input', 'rolling_artifact', 'rolling']) {
       await raw.insert('baselines', {
         'key': k,
@@ -319,6 +329,15 @@ void main() {
             _bandDay,
           ]);
           expect(await col('SELECT id FROM sessions'), ['band_1']);
+          for (final t in [
+            'session_sensor',
+            'session_score_mask',
+            'workout_split',
+          ]) {
+            expect(await col('SELECT session_id FROM $t'), [
+              'band_1',
+            ], reason: t);
+          }
           expect(await col('SELECT key FROM baselines ORDER BY key'), [
             'rolling',
           ]);

@@ -214,8 +214,12 @@ String? _notWhoop(String table, Set<String> whoopDays) {
   String days(String col, [String also = '']) => list.isEmpty
       ? (also.isEmpty ? '' : ' WHERE $also')
       : " WHERE $col NOT IN ($list)${also.isEmpty ? '' : ' AND $also'}";
+  // By id prefix and by the session's own source, so a WHOOP row without the
+  // prefix is caught too. `src` is the attached live database.
   String sessionChild(String col) => " WHERE substr($col, 1, "
-      "${kWhoopSessionIdPrefix.length}) <> '$kWhoopSessionIdPrefix'";
+      "${kWhoopSessionIdPrefix.length}) <> '$kWhoopSessionIdPrefix' "
+      "AND $col NOT IN (SELECT id FROM src.sessions "
+      "WHERE source = '$kWhoopSessionSource')";
   return switch (table) {
     'day_result' || 'sleep_nap' || 'sleep_override' => days('day_id'),
     'metric_series' =>
@@ -229,8 +233,12 @@ String? _notWhoop(String table, Set<String> whoopDays) {
     'step_calibration_day' => days('day'),
     // `crossday_input` holds ninety days of per-night inputs (onset, wake,
     // sleep, strain) and `rolling_artifact` the raw per-day series the rolling
-    // baselines were folded from; both carry imported nights. The summary
-    // baselines (`rolling`, `crossday`) stay.
+    // baselines were folded from; both carry imported nights. `rolling` and
+    // `crossday` STAY, and are not purely summaries: `crossday.recent` is a
+    // per-date list (date, rhr, illness/anomaly/temp flags) and
+    // `crossday.regularity.value.pairs` has per-night dates, and load and sleep
+    // debt are partly built from WHOOP sleep timing, tst and strain. Whether
+    // they go is Ricki's decision (the cross-day question).
     'baselines' =>
       " WHERE key NOT IN ('crossday_input', 'rolling_artifact')",
     'sessions' => " WHERE source IS NOT '$kWhoopSessionSource'"

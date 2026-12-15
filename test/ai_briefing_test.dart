@@ -135,6 +135,20 @@ void main() {
   });
 
   group('collectBriefingInputs', () {
+    test('morning with only the overnight day imported sends nothing', () async {
+      final now = DateTime.now();
+      final yesterday = todayLabel(DateTime(now.year, now.month, now.day - 1));
+      final today = _sampleToday()
+        ..['status'] = {'overnight_day': yesterday, 'today_day': todayLabel()};
+      final repo = _FakeRepo(
+        today: today,
+        daySleep: {'has_sleep': true, 'duration_min': 445},
+      );
+      final inp = await collectBriefingInputs(repo, BriefingPeriod.morning,
+          excludeDays: {yesterday});
+      expect(inp.keys, [kWithheldKey]);
+    });
+
     test('morning on an imported day sends nothing from it', () async {
       final repo = _FakeRepo(
         today: _sampleToday(),
