@@ -140,6 +140,12 @@ void main() {
     );
     await LocalDb.putSession(session('band_1', 'band', _t(_bandDay)));
     await LocalDb.putSession(session('whoop_9', 'whoop', _t(_bandDay) + 7200));
+    // Each way a row is recognised, alone: the id prefix with a band-looking
+    // source, and the source with an id that has no prefix.
+    await LocalDb.putSession(
+        session('whoop_idonly', 'manual', _t(_bandDay) + 14400));
+    await LocalDb.putSession(
+        session('plain_whoop', 'whoop', _t(_bandDay) + 21600));
   }
 
   Future<List<String>> coach(
