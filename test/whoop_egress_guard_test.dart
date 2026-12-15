@@ -10,6 +10,7 @@ import 'package:openstrap_edge/ai/briefing_engine.dart';
 import 'package:openstrap_edge/coach/coach_db.dart';
 import 'package:openstrap_edge/compute/derivation_engine.dart'
     show kAlgoVersion;
+import 'package:openstrap_edge/data/day_label.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/data/recent_slice.dart';
@@ -34,6 +35,74 @@ const _whoopDay = '2023-06-02';
 
 int _t(String date) =>
     DateTime.parse('$date 12:00:00').millisecondsSinceEpoch ~/ 1000;
+
+/// A cross-day rollup shaped like `crossday_pipeline`'s: imported nights
+/// (2023-06-01..03) and one band night. SYNTHETIC numbers.
+final Map<String, Object?> _crossday = {
+  'computed_at_marker': true,
+  'n_days': 4,
+  'recent': [
+    for (final d in ['2023-06-01', '2023-06-02', _bandDay])
+      {
+        'date': d,
+        'rhr': 50,
+        'unsettled': false,
+        'illness': false,
+        'anomaly': false,
+        'temp': false,
+      },
+  ],
+  'regularity': {
+    'value': {
+      'value': 81.0,
+      'pairs': [
+        {'day_index': 1, 'prev_date': '2023-06-01', 'date': '2023-06-02'},
+        {'day_index': 3, 'prev_date': '2026-01-09', 'date': _bandDay},
+      ],
+    },
+  },
+  'illness': {
+    'value': {'state': 'green', 'since': '2023-06-03'},
+  },
+  'sleep_debt': {
+    'value': {'minutes': 42},
+  },
+  'last_t': _t('2023-06-02'),
+};
+
+/// Every imported day this cell names: a YYYY-MM-DD label anywhere in a
+/// string, or a unix time (seconds or ms) that falls on one.
+List<String> _named(Object? cell, Set<String> days) {
+  final out = <String>[];
+  void walk(Object? v) {
+    if (v is String) {
+      for (final m in RegExp(r'\d{4}-\d{2}-\d{2}').allMatches(v)) {
+        if (days.contains(m[0])) out.add(m[0]!);
+      }
+      final t = v.trimLeft();
+      if (t.startsWith('{') || t.startsWith('[')) {
+        try {
+          walk(jsonDecode(v));
+        } catch (_) {}
+      }
+    } else if (v is num) {
+      final ms = v >= 1e9 && v < 4e9
+          ? v * 1000
+          : (v >= 1e12 && v < 4e12 ? v : null);
+      if (ms != null) {
+        final d = dayLabelOf(DateTime.fromMillisecondsSinceEpoch(ms.toInt()));
+        if (days.contains(d)) out.add('$d (epoch $v)');
+      }
+    } else if (v is Map) {
+      v.values.forEach(walk);
+    } else if (v is List) {
+      v.forEach(walk);
+    }
+  }
+
+  walk(cell);
+  return out;
+}
 
 class _Chart extends LocalRepository {
   @override
@@ -157,6 +226,33 @@ void main() {
         'updated_at': 1,
       });
     }
+    // The cross-day rollup in its real shape: per-date `recent` rows and
+    // per-night `regularity.value.pairs` that name imported nights, a dated
+    // leaf and an epoch on an imported day, next to band rows and aggregates.
+    await raw.insert('baselines', {
+      'key': 'crossday',
+      'payload_json': jsonEncode(_crossday),
+      'updated_at': 1,
+    });
+    await raw.insert('baselines', {
+      'key': 'movement_floor',
+      'payload_json': jsonEncode({
+        'floor_g': 0.012,
+        'frozen_on': '2023-06-03',
+        'days': 14,
+      }),
+      'updated_at': 1,
+    });
+    for (final d in ['2023-06-01', _bandDay]) {
+      await raw.insert('notifications', {
+        'id': 'n_$d',
+        'kind': 'insight',
+        'title': 't',
+        'body': 'b',
+        'date': d,
+        'created_at': 1,
+      });
+    }
     await raw.insert('metric_series', {
       'date': _bandDay,
       'key': 'whoop_recovery',
@@ -263,6 +359,37 @@ void main() {
       expect(metric, [_bandDay]);
     });
 
+    test('no coach view names an imported day, in any column', () async {
+      await seed();
+      final days = await LocalDb.whoopImportedDayIds();
+      expect(days, containsAll(['2023-06-01', '2023-06-02', '2023-06-03']));
+      // control: the stored rows do name them
+      final db = await LocalDb.instance;
+      expect(
+        _named(await db.rawQuery('SELECT * FROM baselines'), days),
+        isNotEmpty,
+      );
+      expect(
+        _named(await db.rawQuery('SELECT * FROM notifications'), days),
+        isNotEmpty,
+      );
+      for (final today in [null, (day: _bandDay, readiness: 70)]) {
+        for (final v in CoachDb.allowedViews) {
+          final out = jsonDecode(
+            await CoachDb.runCoachSql('SELECT * FROM $v', today: today),
+          ) as Map<String, dynamic>;
+          expect(out['error'], isNull, reason: '$v $out');
+          expect(_named(out['rows'], days), isEmpty, reason: '$v today=$today');
+        }
+      }
+      // The band's own rows still reach it.
+      expect(await coach('SELECT date FROM v_insights', 'date'), [_bandDay]);
+      expect(
+        await coach('SELECT key FROM v_baselines ORDER BY key', 'key'),
+        containsAll(['crossday', 'rolling']),
+      );
+    });
+
     test('raw tables are still refused after the views are shadowed', () async {
       await seed();
       final out = jsonDecode(
@@ -339,6 +466,8 @@ void main() {
             ], reason: t);
           }
           expect(await col('SELECT key FROM baselines ORDER BY key'), [
+            'crossday',
+            'movement_floor',
             'rolling',
           ]);
           expect(
@@ -355,6 +484,67 @@ void main() {
               .length,
           1,
         );
+      } finally {
+        PathProviderPlatform.instance = provider;
+        await dir.delete(recursive: true);
+      }
+    });
+  });
+
+  group('issue report slice, every column', () {
+    test('no table names an imported day, not even in free pages', () async {
+      await seed();
+      final days = await LocalDb.whoopImportedDayIds();
+      expect(days, containsAll(['2023-06-01', '2023-06-02', '2023-06-03']));
+      final dir = await Directory.systemTemp.createTemp('whoop_slice_all_');
+      final provider = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _Paths(dir.path);
+      try {
+        final path = await exportRecentSlice(now: DateTime(2026, 1, 12));
+        final out = await databaseFactory.openDatabase(
+          path,
+          options: OpenDatabaseOptions(readOnly: true),
+        );
+        try {
+          final tables = [
+            for (final r in await out.rawQuery(
+              "SELECT name FROM sqlite_master WHERE type = 'table' "
+              "AND name NOT LIKE 'sqlite_%'",
+            ))
+              r['name'] as String,
+          ];
+          for (final t in tables) {
+            expect(
+              _named(await out.rawQuery('SELECT * FROM "$t"'), days),
+              isEmpty,
+              reason: t,
+            );
+          }
+          // The rollup is scrubbed, not dropped: band rows and aggregates stay.
+          final cd = jsonDecode(
+            (await out.rawQuery(
+                  "SELECT payload_json FROM baselines WHERE key = 'crossday'",
+                )).single['payload_json']
+                as String,
+          ) as Map<String, dynamic>;
+          expect([for (final r in cd['recent'] as List) r['date']], [_bandDay]);
+          final reg = cd['regularity']['value'] as Map;
+          expect(reg['value'], 81.0);
+          expect([for (final p in reg['pairs'] as List) p['date']], [_bandDay]);
+          expect(cd['illness']['value'], {'state': 'green'});
+          expect(cd['sleep_debt'], {
+            'value': {'minutes': 42},
+          });
+          expect(cd['n_days'], 4);
+          expect(cd.containsKey('last_t'), isFalse);
+        } finally {
+          await out.close();
+        }
+        // Nothing left behind in the file's free pages either.
+        final bytes = latin1.decode(await File(path).readAsBytes());
+        for (final d in days) {
+          expect(bytes.contains(d), isFalse, reason: 'bytes name $d');
+        }
       } finally {
         PathProviderPlatform.instance = provider;
         await dir.delete(recursive: true);
