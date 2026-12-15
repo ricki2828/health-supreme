@@ -496,6 +496,9 @@ class Motion {
   static const base = Duration(milliseconds: 180);
   static const slow = Duration(milliseconds: 280);
 
+  /// The sub-tab pill sliding to the chosen tab.
+  static const pill = Duration(milliseconds: 220);
+
   /// One live-guide step's dim fading in, linearly (owner, 2026-11-14: 800 ms). The
   /// placeholders are there at once; only the dim ramps. Gated by reduced motion
   /// like the rest (the guide then shows the finished state at once).
