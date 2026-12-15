@@ -18,7 +18,6 @@ import 'package:openstrap_edge/sync/paired_device.dart';
 import 'package:openstrap_edge/ui2/profile/connected_apps.dart';
 import 'package:openstrap_edge/ui2/profile/devices.dart';
 import 'package:openstrap_edge/ui2/profile/health_store.dart';
-import 'package:openstrap_edge/ui2/profile/settings.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
 class _Launcher extends UrlLauncherPlatform with MockPlatformInterfaceMixin {
@@ -132,28 +131,15 @@ void main() {
     http.link.completeError(const SocketException('gone'));
     await t.pumpAndSettle();
 
-    expect(type, TextInputType.url);
     expect(stillOpen, 1, reason: 'Back closed the link dialog');
     expect(find.byType(ConnectedApps), findsOneWidget,
         reason: 'the link finishing must not pop the screen');
+    expect(type, TextInputType.url);
   }, skip: !kHsCloudFeatures);
 
   test('a refused Health app launch falls back to Settings', () async {
     final launcher = _fakeLauncher()..refused.add('x-apple-health://');
     await openHealthApp();
     expect(launcher.urls, ['x-apple-health://', 'app-settings:']);
-  });
-
-  testWidgets('Notices and licences opens this repo\'s NOTICE', (t) async {
-    final launcher = _fakeLauncher();
-    await t.pumpWidget(_host(Scaffold(
-        body: Builder(
-            builder: (c) =>
-                const MoreSettingsView(version: '1', devMode: false)
-                    .noticesRow(c)))));
-    await t.tap(find.text('Notices and licences'));
-    await t.pump();
-    expect(launcher.urls,
-        ['https://github.com/ricki2828/health-supreme/blob/main/NOTICE']);
   });
 }

@@ -25,7 +25,6 @@ import '../ui2.dart';
 import 'profile.dart' show SetRow, settingsGroup;
 import 'settings.dart' show healthSyncSub, toggleHealthSync;
 
-/// The route behind the "Apple Health" / "Health Connect" row in Settings → Data.
 /// Opens the Health app; falls back to this app's Settings page.
 @visibleForTesting
 Future<void> openHealthApp() async {
@@ -42,6 +41,7 @@ Future<void> openHealthApp() async {
   }
 }
 
+/// The route behind the "Apple Health" / "Health Connect" row in Settings → Data.
 class HealthStoreScreen extends StatefulWidget {
   const HealthStoreScreen({super.key});
 
