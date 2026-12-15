@@ -1285,10 +1285,10 @@ class _MetricDetailState extends State<MetricDetail> {
     // newest reading. Null under two weeks of history.
     final stored = valuesOf(all);
     // In Health Supreme a measure with a trend page is judged by the same usual
-    // as its tile and that page. Recovery keeps its score zones.
+    // as its tile and that page.
     final key = widget.metricKey;
     final hs =
-        kHsDarkOnly && key != 'readiness' && kHsTrendKeys.contains(key)
+        kHsDarkOnly && kHsTrendKeys.contains(key)
         ? hsDetailUsualOf(
             key,
             denseDays(all, math.max(hsSpanOf(all), 1)),
