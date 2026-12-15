@@ -116,8 +116,9 @@ void main() {
       'exportAll sends nothing for imported WHOOP days and workouts',
       () async {
         await freshDb();
+        // A first pass over an empty database: its one-off housekeeping delete
+        // is not what this test is about and does not repeat on the next pass.
         await HealthExporter().exportAll(reset: true);
-        final emptyDb = outbound();
         calls.clear();
 
         await importWhoop();
@@ -131,7 +132,7 @@ void main() {
         await HealthExporter().exportAll(reset: true);
         expect(
           outbound(),
-          emptyDb,
+          isEmpty,
           reason: 'a WHOOP day or workout reached the health store',
         );
       },
