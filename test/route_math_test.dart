@@ -223,6 +223,21 @@ void main() {
       expect(s.last.endMs, 90000);
     });
 
+    test('5: split windows are unchanged unless the run was paused', () {
+      final plain = [
+        for (final p in pts)
+          RoutePoint(seq: p.seq, tsMs: p.tsMs, lat: p.lat, lng: p.lng),
+      ];
+      // Unpaused: the whole-second walk the stored values were built with.
+      final a = splitWindows(
+          plain, computeSplits(plain, const [], unitMeters: 200));
+      expect(a, [(0, 84000), (84000, 90000)]);
+      // Paused: durations have lost the pause, so the real edges.
+      final s = computeSplits(pts, const [], unitMeters: 200);
+      expect(splitWindows(pts, s),
+          [for (final x in s) (x.startMs, x.endMs)]);
+    });
+
     test('6: the step across the pause is not climb', () {
       final up = [
         for (final (i, alt) in const [10.0, 20.0, 50.0, 55.0].indexed)

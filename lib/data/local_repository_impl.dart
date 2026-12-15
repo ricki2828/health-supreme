@@ -3792,14 +3792,15 @@ class LocalRepositoryImpl extends LocalRepository {
         unitMeters: rmath.kMetersPerKm,
       );
       if (splits.isEmpty) return;
+      final windows = rmath.splitWindows(points, splits);
       final out = <Map<String, Object?>>[];
-      for (final s in splits) {
+      for (final (i, s) in splits.indexed) {
         out.add({
           'km': s.index,
           'meters': s.meters,
           'duration_sec': s.durationSec,
           'avg_hr': s.avgHr,
-          'net_elev_m': rmath.netElevation(points, s.startMs, s.endMs),
+          'net_elev_m': rmath.netElevation(points, windows[i].$1, windows[i].$2),
         });
       }
       await LocalDb.putWorkoutSplits(id, out);
@@ -3848,9 +3849,11 @@ class LocalRepositoryImpl extends LocalRepository {
       final best = full.first;
       if (best.avgHr == null || best.durationSec <= 0) return null;
 
-      for (final s in splits) {
+      final windows = rmath.splitWindows(points, splits);
+      for (final (i, s) in splits.indexed) {
         if (s.index != best.index) continue;
-        final net = rmath.netElevation(points, s.startMs, s.endMs);
+        final net =
+            rmath.netElevation(points, windows[i].$1, windows[i].$2);
         final grade = net == null ? null : net / best.meters * 100;
         final m = ana.vo2maxSubmaxEstimate(
           speedMps: best.meters / best.durationSec,

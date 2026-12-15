@@ -296,6 +296,10 @@ List<Split> computeSplits(
   return splits;
 }
 
+/// The clock window of each of [splits], for looking [points] up by time.
+List<(int, int)> splitWindows(List<RoutePoint> points, List<Split> splits) =>
+    [for (final s in splits) (s.startMs, s.endMs)];
+
 double? _avgHrInWindow(List<HrSample> hr, int fromMs, int toMs) {
   if (hr.isEmpty || toMs <= fromMs) return null;
   var sum = 0;
