@@ -4,6 +4,8 @@
 // because WHOOP's zone minutes are binned by WHOOP's own zones.
 library;
 
+import 'day_label.dart';
+
 /// `sessions.source` the WHOOP importer stamps.
 const String kWhoopSessionSource = 'whoop';
 
@@ -16,3 +18,54 @@ const String kWhoopSessionIdPrefix = 'whoop_';
 bool isWhoopImportedSession(Map<String, Object?> row) =>
     row['source'] == kWhoopSessionSource ||
     '${row['id'] ?? ''}'.startsWith(kWhoopSessionIdPrefix);
+
+/// True when [v] names a day in [days]: a YYYY-MM-DD label anywhere in a
+/// string, or a unix time (seconds or milliseconds) that falls on one, at any
+/// depth of a decoded JSON tree.
+bool namesImportedDay(Object? v, Set<String> days) {
+  if (days.isEmpty) return false;
+  if (v is String) {
+    for (final m in _dayLabel.allMatches(v)) {
+      if (days.contains(m[0])) return true;
+    }
+    return false;
+  }
+  if (v is num) {
+    final ms = v >= 1e9 && v < 4e9
+        ? v * 1000
+        : (v >= 1e12 && v < 4e12 ? v : null);
+    return ms != null &&
+        days.contains(
+            dayLabelOf(DateTime.fromMillisecondsSinceEpoch(ms.toInt())));
+  }
+  if (v is Map) return v.values.any((e) => namesImportedDay(e, days));
+  if (v is List) return v.any((e) => namesImportedDay(e, days));
+  return false;
+}
+
+final _dayLabel = RegExp(r'\d{4}-\d{2}-\d{2}');
+
+/// [json] (a decoded JSON tree) with every part that names a day in [days]
+/// taken out, so imported WHOOP nights cannot be told apart by date: a list
+/// element that names one anywhere inside it goes whole (a per-night row), a
+/// map entry whose value is a dated leaf goes, and maps and lists otherwise
+/// keep their shape. Aggregates (averages, counts) stay.
+Object? scrubImportedDays(Object? json, Set<String> days) {
+  if (days.isEmpty) return json;
+  if (json is List) {
+    return [
+      for (final e in json)
+        if (!namesImportedDay(e, days)) e,
+    ];
+  }
+  if (json is Map) {
+    return <String, Object?>{
+      for (final e in json.entries)
+        if (e.value is Map || e.value is List)
+          '${e.key}': scrubImportedDays(e.value, days)
+        else if (!namesImportedDay(e.value, days))
+          '${e.key}': e.value,
+    };
+  }
+  return namesImportedDay(json, days) ? null : json;
+}

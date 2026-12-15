@@ -5,7 +5,10 @@
 // second ones possibly fewer, to fit the upload cap); the small, diagnostic
 // tables come whole. The live database is only ever READ.
 //
-// Built entirely inside SQLite by [attachCopy], so no row passes through Dart.
+// Built inside SQLite by [attachCopy], so no row passes through Dart, except
+// the few baselines rows scrubbed of imported WHOOP nights afterwards.
+
+import 'dart:convert';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -159,7 +162,47 @@ Future<String> exportRecentSlice({DateTime? now, int rawDays = kSliceDays}) asyn
   final whoopDays = await LocalDb.whoopImportedDayIds();
   await attachCopy(live.path, dest,
       (db, name) => _where(db, name, cutoff, rawCutoff, cutoffDay, whoopDays));
+  if (whoopDays.isNotEmpty) await _scrubBaselines(dest, whoopDays);
   return dest;
+}
+
+/// The baselines rows that stay (`crossday`, `rolling`, ...) are rollups, but
+/// some carry per-night rows: `crossday.recent` and
+/// `crossday.regularity.value.pairs` name nights by date. Take every part that
+/// names an imported day out of the copy, in Dart (JSON1 is missing on some
+/// phones' SQLite), drop a row that names one and does not parse, then VACUUM
+/// so the old bytes are not left in the file's free pages.
+Future<void> _scrubBaselines(String dest, Set<String> whoopDays) async {
+  final out = await openDatabase(dest, singleInstance: false);
+  try {
+    var changed = 0;
+    for (final r in await out.rawQuery(
+        'SELECT rowid AS id, payload_json AS p FROM baselines')) {
+      final raw = r['p'];
+      if (raw is! String) continue;
+      Object? tree;
+      try {
+        tree = jsonDecode(raw);
+      } on FormatException {
+        if (namesImportedDay(raw, whoopDays)) {
+          await out.delete('baselines',
+              where: 'rowid = ?', whereArgs: [r['id']]);
+          changed++;
+        }
+        continue;
+      }
+      if (!namesImportedDay(tree, whoopDays)) continue;
+      await out.update('baselines',
+          {'payload_json': jsonEncode(scrubImportedDays(tree, whoopDays))},
+          where: 'rowid = ?', whereArgs: [r['id']]);
+      changed++;
+    }
+    if (changed > 0) await out.execute('VACUUM');
+    await FileLog.write(
+        '[report] slice: $changed baselines row(s) scrubbed of imported days');
+  } finally {
+    await out.close();
+  }
 }
 
 /// The WHERE clause that keeps [table]'s rows ('' = all), or null for none.
@@ -233,12 +276,10 @@ String? _notWhoop(String table, Set<String> whoopDays) {
     'step_calibration_day' => days('day'),
     // `crossday_input` holds ninety days of per-night inputs (onset, wake,
     // sleep, strain) and `rolling_artifact` the raw per-day series the rolling
-    // baselines were folded from; both carry imported nights. `rolling` and
-    // `crossday` STAY, and are not purely summaries: `crossday.recent` is a
-    // per-date list (date, rhr, illness/anomaly/temp flags) and
-    // `crossday.regularity.value.pairs` has per-night dates, and load and sleep
-    // debt are partly built from WHOOP sleep timing, tst and strain. Whether
-    // they go is Ricki's decision (the cross-day question).
+    // baselines were folded from; both carry imported nights. `rolling` (plain
+    // averages and a count) and `crossday` STAY, but every part of them that
+    // names an imported night is taken out after the copy ([_scrubBaselines]):
+    // aggregates built partly from WHOOP nights may leave, imported dates not.
     'baselines' =>
       " WHERE key NOT IN ('crossday_input', 'rolling_artifact')",
     'sessions' => " WHERE source IS NOT '$kWhoopSessionSource'"

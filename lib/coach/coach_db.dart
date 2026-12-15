@@ -41,6 +41,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../data/db.dart';
+import '../data/whoop_source.dart';
 
 /// Thrown by [CoachDb.guardAndPrepare] when a query is rejected. The reason is
 /// surfaced back to the model so it can self-correct.
@@ -610,14 +611,16 @@ class CoachDb {
   ///
   /// Two jobs, both done here so no query can skip them:
   ///  * Imported WHOOP history is another vendor's data and does not go to the
-  ///    model (D3): every day [whoopDays] names is dropped from the day views,
-  ///    and WHOOP workouts from `v_sessions`. The stored views are untouched,
+  ///    model (D3): every day [whoopDays] names is dropped from the day views
+  ///    and `v_insights`, WHOOP workouts from `v_sessions`, and every
+  ///    `v_baselines` row whose payload names an imported night. The stored views are untouched,
   ///    so the CSV export and the screens keep those rows.
   ///  * Today's readiness is the headline's ([today]; null leaves it alone).
   static Future<void> _serveToday(Database db,
       ({String day, num? readiness})? today, Set<String> whoopDays) async {
     for (final v in const [
       'v_daily', 'v_metric', 'v_series', 'v_hypnogram', 'v_sessions',
+      'v_insights', 'v_baselines',
     ]) {
       await db.execute('DROP VIEW IF EXISTS temp.$v');
     }
@@ -631,6 +634,32 @@ class CoachDb {
         'WHERE $notWhoop');
     await db.execute('CREATE TEMP VIEW v_hypnogram AS '
         'SELECT * FROM main.v_hypnogram WHERE $notWhoop');
+    await db.execute('CREATE TEMP VIEW v_insights AS '
+        'SELECT * FROM main.v_insights WHERE $notWhoop');
+    // A baselines row whose payload names an imported night (the crossday
+    // rollup's per-date `recent` and `regularity` pairs) is not served at all.
+    // Read and parsed here, in Dart: JSON1 is missing on some phones' SQLite.
+    final dated = <String>[];
+    if (whoopDays.isNotEmpty) {
+      for (final r in await db
+          .rawQuery('SELECT key, payload_json AS p FROM main.baselines')) {
+        final raw = r['p'];
+        Object? tree = raw;
+        if (raw is String) {
+          try {
+            tree = jsonDecode(raw);
+          } on FormatException {
+            tree = raw;
+          }
+        }
+        if (namesImportedDay(tree, whoopDays)) {
+          dated.add("'${'${r['key']}'.replaceAll("'", "''")}'");
+        }
+      }
+    }
+    await db.execute('CREATE TEMP VIEW v_baselines AS SELECT * FROM '
+        'main.v_baselines'
+        '${dated.isEmpty ? '' : ' WHERE key NOT IN (${dated.join(',')})'}');
     await db.execute('CREATE TEMP VIEW v_sessions AS SELECT * FROM '
         'main.v_sessions WHERE source IS NOT \'whoop\' AND '
         "substr(id, 1, 6) <> 'whoop_'");
