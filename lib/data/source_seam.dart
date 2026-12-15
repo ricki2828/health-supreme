@@ -5,9 +5,18 @@ library;
 /// The first day of every run that has a different source from the run before
 /// it, over the day labels [dates] that have a reading. Dates need not be
 /// sorted. A series of one source has none.
-List<String> sourceBreakDays(Iterable<String> dates, Set<String> imported) =>
-    const [];
+List<String> sourceBreakDays(Iterable<String> dates, Set<String> imported) {
+  final days = dates.toSet().toList()..sort();
+  final out = <String>[];
+  bool? prev;
+  for (final d in days) {
+    final now = imported.contains(d);
+    if (prev != null && now != prev) out.add(d);
+    prev = now;
+  }
+  return out;
+}
 
 /// The [dates] that are imported, oldest first.
 List<String> importedDaysOf(Iterable<String> dates, Set<String> imported) =>
-    const [];
+    (dates.toSet().where(imported.contains).toList())..sort();

@@ -114,7 +114,7 @@ void main() {
     for (var i = 0; i < 60; i++) {
       expect(v.bands[i], isNull, reason: 'slot $i');
       expect(v.line[i], want[i].headline, reason: 'slot $i');
-      expect(v.imported[i], v.line[i] != null, reason: 'slot $i');
+      expect(v.imported[i], isTrue, reason: 'slot $i');
     }
     expect(v.line[10], isNotNull);
     expect(v.imported.skip(60).any((x) => x), isFalse);

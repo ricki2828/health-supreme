@@ -194,6 +194,8 @@ class HsTrendChart extends StatelessWidget {
               raw: raw,
               line: line,
               bands: bands,
+              imported: imported,
+              seams: seams,
               color: color,
               onFlood: onFlood,
               selected: selected,
@@ -270,6 +272,8 @@ class _TrendPainter extends CustomPainter {
     required this.raw,
     required this.line,
     required this.bands,
+    required this.imported,
+    required this.seams,
     required this.color,
     required this.onFlood,
     required this.selected,
@@ -285,6 +289,8 @@ class _TrendPainter extends CustomPainter {
 
   final List<double?> raw, line;
   final List<TrendBand?> bands;
+  final List<bool> imported;
+  final List<int> seams;
   final Color color, labelColor, cardEdge;
   final bool onFlood, compact;
   final int? selected;
@@ -361,13 +367,39 @@ class _TrendPainter extends CustomPainter {
       );
     }
 
-    // Each night.
+    // Where the source of the nights changes: a dotted rule between the last
+    // night of one source and the first of the next. The line is not drawn
+    // across it, and nothing on one side is read against the other.
+    bool imp(int i) => i >= 0 && i < imported.length && imported[i];
+    if (days > 1) {
+      final half = (w - left - right) / (days - 1) / 2;
+      for (final s in seams) {
+        if (s <= 0 || s >= days) continue;
+        _dashed(
+          canvas,
+          Offset(x(s) - half, compact ? top : top - 6),
+          Offset(x(s) - half, base),
+          Paint()
+            ..color = labelColor.withValues(alpha: .7)
+            ..strokeWidth = 1.5,
+          on: 2,
+          off: 3,
+        );
+      }
+    }
+
+    // Each night. An imported night is a ring, the band's own a dot.
     if (dots) {
       final r = days <= 30 ? (compact ? 1.6 : 2.8) : 1.6;
       final dp = Paint()..color = ink.withValues(alpha: onFlood ? .62 : .4);
+      final ring = Paint()
+        ..color = ink.withValues(alpha: onFlood ? .8 : .6)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2;
       for (var i = 0; i < days; i++) {
         final v = raw[i];
-        if (v != null) canvas.drawCircle(Offset(x(i), y(v)), r, dp);
+        if (v == null) continue;
+        canvas.drawCircle(Offset(x(i), y(v)), r, imp(i) ? ring : dp);
       }
     }
 
@@ -382,13 +414,25 @@ class _TrendPainter extends CustomPainter {
       ..color = ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = compact ? 2.6 : 3.6;
+    final importedLine = Paint()
+      ..color = ink.withValues(alpha: .55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = compact ? 2.6 : 3.6
+      ..strokeCap = StrokeCap.round;
+    final importedDashed = Paint()
+      ..color = importedLine.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = dashed.strokeWidth;
     for (final (from, to, miss) in hsLineSegments(line, raw)) {
+      // Never joined across a change of source.
+      if (imp(from) != imp(to)) continue;
       final pa = Offset(x(from), y(line[from]!));
       final pb = Offset(x(to), y(line[to]!));
+      final isImp = imp(to);
       if (miss) {
-        _dashed(canvas, pa, pb, dashed, on: 3, off: 3);
+        _dashed(canvas, pa, pb, isImp ? importedDashed : dashed, on: 3, off: 3);
       } else {
-        canvas.drawLine(pa, pb, solid);
+        canvas.drawLine(pa, pb, isImp ? importedLine : solid);
       }
     }
 
@@ -496,6 +540,8 @@ class _TrendPainter extends CustomPainter {
       !identical(o.raw, raw) ||
       !identical(o.line, line) ||
       !identical(o.bands, bands) ||
+      !identical(o.imported, imported) ||
+      !identical(o.seams, seams) ||
       o.selected != selected ||
       o.color != color ||
       o.onFlood != onFlood ||
