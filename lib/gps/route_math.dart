@@ -297,8 +297,19 @@ List<Split> computeSplits(
 }
 
 /// The clock window of each of [splits], for looking [points] up by time.
-List<(int, int)> splitWindows(List<RoutePoint> points, List<Split> splits) =>
-    [for (final s in splits) (s.startMs, s.endMs)];
+///
+/// Unpaused: the walk over rounded durations that stored values were built
+/// with. After a ghost pause the durations no longer add up to the clock, so
+/// the splits' own edges.
+List<(int, int)> splitWindows(List<RoutePoint> points, List<Split> splits) {
+  if (points.any((p) => p.gapBefore)) {
+    return [for (final s in splits) (s.startMs, s.endMs)];
+  }
+  var edge = points.isEmpty ? 0 : points.first.tsMs;
+  return [
+    for (final s in splits) (edge, edge += s.durationSec * 1000),
+  ];
+}
 
 double? _avgHrInWindow(List<HrSample> hr, int fromMs, int toMs) {
   if (hr.isEmpty || toMs <= fromMs) return null;
