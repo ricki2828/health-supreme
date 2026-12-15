@@ -211,9 +211,13 @@ class ReadingVerdict extends StatelessWidget {
     required this.side,
     required this.detail,
     this.higherBetter = true,
+    this.word,
   });
 
   final Side side;
+
+  /// Stands in for the side's own word, where the caller must say more.
+  final String? word;
 
   /// "−6 ms from your usual 54". Empty draws the word alone.
   final String detail;
@@ -241,7 +245,7 @@ class ReadingVerdict extends StatelessWidget {
             color: ink,
           ),
         Text(
-          usualWord(l, side),
+          word ?? usualWord(l, side),
           style: F.cap.copyWith(color: ink, fontWeight: FontWeight.w600),
         ),
         if (detail.isNotEmpty)

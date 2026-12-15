@@ -4,10 +4,10 @@
 library;
 
 import '../compute/findings.dart' show kReadinessEasyBelow, kReadinessGoodFrom;
-import '../ui2/trend.dart' show Side, UsualRange;
 import 'progress_inputs.dart';
 import 'progress_score.dart';
 import 'today_usual_view.dart' show hsQuartileBand;
+import 'today_week.dart' show hsTileWeekOf;
 
 class HsProgressView {
   const HsProgressView({
@@ -31,8 +31,8 @@ class HsProgressView {
   /// Load against your usual week, or what Load still needs.
   final String loadSub;
 
-  /// HRV and resting HR against your range and the 7-day sleep average, or
-  /// what Health still needs.
+  /// HRV and resting HR against your usual (as the tiles word it) and the 7-day
+  /// sleep average.
   final String healthSub;
   final DateTime today;
 
@@ -84,32 +84,22 @@ HsProgressView hsProgressViewOf(
   final loadSub = ratio == null
       ? loadNeeds
       : '${(ratio * 100).round()}% of your usual week';
+  // HRV and resting HR are worded by the tiles' own rule (today_week.dart), so
+  // Today and Progress cannot disagree. The Health SCORE still reads the stored
+  // baseline (progress_inputs.dart).
   String healthSub() {
-    String? side(List<double?> v, UsualRange? band, String name) {
-      final w = hsWindow(v, 0, 7);
-      if (band == null || w.length < kProgressMinReadingDays) return null;
-      final m = w.reduce((a, b) => a + b) / w.length;
-      return switch (band.side(m)) {
-        Side.inside => '$name inside your range',
-        Side.below => '$name below your range',
-        Side.above => '$name above your range',
-      };
-    }
+    String vital(List<double?> v, String key, String name) =>
+        s.failed.contains(key) && v.isEmpty
+        ? "$name couldn't be read"
+        : '$name ${hsTileWeekOf(key, v).words}';
 
-    final bits = [
-      side(s.hrv, s.hrvBand, 'HRV'),
-      side(s.rhr, s.rhrBand, 'resting HR'),
-    ].whereType<String>().toList();
     final sleep = hsWindow(s.sleepMin, 0, 7);
-    if (sleep.length >= kProgressMinWeekDays) {
-      bits.add(
+    return [
+      vital(s.hrv, 'hrv', 'HRV'),
+      vital(s.rhr, 'resting_hr', 'resting HR'),
+      if (sleep.length >= kProgressMinWeekDays)
         '${(sleep.reduce((a, b) => a + b) / sleep.length / 60).toStringAsFixed(1)} h sleep',
-      );
-    }
-    if (bits.isNotEmpty) return bits.join(' · ');
-    return s.hrvBand == null && s.rhrBand == null
-        ? 'Needs a usual range (14 nights)'
-        : 'Not enough readings in the last 7 days';
+    ].join(' · ');
   }
 
   final loadLine = ratio == null

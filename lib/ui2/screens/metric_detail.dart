@@ -19,6 +19,8 @@ import 'package:provider/provider.dart';
 
 import '../../ble/adapters/signals.dart';
 import '../../data/day_label.dart';
+import '../../hs/today_week.dart' show hsDetailUsualOf;
+import '../../hs/trend_measure.dart' show hsSpanOf, kHsTrendKeys;
 import '../../hs_flags.dart' show kHsDarkOnly;
 import '../../data/db.dart' show LocalDb;
 import '../../data/local_repository.dart';
@@ -1282,7 +1284,21 @@ class _MetricDetailState extends State<MetricDetail> {
     // Your usual range: the band behind the chart and the verdict on the
     // newest reading. Null under two weeks of history.
     final stored = valuesOf(all);
-    final band = usualRangeFor(widget.metricKey, stored, d.baselines);
+    // In Health Supreme a measure with a trend page is judged by the same usual
+    // as its tile and that page.
+    final key = widget.metricKey;
+    final hs =
+        kHsDarkOnly && kHsTrendKeys.contains(key)
+        ? hsDetailUsualOf(
+            key,
+            denseDays(all, math.max(hsSpanOf(all), 1)),
+            latest,
+            when: axisDay(all.last.t, todayWord: 'Last night'),
+          )
+        : null;
+    final band = hs != null
+        ? hs.band
+        : usualRangeFor(key, stored, d.baselines);
     final ub = unitBeside(spec.unit);
     final u = ub.isEmpty ? '' : ' ${uiText(context, ub)}';
     final diff = band == null ? 0.0 : latest - band.usual;
@@ -1331,12 +1347,19 @@ class _MetricDetailState extends State<MetricDetail> {
                 style: F.cap.copyWith(color: p.ink3)),
           ),
         ],
-        if (band != null) ...[
+        if (hs?.note case final note?) ...[
+          const SizedBox(height: S.x2),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(note, style: F.cap.copyWith(color: p.ink2)),
+          ),
+        ] else if (band != null && (hs == null || hs.side != null)) ...[
           const SizedBox(height: S.x2),
           Align(
             alignment: Alignment.centerLeft,
             child: ReadingVerdict(
-              side: band.side(latest),
+              side: hs?.side ?? band.side(latest),
+              word: hs?.verdict,
               detail: vsUsualText(
                 l,
                 '${signed(diff, _fmt(spec, diff.abs()))}$u',
@@ -1434,9 +1457,11 @@ class _MetricDetailState extends State<MetricDetail> {
                   // say what it is. Deliberately flat: a version change is
                   // provenance, not an event that happened to the user.
             footnote: marks.isEmpty
-                ? (band == null && stored.length - 1 < kUsualMinDays
-                    ? usualNeedsDaysText(l, stored.length)
-                    : null)
+                ? (hs != null
+                    ? (hs.building.isEmpty ? null : hs.building)
+                    : (band == null && stored.length - 1 < kUsualMinDays
+                        ? usualNeedsDaysText(l, stored.length)
+                        : null))
                 : (l?.metricDetailAlgoBreakFootnote(marks.length) ??
                     (marks.length == 1
                         ? 'The dotted line is a change in how these days were '

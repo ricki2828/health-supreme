@@ -120,8 +120,7 @@ void main() {
         still: true,
       ),
     );
-    const health =
-        'HRV inside your range · resting HR inside your range · 8.0 h sleep';
+    const health = 'HRV in usual · resting HR in usual · 8.0 h sleep';
     expect(find.text(health), findsNothing);
     await t.tap(find.byKey(const ValueKey('hs-progress-parts')));
     await t.pumpAndSettle();
@@ -131,7 +130,7 @@ void main() {
     expect(find.text(health), findsOneWidget);
   });
 
-  testWidgets('without a usual range, Health says what it needs', (t) async {
+  testWidgets('with no nights, Health says so as the tiles do', (t) async {
     await t.pumpWidget(
       host(
         HsTodayProgress(
@@ -145,7 +144,10 @@ void main() {
     );
     await t.tap(find.byKey(const ValueKey('hs-progress-parts')));
     await t.pumpAndSettle();
-    expect(find.text('Needs a usual range (14 nights)'), findsOneWidget);
+    expect(
+      find.text('HRV not enough nights · resting HR not enough nights'),
+      findsOneWidget,
+    );
   });
 
   // A daily score: an earlier day's number is never shown as today's.
