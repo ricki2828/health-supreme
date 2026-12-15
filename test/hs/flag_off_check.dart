@@ -256,6 +256,36 @@ void main() {
     }
   });
 
+  testWidgets('All the detail judges by the same usual as the tiles', (t) async {
+    t.view.physicalSize = const Size(412, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day, 12);
+    // Forty nights of 60: the middle half says 60 is usual. The older stored
+    // baseline (80) would call the same night below it.
+    final data = MetricData(
+      series: [
+        for (var k = 39; k >= 0; k--)
+          (
+            t: day.subtract(Duration(days: k)).millisecondsSinceEpoch ~/ 1000,
+            v: 60.0,
+          ),
+      ],
+      daysAvailable: 40,
+      baselines: const {
+        'hrv': {'baseline': 80.0, 'spread': 4.0, 'n_valid': 30},
+      },
+    );
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Scaffold(body: MetricDetail('hrv', data: data)),
+    ));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Normal for you'), findsOneWidget);
+    expect(find.textContaining('Below usual'), findsNothing);
+  });
+
   testWidgets('no series to read: the rings and the heart-rate tile stay', (t) async {
     t.view.physicalSize = const Size(412, 3000);
     t.view.devicePixelRatio = 1;

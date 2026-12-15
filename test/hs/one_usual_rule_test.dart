@@ -8,7 +8,7 @@ import 'package:openstrap_edge/ui2/trend.dart' show UsualRange;
 
 final today = DateTime(2026, 12, 9);
 
-List<double?> flat(int n, double v) => List<double?>.filled(n, v);
+List<double?> flat(int n, double? v) => List<double?>.filled(n, v);
 
 /// What the tile says about the week, without its "Week: ".
 String tile(String key, List<double?> slots) =>
