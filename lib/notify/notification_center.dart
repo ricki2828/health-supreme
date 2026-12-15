@@ -662,6 +662,19 @@ class NotificationCenter {
     );
   }
 
+  /// The "alarm not confirmed" safety notice.
+  static NotificationEvent alarmLatchFailedEvent(int epoch, String date) =>
+      NotificationEvent(
+        dedupeKey: 'alarm_latch_failed:$epoch',
+        category: NotifCategory.device,
+        priority: NotifPriority.critical,
+        title: 'Alarm not confirmed',
+        body: 'The band did not confirm this alarm — check the strap.',
+        date: date,
+        route: kRouteAlarm,
+        osId: NotificationService.idAlarmLatchFailed,
+      );
+
   // Default waking window when quiet hours are off (so we never buzz at 3am).
   static const int _waterDayStartMin = 8 * 60; // 08:00
   static const int _waterDayEndMin = 22 * 60; // 22:00
