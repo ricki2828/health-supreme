@@ -680,9 +680,14 @@ class WorkoutController {
       pauseState: () {
         final d = LiveDraft.current;
         if (d == null || d.data['ghost_id'] == null) {
-          return (held: false, pauses: 0);
+          return (held: false, ends: const <int>[]);
         }
-        return (held: d.pausedAt != null, pauses: d.pauseSpansMs.length);
+        final held = d.pausedAt != null;
+        final spans = d.pauseSpansMs; // an open pause is last, not finished
+        return (
+          held: held,
+          ends: [for (final s in spans.take(spans.length - (held ? 1 : 0))) s.$2],
+        );
       },
     );
     tracker.resumeFrom(stored);

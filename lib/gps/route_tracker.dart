@@ -74,9 +74,9 @@ class RouteTracker {
   final int Function()? zoneNow;
 
   /// The session's pauses, for one that must not count ground covered in them
-  /// (a ghost race). [held] = paused now; [pauses] = how many so far. Null
-  /// counts everything.
-  final ({bool held, int pauses}) Function()? pauseState;
+  /// (a ghost race). [held] = paused now; [ends] = when each finished pause
+  /// ended (epoch ms). Null counts everything.
+  final ({bool held, List<int> ends}) Function()? pauseState;
 
   /// No accepted fix for this long while running → [stalled] flips true. This
   /// is DISTINCT from [error] (an explicit stream error): geolocator can just
@@ -173,7 +173,7 @@ class RouteTracker {
     // Pauses already behind the stored route. An open one is not: its end
     // still has to mark the first fix.
     final pause = pauseState?.call();
-    _pausesSeen = pause == null ? 0 : pause.pauses - (pause.held ? 1 : 0);
+    _pausesSeen = pause?.ends.length ?? 0;
     if (stored.isEmpty) return;
     final pts = [...stored]..sort((a, b) => a.seq.compareTo(b.seq));
     _seq = pts.last.seq + 1;
@@ -232,7 +232,7 @@ class RouteTracker {
     var gapBefore = false;
     final prev = _last;
     final resumed =
-        prev != null && pause != null && pause.pauses != _pausesSeen;
+        prev != null && pause != null && pause.ends.length != _pausesSeen;
     if (resumed) {
       // A fresh anchor: whatever was covered in the pause is not counted.
       _rejectStreak = 0;
@@ -304,7 +304,7 @@ class RouteTracker {
       speed: currentSpeedMps.value,
       gapBefore: resumed,
     );
-    _pausesSeen = pause?.pauses ?? 0;
+    _pausesSeen = pause?.ends.length ?? 0;
     _last = p;
     _buffer.add(p);
 
