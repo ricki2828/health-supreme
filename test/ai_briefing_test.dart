@@ -126,6 +126,9 @@ Map<String, dynamic> _sampleToday() => {
     };
 
 void main() {
+  // No database in these tests: no imported days.
+  BriefingEngine.importedDays = () async => const {};
+
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await Prefs.ensureLoaded();

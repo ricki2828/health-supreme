@@ -17,6 +17,8 @@
 // to narrate the thing it measures out of whatever else it was handed, and this
 // file already documents that happening (see [readinessBand]).
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../coach/coach_config.dart';
 import '../coach/coach_engine.dart';
 import '../data/day_label.dart';
@@ -550,6 +552,13 @@ class BriefingEngine {
 
   BriefingEngine({required this.config, required this.repo, this.complete});
 
+  /// Days whose numbers are another vendor's imported history. The briefing
+  /// inputs leave them out: they are sent to a model (D3). Test seam; the app
+  /// reads the database.
+  @visibleForTesting
+  static Future<Set<String>> Function() importedDays =
+      LocalDb.whoopImportedDayIds;
+
   bool get configured => complete != null || config.configured;
 
   /// Generate (or re-generate) the briefing for [period] today, cache it, and
@@ -567,7 +576,7 @@ class BriefingEngine {
     final inputs = await collectBriefingInputs(repo, period,
         now: effectiveNow,
         wallNow: wallNow,
-        excludeDays: await LocalDb.whoopImportedDayIds());
+        excludeDays: await importedDays());
     // NOTHING TO SAY IS AN ANSWER. The evening sweep hands back an empty map on
     // any day where nothing was unusual for this user, which is most days. No
     // model is called — there is no question to ask — so nothing leaves the

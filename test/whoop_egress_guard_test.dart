@@ -256,14 +256,14 @@ void main() {
       expect(s.first.history.length, 18);
     });
 
-    test('the evening inputs pass the exclusion through', () async {
-      // generate() builds these, so a missing hand-off there is what this pins
-      // from the other side.
+    test('the engine hands the imported days to the inputs', () async {
+      // generate() builds the inputs; a missing hand-off there is what this
+      // pins, read from the source because the real engine needs a model.
       final src = File('lib/ai/briefing_engine.dart').readAsStringSync();
       final call = src.substring(
-        src.indexOf('await collectBriefingInputs(repo, period'),
-      );
-      expect(call.substring(0, 200), contains('whoopImportedDayIds'));
+          src.indexOf('await collectBriefingInputs(repo, period'));
+      expect(call.substring(0, 200), contains('excludeDays: await importedDays()'));
+      expect(src, contains('importedDays =\n      LocalDb.whoopImportedDayIds'));
     });
   });
 
