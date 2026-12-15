@@ -19,7 +19,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _Repo extends LocalRepository {
-  _Repo({required this.listSource, this.opened});
+  _Repo({required this.listSource, this.opened, this.id = 'whoop_1'});
+
+  /// The list row's id: the `whoop_` prefix alone already marks a WHOOP row.
+  final String id;
 
   /// `source` on the list row, or null for a row that carries none.
   final String? listSource;
@@ -45,7 +48,7 @@ class _Repo extends LocalRepository {
   Future<Map<String, dynamic>> getWorkouts({String range = 'month'}) async => {
     'workouts': [
       {
-        'id': 'whoop_1',
+        'id': id,
         'type': 'running',
         'start_ts':
             DateTime.now()
@@ -136,8 +139,9 @@ void main() {
       t,
       _Repo(
         listSource: null,
+        id: 'session_1',
         opened: {
-          'id': 'whoop_1',
+          'id': 'session_1',
           'source': 'whoop',
           'zone_min': [5, 10, 20, 15, 10],
           'zone_min_rebinned': false,
