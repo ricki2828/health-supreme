@@ -139,13 +139,28 @@ void main() {
       series: {'rhr': 52},
     );
     await LocalDb.putSession(session('band_1', 'band', _t(_bandDay)));
+    final raw = await LocalDb.instance;
+    for (final k in ['crossday_input', 'rolling_artifact', 'rolling']) {
+      await raw.insert('baselines', {
+        'key': k,
+        'payload_json': '{}',
+        'updated_at': 1,
+      });
+    }
+    await raw.insert('metric_series', {
+      'date': _bandDay,
+      'key': 'whoop_recovery',
+      'value': 9,
+    });
     await LocalDb.putSession(session('whoop_9', 'whoop', _t(_bandDay) + 7200));
     // Each way a row is recognised, alone: the id prefix with a band-looking
     // source, and the source with an id that has no prefix.
     await LocalDb.putSession(
-        session('whoop_idonly', 'manual', _t(_bandDay) + 14400));
+      session('whoop_idonly', 'manual', _t(_bandDay) + 14400),
+    );
     await LocalDb.putSession(
-        session('plain_whoop', 'whoop', _t(_bandDay) + 21600));
+      session('plain_whoop', 'whoop', _t(_bandDay) + 21600),
+    );
   }
 
   Future<List<String>> coach(
@@ -267,9 +282,16 @@ void main() {
       // pins, read from the source because the real engine needs a model.
       final src = File('lib/ai/briefing_engine.dart').readAsStringSync();
       final call = src.substring(
-          src.indexOf('await collectBriefingInputs(repo, period'));
-      expect(call.substring(0, 200), contains('excludeDays: await importedDays()'));
-      expect(src, contains('importedDays =\n      LocalDb.whoopImportedDayIds'));
+        src.indexOf('await collectBriefingInputs(repo, period'),
+      );
+      expect(
+        call.substring(0, 200),
+        contains('excludeDays: await importedDays()'),
+      );
+      expect(
+        src,
+        contains('importedDays =\n      LocalDb.whoopImportedDayIds'),
+      );
     });
   });
 
@@ -297,6 +319,13 @@ void main() {
             _bandDay,
           ]);
           expect(await col('SELECT id FROM sessions'), ['band_1']);
+          expect(await col('SELECT key FROM baselines ORDER BY key'), [
+            'rolling',
+          ]);
+          expect(
+            await col("SELECT key FROM metric_series WHERE key LIKE 'whoop%'"),
+            isEmpty,
+          );
         } finally {
           await out.close();
         }
@@ -315,40 +344,46 @@ void main() {
   });
 
   group('whoopImportedDayIds', () {
-    test(
-      'an unstamped day is found by its bundle, a band seed is not',
-      () async {
-        await seed();
-        // Written before metric_series_version carried a source.
-        await LocalDb.putDayResult(
-          dayId: '2023-07-01',
-          algoVersion: kAlgoVersion,
-          payloadJson: jsonEncode({'imported': true, 'source': 'whoop_export'}),
-          windowJson: '{}',
-          finalized: true,
-          rhr: 50,
-          series: {'rhr': 50},
-        );
-        // A band day that merely carries WHOOP baselines as its seed.
-        await LocalDb.putDayResult(
-          dayId: '2026-01-11',
-          algoVersion: kAlgoVersion,
-          payloadJson: jsonEncode({
-            'baseline_seed': {'source': 'whoop_export'},
-          }),
-          windowJson: '{}',
-          finalized: true,
-          source: 'band',
-          rhr: 51,
-          series: {'rhr': 51},
-        );
-        final ids = await LocalDb.whoopImportedDayIds();
-        expect(ids, contains('2023-07-01'));
-        expect(ids, contains(_whoopDay));
-        expect(ids, isNot(contains('2026-01-11')));
-        expect(ids, isNot(contains(_bandDay)));
-      },
-    );
+    for (final json in [true, false])
+      test(
+        'an unstamped day is found by its bundle, a band seed is not (JSON1 $json)',
+        () async {
+          await seed();
+          LocalDb.debugJson1 = json;
+          addTearDown(() => LocalDb.debugJson1 = null);
+          // Written before metric_series_version carried a source.
+          await LocalDb.putDayResult(
+            dayId: '2023-07-01',
+            algoVersion: kAlgoVersion,
+            payloadJson: jsonEncode({
+              'imported': true,
+              'source': 'whoop_export',
+            }),
+            windowJson: '{}',
+            finalized: true,
+            rhr: 50,
+            series: {'rhr': 50},
+          );
+          // A band day that merely carries WHOOP baselines as its seed.
+          await LocalDb.putDayResult(
+            dayId: '2026-01-11',
+            algoVersion: kAlgoVersion,
+            payloadJson: jsonEncode({
+              'baseline_seed': {'source': 'whoop_export'},
+            }),
+            windowJson: '{}',
+            finalized: true,
+            source: 'band',
+            rhr: 51,
+            series: {'rhr': 51},
+          );
+          final ids = await LocalDb.whoopImportedDayIds();
+          expect(ids, contains('2023-07-01'));
+          expect(ids, contains(_whoopDay));
+          expect(ids, isNot(contains('2026-01-11')));
+          expect(ids, isNot(contains(_bandDay)));
+        },
+      );
   });
 
   group('workouts tracked', () {

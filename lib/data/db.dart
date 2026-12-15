@@ -11084,6 +11084,11 @@ class LocalDb {
     // narrows it to the imported days first, so the JSON is parsed for those
     // alone.
     final flagged = await _dayResultImportedFlagReady(db);
+    // JSON1 is missing on some phones' SQLite; without it the same days are
+    // found by a text match, behind the imported test (which already keeps
+    // every band day out, so a baseline seed cannot match). The imported test
+    // is the flag once its backfill ran, else a text match on the bundle.
+    final json = await hasJson1(db);
     final rows = await db.rawQuery(
       'SELECT date AS d FROM metric_series_version '
       "WHERE date IS NOT NULL AND source = 'whoop_export' "
@@ -11091,9 +11096,8 @@ class LocalDb {
       'SELECT r.day_id AS d FROM day_result r '
       '$_servedDayJoin '
       'WHERE r.day_id IS NOT NULL '
-      '${flagged ? 'AND r.imported = 1 ' : ''}'
-      'AND json_valid(r.payload_json) '
-      "AND json_extract(r.payload_json, '\$.source') = 'whoop_export'",
+      'AND ${_importedTest(flagged)} '
+      '${json ? "AND json_valid(r.payload_json) AND json_extract(r.payload_json, '\$.source') = 'whoop_export'" : "AND r.payload_json LIKE '%\"source\":\"whoop_export\"%'"}',
     );
     return {for (final r in rows) r['d'] as String};
   }

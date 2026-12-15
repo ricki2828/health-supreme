@@ -211,13 +211,34 @@ String? _notWhoop(String table, Set<String> whoopDays) {
     for (final d in whoopDays)
       if (dayShape.hasMatch(d)) "'$d'",
   ].join(',');
-  String days(String col) => list.isEmpty ? '' : " WHERE $col NOT IN ($list)";
+  String days(String col, [String also = '']) => list.isEmpty
+      ? (also.isEmpty ? '' : ' WHERE $also')
+      : " WHERE $col NOT IN ($list)${also.isEmpty ? '' : ' AND $also'}";
+  String sessionChild(String col) => " WHERE substr($col, 1, "
+      "${kWhoopSessionIdPrefix.length}) <> '$kWhoopSessionIdPrefix'";
   return switch (table) {
-    'day_result' => days('day_id'),
-    'metric_series' || 'metric_series_version' => days('date'),
+    'day_result' || 'sleep_nap' || 'sleep_override' => days('day_id'),
+    'metric_series' =>
+      days('date', "substr(key, 1, 6) <> 'whoop_'"),
+    'metric_series_version' ||
+    'metric_method' ||
+    'derived_day' ||
+    'notifications' ||
+    'workout_suggestions' =>
+      days('date'),
+    'step_calibration_day' => days('day'),
+    // `crossday_input` holds ninety days of per-night inputs (onset, wake,
+    // sleep, strain) and `rolling_artifact` the raw per-day series the rolling
+    // baselines were folded from; both carry imported nights. The summary
+    // baselines (`rolling`, `crossday`) stay.
+    'baselines' =>
+      " WHERE key NOT IN ('crossday_input', 'rolling_artifact')",
     'sessions' => " WHERE source IS NOT '$kWhoopSessionSource'"
         " AND substr(id, 1, ${kWhoopSessionIdPrefix.length}) <> "
         "'$kWhoopSessionIdPrefix'",
+    'session_score_mask' => sessionChild('session_id'),
+    'session_sensor' => sessionChild('session_id'),
+    'workout_split' => sessionChild('session_id'),
     _ => null,
   };
 }

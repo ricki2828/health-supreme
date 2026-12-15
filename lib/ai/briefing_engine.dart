@@ -130,6 +130,19 @@ Future<Map<String, dynamic>> collectBriefingInputs(
   }
 
   if (period == BriefingPeriod.morning) {
+    // Today's numbers and last night's are read from the repository. If either
+    // day is another vendor's import, none of it goes to the model.
+    final st = _map(t['status']);
+    final days = {
+      todayLabel(now),
+      if (st?['today_day'] is String) st!['today_day'] as String,
+      if (st?['overnight_day'] is String) st!['overnight_day'] as String,
+    };
+    if (days.any(excludeDays.contains)) {
+      return {
+        kWithheldKey: const ['imported history (not sent)'],
+      };
+    }
     // The same headline Home shows: no number until today's night is final,
     // never a held-over or still-draining one presented as this morning's.
     take(
