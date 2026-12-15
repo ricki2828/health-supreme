@@ -106,6 +106,7 @@ Future<Map<String, dynamic>> collectBriefingInputs(
   BriefingPeriod period, {
   DateTime? now,
   DateTime? wallNow,
+  Set<String> excludeDays = const {},
 }) async {
   final t = await repo.getToday();
   final daily = _map(t['daily']) ?? const {};
@@ -207,7 +208,7 @@ Future<Map<String, dynamic>> collectBriefingInputs(
     // nightly_sweep.dart for the bar one has to clear, and note that an empty
     // map here is the normal, correct answer on most days.
     final series = await collectSweepSeries(repo, now ?? DateTime.now(),
-        wallNow: wallNow);
+        wallNow: wallNow, excludeDays: excludeDays);
     // No metric has a value for today yet (band not synced, derive not in):
     // "nothing stood out" would be a verdict on a day nobody measured, and it
     // would be cached for the rest of the day. Throw so nothing is stored.
@@ -271,6 +272,7 @@ Future<List<SweepSeries>> collectSweepSeries(
   LocalRepository repo,
   DateTime now, {
   DateTime? wallNow,
+  Set<String> excludeDays = const {},
 }) async {
   final today = todayLabel(now);
   final inProgress =

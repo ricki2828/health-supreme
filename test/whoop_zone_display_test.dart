@@ -230,6 +230,39 @@ void main() {
       });
     }
 
+    testWidgets('a WHOOP workout without a trace does not blame the band', (
+      t,
+    ) async {
+      await pump(t, result('whoop'));
+      expect(
+        find.text('No heart rate for this session', skipOffstage: false),
+        findsNothing,
+      );
+      expect(find.text('Check band connection', skipOffstage: false),
+          findsNothing);
+      expect(find.text('Heart rate from WHOOP', skipOffstage: false),
+          findsOneWidget);
+    });
+
+    testWidgets('control: the app\'s own session still says so', (t) async {
+      await pump(t, result(null));
+      expect(
+        find.text('No heart rate for this session', skipOffstage: false),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the calorie footnote names WHOOP as the source', (t) async {
+      await pump(t, result('whoop'));
+      expect(find.textContaining('WHOOP exported', skipOffstage: false),
+          findsOneWidget);
+      expect(find.textContaining('effort level', skipOffstage: false),
+          findsNothing);
+      await pump(t, result(null));
+      expect(find.textContaining('WHOOP exported', skipOffstage: false),
+          findsNothing);
+    });
+
     testWidgets('legible at 1.3 text scale', (t) async {
       await pump(t, result('whoop'), scale: 1.3);
       expect(find.text('WHOOP zones', skipOffstage: false), findsOneWidget);

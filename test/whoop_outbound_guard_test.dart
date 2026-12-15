@@ -427,4 +427,52 @@ class _DatedRepo extends LocalRepository {
   Future<Map<String, dynamic>> getDayHeart(String date) async => const {};
   @override
   Future<Map<String, dynamic>> getProfile() async => const {};
+  group('legacy window move', () {
+    // An export read in the wrong zone left a WHOOP row at the wrong instant;
+    // re-importing moves it. The old Health sample at that instant is removed
+    // only when nothing of the user's own sits there.
+    Future<void> legacyImport({required bool ownOverlap}) async {
+      await freshDb();
+      final legacyStart =
+          DateTime(2023, 6, 2, 18).millisecondsSinceEpoch ~/ 1000;
+      await LocalDb.putSession(
+        session('whoop_$legacyStart', 'whoop', DateTime(2023, 6, 2, 18))
+          ..['end_ts'] = legacyStart + 3600,
+      );
+      if (ownOverlap) {
+        await LocalDb.putSession(
+          session('own_1', 'band', DateTime(2023, 6, 2, 18, 10)),
+        );
+      }
+      calls.clear();
+      await WhoopImporter.importFiles([
+        file(
+          'physiological_cycles.csv',
+          synthCyclesCsv(synthNights('2023-06-01', 3)),
+        ).path,
+        file(
+          'workouts.csv',
+          synthWorkoutsCsv([
+            const SynthWorkout(
+              '2023-06-02 18:00:00',
+              '2023-06-02 19:00:00',
+              zone: 'UTC+05:00',
+            ),
+          ]),
+        ).path,
+      ]);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+
+    test('removes the stale sample when nothing of the user\'s is there',
+        () async {
+      await legacyImport(ownOverlap: false);
+      expect(outbound(), contains('delete'));
+    });
+
+    test('leaves the user\'s own workout alone', () async {
+      await legacyImport(ownOverlap: true);
+      expect(outbound(), isEmpty);
+    });
+  });
 }

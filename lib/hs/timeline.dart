@@ -23,7 +23,7 @@ const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 
 /// "Sun 22 Nov".
 String hsShortDay(DateTime d) => '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
 
-enum HsFrom { run, gym, slot, manual, strapAuto, strap, watch }
+enum HsFrom { run, gym, slot, manual, strapAuto, strap, watch, whoop }
 
 class HsSession {
   const HsSession({
