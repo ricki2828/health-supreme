@@ -84,26 +84,43 @@ HsTileWeek hsTileWeekOf(String key, List<double?> slots) {
   );
 }
 
-/// What a measure's "All the detail" screen judges its newest night by: the
-/// same usual as the tiles and the trend page. [building] is what the tile
-/// writes while there is no usual yet (may be empty).
-({UsualRange? band, Side? side, String building}) hsDetailUsualOf(
+/// What a measure's "All the detail" screen says of its newest reading, on the
+/// same usual as the tiles and the trend page. [when] dates the reading ("Last
+/// night", "2 days ago"). With fewer nights this week than the tile needs there
+/// is no verdict, and [note] says so in the tile's words. [building] is what the
+/// tile writes while there is no usual yet (may be empty).
+({UsualRange? band, Side? side, String? verdict, String? note, String building})
+hsDetailUsualOf(
   String key,
   List<double?> slots,
-  double latest,
-) {
+  double latest, {
+  required String when,
+}) {
   final step = trendStepFor(key);
-  final u = trendReadingAt(slots, slots.length - 1, step: step).usual;
-  if (u == null) {
-    return (band: null, side: null, building: hsTileWeekOf(key, slots).range);
+  final r = trendReadingAt(slots, slots.length - 1, step: step);
+  final u = r.usual;
+  final week = hsTileWeekOf(key, slots);
+  final band = u == null ? null : UsualRange(u.lo, u.hi);
+  final building = u == null ? week.range : '';
+  if (r.headline == null || u == null) {
+    return (
+      band: band,
+      side: null,
+      verdict: null,
+      note: r.headline == null ? week.line : null,
+      building: building,
+    );
   }
+  final (side, words) = switch (trendVerdictOf(latest, u, step: step).side) {
+    TrendSide.below => (Side.below, 'below usual'),
+    TrendSide.inside => (Side.inside, 'in usual'),
+    TrendSide.above => (Side.above, 'above usual'),
+  };
   return (
-    band: UsualRange(u.lo, u.hi),
-    side: switch (trendVerdictOf(latest, u, step: step).side) {
-      TrendSide.below => Side.below,
-      TrendSide.inside => Side.inside,
-      TrendSide.above => Side.above,
-    },
-    building: '',
+    band: band,
+    side: side,
+    verdict: '$when: $words',
+    note: null,
+    building: building,
   );
 }

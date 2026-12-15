@@ -1293,6 +1293,7 @@ class _MetricDetailState extends State<MetricDetail> {
             key,
             denseDays(all, math.max(hsSpanOf(all), 1)),
             latest,
+            when: axisDay(all.last.t, todayWord: 'Last night'),
           )
         : null;
     final band = hs != null
@@ -1346,12 +1347,19 @@ class _MetricDetailState extends State<MetricDetail> {
                 style: F.cap.copyWith(color: p.ink3)),
           ),
         ],
-        if (band != null) ...[
+        if (hs?.note case final note?) ...[
+          const SizedBox(height: S.x2),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(note, style: F.cap.copyWith(color: p.ink2)),
+          ),
+        ] else if (band != null && (hs == null || hs.side != null)) ...[
           const SizedBox(height: S.x2),
           Align(
             alignment: Alignment.centerLeft,
             child: ReadingVerdict(
               side: hs?.side ?? band.side(latest),
+              word: hs?.verdict,
               detail: vsUsualText(
                 l,
                 '${signed(diff, _fmt(spec, diff.abs()))}$u',
