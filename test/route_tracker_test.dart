@@ -55,6 +55,52 @@ void main() {
     await ctrl.close();
   });
 
+  group('4: a relaunch mid ghost race', () {
+    Future<double> relaunch(
+        {bool killedPaused = false, List<int> ends = const [2500]}) async {
+      final stored = [
+        for (var i = 0; i < 5; i++)
+          RoutePoint(
+              seq: i,
+              tsMs: i * 1000,
+              lat: 0,
+              lng: i * (20 / _mPerDegLngAtEq)),
+      ];
+      // The last stored fix is at 4000 ms.
+      var held = killedPaused;
+      var done = killedPaused ? const <int>[] : ends;
+      final ctrl = StreamController<GpsSample>();
+      final t = RouteTracker(
+        sink: (_) async {},
+        batchSize: 100,
+        pauseState: () => (held: held, ends: done),
+      );
+      t.resumeFrom(stored);
+      t.start(ctrl.stream);
+      if (held) done = const [9000]; // resumed after the relaunch
+      held = false;
+      ctrl.add(_fix(5));
+      ctrl.add(_fix(6));
+      await pumpEventQueue();
+      final m = t.distanceMeters.value;
+      await t.stop();
+      await ctrl.close();
+      return m;
+    }
+
+    test('with no new pause, counts from the last stored fix', () async {
+      expect(await relaunch(), closeTo(120, 0.5));
+    });
+    test('a pause ended after the last stored fix still marks the step',
+        () async {
+      expect(await relaunch(ends: const [9000]), closeTo(100, 0.5));
+    });
+    test('killed while paused, the step over the pause is not counted',
+        () async {
+      expect(await relaunch(killedPaused: true), closeTo(100, 0.5));
+    });
+  });
+
   test('flushes a batch once batchSize points buffer', () async {
     final batches = <List<RoutePoint>>[];
     final ctrl = StreamController<GpsSample>();

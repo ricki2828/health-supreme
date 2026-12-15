@@ -105,7 +105,7 @@ void main() {
     repo.hold = parked;
     await t.tap(find.text('Vitals'));
     await _settle(t);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget,
+    expect(find.byType(LoadingCards), findsOneWidget,
         reason: 'the sub-tab should still be loading — nothing to race yet');
 
     final before = t.state(find.byType(HealthScreen));

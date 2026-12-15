@@ -332,7 +332,7 @@ class _InvestigateState extends State<Investigate> {
         ...dayNavRow(_day ?? d.day, d.days, _goDay),
         if (_loading) ...[
         const SizedBox(height: S.x8),
-        const Center(child: CircularProgressIndicator()),
+        const LoadingCards(),
       ] else if (_failed) ...[
         const SizedBox(height: S.x2),
         StatusCard(

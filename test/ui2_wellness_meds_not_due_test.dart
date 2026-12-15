@@ -93,13 +93,13 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
       await t.pump(const Duration(milliseconds: 16));
-      if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
+      if (find.byType(LoadingCards).evaluate().isEmpty) break;
     }
     for (var i = 0; i < 6; i++) {
       await t.pump(const Duration(milliseconds: 32));
     }
 
-    expect(find.byType(CircularProgressIndicator), findsNothing,
+    expect(find.byType(LoadingCards), findsNothing,
         reason: 'the tab never loaded, so nothing after this is a test');
     // Not "Nothing scheduled" — something IS scheduled, just not today.
     expect(find.text('Nothing due today'), findsOneWidget);

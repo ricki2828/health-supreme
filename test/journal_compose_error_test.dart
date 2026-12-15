@@ -98,7 +98,7 @@ void main() {
     await _pump(t, repo);
 
     expect(t.takeException(), isNull);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(LoadingCards), findsNothing);
     expect(find.text('Try again'), findsOneWidget);
 
     repo.failLoad = false;

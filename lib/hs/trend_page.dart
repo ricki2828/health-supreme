@@ -19,6 +19,7 @@ import '../ui2/screens/metric_detail.dart'
     show MetricData, MetricDetail, specOf;
 import '../ui2/screens/readiness_detail.dart' show ReadinessDetail;
 import '../ui2/screens/sleep_detail.dart' show SleepDetail;
+import '../ui2/loading_cards.dart';
 import '../ui2/theme.dart';
 import 'caps_text.dart';
 import 'today_usual_view.dart' show HsUsualKey;
@@ -235,7 +236,7 @@ class _HsTrendPageState extends State<HsTrendPage>
           else if (d == null)
             const Padding(
               padding: EdgeInsets.only(top: S.x8),
-              child: Center(child: CircularProgressIndicator()),
+              child: LoadingCards(),
             )
           else if (d.series.isEmpty)
             ..._noData(c, p, m, _emptyText(m))

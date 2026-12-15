@@ -73,6 +73,11 @@ class RouteTracker {
   /// map. Optional; when null, vertices are drawn in the neutral colour.
   final int Function()? zoneNow;
 
+  /// The session's pauses, for one that must not count ground covered in them
+  /// (a ghost race). [held] = paused now; [ends] = when each finished pause
+  /// ended (epoch ms). Null counts everything.
+  final ({bool held, List<int> ends}) Function()? pauseState;
+
   /// No accepted fix for this long while running → [stalled] flips true. This
   /// is DISTINCT from [error] (an explicit stream error): geolocator can just
   /// stop delivering fixes silently (OS killed the location service, screen
@@ -91,6 +96,7 @@ class RouteTracker {
     this.maxSpeedMps = rmath.kMaxPlausibleSpeedMps,
     this.rejectStreakLimit = 3,
     this.zoneNow,
+    this.pauseState,
     this.stallAfter = const Duration(seconds: 15),
     this.pathEmitEvery = const Duration(seconds: 1),
   });
@@ -130,6 +136,8 @@ class RouteTracker {
   int _seq = 0;
   RoutePoint? _last;
   int _rejectStreak = 0;
+  // [pauseState]'s count at the last accepted fix.
+  int _pausesSeen = 0;
   // Consecutive accepted fixes whose platform speed read exactly 0.0.
   int _zeroSpeedRun = 0;
   int _movingMs = 0;
@@ -162,9 +170,13 @@ class RouteTracker {
   /// New points carry on after the highest stored seq, so they never replace
   /// a stored row, and distance / the live path pick up where they left off.
   void resumeFrom(List<RoutePoint> stored) {
+    // Pauses already behind the stored route: those over by its last fix. A
+    // later one still has to mark the next fix.
+    final pause = pauseState?.call();
     if (stored.isEmpty) return;
     final pts = [...stored]..sort((a, b) => a.seq.compareTo(b.seq));
     _seq = pts.last.seq + 1;
+    _pausesSeen = pause?.ends.where((e) => e <= pts.last.tsMs).length ?? 0;
     _last = pts.last;
     distanceMeters.value = rmath.totalDistanceMeters(pts);
     _movingMs = rmath.movingSeconds(pts) * 1000;
@@ -209,11 +221,24 @@ class RouteTracker {
     _lastFixAt = clock.now();
     if (stalled.value) stalled.value = false;
 
+    final pause = pauseState?.call();
+    if (pause != null && pause.held) {
+      current.value = LatLng(s.lat, s.lng); // the dot moves, nothing counts
+      return;
+    }
+
     // A dropped fix reporting a non-zero speed breaks the zero-speed run too.
     if (s.speed != 0) _zeroSpeedRun = 0;
     var gapBefore = false;
     final prev = _last;
-    if (prev != null) {
+    final resumed =
+        prev != null && pause != null && pause.ends.length != _pausesSeen;
+    if (resumed) {
+      // A fresh anchor: whatever was covered in the pause is not counted.
+      _rejectStreak = 0;
+      _zeroSpeedRun = 0;
+      gapBefore = true;
+    } else if (prev != null) {
       final jump = haversineMeters(prev.lat, prev.lng, s.lat, s.lng);
       final dtMs = s.tsMs - prev.tsMs;
       if (rmath.isImplausibleSegment(jump, dtMs,
@@ -277,7 +302,9 @@ class RouteTracker {
       alt: s.alt,
       accuracy: s.accuracy,
       speed: currentSpeedMps.value,
+      gapBefore: resumed,
     );
+    _pausesSeen = pause?.ends.length ?? 0;
     _last = p;
     _buffer.add(p);
 

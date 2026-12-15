@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../ui2/screens/home_screen.dart' show go, repoOf;
 import '../ui2/screens/metric_detail.dart' show MetricData;
 import '../ui2/revision.dart';
+import '../ui2/loading_cards.dart';
 import '../ui2/theme.dart';
 import 'trend_chart.dart';
 import 'trend_measure.dart';
@@ -158,7 +159,7 @@ class _HsTrendsListState extends State<HsTrendsList>
     if (!_settled) {
       return const Padding(
         padding: EdgeInsets.only(top: S.x8),
-        child: Center(child: CircularProgressIndicator()),
+        child: LoadingCards(),
       );
     }
     if (widget.rows) return _rowsCard(c, p);

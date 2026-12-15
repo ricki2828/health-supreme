@@ -161,7 +161,7 @@ class _DetectedActivitiesScreenState extends State<DetectedActivitiesScreen>
                       onFix: _load,
                     ),
                   if (items == null && _error == null)
-                    const Center(child: CircularProgressIndicator()),
+                    const LoadingCards(),
                   if (_error == null &&
                       items != null &&
                       items.isEmpty &&

@@ -645,7 +645,7 @@ void main() {
         reason: 'the night just left is not drawn under the new date',
       );
       expect(_key('hs-sleep-hero'), findsNothing);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(LoadingCards), findsOneWidget);
       held.complete(data(_yesterday, n: night(tst: 300), last: 300));
       await _settle(t);
       expect(_drawn('NIGHT OF'), isTrue);
