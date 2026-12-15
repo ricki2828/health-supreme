@@ -17,6 +17,7 @@ import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage, hsMetricScr
 import 'package:openstrap_edge/ui2/screens/metric_detail.dart'
     show MetricData, MetricDetail;
 import 'package:openstrap_edge/hs/today_progress.dart';
+import 'package:openstrap_edge/hs/today_week.dart' show hsTileWeekOf;
 import 'package:openstrap_edge/ui2/screens/home_screen.dart';
 import 'package:openstrap_edge/ui2/activity/catalogue.dart';
 import 'package:openstrap_edge/ui2/activity/live.dart';
@@ -256,14 +257,9 @@ void main() {
     }
   });
 
-  // Every night the same, so the middle half says it is usual. What judged
-  // before (the stored baseline, or recovery's score zones) says otherwise.
-  Future<void> detail(
-    WidgetTester t,
-    String key,
-    double v, {
-    int nights = 40,
-  }) async {
+  // [nights] is one value per calendar night, oldest first, ending today; null
+  // is a night not recorded. The stored baseline sits well above them all.
+  Future<void> detail(WidgetTester t, String key, List<double?> nights) async {
     t.view.physicalSize = const Size(412, 3000);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -271,13 +267,21 @@ void main() {
     final day = DateTime(now.year, now.month, now.day, 12);
     final data = MetricData(
       series: [
-        for (var k = nights - 1; k >= 0; k--)
-          (t: day.subtract(Duration(days: k)).millisecondsSinceEpoch ~/ 1000, v: v),
+        for (var i = 0; i < nights.length; i++)
+          if (nights[i] != null)
+            (
+              t:
+                  day
+                      .subtract(Duration(days: nights.length - 1 - i))
+                      .millisecondsSinceEpoch ~/
+                  1000,
+              v: nights[i]!,
+            ),
       ],
-      daysAvailable: nights,
+      daysAvailable: nights.length,
       baselines: {
         key == 'resp_rate' ? 'resp' : key: {
-          'baseline': v + 20,
+          'baseline': nights.first! + 20,
           'spread': 4.0,
           'n_valid': 30,
         },
@@ -290,6 +294,8 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  List<double?> flat(int n, double? v) => List<double?>.filled(n, v);
+
   for (final (key, v) in [
     ('hrv', 60.0),
     ('resting_hr', 55.0),
@@ -298,15 +304,52 @@ void main() {
     ('readiness', 20.0),
   ]) {
     testWidgets('All the detail judges $key by the tiles\' usual', (t) async {
-      await detail(t, key, v);
-      expect(find.textContaining('Normal for you'), findsOneWidget);
-      expect(find.textContaining('Below usual'), findsNothing);
+      await detail(t, key, flat(40, v));
+      expect(find.text('Last night: in usual'), findsOneWidget);
+      expect(find.textContaining('below usual'), findsNothing);
     });
   }
 
-  testWidgets('All the detail gives no verdict under 21 nights', (t) async {
-    await detail(t, 'hrv', 60, nights: 18);
+  for (final (v, words) in [(45.0, 'below usual'), (75.0, 'above usual')]) {
+    testWidgets('All the detail says last night was $words', (t) async {
+      await detail(t, 'hrv', [...flat(39, 60), v]);
+      expect(find.text('Last night: $words'), findsOneWidget);
+    });
+  }
+
+  testWidgets('one odd night is named as the night, not the week', (t) async {
+    final nights = <double?>[
+      for (var i = 0; i < 39; i++) i.isEven ? 55.0 : 65.0,
+      45.0,
+    ];
+    expect(hsTileWeekOf('hrv', nights).line, 'Week: in usual');
+    await detail(t, 'hrv', nights);
+    expect(find.text('Last night: below usual'), findsOneWidget);
+  });
+
+  testWidgets('an older reading is dated, not called last night', (t) async {
+    await detail(t, 'hrv', [...flat(38, 60), null, null]);
+    await t.tap(find.text('30 days'));
+    await t.pumpAndSettle();
+    expect(find.text('2 days ago: in usual'), findsOneWidget);
+    expect(find.textContaining('Last night:'), findsNothing);
+  });
+
+  testWidgets('after a gap it says what the tile says, with no verdict', (
+    t,
+  ) async {
+    final nights = [...flat(35, 60), ...flat(5, null)];
+    expect(hsTileWeekOf('hrv', nights).line, 'Week: not enough nights');
+    await detail(t, 'hrv', nights);
+    await t.tap(find.text('30 days'));
+    await t.pumpAndSettle();
+    expect(find.text('Week: not enough nights'), findsOneWidget);
+    expect(find.textContaining('in usual'), findsNothing);
     expect(find.textContaining('Normal for you'), findsNothing);
+  });
+
+  testWidgets('All the detail gives no verdict under 21 nights', (t) async {
+    await detail(t, 'hrv', flat(18, 60));
     expect(find.textContaining('usual'), findsNothing);
   });
 

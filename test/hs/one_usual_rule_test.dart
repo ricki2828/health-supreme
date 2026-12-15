@@ -22,25 +22,29 @@ void expectSameAsTiles(HsProgressSeries s) {
 
 void main() {
   test('in the tiles usual, outside the stored baseline: one answer', () {
-    expectSameAsTiles(
-      HsProgressSeries(
-        hrv: flat(40, 60),
-        rhr: flat(40, 55),
-        hrvBand: const UsualRange(70, 90),
-        rhrBand: const UsualRange(40, 50),
-      ),
+    final s = HsProgressSeries(
+      hrv: flat(40, 60),
+      rhr: flat(40, 55),
+      hrvBand: const UsualRange(70, 90),
+      rhrBand: const UsualRange(40, 50),
     );
+    expectSameAsTiles(s);
+    final line = hsProgressViewOf(s, today).healthSub;
+    expect(line, contains('HRV in usual'));
+    expect(line, contains('resting HR in usual'));
   });
 
   test('moved on the tile, inside the stored baseline: one answer', () {
-    expectSameAsTiles(
-      HsProgressSeries(
-        hrv: [...flat(33, 60), ...flat(7, 45)],
-        rhr: [...flat(33, 55), ...flat(7, 66)],
-        hrvBand: const UsualRange(40, 90),
-        rhrBand: const UsualRange(40, 80),
-      ),
+    final s = HsProgressSeries(
+      hrv: [...flat(33, 60), ...flat(7, 45)],
+      rhr: [...flat(33, 55), ...flat(7, 66)],
+      hrvBand: const UsualRange(40, 90),
+      rhrBand: const UsualRange(40, 80),
     );
+    expectSameAsTiles(s);
+    final line = hsProgressViewOf(s, today).healthSub;
+    expect(line, contains('HRV below usual'));
+    expect(line, contains('resting HR above usual'));
   });
 
   test('under 21 nights: still building, as the tiles say', () {
