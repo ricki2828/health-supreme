@@ -43,7 +43,7 @@ Future<bool> _settle(WidgetTester t) async {
     await t.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)));
     await t.pump(const Duration(milliseconds: 16));
-    if (find.byType(CircularProgressIndicator).evaluate().isEmpty) return true;
+    if (find.byType(LoadingCards).evaluate().isEmpty) return true;
   }
   return false;
 }

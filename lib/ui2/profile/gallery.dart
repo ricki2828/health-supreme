@@ -297,6 +297,7 @@ Map<String, Widget> componentCases() => {
         SizedBox(height: S.x3),
         BigButton('Not now', color: C.domMove, soft: true),
       ]),
+      'loading_cards': LoadingCards(),
       'sub_tabs': SubTabs(
           const ['Today', 'Sleep', 'Recovery', 'Strain'], 1, (_) {},
           color: C.domHealth),

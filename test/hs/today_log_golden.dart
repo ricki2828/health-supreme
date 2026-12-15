@@ -199,7 +199,7 @@ void main() {
         }
         // The subject is on the page before the picture is taken.
         expect(find.byType(HsMoodCard), findsOneWidget);
-        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.byType(LoadingCards), findsNothing);
         if (s.key == 'failed') {
           expect(find.text('This could not be read'), findsOneWidget);
           expect(find.byType(HsTickRow), findsOneWidget);

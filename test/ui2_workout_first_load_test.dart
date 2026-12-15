@@ -65,7 +65,7 @@ void main() {
     await t.pumpWidget(_app(app));
     await t.pump();
 
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(LoadingCards), findsOneWidget);
     // No start tiles to tap with a weight that has not been read yet.
     expect(find.byType(StartCard), findsNothing);
 
@@ -76,7 +76,7 @@ void main() {
     await t.tap(find.text('History'));
     await t.pump();
     expect(find.text('No sessions recorded yet'), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(LoadingCards), findsOneWidget);
   });
 
   testWidgets('a failed history read is a retry card, not an empty history',
