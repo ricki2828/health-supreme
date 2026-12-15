@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../hs_zone_colors.dart';
+import '../ui2/loading_cards.dart';
 import '../ui2/theme.dart';
 import 'caps_text.dart';
 import 'match.dart';
@@ -69,7 +70,7 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
         future: _detail,
         builder: (c, snap) {
           if (snap.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const LoadingCards();
           }
           final d = snap.data;
           if (d == null) {

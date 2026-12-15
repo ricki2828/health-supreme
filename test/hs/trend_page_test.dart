@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/ui2/loading_cards.dart';
 import 'package:openstrap_edge/hs/today_usual_view.dart' show HsUsualKey;
 import 'package:openstrap_edge/hs/trend_chart.dart' show HsTrendChart;
 import 'package:openstrap_edge/hs/trend_page.dart';
@@ -540,7 +541,7 @@ void main() {
       await t.pump();
       // It was dropped: Sleep is read again, not shown from the stale read.
       expect(sleepReads, hasLength(2));
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(LoadingCards), findsOneWidget);
       sleepReads.last.complete(fixtureData('sleep', 90));
       await t.pump();
       await t.pump(const Duration(milliseconds: 50));

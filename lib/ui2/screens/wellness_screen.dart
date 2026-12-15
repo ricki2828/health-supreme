@@ -317,7 +317,7 @@ class _WellnessScreenState extends State<WellnessScreen>
   Widget build(BuildContext c) {
     final l = AppLocalizations.of(c);
     if (widget.sleepPlanOnly) {
-      if (_loading) return const Center(child: CircularProgressIndicator());
+      if (_loading) return const LoadingCards();
       return _failed ? _loadFailed(l) : _recovery(c);
     }
     if (_hs) return _buildHs(c);
@@ -360,7 +360,7 @@ class _WellnessScreenState extends State<WellnessScreen>
               color: C.domMind),
           const SizedBox(height: S.x5),
           if (_loading)
-            const Center(child: CircularProgressIndicator())
+            const LoadingCards()
           else if (_failed)
             _loadFailed(l)
           else ...[
@@ -2542,7 +2542,7 @@ class _JournalFindingsState extends State<JournalFindings> {
     if (_loading) {
       return detailScaffold(c, title, const [
         SizedBox(height: S.x8),
-        Center(child: CircularProgressIndicator()),
+        const LoadingCards(),
       ]);
     }
     final p = P.of(c);

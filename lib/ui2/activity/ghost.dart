@@ -25,6 +25,7 @@ import '../../l10n/date_text.dart';
 import '../grammar.dart';
 import '../screens/home_screen.dart' show unitsOf;
 import '../skeleton/guide_plot.dart';
+import '../loading_cards.dart';
 import '../theme.dart';
 import 'live.dart' show say;
 
@@ -673,7 +674,7 @@ class _GhostPickerState extends State<_GhostPicker> {
                       if (snap.connectionState != ConnectionState.done) {
                         return const Padding(
                           padding: EdgeInsets.all(S.x8),
-                          child: Center(child: CircularProgressIndicator()),
+                          child: const LoadingCards(),
                         );
                       }
                       final list = snap.data ?? const <GhostCandidate>[];

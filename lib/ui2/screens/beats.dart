@@ -271,7 +271,7 @@ class _BeatsState extends State<Beats> {
         if (_loading)
           const Padding(
             padding: EdgeInsets.only(top: S.x8),
-            child: Center(child: CircularProgressIndicator()),
+            child: const LoadingCards(),
           )
         else if (_failed) ...[
           const SizedBox(height: S.x2),

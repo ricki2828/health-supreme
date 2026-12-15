@@ -8,6 +8,7 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../hs_flags.dart';
 import '../state/app_state.dart';
+import '../ui2/loading_cards.dart';
 import '../ui2/theme.dart';
 import 'caps_text.dart';
 import 'session_detail.dart';
@@ -111,7 +112,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
       body: ListenableBuilder(
         listenable: _m,
         builder: (c, _) {
-          if (_m.loading) return const Center(child: CircularProgressIndicator());
+          if (_m.loading) return const LoadingCards();
           final week = _m.week;
           return ListView(
             padding: const EdgeInsets.all(S.x4),
