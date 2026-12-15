@@ -2654,7 +2654,9 @@ class _SubTabsState extends State<SubTabs> {
                                 '${items[i]}, unavailable')
                           : null,
                       child: AnimatedContainer(
-                        duration: motion(c, Motion.base),
+                        // The active tab hands its wash to the pill at once: fading
+                        // it out over 180 ms would stack two translucent washes.
+                        duration: on ? Duration.zero : motion(c, Motion.base),
                         constraints: const BoxConstraints(minWidth: S.tap),
                         padding: const EdgeInsets.symmetric(horizontal: S.x3),
                         alignment: Alignment.center,

@@ -72,6 +72,9 @@ void main() {
     expect(r.height, greaterThanOrEqualTo(label.height));
     expect(r.contains(label.topLeft), isTrue);
     expect(r.contains(label.bottomRight), isTrue);
+    // Snug: label plus the tab's horizontal padding, not an oversized blob.
+    expect(r.width, closeTo(label.width + 2 * S.x3, 1.5));
+    expect(r.height, lessThan(label.height + 2 * S.x3));
     // Does not cover its neighbours' labels.
     expect(r.overlaps(t.getRect(find.text('7 days'))), isFalse);
     expect(r.overlaps(t.getRect(find.text('90 days'))), isFalse);
@@ -112,6 +115,7 @@ void main() {
     }
     // Has not finished halfway through; has finished by 260 ms.
     expect(probe[3], lessThan(target - 1)); // 4 x 15 ms = 60 ms in
+    expect(probe[17], closeTo(target, 0.5)); // 18 x 15 ms = 270 ms: done
   });
 
   testWidgets('five tabs, last one active: pill sits under it', (t) async {
@@ -150,6 +154,17 @@ void main() {
     await t.pump();
     expect(_pill, findsOneWidget);
     expect(_rect(t).contains(t.getRect(find.text('30 days')).center), isTrue);
+  });
+
+  testWidgets('moving selection onto a disabled index drops the pill',
+      (t) async {
+    await _settleFirst(t, _harness(0));
+    expect(_pill, findsOneWidget);
+    await t.pumpWidget(_harness(2, disabled: const {2}));
+    await t.pump();
+    await t.pump();
+    await t.pumpAndSettle();
+    expect(_pill, findsNothing);
   });
 
   testWidgets('a disabled tab starting selected shows no pill', (t) async {
