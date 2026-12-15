@@ -376,7 +376,7 @@ class _CycleTabState extends State<CycleTab> with RevisionReload {
         },
       );
     }
-    if (d == null) return const LoadingCards();
+    if (d == null) return const Padding(padding: EdgeInsets.all(S.x4), child: LoadingCards());
 
     if (!d.enabled) {
       return StatusCard(

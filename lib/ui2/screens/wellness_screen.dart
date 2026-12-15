@@ -317,7 +317,7 @@ class _WellnessScreenState extends State<WellnessScreen>
   Widget build(BuildContext c) {
     final l = AppLocalizations.of(c);
     if (widget.sleepPlanOnly) {
-      if (_loading) return const LoadingCards();
+      if (_loading) return const Padding(padding: EdgeInsets.all(S.x4), child: LoadingCards());
       return _failed ? _loadFailed(l) : _recovery(c);
     }
     if (_hs) return _buildHs(c);

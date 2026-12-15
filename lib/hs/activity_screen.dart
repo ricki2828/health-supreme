@@ -112,7 +112,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
       body: ListenableBuilder(
         listenable: _m,
         builder: (c, _) {
-          if (_m.loading) return const LoadingCards();
+          if (_m.loading) return const Padding(padding: EdgeInsets.all(S.x4), child: LoadingCards());
           final week = _m.week;
           return ListView(
             padding: const EdgeInsets.all(S.x4),

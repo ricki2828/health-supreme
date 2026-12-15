@@ -16,9 +16,11 @@ class LoadingCards extends StatelessWidget {
   Widget build(BuildContext c) {
     final p = P.of(c);
     final d = motion(c, Motion.base);
-    return Semantics(
-      label: 'Loading',
-      liveRegion: false,
+    // Scrollable (never by hand) so a short or keyboard-squeezed parent clips
+    // the shapes instead of overflowing; in an unbounded parent it is its
+    // content's height. No spoken label: the shapes are decoration.
+    return SingleChildScrollView(
+      physics: const NeverScrollableScrollPhysics(),
       child: ExcludeSemantics(
         child: TweenAnimationBuilder<double>(
           tween: Tween(begin: d == Duration.zero ? 1 : 0, end: 1),

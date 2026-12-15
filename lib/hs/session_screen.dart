@@ -70,7 +70,7 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
         future: _detail,
         builder: (c, snap) {
           if (snap.connectionState != ConnectionState.done) {
-            return const LoadingCards();
+            return const Padding(padding: EdgeInsets.all(S.x4), child: LoadingCards());
           }
           final d = snap.data;
           if (d == null) {
