@@ -3141,6 +3141,8 @@
   "activitySetupNoMetEstimate": "Pas d’estimation à l’avance : cette activité n’a pas de niveau d’effort publié. Les calories viennent de la fréquence cardiaque une fois votre profil et votre plage de fréquence cardiaque connus.",
   "activitySummaryCalorieNoMet": "Estimé à partir de votre fréquence cardiaque et de votre poids. Cette activité n’a pas de niveau d’effort publié, aucun n’est donc utilisé.",
   "activityZonesAnchorManual": "Définis par vous, pas calculés — ces cinq seuils remplacent ceux que votre âge ou un maximum mesuré auraient donnés.",
+  "activityZonesWhoopTitle": "Zones WHOOP",
+  "activityZonesAnchorWhoop": "Ces minutes viennent de WHOOP : il les a classées selon ses propres zones de fréquence cardiaque, pas celles de cette appli.",
   "activityZonesSetYourOwnLink": "Définir vos propres zones",
   "activityZonesEditYourOwnLink": "Modifier vos propres zones",
   "activityZonesEditYourOwnTitle": "Définir vos propres zones",

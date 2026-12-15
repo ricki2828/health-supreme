@@ -3285,6 +3285,8 @@
   "activitySetupRestLabel": "Descanso",
   "activitySetupRoundsLabel": "Rondas",
   "activityZonesAnchorManual": "Definidas por ti, no calculadas: estos cinco umbrales sustituyen a los que te habrían dado tu edad o un máximo medido.",
+  "activityZonesWhoopTitle": "Zonas de WHOOP",
+  "activityZonesAnchorWhoop": "Estos minutos son de WHOOP: los agrupó según sus propias zonas de frecuencia cardíaca, no las de esta app.",
   "activityZonesSetYourOwnLink": "Definir tus propias zonas",
   "activityZonesEditYourOwnLink": "Editar tus propias zonas",
   "activityZonesEditYourOwnTitle": "Definir tus propias zonas",

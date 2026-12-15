@@ -2395,8 +2395,11 @@ class _ActivitySummaryState extends State<ActivitySummary> {
   Widget _zoneFrame(P p) => ZoneRows(
         r.zoneMinutes,
         lowerBpm: r.zoneLowerBpm,
-        title: AppLocalizations.of(context)?.activitySummaryTimeInZonesTitle ??
-            'Time in zones',
+        title: r.zoneSource == 'whoop'
+            ? AppLocalizations.of(context)?.activityZonesWhoopTitle ??
+                'WHOOP zones'
+            : AppLocalizations.of(context)?.activitySummaryTimeInZonesTitle ??
+                'Time in zones',
         footnote: zonesWhy(r.zoneSource, r.zoneMaxHr, AppLocalizations.of(context)),
       );
 

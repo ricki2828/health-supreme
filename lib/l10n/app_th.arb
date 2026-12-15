@@ -10069,6 +10069,8 @@
     "description": "Generic fallback explanation of what zone edges are"
   },
   "activityZonesAnchorManual": "คุณกำหนดเอง ไม่ได้คำนวณ เกณฑ์ทั้งห้านี้แทนค่าที่จะได้จากอายุหรือค่าสูงสุดที่วัด",
+  "activityZonesWhoopTitle": "โซน WHOOP",
+  "activityZonesAnchorWhoop": "นาทีเหล่านี้มาจาก WHOOP เอง: WHOOP แบ่งตามโซนอัตราการเต้นของหัวใจของตัวเอง ไม่ใช่โซนของแอปนี้",
   "@activityZonesAnchorManual": {
     "description": "Explanation shown when the user's own manual zone boundaries are in effect"
   },

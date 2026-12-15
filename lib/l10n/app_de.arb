@@ -2144,6 +2144,8 @@
   "activityZonesAnchorTanaka": "Berechnet aus {maxHr} bpm, geschätzt aus deinem Alter statt bei dir gemessen – das kann um bis zu 20 bpm danebenliegen. Sobald das Band ein ausreichend hartes Training misst, werden die Zonen auf den gemessenen Wert umgestellt.",
   "activityZonesAnchorDefault": "Die Zonengrenzen sind Prozentwerte des Maximalpulses.",
   "activityZonesAnchorManual": "Von dir festgelegt, nicht berechnet – diese fünf Schwellen ersetzen, was sich aus deinem Alter oder einem gemessenen Maximalpuls ergeben hätte.",
+  "activityZonesWhoopTitle": "WHOOP-Zonen",
+  "activityZonesAnchorWhoop": "Diese Minuten stammen von WHOOP: Es hat sie nach seinen eigenen Herzfrequenzzonen eingeteilt, nicht nach denen dieser App.",
   "activityZonesSetYourOwnLink": "Eigene Zonen festlegen",
   "activityZonesEditYourOwnLink": "Eigene Zonen bearbeiten",
   "activityZonesEditYourOwnTitle": "Eigene Zonen festlegen",

@@ -3271,6 +3271,8 @@
   "activitySetupNoMetEstimate": "पहले से कोई अनुमान नहीं: इस गतिविधि का कोई प्रकाशित प्रयास स्तर नहीं है। आपकी प्रोफ़ाइल और हृदय गति सीमा पता चलने के बाद कैलोरी हृदय गति से निकाली जाती है।",
   "activitySummaryCalorieNoMet": "आपकी हृदय गति और वज़न से अनुमानित। इस गतिविधि का कोई प्रकाशित प्रयास स्तर नहीं है, इसलिए कोई इस्तेमाल नहीं किया गया।",
   "activityZonesAnchorManual": "आपके द्वारा तय किया गया, गणना से नहीं — ये पाँच सीमाएँ उन मानों की जगह लेती हैं जो आपकी उम्र या मापी गई अधिकतम सीमा से मिलते।",
+  "activityZonesWhoopTitle": "WHOOP ज़ोन",
+  "activityZonesAnchorWhoop": "ये मिनट WHOOP के अपने हैं: इन्हें WHOOP ने अपने हृदय गति ज़ोन के हिसाब से बाँटा है, इस ऐप के ज़ोन के हिसाब से नहीं।",
   "activityZonesSetYourOwnLink": "अपने ज़ोन तय करें",
   "activityZonesEditYourOwnLink": "अपने ज़ोन बदलें",
   "activityZonesEditYourOwnTitle": "अपने ज़ोन तय करें",

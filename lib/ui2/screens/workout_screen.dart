@@ -25,6 +25,7 @@ import 'package:provider/provider.dart';
 import '../../data/activity_store.dart';
 import '../../data/db.dart';
 import '../../data/local_repository.dart' show LocalRepository;
+import '../../data/whoop_source.dart';
 import '../../hs/activity_changed.dart';
 import '../../hs/activity_one.dart';
 import '../../hs/detection_gate.dart';
@@ -2532,6 +2533,9 @@ Future<ActivityResult> _detailOf(AppState app, _PastWorkout w) async {
     final usedBundleSplit = decoded.length == 5;
     // …and whether that split was binned by the pass that produced the bands.
     final rebinned = usedBundleSplit && b['zone_min_rebinned'] != false;
+    // WHOOP's minutes were binned by WHOOP's own zones: no band, ceiling or
+    // edges of this app's are named for them, and the card says whose they are.
+    final whoop = isWhoopImportedSession({'id': w.id, 'source': b['source']});
     out = out.copyWith(
       hr: _denseMinutes(b['hr'], w.duration),
       // The session's own mean, computed over its heart-rate stream.
@@ -2563,11 +2567,15 @@ Future<ActivityResult> _detailOf(AppState app, _PastWorkout w) async {
       // best-effort for the WHOLE enrichment — one bad band field must not
       // also blank the hr/avgHr/zoneMinutes reads beside it. `is`-checks
       // degrade to null instead of throwing.
-      zoneSource:
-          rebinned && band?['source'] is String ? band!['source'] as String : null,
-      zoneMaxHr: rebinned && band?['hi'] is num ? band!['hi'] as num : null,
+      zoneSource: whoop
+          ? kWhoopSessionSource
+          : rebinned && band?['source'] is String
+              ? band!['source'] as String
+              : null,
+      zoneMaxHr:
+          !whoop && rebinned && band?['hi'] is num ? band!['hi'] as num : null,
       // The edges the bands were cut at, under the same rebinned rule.
-      zoneLowerBpm: rebinned ? _lowerEdges(b['zone_bands']) : null,
+      zoneLowerBpm: !whoop && rebinned ? _lowerEdges(b['zone_bands']) : null,
       // …and the MINUTES from the same read, not from the list row. Opening a
       // session rescores it (`_rescoreSessionFromSubstrate`), so the row loaded
       // with the month list can be a split binned before that correction — and
@@ -2756,6 +2764,9 @@ class _PastWorkout {
   final int? steps;
   final List<double> zoneMinutes;
 
+  /// `whoop` for an imported WHOOP workout: its minutes are WHOOP's own zones.
+  final String? zoneSource;
+
   /// The user's "keep this one off the shared surfaces" flag, read back from
   /// `sessions.private`.
   final bool private;
@@ -2796,6 +2807,7 @@ class _PastWorkout {
       this.vo2max,
       this.steps,
       this.zoneMinutes = const [],
+      this.zoneSource,
       this.private = false,
       this.importedFrom,
       this.importedTitle,
@@ -2838,6 +2850,7 @@ class _PastWorkout {
         vo2max: vo2max,
         steps: steps,
         zoneMinutes: zoneMinutes,
+        zoneSource: zoneSource,
       );
 }
 
@@ -3040,6 +3053,10 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
             vo2max: (r['vo2max_estimate'] as num?)?.toDouble(),
             steps: (r['steps'] as num?)?.toInt(),
             zoneMinutes: _decodeZoneMinutes(r['zone_min']),
+            zoneSource: isWhoopImportedSession(
+                    {'id': r['id'], 'source': r['source']})
+                ? kWhoopSessionSource
+                : null,
             private: r['private'] == true,
             live: r['status'] == 'live',
           ));

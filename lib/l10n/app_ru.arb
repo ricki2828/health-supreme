@@ -4833,6 +4833,8 @@
   },
   "activityZonesAnchorDefault": "Границы зон — доли максимального пульса.",
   "activityZonesAnchorManual": "Заданы вами, а не рассчитаны. Эти пять порогов заменяют значения по возрасту или измеренному максимуму.",
+  "activityZonesWhoopTitle": "Зоны WHOOP",
+  "activityZonesAnchorWhoop": "Эти минуты посчитаны самим WHOOP по его собственным пульсовым зонам, а не по зонам этого приложения.",
   "activityZonesSetYourOwnLink": "Задать свои зоны",
   "activityZonesEditYourOwnLink": "Изменить свои зоны",
   "activityZonesEditYourOwnTitle": "Задать свои зоны",

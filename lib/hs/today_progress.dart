@@ -9,12 +9,12 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:supreme_visuals/supreme_visuals.dart';
 
-import '../data/day_label.dart' show calendarDaysBetween;
+import '../data/day_label.dart' show calendarDaysBetween, dayLabelOf;
 import '../data/local_repository.dart';
 import '../theme/hs_visual_look.dart';
 import '../theme/supreme_theme.dart';
 import '../ui2/sleep_ring_model.dart' show SleepStageMin;
-import '../ui2/screens/home_screen.dart' show denseDays, repoOf, valuesOf;
+import '../ui2/screens/home_screen.dart' show ChartPoint, denseDays, repoOf, valuesOf;
 import 'trend_measure.dart' show hsSpanOf;
 import '../ui2/revision.dart';
 import '../ui2/screens/metric_detail.dart' show MetricData;
@@ -265,21 +265,33 @@ const int kHsScoreDays = 40;
 /// [days] is 40 for the score sent to the server; null reads every stored day
 /// (at least 40), the way the trend page does, so a past day or a long gap says
 /// what the trend page says.
+///
+/// [excludeDays] are day labels left out of every series and of the usual
+/// bands: the score that goes to the server passes the days that are a WHOOP
+/// export's, which never leave the app (D3).
 Future<HsProgressSeries> hsProgressSeriesOf(
   LocalRepository repo, {
   int? days = kHsScoreDays,
   Set<String> excludeDays = const {},
 }) async {
   final failed = <String>{};
-  Future<(List<double?>, MetricData?)> one(String key) async {
+  Future<(List<double?>, MetricData?, List<ChartPoint>)> one(String key) async {
     try {
       final d = await MetricData.load(repo, key);
-      final span = hsSpanOf(d.series);
+      final pts = excludeDays.isEmpty
+          ? d.series
+          : [
+              for (final p in d.series)
+                if (!excludeDays.contains(dayLabelOf(
+                    DateTime.fromMillisecondsSinceEpoch(p.t * 1000))))
+                  p,
+            ];
+      final span = hsSpanOf(pts);
       final n = days ?? (span > kHsScoreDays ? span : kHsScoreDays);
-      return (denseDays(d.series, n), d);
+      return (denseDays(pts, n), d, pts);
     } catch (_) {
       failed.add(key);
-      return (const <double?>[], null);
+      return (const <double?>[], null, const <ChartPoint>[]);
     }
   }
 
@@ -298,12 +310,12 @@ Future<HsProgressSeries> hsProgressSeriesOf(
         ? null
         : usualRangeFor(
             'resting_hr',
-            valuesOf(rhr.$2!.series),
+            valuesOf(rhr.$3),
             rhr.$2!.baselines,
           ),
     hrvBand: hrv.$2 == null
         ? null
-        : usualRangeFor('hrv', valuesOf(hrv.$2!.series), hrv.$2!.baselines),
+        : usualRangeFor('hrv', valuesOf(hrv.$3), hrv.$2!.baselines),
   );
 }
 

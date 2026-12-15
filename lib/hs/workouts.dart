@@ -11,6 +11,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import '../data/whoop_source.dart';
 import 'activities.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
@@ -21,6 +22,8 @@ import 'upload_queue.dart';
 /// and ones whose end time Edge had to invent.
 String? hsUploadSource(Map<String, dynamic> row) {
   if (row['private'] == 1 || row['end_ts_fabricated'] == 1) return null;
+  // WHOOP history imported from an export is never sent to the server (D3).
+  if (isWhoopImportedSession(row)) return null;
   final id = '${row['id']}';
   if (id.startsWith('suggestion:')) return 'strap_auto';
   if (id.startsWith('manual:') || row['source'] != 'manual') return null;
