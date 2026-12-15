@@ -284,15 +284,20 @@ Future<HsProgressSeries> hsProgressSeriesOf(
   Future<(List<double?>, MetricData?, List<ChartPoint>)> one(String key) async {
     try {
       final d = await MetricData.load(repo, key);
-      final pts = excludeDays.isEmpty
-          ? d.series
+      // Another vendor's imported nights are not the band's own: not slots here
+      // (WHOOP import PR 2), and the days a caller excludes are not read either
+      // (PR 3). The span still counts the imported stretch, so its slots stay
+      // empty rather than the history shrinking.
+      List<ChartPoint> keep(List<ChartPoint> xs) => excludeDays.isEmpty
+          ? xs
           : [
-              for (final p in d.series)
+              for (final p in xs)
                 if (!excludeDays.contains(dayLabelOf(
                     DateTime.fromMillisecondsSinceEpoch(p.t * 1000))))
                   p,
             ];
-      final span = hsSpanOf(pts);
+      final pts = keep(d.ownSeries);
+      final span = hsSpanOf(keep(d.series));
       final n = days ?? (span > kHsScoreDays ? span : kHsScoreDays);
       return (denseDays(pts, n), d, pts);
     } catch (_) {

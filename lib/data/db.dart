@@ -12607,7 +12607,18 @@ class LocalDb {
   /// scan behind it is over `day_result.payload_json` (whole day bundles), so
   /// a caller reading several series takes it ONCE and filters in Dart.
   /// (Once the `imported` column is backfilled the scan is an indexed read.)
-  static Future<Set<String>> importedDates() async {
+  ///
+  /// With an [executor] (a screen read on the reader handle) nothing is
+  /// migrated or backfilled: it takes the flag as it stands, and the LIKE scan
+  /// stands in until the writer path has set it.
+  static Future<Set<String>> importedDates({DatabaseExecutor? executor}) async {
+    if (executor != null) {
+      final flagged = await _dayResultImportedFlagReady(executor);
+      return {
+        for (final r in await executor.rawQuery(_importedDatesSql(flagged)))
+          r['date'] as String,
+      };
+    }
     final db = await instance;
     final flagged = await _ensureDayResultImportedFlag(db);
     return {
