@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/ui2/loading_cards.dart';
 import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage;
 import 'package:openstrap_edge/hs/trends_list.dart';
 import 'package:openstrap_edge/state/app_state.dart';
@@ -176,7 +177,7 @@ void main() {
       await t.pump();
       final all = fixtureAll(90);
       void steady() {
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.byType(LoadingCards), findsOneWidget);
         expect(find.text('No nights yet'), findsNothing);
         expect(find.textContaining(' OF '), findsNothing);
         expect(find.text('BUILDING YOUR USUAL'), findsNothing);
@@ -191,7 +192,7 @@ void main() {
       gates['resting_hr']!.complete(all['resting_hr']!);
       await t.pump();
       await t.pump(const Duration(milliseconds: 50));
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(LoadingCards), findsNothing);
       expect(find.text('2 OF 5 HAVE MOVED'), findsOneWidget);
     });
   });

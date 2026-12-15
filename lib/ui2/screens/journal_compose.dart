@@ -303,7 +303,7 @@ class _JournalComposeState extends State<JournalCompose> {
                 sub: _date, onBack: () => Navigator.of(c).pop()),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const LoadingCards()
                   : _loadFailed
                   ? Center(
                       child: Padding(
@@ -1041,7 +1041,7 @@ class _WeightTrendState extends State<_WeightTrend> {
     if (_loading) {
       return detailScaffold(c, title, const [
         SizedBox(height: S.x8),
-        Center(child: CircularProgressIndicator()),
+        LoadingCards(),
       ]);
     }
     final p = P.of(c);

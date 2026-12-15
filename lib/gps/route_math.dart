@@ -82,10 +82,55 @@ double totalDistanceMeters(List<RoutePoint> pts) {
   for (var i = 1; i < pts.length; i++) {
     final m = haversineMeters(
         pts[i - 1].lat, pts[i - 1].lng, pts[i].lat, pts[i].lng);
-    if (isImplausibleSegment(m, pts[i].tsMs - pts[i - 1].tsMs)) continue;
+    if (pts[i].gapBefore ||
+        isImplausibleSegment(m, pts[i].tsMs - pts[i - 1].tsMs)) {
+      continue;
+    }
     sum += m;
   }
   return sum;
+}
+
+/// Metres climbed and dropped along [pts].
+({double gain, double loss}) routeClimb(List<RoutePoint> pts) {
+  var up = 0.0, down = 0.0;
+  for (var i = 1; i < pts.length; i++) {
+    final a = pts[i].alt, b = pts[i - 1].alt;
+    if (pts[i].gapBefore || a == null || b == null) continue;
+    final d = a - b;
+    // A one-metre deadband: GPS altitude jitters by about that standing
+    // still, and summing the jitter over an hour invents a mountain.
+    if (d > 1) {
+      up += d;
+    } else if (d < -1) {
+      down -= d;
+    }
+  }
+  return (gain: up, loss: down);
+}
+
+/// Elevation change across [fromMs, toMs] — LAST altitude minus FIRST, over
+/// the whole window.
+///
+/// NOT a summed ascent with a deadband. GPS altitude error is tens of metres
+/// pointwise and there is no barometer anywhere in this stack, so a
+/// point-to-point sum is mostly integrated noise; the net over a km is the
+/// only elevation figure the fix actually supports. Null — never 0 — when
+/// either end carried no altitude, because 0 reads as "flat".
+double? netElevation(List<RoutePoint> points, int fromMs, int toMs) {
+  double? first, last;
+  var overPauses = 0.0;
+  for (final p in points) {
+    if (p.tsMs < fromMs) continue;
+    if (p.tsMs > toMs) break;
+    final a = p.alt;
+    if (a == null) continue;
+    if (p.gapBefore && last != null) overPauses += a - last;
+    first ??= a;
+    last = a;
+  }
+  if (first == null || last == null) return null;
+  return last - first - overPauses;
 }
 
 /// Moving time in seconds: the sum of inter-fix intervals, EXCLUDING gaps
@@ -97,7 +142,7 @@ int movingSeconds(List<RoutePoint> pts, {int maxGapSec = 60}) {
   var ms = 0;
   for (var i = 1; i < pts.length; i++) {
     final dt = pts[i].tsMs - pts[i - 1].tsMs;
-    if (dt <= 0 || dt > maxGapSec * 1000) continue;
+    if (pts[i].gapBefore || dt <= 0 || dt > maxGapSec * 1000) continue;
     ms += dt;
   }
   return (ms / 1000).round();
@@ -158,11 +203,12 @@ List<RouteVertex> buildVertices(
               : zoneForHr(bpm, zoneSet);
         }(),
         gapBefore: i > 0 &&
-            isImplausibleSegment(
-              haversineMeters(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat,
-                  pts[i].lng),
-              pts[i].tsMs - pts[i - 1].tsMs,
-            ),
+            (pts[i].gapBefore ||
+                isImplausibleSegment(
+                  haversineMeters(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat,
+                      pts[i].lng),
+                  pts[i].tsMs - pts[i - 1].tsMs,
+                )),
       ),
   ];
 }
@@ -182,14 +228,30 @@ List<Split> computeSplits(
   var splitStartTsMs = pts.first.tsMs;
   var accum = 0.0; // metres accumulated in the current split
   var splitIndex = 1;
+  // Ghost pause steps so far: neither their time nor their HR is the split's.
+  final paused = <(int, int)>[];
 
   void emit(int endTsMs, double meters) {
-    final avg = _avgHrInWindow(hr, splitStartTsMs, endTsMs);
+    var pausedMs = 0;
+    for (final (a, b) in paused) {
+      pausedMs += math.max(0, math.min(b, endTsMs) - math.max(a, splitStartTsMs));
+    }
+    final avg = _avgHrInWindow(
+        paused.isEmpty
+            ? hr
+            : [
+                for (final s in hr)
+                  if (!paused.any((p) => s.tsMs > p.$1 && s.tsMs < p.$2)) s,
+              ],
+        splitStartTsMs,
+        endTsMs);
     splits.add(Split(
       index: splitIndex,
       meters: meters,
-      durationSec: ((endTsMs - splitStartTsMs) / 1000).round(),
+      durationSec: ((endTsMs - splitStartTsMs - pausedMs) / 1000).round(),
       avgHr: avg,
+      startMs: splitStartTsMs,
+      endMs: endTsMs,
     ));
     splitIndex++;
   }
@@ -199,6 +261,7 @@ List<Split> computeSplits(
     final cur = pts[i];
     final segStartTs = prev.tsMs;
     final segEndTs = cur.tsMs;
+    if (cur.gapBefore) paused.add((segStartTs, segEndTs));
     var segLen = haversineMeters(prev.lat, prev.lng, cur.lat, cur.lng);
     // SAME filter as [totalDistanceMeters]: a teleport across a recording gap
     // (tunnel, screen-off, signal loss) is a SEGMENT BREAK, not distance.
@@ -206,7 +269,9 @@ List<Split> computeSplits(
     // while `splitsKm` emitted ~60 mostly-phantom splits on the same screen.
     // Time still elapses across the break, so the split it lands in keeps its
     // real duration — only the bogus distance is dropped.
-    if (isImplausibleSegment(segLen, segEndTs - segStartTs)) segLen = 0.0;
+    if (cur.gapBefore || isImplausibleSegment(segLen, segEndTs - segStartTs)) {
+      segLen = 0.0;
+    }
 
     // A single segment may cross one or more split boundaries. Walk the
     // boundaries, interpolating the crossing time linearly along the segment.
@@ -229,6 +294,21 @@ List<Split> computeSplits(
     emit(pts.last.tsMs, accum);
   }
   return splits;
+}
+
+/// The clock window of each of [splits], for looking [points] up by time.
+///
+/// Unpaused: the walk over rounded durations that stored values were built
+/// with. After a ghost pause the durations no longer add up to the clock, so
+/// the splits' own edges.
+List<(int, int)> splitWindows(List<RoutePoint> points, List<Split> splits) {
+  if (points.any((p) => p.gapBefore)) {
+    return [for (final s in splits) (s.startMs, s.endMs)];
+  }
+  var edge = points.isEmpty ? 0 : points.first.tsMs;
+  return [
+    for (final s in splits) (edge, edge += s.durationSec * 1000),
+  ];
 }
 
 double? _avgHrInWindow(List<HrSample> hr, int fromMs, int toMs) {

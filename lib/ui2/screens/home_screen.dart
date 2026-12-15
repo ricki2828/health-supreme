@@ -2455,7 +2455,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         const DetectedActivitiesCard(),
         if (kHsCloudFeatures) const TelemetryNotice(),
         if (_loading)
-          const Center(child: CircularProgressIndicator())
+          const LoadingCards()
         else if (_failed)
           StatusCard(
             _day == null
