@@ -173,7 +173,10 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(ActivitySummary),
-        matching: find.textContaining('bpm'),
+        matching: find.textContaining(
+          RegExp(r'\d+–\d+ bpm|\d+\+ bpm'),
+          findRichText: true,
+        ),
       ),
       findsNothing,
     );
