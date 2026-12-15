@@ -41,6 +41,7 @@ String buildGpx(WorkoutRoute route, {required String name}) {
         'xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">')
     ..writeln('<trk><name>${_xmlEscape(name)}</name><trkseg>');
 
+  var written = false;
   for (final p in route.points) {
     // NaN.abs() > 90 is false, so a plain range check lets NaN through —
     // same bug class fixed in the HealthKit import path (#409). A point this
@@ -48,6 +49,9 @@ String buildGpx(WorkoutRoute route, {required String name}) {
     if (p.lat.isNaN || p.lng.isNaN || p.lat.abs() > 90 || p.lng.abs() > 180) {
       continue;
     }
+    // A ghost pause: no line across what was covered in it.
+    if (p.gapBefore && written) buf.writeln('</trkseg><trkseg>');
+    written = true;
     final t = DateTime.fromMillisecondsSinceEpoch(p.tsMs, isUtc: true)
         .toIso8601String();
     buf.writeln('<trkpt lat="${p.lat}" lon="${p.lng}">');

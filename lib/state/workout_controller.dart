@@ -677,6 +677,18 @@ class WorkoutController {
         );
       },
       zoneNow: () => _zoneFor(activeWorkout?.currentHr ?? 0),
+      pauseState: () {
+        final d = LiveDraft.current;
+        if (d == null || d.data['ghost_id'] == null) {
+          return (held: false, ends: const <int>[]);
+        }
+        final held = d.pausedAt != null;
+        final spans = d.pauseSpansMs; // an open pause is last, not finished
+        return (
+          held: held,
+          ends: [for (final s in spans.take(spans.length - (held ? 1 : 0))) s.$2],
+        );
+      },
     );
     tracker.resumeFrom(stored);
     _routeTracker = tracker;

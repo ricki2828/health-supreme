@@ -469,7 +469,7 @@ class _HsSleepPageState extends State<HsSleepPage>
       if (_loading) {
         return const [
           SizedBox(height: S.x8),
-          Center(child: CircularProgressIndicator()),
+          LoadingCards(),
         ];
       }
       if (_failed) {

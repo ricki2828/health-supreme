@@ -38,7 +38,7 @@ import '../../hs/run_strain.dart';
 import '../../hs/strap_copy.dart';
 import '../../gps/gps_source.dart';
 import '../../gps/ghost_math.dart' show ghostUnusableReason;
-import '../../gps/route_math.dart' show totalDistanceMeters;
+import '../../gps/route_math.dart' show routeClimb, totalDistanceMeters;
 import '../../gps/route_models.dart';
 import '../../health/health_import_state.dart';
 import '../../health/auto_workout_import.dart';
@@ -63,6 +63,7 @@ import '../profile/profile.dart' show ProfileAvatar, openProfile;
 import '../grammar.dart';
 import '../guides/help_entry.dart';
 import '../revision.dart';
+import '../loading_cards.dart';
 import '../theme.dart';
 import '../../data/day_label.dart' show calendarDaysBetween;
 import 'log_workout.dart';
@@ -279,7 +280,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         } else {
           body = const [
             SizedBox(height: S.x8),
-            Center(child: CircularProgressIndicator()),
+            LoadingCards(),
           ];
         }
         // THE LIST DROPS ITS SIDE PADDING and hands it to each child instead,
@@ -364,7 +365,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           } else {
             body = const [
               SizedBox(height: S.x8),
-              Center(child: CircularProgressIndicator()),
+              LoadingCards(),
             ];
           }
           if (widget.pushed) {
@@ -2329,19 +2330,9 @@ ActivityResult _withRoute(ActivityResult r, WorkoutRoute route) {
   final haveAlt = alt.every((a) => a != null) && alt.length > 1;
   double? gain, loss;
   if (haveAlt) {
-    var up = 0.0, down = 0.0;
-    for (var i = 1; i < alt.length; i++) {
-      final d = alt[i]! - alt[i - 1]!;
-      // A one-metre deadband: GPS altitude jitters by about that standing
-      // still, and summing the jitter over an hour invents a mountain.
-      if (d > 1) {
-        up += d;
-      } else if (d < -1) {
-        down -= d;
-      }
-    }
-    gain = up;
-    loss = down;
+    final climb = routeClimb(pts);
+    gain = climb.gain;
+    loss = climb.loss;
   }
   final speeds = [for (final p in pts) p.speed];
   final haveSpeed = speeds.every((s) => s != null && s >= 0);

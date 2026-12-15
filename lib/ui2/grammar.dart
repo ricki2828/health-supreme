@@ -2503,6 +2503,34 @@ class SubTabs extends StatefulWidget {
 class _SubTabsState extends State<SubTabs> {
   final _keys = <int, GlobalKey>{};
   final _scroll = ScrollController();
+  final _stackKey = GlobalKey();
+
+  // The active pill's wash is one shape that slides to the new tab, not a fill
+  // that fades out here and in there. Null until the first measure, which is
+  // placed without animation so a screen never opens with the pill gliding in.
+  Rect? _pill;
+  bool _pillSettled = false;
+
+  void _measurePill() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // A disabled tab never carries the pill; drop it so it cannot slide out of
+      // a tab that is not selectable and re-places without animation on return.
+      if (widget.disabled.contains(widget.index)) {
+        if (_pill != null) setState(() => _pill = null);
+        _pillSettled = false;
+        return;
+      }
+      final stack = _stackKey.currentContext?.findRenderObject();
+      final tab = _keys[widget.index]?.currentContext?.findRenderObject();
+      if (stack is! RenderBox || tab is! RenderBox) return;
+      if (!stack.attached || !tab.attached) return;
+      final topLeft = tab.localToGlobal(Offset.zero, ancestor: stack);
+      final r = topLeft & tab.size;
+      if (_pill != r) setState(() => _pill = r);
+      _pillSettled = true;
+    });
+  }
 
   void _reveal() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2562,6 +2590,9 @@ class _SubTabsState extends State<SubTabs> {
     final index = widget.index;
     final disabled = widget.disabled;
     final color = p.control(widget.color);
+    _measurePill();
+    final pill = _pill;
+    final showPill = pill != null && !disabled.contains(index);
     return SizedBox(
       height: MediaQuery.textScalerOf(c).scale(S.tap),
       // Five tabs overflow a 360 pt phone, and above 1.0x text every set
@@ -2572,7 +2603,30 @@ class _SubTabsState extends State<SubTabs> {
           controller: _scroll,
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.only(right: S.x10),
-          child: Row(
+          child: Stack(
+            key: _stackKey,
+            children: [
+              if (showPill)
+                AnimatedPositioned(
+                  // First placement jumps; after that it slides. 220 ms with an
+                  // ease-out and no overshoot, and zero under reduced motion.
+                  duration: _pillSettled
+                      ? motion(c, Motion.pill)
+                      : Duration.zero,
+                  curve: Curves.easeOutCubic,
+                  left: pill.left,
+                  top: pill.top,
+                  width: pill.width,
+                  height: pill.height,
+                  child: DecoratedBox(
+                    key: const ValueKey('subtabs-pill'),
+                    decoration: BoxDecoration(
+                      color: p.wash(color),
+                      borderRadius: R.rPill,
+                    ),
+                  ),
+                ),
+              Row(
             children: [
               for (var i = 0; i < items.length; i++) ...[
                 if (i > 0) const SizedBox(width: S.x1),
@@ -2600,7 +2654,9 @@ class _SubTabsState extends State<SubTabs> {
                                 '${items[i]}, unavailable')
                           : null,
                       child: AnimatedContainer(
-                        duration: motion(c, Motion.base),
+                        // The active tab hands its wash to the pill at once: fading
+                        // it out over 180 ms would stack two translucent washes.
+                        duration: on ? Duration.zero : motion(c, Motion.base),
                         constraints: const BoxConstraints(minWidth: S.tap),
                         padding: const EdgeInsets.symmetric(horizontal: S.x3),
                         alignment: Alignment.center,
@@ -2613,9 +2669,12 @@ class _SubTabsState extends State<SubTabs> {
                           // the active pill and the empty ground of a live one, and
                           // `ink3` is solved for 4.5:1 ON `card2` (see theme.dart), so
                           // this cue costs no contrast the way dimming would.
+                  // The active wash is the sliding pill behind the row.
+                  // Until the pill is first measured the tab paints its own wash, so
+                  // frame 1 already shows the active tab (no pop-in on frame 2).
                   color: off
                       ? p.card2
-                      : on
+                      : (on && pill == null)
                           ? p.wash(color)
                           : const Color(0x00000000),
                   borderRadius: R.rPill,
@@ -2633,6 +2692,8 @@ class _SubTabsState extends State<SubTabs> {
                   },
                 ),
               ],
+            ],
+          ),
             ],
           ),
         ),
