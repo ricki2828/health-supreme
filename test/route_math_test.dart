@@ -207,6 +207,37 @@ void main() {
       expect(buildVertices(pts, const [], null)[2].gapBefore, isTrue);
     });
 
+    test('5: splits leave the paused time and its heart rate out', () {
+      const hr = [
+        HrSample(tsMs: 10000, hr: 150),
+        HrSample(tsMs: 45000, hr: 60), // inside the paused step
+        HrSample(tsMs: 70000, hr: 150),
+      ];
+      final s = computeSplits(pts, hr, unitMeters: 200);
+      expect(s.fold(0, (a, x) => a + x.durationSec), 60);
+      expect(s.first.avgHr, 150);
+      // Real clock edges, for the callers that look points up by time.
+      expect(s.first.startMs, 0);
+      expect(s.first.endMs, closeTo(84000, 600));
+      expect(s.last.startMs, s.first.endMs);
+      expect(s.last.endMs, 90000);
+    });
+
+    test('6: the step across the pause is not climb', () {
+      final up = [
+        for (final (i, alt) in const [10.0, 20.0, 50.0, 55.0].indexed)
+          RoutePoint(
+              seq: i,
+              tsMs: pts[i].tsMs,
+              lat: pts[i].lat,
+              lng: 0,
+              alt: alt,
+              gapBefore: pts[i].gapBefore),
+      ];
+      expect(routeClimb(up).gain, 15);
+      expect(netElevation(up, 0, 90000), 15);
+    });
+
     test('survives the database row', () {
       final back = [for (final p in pts) RoutePoint.fromRow(p.toRow('s'))];
       expect([for (final p in back) p.gapBefore], [false, false, true, false]);

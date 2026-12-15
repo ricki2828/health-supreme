@@ -91,6 +91,46 @@ double totalDistanceMeters(List<RoutePoint> pts) {
   return sum;
 }
 
+/// Metres climbed and dropped along [pts].
+({double gain, double loss}) routeClimb(List<RoutePoint> pts) {
+  var up = 0.0, down = 0.0;
+  for (var i = 1; i < pts.length; i++) {
+    final a = pts[i].alt, b = pts[i - 1].alt;
+    if (a == null || b == null) continue;
+    final d = a - b;
+    // A one-metre deadband: GPS altitude jitters by about that standing
+    // still, and summing the jitter over an hour invents a mountain.
+    if (d > 1) {
+      up += d;
+    } else if (d < -1) {
+      down -= d;
+    }
+  }
+  return (gain: up, loss: down);
+}
+
+/// Elevation change across [fromMs, toMs] — LAST altitude minus FIRST, over
+/// the whole window.
+///
+/// NOT a summed ascent with a deadband. GPS altitude error is tens of metres
+/// pointwise and there is no barometer anywhere in this stack, so a
+/// point-to-point sum is mostly integrated noise; the net over a km is the
+/// only elevation figure the fix actually supports. Null — never 0 — when
+/// either end carried no altitude, because 0 reads as "flat".
+double? netElevation(List<RoutePoint> points, int fromMs, int toMs) {
+  double? first, last;
+  for (final p in points) {
+    if (p.tsMs < fromMs) continue;
+    if (p.tsMs > toMs) break;
+    final a = p.alt;
+    if (a == null) continue;
+    first ??= a;
+    last = a;
+  }
+  if (first == null || last == null) return null;
+  return last - first;
+}
+
 /// Moving time in seconds: the sum of inter-fix intervals, EXCLUDING gaps
 /// longer than [maxGapSec] (paused at a light, screen off, signal lost — the
 /// distance filter means standing still produces no fixes, so long gaps are

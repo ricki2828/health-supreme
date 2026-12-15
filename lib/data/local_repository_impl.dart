@@ -3805,7 +3805,7 @@ class LocalRepositoryImpl extends LocalRepository {
           'meters': s.meters,
           'duration_sec': s.durationSec,
           'avg_hr': s.avgHr,
-          'net_elev_m': _netElevation(points, startMs, edgeMs),
+          'net_elev_m': rmath.netElevation(points, startMs, edgeMs),
         });
       }
       await LocalDb.putWorkoutSplits(id, out);
@@ -3859,7 +3859,7 @@ class LocalRepositoryImpl extends LocalRepository {
         final startMs = edgeMs;
         edgeMs += s.durationSec * 1000;
         if (s.index != best.index) continue;
-        final net = _netElevation(points, startMs, edgeMs);
+        final net = rmath.netElevation(points, startMs, edgeMs);
         final grade = net == null ? null : net / best.meters * 100;
         final m = ana.vo2maxSubmaxEstimate(
           speedMps: best.meters / best.durationSec,
@@ -3875,31 +3875,6 @@ class LocalRepositoryImpl extends LocalRepository {
     } catch (_) {
       return null;
     }
-  }
-
-  /// Elevation change across [fromMs, toMs] — LAST altitude minus FIRST, over
-  /// the whole kilometre.
-  ///
-  /// NOT a summed ascent with a deadband. GPS altitude error is tens of metres
-  /// pointwise and there is no barometer anywhere in this stack, so a
-  /// point-to-point sum is mostly integrated noise; the net over a km is the
-  /// only elevation figure the fix actually supports. Null — never 0 — when
-  /// either end carried no altitude, because 0 reads as "flat".
-  static double? _netElevation(
-    List<RoutePoint> points,
-    int fromMs,
-    int toMs,
-  ) {
-    double? first, last;
-    for (final p in points) {
-      if (p.tsMs < fromMs) continue;
-      if (p.tsMs > toMs) break;
-      final a = p.alt;
-      if (a == null) continue;
-      first ??= a;
-      last = a;
-    }
-    return (first == null || last == null) ? null : last - first;
   }
 
   /// Tolerance when clipping route points to their session's window. GPS

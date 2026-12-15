@@ -70,4 +70,18 @@ void main() {
         buildTcx(TcxActivity(sport: 'Other', start: t0, durationSec: 1, hr: [TcxHr(t0, 90)])));
     expect(x.findAllElements('Creator'), isEmpty);
   });
+
+  test('a paused step starts a new Track', () {
+    final t0 = DateTime.utc(2026, 1, 1);
+    TcxPoint at(int s, double lat, {bool gap = false}) =>
+        TcxPoint(t0.add(Duration(seconds: s)), lat, 77.5, null, gap);
+    final x = XmlDocument.parse(buildTcx(TcxActivity(
+      sport: 'Running',
+      start: t0,
+      durationSec: 90,
+      gps: [at(0, 12.5), at(30, 12.501), at(60, 12.502, gap: true)],
+    )));
+    expect(x.findAllElements('Track').length, 2);
+    expect(x.findAllElements('Trackpoint').length, 3);
+  });
 }

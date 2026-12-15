@@ -16,7 +16,10 @@ class TcxPoint {
   final DateTime time;
   final double lat, lon;
   final double? alt;
-  const TcxPoint(this.time, this.lat, this.lon, [this.alt]);
+  /// First fix after a ghost race pause.
+  final bool gapBefore;
+  const TcxPoint(this.time, this.lat, this.lon,
+      [this.alt, this.gapBefore = false]);
 }
 
 class TcxActivity {

@@ -123,11 +123,16 @@ class Split {
   final int durationSec;
   final double? avgHr; // null when no HR samples fell in this split
 
+  /// The clock times the split runs between.
+  final int startMs, endMs;
+
   const Split({
     required this.index,
     required this.meters,
     required this.durationSec,
     this.avgHr,
+    this.startMs = 0,
+    this.endMs = 0,
   });
 
   /// Seconds per full unit (km or mi) — the split's pace. `unitMeters` is the
