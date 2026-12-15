@@ -292,47 +292,7 @@ void main() {
     });
   });
 
-  group('paused ground', () {
-    test('live: ground walked while paused is not a lead', () {
-      final race = started();
-      race.update(60000, lat: 0, lng: lngAt(180));
-      // Paused: the clock stands still, 200 m walked along the route.
-      race.update(60000, lat: 0, lng: lngAt(380), paused: true);
-      final r = race.update(61000, lat: 0, lng: lngAt(383));
-      expect(r.gapM!, closeTo(0, 4));
-      expect(r.state, GhostState.level);
-      // And running on from there stays level.
-      expect(race.update(91000, lat: 0, lng: lngAt(473)).gapM!, closeTo(0, 4));
-    });
-    test('live: no fix during the pause, the first one after is not a lead', () {
-      final race = started();
-      race.update(60000, lat: 0, lng: lngAt(180));
-      race.update(60000, lat: 0, lng: lngAt(180), paused: true);
-      race.update(60000, lat: 0, lng: lngAt(180));
-      final r = race.update(80000, lat: 0, lng: lngAt(440));
-      expect(r.state, GhostState.level);
-    });
-    test('summary: ground walked while paused is not time gained', () {
-      // 3 m/s to 1500 m, 60 s paused walking to 1650 m, then 3 m/s again.
-      final you = [
-        ...line(n: 101),
-        for (var i = 0; i <= 89; i++)
-          RoutePoint(
-            seq: 101 + i,
-            tsMs: 1000000 + 565000 + i * 5000,
-            lat: 0,
-            lng: lngAt(1665 + 15.0 * i),
-            gapBefore: i == 0,
-          ),
-      ];
-      final c = compareRuns(you, line(),
-          pausedMs: [(1500000, 1560000)], startMs: 1000000)!;
-      expect(c.finalGapSec, closeTo(0, 2));
-      expect(c.sharedM, closeTo(3000 - 165, 3));
-      for (final s in c.splits) {
-        expect(s.deltaSec.abs(), lessThan(6));
-      }
-    });
+  group('a paused run in the store', () {
     test('a stored pause step is not route distance or a recording gap', () {
       final pts = [
         ...line(n: 41), // 600 m in 200 s
@@ -346,6 +306,23 @@ void main() {
           ),
       ];
       expect(GhostTrack.tryBuild(pts)?.totalM, closeTo(1200, 2));
+    });
+    test('raced later, it keeps its own clock over the paused stretch', () {
+      // It paused 60 s at 1500 m and walked to 1650 m: 1010 s for 3000 m.
+      final ghost = [
+        ...line(n: 101),
+        for (var i = 0; i <= 89; i++)
+          RoutePoint(
+            seq: 101 + i,
+            tsMs: 1000000 + 565000 + i * 5000,
+            lat: 0,
+            lng: lngAt(1665 + 15.0 * i),
+            gapBefore: i == 0,
+          ),
+      ];
+      final c = compareRuns(line(), ghost)!;
+      expect(c.finalGapSec, closeTo(10, 2));
+      expect(c.sharedM, closeTo(3000 - 165, 3));
     });
   });
 

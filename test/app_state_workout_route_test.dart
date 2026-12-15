@@ -194,28 +194,26 @@ void main() {
   });
 
   group('pause', () {
-    /// Two fixes ~56 m apart, pause, walk ~111 m over two fixes, resume, then
-    /// two more fixes ~56 m apart. Returns (live km, stored route metres).
-    Future<(double, double)> pausedRun(String id, {required bool ghost}) async {
+    /// [script]: 'f' = a fix ~56 m further north, 'P' = pause, 'R' = resume.
+    /// Returns (live km, stored route metres) at Finish.
+    Future<(double, double)> pausedRun(String id,
+        {bool ghost = true, String script = 'ffPffRff'}) async {
       SharedPreferences.setMockInitialValues({});
       await Prefs.ensureLoaded();
       final app = await run(id, 'running');
       final d = LiveDraft.begin(activityByName('running')!);
       if (ghost) d.put('ghost_id', 'an-earlier-run');
       final t0 = DateTime.now().millisecondsSinceEpoch;
-      Future<void> fix(int i, double lat) async {
-        spies.emitFix(lat, 0.0, tsMs: t0 + i * 20000);
+      var i = 0;
+      for (final step in script.split('')) {
+        if (step != 'f') {
+          d.setPaused(step == 'P');
+          continue;
+        }
+        final lat = 51.0 + i * 0.0005;
+        spies.emitFix(lat, 0.0, tsMs: t0 + i++ * 20000);
         await until(() => app.routeTracker!.current.value?.latitude == lat);
       }
-
-      await fix(0, 51.0);
-      await fix(1, 51.0005);
-      d.setPaused(true);
-      await fix(2, 51.001);
-      await fix(3, 51.0015);
-      d.setPaused(false);
-      await fix(4, 51.002);
-      await fix(5, 51.0025);
       final km = app.liveDistanceKm!;
       await finish(app);
       LiveDraft.clear();
@@ -227,7 +225,7 @@ void main() {
 
     test('a ghost race counts no distance for the pause, live or saved',
         () async {
-      final (km, saved) = await pausedRun('w4-gp1', ghost: true);
+      final (km, saved) = await pausedRun('w4-gp1');
       expect(km, closeTo(0.111, 0.005));
       expect(saved, closeTo(111, 5));
     });
@@ -236,6 +234,20 @@ void main() {
       final (km, saved) = await pausedRun('w4-gp2', ghost: false);
       expect(km, closeTo(0.278, 0.008));
       expect(saved, closeTo(278, 8));
+    });
+
+    test('two pauses, neither counts', () async {
+      final (km, saved) =
+          await pausedRun('w4-gp3', script: 'ffPffRffPffRff');
+      expect(km, closeTo(0.167, 0.006));
+      expect(saved, closeTo(167, 6));
+    });
+
+    test('finished while still paused: nothing after the pause counts',
+        () async {
+      final (km, saved) = await pausedRun('w4-gp4', script: 'ffPff');
+      expect(km, closeTo(0.056, 0.003));
+      expect(saved, closeTo(56, 3));
     });
   });
 
