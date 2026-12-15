@@ -151,13 +151,11 @@ class HsTrendView {
       full = denseDays(d.series, _fullLength(d, days)) {
     final from = full.length - days;
     raw = full.sublist(from);
-    readings = trendReadings(
-      full,
-      from: from,
-      step: trendStepFor(measure.key),
-    );
+    readings = trendReadings(full, from: from, step: trendStepFor(measure.key));
     line = [for (final r in readings) r.headline];
     bands = [for (final r in readings) r.usual];
+    imported = List<bool>.filled(days, false);
+    seams = const [];
   }
 
   static int _fullLength(MetricData d, int days) {
@@ -175,6 +173,12 @@ class HsTrendView {
   late final List<double?> raw, line;
   late final List<TrendBand?> bands;
   late final List<TrendReading> readings;
+
+  /// Per slot of the range: the line there is imported nights' own.
+  late final List<bool> imported;
+
+  /// Slots where the source changes from the night before that has a reading.
+  late final List<int> seams;
 
   TrendReading get now => readings.last;
 

@@ -111,7 +111,15 @@ class HsTrendChart extends StatelessWidget {
     this.readingLabel,
     this.compact = false,
     this.height = 210,
+    this.imported = const [],
+    this.seams = const [],
   });
+
+  /// Per slot: the line there is another vendor's imported nights. Empty: none.
+  final List<bool> imported;
+
+  /// Slots where the source of the nights changes. Empty: none.
+  final List<int> seams;
 
   /// Each night's own reading (the dots, and where the line turns dashed).
   final List<double?> raw;

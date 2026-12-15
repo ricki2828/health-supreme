@@ -493,6 +493,11 @@ class MetricData {
   /// readiness moved across them: 2026-08-08 went 43.8 → 47.9.
   final List<int> algoBreaks;
 
+  /// Noon stamps ([series] `t`) of the days another vendor's export supplied.
+  /// Empty on every install that never imported, which keeps every chart as it
+  /// was.
+  final Set<int> importedDays;
+
   /// The daily step-goal target, read from the profile. Only ever loaded for
   /// `key == 'steps'` — every other metric leaves it at the default and never
   /// draws it.
@@ -545,6 +550,7 @@ class MetricData {
     this.movers = const [],
     this.daysAvailable = 0,
     this.algoBreaks = const [],
+    this.importedDays = const {},
     this.stepGoal = kDefaultStepGoal,
     this.coverage = const {},
     this.recording = const {},
