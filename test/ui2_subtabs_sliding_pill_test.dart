@@ -74,7 +74,7 @@ void main() {
     expect(r.contains(label.bottomRight), isTrue);
     // Snug: label plus the tab's horizontal padding, not an oversized blob.
     expect(r.width, closeTo(label.width + 2 * S.x3, 1.5));
-    expect(r.height, lessThan(label.height + 2 * S.x3));
+    expect(r.height, closeTo(S.tap, 1.5)); // the tab's own 44 pt slot
     // Does not cover its neighbours' labels.
     expect(r.overlaps(t.getRect(find.text('7 days'))), isFalse);
     expect(r.overlaps(t.getRect(find.text('90 days'))), isFalse);
