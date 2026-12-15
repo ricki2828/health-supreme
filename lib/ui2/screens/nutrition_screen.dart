@@ -277,7 +277,7 @@ class _NutritionScreenState extends State<NutritionScreen> with RevisionReload {
         SubTabs(_tabs(c), _tab, (i) => setState(() => _tab = i), color: C.domFood),
         const SizedBox(height: S.x5),
         if (_loading)
-          const Center(child: CircularProgressIndicator())
+          const LoadingCards()
         else if (_failed)
           StatusCard(
             l?.wellnessLoadFailedTitle ?? 'This could not be read',

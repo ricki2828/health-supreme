@@ -62,6 +62,7 @@ import '../profile/profile.dart' show ProfileAvatar, openProfile;
 import '../grammar.dart';
 import '../guides/help_entry.dart';
 import '../revision.dart';
+import '../loading_cards.dart';
 import '../theme.dart';
 import '../../data/day_label.dart' show calendarDaysBetween;
 import 'log_workout.dart';
@@ -278,7 +279,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         } else {
           body = const [
             SizedBox(height: S.x8),
-            Center(child: CircularProgressIndicator()),
+            LoadingCards(),
           ];
         }
         // THE LIST DROPS ITS SIDE PADDING and hands it to each child instead,
@@ -363,7 +364,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           } else {
             body = const [
               SizedBox(height: S.x8),
-              Center(child: CircularProgressIndicator()),
+              LoadingCards(),
             ];
           }
           if (widget.pushed) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/ui2/loading_cards.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/ui2/guides/help_screen.dart';
@@ -34,12 +35,12 @@ void main() {
         await settleLiveGuide(t);
         for (
           var i = 0;
-          i < 30 && t.any(find.byType(CircularProgressIndicator));
+          i < 30 && t.any(find.byType(LoadingCards));
           i++
         ) {
           await settleLiveGuide(t, frames: 4);
         }
-        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.byType(LoadingCards), findsNothing);
         final button = find.widgetWithText(
           TextButton,
           'Looking for something?',
@@ -47,13 +48,13 @@ void main() {
         // Scroll as a user does while the lazy sleep plan finishes its reads.
         for (var i = 0; i < 40; i++) {
           if (button.hitTestable().evaluate().isNotEmpty &&
-              !t.any(find.byType(CircularProgressIndicator))) {
+              !t.any(find.byType(LoadingCards))) {
             break;
           }
           await t.drag(find.byType(Scrollable).first, const Offset(0, -400));
           await settleLiveGuide(t);
         }
-        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.byType(LoadingCards), findsNothing);
         expect(button.hitTestable(), findsOneWidget);
         final list = t.widget<ListView>(
           find.ancestor(of: button, matching: find.byType(ListView)).first,
