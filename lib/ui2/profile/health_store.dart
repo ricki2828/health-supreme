@@ -26,6 +26,22 @@ import 'profile.dart' show SetRow, settingsGroup;
 import 'settings.dart' show healthSyncSub, toggleHealthSync;
 
 /// The route behind the "Apple Health" / "Health Connect" row in Settings → Data.
+/// Opens the Health app; falls back to this app's Settings page.
+@visibleForTesting
+Future<void> openHealthApp() async {
+  // x-apple-health:// opens the Health app (declared in Info.plist's
+  // LSApplicationQueriesSchemes). Launch directly and fall back to this app's
+  // own Settings page only if the launch actually fails — canLaunchUrl alone
+  // is not reliable for it.
+  try {
+    await launchUrl(Uri.parse('x-apple-health://'),
+        mode: LaunchMode.externalApplication);
+  } catch (_) {
+    await launchUrl(Uri.parse('app-settings:'),
+        mode: LaunchMode.externalApplication);
+  }
+}
+
 class HealthStoreScreen extends StatefulWidget {
   const HealthStoreScreen({super.key});
 
@@ -128,18 +144,7 @@ class _HealthStoreScreenState extends State<HealthStoreScreen>
                           sub: l?.settingsHealthOpenSystemSub(store) ??
                               'Existing choices change in iOS Settings under Health → Data Access & Devices → this app',
                           onTap: () async {
-                        // x-apple-health:// opens the Health app (declared in
-                        // Info.plist's LSApplicationQueriesSchemes). Launch
-                        // directly and fall back to this app's own Settings
-                        // page only if the launch actually fails —
-                        // canLaunchUrl alone is not reliable for it.
-                        try {
-                          await launchUrl(Uri.parse('x-apple-health://'),
-                              mode: LaunchMode.externalApplication);
-                        } catch (_) {
-                          await launchUrl(Uri.parse('app-settings:'),
-                              mode: LaunchMode.externalApplication);
-                        }
+                        await openHealthApp();
                       }),
                     ]),
                   if (app.healthIsApple)
