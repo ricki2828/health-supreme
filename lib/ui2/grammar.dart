@@ -2514,6 +2514,13 @@ class _SubTabsState extends State<SubTabs> {
   void _measurePill() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // A disabled tab never carries the pill; drop it so it cannot slide out of
+      // a tab that is not selectable and re-places without animation on return.
+      if (widget.disabled.contains(widget.index)) {
+        if (_pill != null) setState(() => _pill = null);
+        _pillSettled = false;
+        return;
+      }
       final stack = _stackKey.currentContext?.findRenderObject();
       final tab = _keys[widget.index]?.currentContext?.findRenderObject();
       if (stack is! RenderBox || tab is! RenderBox) return;
@@ -2661,7 +2668,13 @@ class _SubTabsState extends State<SubTabs> {
                           // `ink3` is solved for 4.5:1 ON `card2` (see theme.dart), so
                           // this cue costs no contrast the way dimming would.
                   // The active wash is the sliding pill behind the row.
-                  color: off ? p.card2 : const Color(0x00000000),
+                  // Until the pill is first measured the tab paints its own wash, so
+                  // frame 1 already shows the active tab (no pop-in on frame 2).
+                  color: off
+                      ? p.card2
+                      : (on && pill == null)
+                          ? p.wash(color)
+                          : const Color(0x00000000),
                   borderRadius: R.rPill,
                 ),
                 child: Text(
