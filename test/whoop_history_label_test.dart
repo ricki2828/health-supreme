@@ -144,7 +144,8 @@ void main() {
           'id': 'session_1',
           'source': 'whoop',
           'zone_min': [5, 10, 20, 15, 10],
-          'zone_min_rebinned': false,
+          // No `zone_min_rebinned` key: a missing key reads as rebinned, so the
+          // card must tell WHOOP's minutes apart by `source` alone.
           // Bands that would name a ceiling and edges if the card trusted them.
           'zone_bands': [
             for (var i = 0; i < 5; i++)
