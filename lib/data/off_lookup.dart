@@ -470,7 +470,8 @@ Future<OffResult> fetchOffProduct(String barcode,
     {http.Client? client}) async {
   if (!offLookupAllowed) return const OffResult(OffOutcome.refused);
   final code = barcode.trim();
-  if (code.isEmpty || code.length > 20) {
+  // Digits only: the code goes into the URL path.
+  if (!RegExp(r'^[0-9]{1,20}$').hasMatch(code)) {
     return const OffResult(OffOutcome.notFound);
   }
   final owned = client == null;

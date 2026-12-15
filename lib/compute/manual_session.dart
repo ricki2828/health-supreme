@@ -791,7 +791,9 @@ ReconciledSessionScore reconcileSessionScore({
       strain != liveStrain ||
       calories != liveCalories ||
       maxHr != liveMaxHr ||
-      !identical(zone, liveZoneMinutes);
+      zone.length != liveZoneMinutes.length ||
+      [for (var i = 0; i < zone.length; i++) i]
+          .any((i) => zone[i] != liveZoneMinutes[i]);
 
   return ReconciledSessionScore(
     strain: strain,

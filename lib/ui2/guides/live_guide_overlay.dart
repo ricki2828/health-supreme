@@ -846,7 +846,7 @@ class LiveGuideOverlayState extends State<LiveGuideOverlay> with TickerProviderS
   RenderBox? _hitTarget(Offset position, Offset point) {
     final candidates = _step?.multi != null && _accordionHop == null
         ? <RenderBox?>[for (final target in _hl) if (target.live.contains(point)) target.object]
-        : <RenderBox?>[if (_target?.contains(point) ?? false) _targetObject];
+        : <RenderBox?>[if (_liveTarget?.contains(point) ?? false) _targetObject];
     // Offered alternatives complete the same action in either motion mode.
     // Readable context and neighbouring controls do not count as completion.
     if (_accordionHop == null) {
