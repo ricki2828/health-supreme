@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:supreme_visuals/supreme_visuals.dart';
 
 import '../data/day_label.dart' show calendarDaysBetween, dayLabelOf;
+import '../data/db.dart' show LocalDb;
 import '../data/local_repository.dart';
 import '../theme/hs_visual_look.dart';
 import '../theme/supreme_theme.dart';
@@ -256,6 +257,11 @@ Future<HsProgressSeries?> hsReadProgressSeries(
   final repo = repoOf(context);
   return repo == null ? null : hsProgressSeriesOf(repo, days: days);
 }
+
+/// The read the server's score is made from: [hsProgressSeriesOf] without the
+/// days that are a WHOOP export's, which never leave the app (D3).
+Future<HsProgressSeries> hsServerProgressSeries(LocalRepository repo) async =>
+    hsProgressSeriesOf(repo, excludeDays: await LocalDb.whoopImportedDayIds());
 
 /// The score sent to the server reads this many days, and so does Progress.
 /// Today's tiles read the whole history ([days] null), like the trend page.

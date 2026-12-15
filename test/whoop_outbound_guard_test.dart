@@ -268,6 +268,49 @@ void main() {
       expect(sent, 1);
     });
 
+    test('the read Health Supreme uses for the server score leaves imported days out', () async {
+      await freshDb();
+      // Three imported nights ending a few days ago: inside the 40-day window.
+      final first = DateTime.now().subtract(const Duration(days: 6));
+      String two(int v) => v.toString().padLeft(2, '0');
+      await WhoopImporter.importFiles([
+        file(
+          'physiological_cycles.csv',
+          synthCyclesCsv(
+            synthNights(
+              '${first.year}-${two(first.month)}-${two(first.day)}',
+              3,
+            ),
+          ),
+        ).path,
+      ]);
+      final ids = await LocalDb.whoopImportedDayIds();
+      expect(ids, isNotEmpty);
+      final repo = _DatedRepo([
+        for (final id in ids)
+          DateTime(
+            int.parse(id.substring(0, 4)),
+            int.parse(id.substring(5, 7)),
+            int.parse(id.substring(8, 10)),
+            12,
+          ),
+      ]);
+      // Control: unguarded, the same chart puts values in the window.
+      expect(
+        (await hsProgressSeriesOf(repo)).recovery.whereType<double>(),
+        isNotEmpty,
+      );
+      final out = await hsServerProgressSeries(repo);
+      expect(out.recovery.whereType<double>(), isEmpty);
+      expect(out.hrv.whereType<double>(), isEmpty);
+    });
+
+    test('start.dart builds the server score through that guarded read', () {
+      final src = File('lib/hs/start.dart').readAsStringSync();
+      expect(src, contains('hsServerProgressSeries('));
+      expect(src, isNot(contains('hsProgressSeriesOf(')));
+    });
+
     test('the Progress score for the server leaves WHOOP days out', () async {
       final now = DateTime.now();
       final days = [
@@ -338,6 +381,37 @@ class _Repo extends LocalRepository {
           // WHOOP-era days (b < 10) read very differently from the rest.
           'v': b < 10 ? 90.0 + b : 50.0 + b % 7,
         },
+    ],
+  };
+
+  @override
+  Future<List<String>> availableDays() async => const [];
+  @override
+  Future<Map<String, dynamic>> getInsights() async => const {};
+  @override
+  Future<Map<String, dynamic>> getJournalInsights({
+    String range = '90d',
+  }) async => const {};
+  @override
+  Future<Map<String, dynamic>> getDayHeart(String date) async => const {};
+  @override
+  Future<Map<String, dynamic>> getProfile() async => const {};
+}
+
+/// One value per date given, same on every metric.
+class _DatedRepo extends LocalRepository {
+  _DatedRepo(this.dates);
+  final List<DateTime> dates;
+
+  @override
+  Future<Map<String, dynamic>> getChart(
+    String metric, {
+    int? from,
+    int? to,
+    Set<String> signals = const {},
+  }) async => {
+    'points': [
+      for (final d in dates) {'t': d.millisecondsSinceEpoch ~/ 1000, 'v': 55.0},
     ],
   };
 

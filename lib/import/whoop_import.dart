@@ -11,6 +11,7 @@
 // labelled by the WAKE-onset local date (a night's recovery attributes to the day
 // you wake into — our day model). Marked BETA; values are WHOOP's own numbers.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -22,6 +23,7 @@ import '../compute/profile.dart';
 import '../compute/substrate.dart' show localDateLabel;
 import '../data/db.dart';
 import '../data/series_codec.dart';
+import '../health/health_export.dart' show HealthExporter;
 import 'import_container.dart';
 import 'journal_csv_import.dart' show parseCsv;
 
@@ -602,6 +604,12 @@ class WhoopImporter {
             oldEnd == legacyEnd &&
             legacy['source'] == 'whoop' &&
             await LocalDb.setSessionWindow(legacyId, start, end) > 0) {
+          // Only REMOVES the app's own stale Health sample at the old instant
+          // (a pre-fix import may have written one); nothing is written, and the
+          // moved row is not re-exported (D3).
+          if (oldEnd != null) {
+            unawaited(HealthExporter.deleteWorkoutWindow(legacyStart, oldEnd));
+          }
         }
         return false;
       }

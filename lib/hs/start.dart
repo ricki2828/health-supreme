@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../data/db.dart';
 import '../data/local_repository.dart';
 
 import 'activities.dart';
@@ -26,10 +25,8 @@ LocalRepository? hsRepository;
 
 Future<HsProgressSeries?> _progressSeries() async {
   final repo = hsRepository;
-  if (repo == null) return null;
   // The score goes to the server; days that are a WHOOP export's stay here (D3).
-  return hsProgressSeriesOf(repo,
-      excludeDays: await LocalDb.whoopImportedDayIds());
+  return repo == null ? null : hsServerProgressSeries(repo);
 }
 
 /// Edge finished deriving something. Cheap when nothing changed.

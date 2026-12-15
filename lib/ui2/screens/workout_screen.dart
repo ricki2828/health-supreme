@@ -1923,7 +1923,9 @@ class _HistoryRow extends StatelessWidget {
           const SizedBox(height: S.x4),
           ZoneRows(w.zoneMinutes,
               compact: true,
-              title: loc?.workoutTimeInZonesTitle ?? 'Time in zones'),
+              title: w.zoneSource == kWhoopSessionSource
+                  ? loc?.activityZonesWhoopTitle ?? 'WHOOP zones'
+                  : loc?.workoutTimeInZonesTitle ?? 'Time in zones'),
         ],
           const SizedBox(height: S.x4),
         for (var i = 0; i < stats.length; i++) ...[
