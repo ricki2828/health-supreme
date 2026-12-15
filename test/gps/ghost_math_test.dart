@@ -409,7 +409,8 @@ void main() {
 
     test('1 live: paused before anchoring, the walk is no lead', () {
       final race = GhostRace(ghost);
-      race.update(1000, lat: 0, lng: 0, paused: true);
+      // As the panel does: paused at the line, then walking, still paused.
+      race.update(1000, paused: true);
       race.update(1000, lat: 0, lng: lngAt(200), paused: true);
       final r = race.update(2000, lat: 0, lng: lngAt(200));
       expect(r.state, GhostState.level);
