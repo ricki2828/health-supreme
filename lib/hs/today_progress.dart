@@ -268,6 +268,7 @@ const int kHsScoreDays = 40;
 Future<HsProgressSeries> hsProgressSeriesOf(
   LocalRepository repo, {
   int? days = kHsScoreDays,
+  Set<String> excludeDays = const {},
 }) async {
   final failed = <String>{};
   Future<(List<double?>, MetricData?)> one(String key) async {

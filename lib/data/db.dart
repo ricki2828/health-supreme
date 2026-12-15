@@ -11069,6 +11069,26 @@ class LocalDb {
     return {for (final r in rows) r['day_id'] as String};
   }
 
+  /// Day labels whose served scalars are a WHOOP export's, not this app's own
+  /// maths: `metric_series_version.source == 'whoop_export'`, or (for a day
+  /// written before that stamp existed) a served `day_result` whose bundle says
+  /// `"source":"whoop_export"`. A day the band later re-derived reads `band` in
+  /// the first and a different bundle in the second, so it is no longer here.
+  /// Used by every OUTBOUND path (Health Connect, the Progress score) to leave
+  /// WHOOP history out; the import itself never reads it.
+  static Future<Set<String>> whoopImportedDayIds() async {
+    final db = await instance;
+    final rows = await db.rawQuery(
+      'SELECT date AS d FROM metric_series_version '
+      "WHERE date IS NOT NULL AND source = 'whoop_export' "
+      'UNION '
+      'SELECT r.day_id AS d FROM day_result r '
+      '$_servedDayJoin '
+      "WHERE r.day_id IS NOT NULL AND r.payload_json LIKE '%\"source\":\"whoop_export\"%'",
+    );
+    return {for (final r in rows) r['d'] as String};
+  }
+
   /// Covering index for [availableDayIds] and [dayResultIds]. `skipped` and
   /// `partial` sit after `payload_json` in the row, so filtering on them
   /// without it follows every bundle's overflow chain (tens of MB over a
