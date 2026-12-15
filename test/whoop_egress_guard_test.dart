@@ -384,10 +384,10 @@ void main() {
       }
       // The band's own rows still reach it.
       expect(await coach('SELECT date FROM v_insights', 'date'), [_bandDay]);
-      expect(
-        await coach('SELECT key FROM v_baselines ORDER BY key', 'key'),
-        containsAll(['crossday', 'rolling']),
-      );
+      final keys = await coach('SELECT key FROM v_baselines', 'key');
+      // The dated rollup is not served; the undated averages are.
+      expect(keys, contains('rolling'));
+      expect(keys, isNot(contains('crossday')));
     });
 
     test('raw tables are still refused after the views are shadowed', () async {
