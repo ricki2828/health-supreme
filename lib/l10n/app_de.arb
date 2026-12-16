@@ -1564,6 +1564,7 @@
   "homeInsightsNoVersionStamp": "Deine Trends werden gerade aktualisiert. Das dauert nach einer Synchronisierung etwa eine Minute.",
   "homeSyncBand": "Gerät synchronisieren",
   "homeCalibrating": "Wird kalibriert",
+  "homeCalibratingRecoveryNights": "{have} von {need} Nächten vor heute",
   "homeCalibratingNights": "{have} von {need} Nächten",
   "homeCalibratingDays": "{have} von {need} Tagen",
   "homeGapNoReason": "Kein Grund erfasst.",

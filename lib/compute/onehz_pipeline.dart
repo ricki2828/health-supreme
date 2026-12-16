@@ -203,6 +203,35 @@ String? zCapAbsentNote(Metric<Readiness> composite) {
   return 'unstable_baseline:z=${z.toStringAsFixed(3)},cap=$kReadinessZCap';
 }
 
+/// The absence note while a baseline is still filling: `have` is the SECOND
+/// best input's count, because a composite needs
+/// [readinessCompositeMinInputs] of them. The package reports the best one
+/// (13 of 14, then "Not scored" the next night), and once one input clears the
+/// floor it says `need_inputs:`, which drops the ring's count altogether.
+///
+/// [baselineNs] is the prior-night count of every input this band can
+/// measure. Unchanged when the composite computed, when its note is about
+/// something else, or when two inputs already have their nights.
+Metric<Readiness> calibratingReadiness(
+  Metric<Readiness> composite,
+  List<int> baselineNs,
+) {
+  final note = composite.note ?? '';
+  if (composite.present ||
+      !(note.startsWith('need_baseline:') ||
+          note.startsWith('need_inputs:'))) {
+    return composite;
+  }
+  final ns = [...baselineNs]..sort((a, b) => b.compareTo(a));
+  final have = ns[readinessCompositeMinInputs - 1];
+  if (have >= readinessCompositeMinBaseline) return composite;
+  return Metric<Readiness>.absent(
+    tier: composite.tier,
+    inputs_used: composite.inputs_used,
+    note: needBaselineNote(have: have, need: readinessCompositeMinBaseline),
+  );
+}
+
 /// A genuine, human reason — or a real "N more nights" estimate — for a
 /// `readiness_absent_diag` the composite refused via its `need_inputs:` note:
 /// at least one input usable, but too few of them (or too little combined
@@ -1165,7 +1194,7 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
   // the HRV input, scored against that device family's own nights only.
   // Never both: beats win. `hrv_source` on the envelope says which it was.
   final hrvFromDevice = lnToday == null && d.deviceLnRmssd != null;
-  final composite = readinessComposite([
+  final rawComposite = readinessComposite([
     hrvFromDevice
         ? hrvInput(d.deviceLnRmssd, d.deviceLnRmssdHistory)
         : hrvInput(lnToday, d.lnRmssdHistory),
@@ -1194,6 +1223,14 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
           ? readinessCompositeMinWeight
           : kPartialReadinessMinWeight,
       compositeZHistory: d.readinessZHistory);
+  final composite = calibratingReadiness(rawComposite, [
+    hrvFromDevice ? d.deviceLnRmssdHistory.length : d.lnRmssdHistory.length,
+    d.rhrHistory.length,
+    d.respHistory.length,
+    // Skin temperature is the wearable's second input; a band with beats has
+    // three better ones.
+    if (hrCadence != null) d.skinTempAdcHistory.length,
+  ]);
   // Populated when readiness comes back absent, so the main isolate can log WHY
   // instead of a bare null (this runs inside Isolate.run, so it can't call
   // Firebase directly; it just returns data). TWO consumers now, and the second

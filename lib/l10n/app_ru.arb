@@ -3453,6 +3453,7 @@
   "homeInsightsNoVersionStamp": "Тренды обновляются. После синхронизации это занимает около минуты.",
   "homeSyncBand": "Синхронизировать устройство",
   "homeCalibrating": "Изучаем ваш обычный уровень",
+  "homeCalibratingRecoveryNights": "{have} из {need} ночей до сегодняшней",
   "homeCalibratingNights": "{have} из {need} ночей",
   "@homeCalibratingNights": {
     "placeholders": {

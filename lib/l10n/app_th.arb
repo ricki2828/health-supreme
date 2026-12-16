@@ -7362,6 +7362,7 @@
   "@homeCalibrating": {
     "description": "Ring value shown while a metric is still building its baseline."
   },
+  "homeCalibratingRecoveryNights": "{have} จาก {need} คืนก่อนวันนี้",
   "homeCalibratingNights": "{have} จาก {need} คืน",
   "@homeCalibratingNights": {
     "description": "Calibration progress caption under a ring, counted in nights.",

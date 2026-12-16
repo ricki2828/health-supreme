@@ -7679,6 +7679,18 @@
   "@homeCalibrating": {
     "description": "Ring value shown while a metric is still building its baseline."
   },
+  "homeCalibratingRecoveryNights": "{have} of {need} nights before today",
+  "@homeCalibratingRecoveryNights": {
+    "description": "Calibration caption under the recovery ring: nights banked before today.",
+    "placeholders": {
+      "have": {
+        "type": "int"
+      },
+      "need": {
+        "type": "int"
+      }
+    }
+  },
   "homeCalibratingNights": "{have} of {need} nights",
   "@homeCalibratingNights": {
     "description": "Calibration progress caption under a ring, counted in nights.",
