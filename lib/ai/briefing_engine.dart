@@ -17,9 +17,12 @@
 // to narrate the thing it measures out of whatever else it was handed, and this
 // file already documents that happening (see [readinessBand]).
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../coach/coach_config.dart';
 import '../coach/coach_engine.dart';
 import '../data/day_label.dart';
+import '../data/db.dart' show LocalDb;
 import '../data/local_repository.dart';
 import '../models/metric.dart' show whyFromNote;
 import '../models/payloads.dart' show todayHeadlineOf;
@@ -106,6 +109,7 @@ Future<Map<String, dynamic>> collectBriefingInputs(
   BriefingPeriod period, {
   DateTime? now,
   DateTime? wallNow,
+  Set<String> excludeDays = const {},
 }) async {
   final t = await repo.getToday();
   final daily = _map(t['daily']) ?? const {};
@@ -126,6 +130,19 @@ Future<Map<String, dynamic>> collectBriefingInputs(
   }
 
   if (period == BriefingPeriod.morning) {
+    // Today's numbers and last night's are read from the repository. If either
+    // day is another vendor's import, none of it goes to the model.
+    final st = _map(t['status']);
+    final days = {
+      todayLabel(now),
+      if (st?['today_day'] is String) st!['today_day'] as String,
+      if (st?['overnight_day'] is String) st!['overnight_day'] as String,
+    };
+    if (days.any(excludeDays.contains)) {
+      return {
+        kWithheldKey: const ['imported history (not sent)'],
+      };
+    }
     // The same headline Home shows: no number until today's night is final,
     // never a held-over or still-draining one presented as this morning's.
     take(
@@ -207,7 +224,7 @@ Future<Map<String, dynamic>> collectBriefingInputs(
     // nightly_sweep.dart for the bar one has to clear, and note that an empty
     // map here is the normal, correct answer on most days.
     final series = await collectSweepSeries(repo, now ?? DateTime.now(),
-        wallNow: wallNow);
+        wallNow: wallNow, excludeDays: excludeDays);
     // No metric has a value for today yet (band not synced, derive not in):
     // "nothing stood out" would be a verdict on a day nobody measured, and it
     // would be cached for the rest of the day. Throw so nothing is stored.
@@ -271,6 +288,7 @@ Future<List<SweepSeries>> collectSweepSeries(
   LocalRepository repo,
   DateTime now, {
   DateTime? wallNow,
+  Set<String> excludeDays = const {},
 }) async {
   final today = todayLabel(now);
   final inProgress =
@@ -301,6 +319,8 @@ Future<List<SweepSeries>> collectSweepSeries(
       final v = _num(p['v'])?.toDouble();
       if (t == null || v == null || !v.isFinite) continue;
       final day = todayLabel(DateTime.fromMillisecondsSinceEpoch(t * 1000));
+      // Another vendor's imported day is not this user's history with us.
+      if (excludeDays.contains(day)) continue;
       if (day == today) {
         todayValue = v;
       } else if (day.compareTo(today) < 0 && t >= cutoff) {
@@ -545,6 +565,13 @@ class BriefingEngine {
 
   BriefingEngine({required this.config, required this.repo, this.complete});
 
+  /// Days whose numbers are another vendor's imported history. The briefing
+  /// inputs leave them out: they are sent to a model (D3). Test seam; the app
+  /// reads the database.
+  @visibleForTesting
+  static Future<Set<String>> Function() importedDays =
+      LocalDb.whoopImportedDayIds;
+
   bool get configured => complete != null || config.configured;
 
   /// Generate (or re-generate) the briefing for [period] today, cache it, and
@@ -560,7 +587,9 @@ class BriefingEngine {
     final day = todayLabel(effectiveNow);
     final tod = partOfDay(effectiveNow);
     final inputs = await collectBriefingInputs(repo, period,
-        now: effectiveNow, wallNow: wallNow);
+        now: effectiveNow,
+        wallNow: wallNow,
+        excludeDays: await importedDays());
     // NOTHING TO SAY IS AN ANSWER. The evening sweep hands back an empty map on
     // any day where nothing was unusual for this user, which is most days. No
     // model is called — there is no question to ask — so nothing leaves the
