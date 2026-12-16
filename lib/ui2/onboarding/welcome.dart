@@ -281,6 +281,7 @@ class WelcomeScreen extends StatefulWidget {
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
   bool _busy = false;
+  bool _picking = false;
   ImportOutcome? _outcome;
 
   /// Rows landed but the report has something to say. Onboarding is finished
@@ -292,6 +293,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final app = context.read<AppState>();
     final l = AppLocalizations.of(context);
     FilePickerResult? picked;
+    // [_busy] is only set once files come back; the picker itself needs a
+    // guard too, or a double tap opens a second one that errors.
+    if (_picking) return;
+    _picking = true;
     try {
       picked = await FilePicker.platform
           .pickFiles(allowMultiple: true, withReadStream: false);
@@ -303,6 +308,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 error: '$e'));
       }
       return;
+    } finally {
+      _picking = false;
     }
     final paths = (picked?.files ?? const [])
         .map((f) => f.path)

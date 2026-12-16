@@ -578,6 +578,8 @@ class _NutritionScreenState extends State<NutritionScreen> with RevisionReload {
       for (final g in specs)
         g.$1: TextEditingController(text: _target(g.$1)?.round().toString() ?? ''),
     };
+    // Completes once the sheet has finished animating out, not at the pop.
+    Future<void>? sheetGone;
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -587,6 +589,7 @@ class _NutritionScreenState extends State<NutritionScreen> with RevisionReload {
         borderRadius: BorderRadius.vertical(top: Radius.circular(R.xxl)),
       ),
       builder: (s) {
+        sheetGone = ModalRoute.of(s)?.completed;
         final l = AppLocalizations.of(s);
         return Padding(
           padding: EdgeInsets.only(
@@ -626,9 +629,12 @@ class _NutritionScreenState extends State<NutritionScreen> with RevisionReload {
     final fields = {
       for (final g in specs) g.$1: typed[g.$1]!.value,
     };
-    for (final ctrl in ctrls.values) {
-      ctrl.dispose();
-    }
+    // Disposing while the sheet is still on screen trips its text fields.
+    sheetGone?.whenComplete(() {
+      for (final ctrl in ctrls.values) {
+        ctrl.dispose();
+      }
+    });
     if (saved != true || !mounted) return;
     final bad = [for (final g in specs) if (typed[g.$1]!.bad) g.$2];
     if (bad.isNotEmpty) {

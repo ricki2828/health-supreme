@@ -1794,7 +1794,8 @@ Rect _boundsOf(Size screen, EdgeInsets padding, double bottomInset, List<Rect> t
   for (final r in top) {
     if (r.top < screen.height / 4 && r.width > screen.width / 2) bounds = Rect.fromLTRB(bounds.left, math.max(bounds.top, r.bottom), bounds.right, bounds.bottom);
   }
-  return bounds;
+  // A keyboard can reach above the top bars: an empty area, never a negative one.
+  return bounds.bottom < bounds.top ? Rect.fromLTRB(bounds.left, bounds.top, bounds.right, bounds.top) : bounds;
 }
 
 /// True when [target] lies fully inside [area] vertically (a horizontal overhang is a row's own
