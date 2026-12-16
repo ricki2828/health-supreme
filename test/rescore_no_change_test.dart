@@ -83,7 +83,7 @@ void main() {
   /// A scored-ready 1 km run with full 1 Hz HR.
   Future<LocalRepositoryImpl> seedRun(String id, int start, int firstCounter) async {
     const durationSec = 330;
-    const end = start + durationSec;
+    final end = start + durationSec;
     final repo = LocalRepositoryImpl(
       getProfileMap: () => {'age': 30, 'resting_hr': 55},
     );
