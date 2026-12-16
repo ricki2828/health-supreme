@@ -131,6 +131,7 @@ import '../health/health_export.dart';
 import '../health/health_permission_status.dart';
 import '../health/phone_pedometer.dart';
 import '../import/noop_import.dart';
+import '../health/health_workout_import.dart' show deletedUuids, forgetDeletedUuids, rememberDeletedUuid;
 import '../import/whoop_import.dart';
 import '../platform/tasker_bridge.dart';
 import '../data/models.dart';
@@ -818,6 +819,27 @@ class AppState extends ChangeNotifier {
     settingsRestoredSignal.value++;
   }
 
+  static const _kDayDeleteTombstones = 'day_delete_tombstones';
+
+  /// A restore that brought back a workout a day delete removed lifts that
+  /// tombstone, or the next health import would delete it again.
+  /// Never throws: a failure here must not replace the import's own error.
+  Future<void> _liftDayDeleteTombstones() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final made = {...?prefs.getStringList(_kDayDeleteTombstones)};
+      if (made.isEmpty) return;
+      final back = made.intersection(await LocalDb.presentImportIds());
+      if (back.isEmpty) return;
+      await WhoopImporter.forgetDeletedWorkouts(back);
+      await forgetDeletedUuids(back);
+      await prefs.setStringList(
+          _kDayDeleteTombstones, [...made.difference(back)]);
+    } catch (e) {
+      _log('import: could not lift day-delete tombstones: $e');
+    }
+  }
+
   Future<int> importEdgeBackup(String path) async {
     lastImportNeedsReentry = const [];
     lastImportPrefsRestored = 0;
@@ -838,12 +860,17 @@ class AppState extends ChangeNotifier {
       counts = await LocalDb.importFromDbFile(path);
     } catch (_) {
       // Nothing committed to report: the caller's zero-count error path.
+      // Pages may still have landed before the failure.
+      await _liftDayDeleteTombstones();
       invalidateLiveStepCalibration();
       await _loadAlarmSchedule();
       if (isConnected) await _armNextAlarmOccurrence();
       rethrow;
     }
     await _settleCorrections(waiting);
+    // First, so a failure further down cannot leave a restored workout to be
+    // deleted again by the next health import.
+    await _liftDayDeleteTombstones();
     // Rows are committed from here on. A later failure must not discard the
     // day count, so it is surfaced through importRollupError instead.
     try {
@@ -3454,8 +3481,31 @@ class AppState extends ChangeNotifier {
   Future<int> deleteDays(Set<String> dayIds) async {
     // Same race as resetAllData: a pass in flight would write the deleted
     // days back after the delete, with no substrate left to ever remove them.
-    final deleted =
-        await DerivationEngine.whileIdle(() => LocalDb.deleteDays(dayIds));
+    final deleted = await DerivationEngine.whileIdle(() async {
+      // Tombstone first, as deleteWorkout does: a failed delete then only
+      // leaves rows the importers already skip.
+      final imports = await LocalDb.importedWorkoutsOn(dayIds);
+      // Note which tombstones are THIS delete's, so restoring the day can
+      // lift them and leave individually deleted workouts deleted.
+      final hadWhoop = await WhoopImporter.deletedWorkoutIds();
+      final hadHealth = await deletedUuids();
+      for (final (id, startTs) in imports.whoop) {
+        await WhoopImporter.rememberDeletedWorkout(id, startTs: startTs);
+      }
+      for (final uuid in imports.health) {
+        await rememberDeletedUuid(uuid);
+      }
+      final made = {
+        ...(await WhoopImporter.deletedWorkoutIds()).difference(hadWhoop),
+        ...(await deletedUuids()).difference(hadHealth),
+      };
+      if (made.isNotEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setStringList(_kDayDeleteTombstones,
+            [...?prefs.getStringList(_kDayDeleteTombstones), ...made]);
+      }
+      return LocalDb.deleteDays(dayIds);
+    });
     await LocalDb.refreshComputeFreshness();
     lastSynced = await LocalDb.latestSample();
     // Deleting days is a durable write like any other, so the screens holding a
@@ -6469,10 +6519,8 @@ class AppState extends ChangeNotifier {
   /// The "alarm not confirmed" safety notification (Feature 2.1): fires once
   /// per armed epoch, only once every retry this grace window can offer is
   /// exhausted and the strap still never confirmed. Respects its own toggle
-  /// (default ON). Category device + critical priority rides the same
-  /// quiet-hours exemption as the band's other own-failure alerts (flat
-  /// battery, gone quiet) — a wake alarm that silently didn't latch is
-  /// exactly the kind of thing quiet hours must not swallow.
+  /// (default ON). Emitted as the alarm class, so Band alerts off and quiet
+  /// hours cannot swallow it.
   Future<void> _notifyAlarmLatchFailed(int epoch) async {
     try {
       final prefs = await NotificationPrefs.load();
@@ -6480,16 +6528,8 @@ class AppState extends ChangeNotifier {
           enabled: prefs.alarmLatchFailedEnabled)) {
         return;
       }
-      await NotificationCenter.instance.emit(NotificationEvent(
-        dedupeKey: 'alarm_latch_failed:$epoch',
-        category: NotifCategory.device,
-        priority: NotifPriority.critical,
-        title: 'Alarm not confirmed',
-        body: 'The band did not confirm this alarm — check the strap.',
-        date: todayLabel(),
-        route: kRouteAlarm,
-        osId: NotificationService.idAlarmLatchFailed,
-      ));
+      await NotificationCenter.instance
+          .emit(NotificationCenter.alarmLatchFailedEvent(epoch, todayLabel()));
     } catch (e) {
       _log('[alarm] latch-failure notification skipped: $e');
     }

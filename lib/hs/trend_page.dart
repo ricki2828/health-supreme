@@ -310,7 +310,7 @@ class _HsTrendPageState extends State<HsTrendPage>
     'resting_hr' =>
       'No resting heart rate yet. It comes from the lowest sleeping heart '
           'rate of a night.',
-    'sleep' => 'No sleep yet. It appears once a night’s sleep is detected.',
+    'sleep' => 'No sleep recorded yet. It appears once a night’s sleep is detected.',
     _ =>
       'No breathing rate yet. It comes from the beat timing recorded '
           'overnight, so it needs a device that records beats.',

@@ -44,6 +44,7 @@ const _mustTravel = {
   'health_auto_import_last_ms', 'health_auto_import_workouts',
   'health_import_profile_at', 'health_import_workouts_at',
   'health_workout_import_deleted', 'health_routeless_workout_uuids',
+  'day_delete_tombstones',
   'phone_steps_healthstore_purged',
   'whoop_import_deleted_workouts',
   'device_alerts.last_charge_event_ts', 'device_alerts.last_charge_wall_sec',
