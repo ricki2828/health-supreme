@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:health/health.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,7 +14,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository_impl.dart';
 import 'package:openstrap_edge/health/health_workout_import.dart'
-    show deletedUuids;
+    show HealthWorkoutImporter, deletedUuids;
 import 'package:openstrap_edge/import/whoop_import.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 
@@ -31,6 +32,23 @@ class _FakePathProvider extends PathProviderPlatform {
 }
 
 int _sec(DateTime d) => d.millisecondsSinceEpoch ~/ 1000;
+
+class _FakeHealth extends Health {
+  _FakeHealth(this.points);
+  final List<HealthDataPoint> points;
+
+  @override
+  Future<void> configure() async {}
+
+  @override
+  Future<List<HealthDataPoint>> getHealthDataFromTypes({
+    required List<HealthDataType> types,
+    required DateTime startTime,
+    required DateTime endTime,
+    List<RecordingMethod> recordingMethodsToFilter = const [],
+  }) async =>
+      points;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -69,6 +87,7 @@ void main() {
       'id': 'food_$tag',
       'date': date,
       'meal': 'lunch',
+      'food_key': 'food',
       'label': 'x',
       'created_at': ts,
       'updated_at': ts,
@@ -217,7 +236,8 @@ void main() {
 
     await LocalDb.deleteDays({day});
 
-    expect(await counts(db), perDay);
+    // A blood test is typed in by hand and has its own delete.
+    expect(await counts(db), {...perDay, 'lab_result': 2});
     expect((await db.query('food_entry')).single['id'], 'food_b');
     expect((await db.query('workout_route')).single['session_id'], 'imp_b');
     for (final t in definitions) {
@@ -342,4 +362,120 @@ void main() {
     expect(await db.query('triathlon_segment'), hasLength(1));
     await File(path).delete();
   });
+
+  test('a day ends at midnight', () async {
+    final db = await freshDb('day_complete_midnight.db');
+    final midnight = _sec(DateTime(2026, 3, 11));
+    await seedDay(db, day, midnight - 1, 'a');
+    await seedDay(db, next, midnight, 'b');
+
+    await LocalDb.deleteDays({day});
+
+    expect(await counts(db), {...perDay, 'lab_result': 2});
+    expect((await db.query('imported_workout')).single['uuid'], 'imp_b');
+    expect((await db.query('ecg_reading')).single['id'], 'ecg_b');
+  });
+
+  test('a restored day export is not undone by the next health import',
+      () async {
+    final db = await freshDb('day_complete_revive.db');
+    final start = _sec(DateTime(2026, 8, 1, 9));
+    await db.insert('sessions', {
+      'id': 'whoop_$start',
+      'start_ts': start,
+      'end_ts': start + 3600,
+      'type': 'run',
+      'status': 'done',
+      'source': 'whoop',
+      'created_at': 1,
+    });
+    await db.insert('imported_workout', {
+      'uuid': 'health-uuid',
+      'start_ts': start,
+      'end_ts': start + 3600,
+      'kind': 'RUNNING',
+      'source': 'Strava',
+    });
+    await db.insert('workout_route', {
+      'session_id': 'health-uuid',
+      'seq': 0,
+      'ts_ms': start * 1000,
+      'lat': 1.0,
+      'lng': 2.0,
+    });
+    final path = await LocalDb.exportDaysDb({'2026-08-01'});
+    final app = AppState.forTesting();
+    await app.deleteDays({'2026-08-01'});
+
+    await app.importEdgeBackup(path);
+    await HealthWorkoutImporter(
+      isApple: false,
+      health: _FakeHealth([
+        HealthDataPoint(
+          uuid: 'health-uuid',
+          value: WorkoutHealthValue(
+            workoutActivityType: HealthWorkoutActivityType.RUNNING,
+          ),
+          type: HealthDataType.WORKOUT,
+          unit: HealthDataUnit.NO_UNIT,
+          dateFrom: DateTime(2026, 8, 1, 9),
+          dateTo: DateTime(2026, 8, 1, 10),
+          sourceId: 'src',
+          sourcePlatform: HealthPlatformType.appleHealth,
+          sourceDeviceId: 'dev',
+          sourceName: 'Strava',
+        ),
+      ]),
+    ).sync(now: DateTime(2026, 8, 2));
+
+    expect(await db.query('imported_workout'), hasLength(1));
+    expect(await db.query('workout_route'), hasLength(1));
+    expect(await WhoopImporter.deletedWorkoutIds(), isEmpty);
+    await File(path).delete();
+  });
+
+  test('a day file brings only the definitions its rows name, and never '
+      'replaces one', () async {
+    final source = await freshDb('day_complete_defs_src.db');
+    await seedDefs(source);
+    await source
+        .insert('food_def', {'key': 'other', 'label': 'x', 'created_at': 1});
+    await source
+        .insert('med_def', {'key': 'other', 'label': 'x', 'created_at': 1});
+    await source.insert('lab_marker_def', {
+      'key': 'other',
+      'label': 'x',
+      'unit': 'u',
+      'category': 'c',
+      'created_at': 1,
+    });
+    await seedDay(source, day, noon, 'a');
+    final path = await LocalDb.exportDaysDb({day});
+
+    final db = await freshDb('day_complete_defs_dst.db');
+    await db
+        .insert('food_def', {'key': 'food', 'label': 'mine', 'created_at': 2});
+    await db.insert('lab_marker_def', {
+      'key': 'marker',
+      'label': 'mine',
+      'unit': 'u',
+      'category': 'c',
+      'created_at': 2,
+    });
+    await db.insert('lab_result', {
+      'marker': 'marker',
+      'taken_on': day,
+      'value': 2.0,
+      'unit': 'u',
+      'updated_at': noon + 1,
+    });
+    await LocalDb.importFromDbFile(path);
+
+    expect((await db.query('food_def')).single['label'], 'mine');
+    expect((await db.query('lab_marker_def')).single['label'], 'mine');
+    expect((await db.query('med_def')).single['key'], 'med');
+    expect((await db.query('lab_result')).single['value'], 2.0);
+    await File(path).delete();
+  });
+
 }
