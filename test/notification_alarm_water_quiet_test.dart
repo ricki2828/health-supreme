@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/notify/notification_center.dart';
 import 'package:openstrap_edge/notify/notification_event.dart';
@@ -31,6 +33,18 @@ void main() {
       );
       expect(p.shouldFireOs(other, 12 * 60), isFalse);
     });
+  });
+
+  // AppState needs the whole plugin stack, so this pins the call site by source
+  // (as alarm_test.dart does): the alert must be the event tested above.
+  test('AppState emits the alarm-class event, not one of its own', () {
+    final src = File('lib/state/app_state.dart').readAsStringSync();
+    final start = src.indexOf('Future<void> _notifyAlarmLatchFailed(');
+    expect(start, isNonNegative);
+    final body = src.substring(start, src.indexOf('\n  }', start));
+    expect(body,
+        contains('NotificationCenter.alarmLatchFailedEvent(epoch, todayLabel())'));
+    expect(body, isNot(contains('NotificationEvent(')));
   });
 
   group('water slots stay out of quiet hours', () {

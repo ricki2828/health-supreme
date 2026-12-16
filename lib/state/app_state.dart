@@ -6478,8 +6478,16 @@ class AppState extends ChangeNotifier {
           enabled: prefs.alarmLatchFailedEnabled)) {
         return;
       }
-      await NotificationCenter.instance
-          .emit(NotificationCenter.alarmLatchFailedEvent(epoch, todayLabel()));
+      await NotificationCenter.instance.emit(NotificationEvent(
+        dedupeKey: 'alarm_latch_failed:$epoch',
+        category: NotifCategory.device,
+        priority: NotifPriority.critical,
+        title: 'Alarm not confirmed',
+        body: 'The band did not confirm this alarm — check the strap.',
+        date: todayLabel(),
+        route: kRouteAlarm,
+        osId: NotificationService.idAlarmLatchFailed,
+      ));
     } catch (e) {
       _log('[alarm] latch-failure notification skipped: $e');
     }
