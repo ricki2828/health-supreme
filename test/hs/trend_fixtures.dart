@@ -84,3 +84,41 @@ MetricData fixtureFrom(List<double?> nights, int available) {
 Map<String, MetricData> fixtureAll(int n, {Set<int> gaps = const {}}) => {
   for (final k in _shapes.keys) k: fixtureData(k, n, gaps: gaps),
 };
+
+/// [own] nights the band measured, ending today, with [imported] nights an
+/// export supplied before them (a [gap] of empty days between the two). Made
+/// up: the imported nights sit near [importedLevel], the band's near
+/// [ownLevel], so a usual that mixes the two is plain to see. Returns the
+/// repository's view of it, [MetricData.importedDays] filled.
+MetricData fixtureSeam({
+  required int own,
+  required int imported,
+  int gap = 0,
+  double ownLevel = 50,
+  double importedLevel = 80,
+}) {
+  final series = <({int t, double v})>[];
+  final importedDays = <int>{};
+  int stamp(int behind) =>
+      DateTime(
+        kFixtureNow.year,
+        kFixtureNow.month,
+        kFixtureNow.day - behind,
+        12,
+      ).millisecondsSinceEpoch ~/
+      1000;
+  for (var b = 0; b < own; b++) {
+    series.add((t: stamp(b), v: ownLevel + 2.5 * math.sin(b / 3.0)));
+  }
+  for (var k = 0; k < imported; k++) {
+    final b = own + gap + k;
+    final t = stamp(b);
+    series.add((t: t, v: importedLevel + 3 * math.sin(b / 2.0)));
+    importedDays.add(t);
+  }
+  return MetricData(
+    series: series,
+    importedDays: importedDays,
+    daysAvailable: own + gap + imported,
+  );
+}

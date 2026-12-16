@@ -321,7 +321,13 @@ String zonesWhyFootnote([AppLocalizations? l]) => l?.catalogueZonesWhy ?? kZones
 /// sentence already says. [l] is optional so the non-UI test seam
 /// (`hr_ceiling_zones_test.dart`) can call this with the plain English copy.
 String zonesWhy(String? source, num? maxHr, [AppLocalizations? l]) => source ==
-        'manual'
+        'whoop'
+    // An imported WHOOP workout: WHOOP binned these minutes by its own heart
+    // rate zones, so no ceiling or age of ours stands behind them.
+    ? l?.activityZonesAnchorWhoop ??
+        "These minutes come from WHOOP, which binned them by its own heart "
+            "rate zones, not the zones in this app."
+    : source == 'manual'
     // Typed-in bpm edges: no ceiling and no age behind them (the 220 stamped
     // as maxHr is a placeholder), so neither sentence below applies.
     ? l?.activityZonesAnchorManual ??

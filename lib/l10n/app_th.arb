@@ -10069,6 +10069,8 @@
     "description": "Generic fallback explanation of what zone edges are"
   },
   "activityZonesAnchorManual": "คุณกำหนดเอง ไม่ได้คำนวณ เกณฑ์ทั้งห้านี้แทนค่าที่จะได้จากอายุหรือค่าสูงสุดที่วัด",
+  "activityZonesWhoopTitle": "โซน WHOOP",
+  "activityZonesAnchorWhoop": "นาทีเหล่านี้มาจาก WHOOP เอง: WHOOP แบ่งตามโซนอัตราการเต้นของหัวใจของตัวเอง ไม่ใช่โซนของแอปนี้",
   "@activityZonesAnchorManual": {
     "description": "Explanation shown when the user's own manual zone boundaries are in effect"
   },
@@ -17817,5 +17819,8 @@
   "activityLiveThenLabel": "ต่อไป",
   "@activityLiveThenLabel": {
     "description": "Live interval zone screen: word before the next phase, e.g. THEN REST."
-  }
+  },
+  "activitySummaryWhoopNoTraceTitle": "อัตราการเต้นของหัวใจจาก WHOOP",
+  "activitySummaryWhoopNoTraceBody": "WHOOP เก็บค่าเฉลี่ยและโซนของเซสชันนี้ไว้ แต่ไม่ได้เก็บอัตราการเต้นของหัวใจรายนาที จึงไม่มีกราฟให้แสดง",
+  "activitySummaryCalorieWhoop": "แคลอรีเหล่านี้เป็นตัวเลขที่ WHOOP ส่งออก ไม่ใช่ค่าประมาณจากแอปนี้"
 }
