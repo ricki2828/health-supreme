@@ -41,6 +41,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../data/db.dart';
+import '../data/whoop_source.dart';
 
 /// Thrown by [CoachDb.guardAndPrepare] when a query is rejected. The reason is
 /// surfaced back to the model so it can self-correct.
@@ -603,22 +604,100 @@ class CoachDb {
   static Future<void> debugAssertAllowedBtrees(String sql) async =>
       _assertAllowedBtrees(await _readonly(), sql);
 
-  /// Shadow v_daily / v_metric with TEMP views whose today readiness is the
-  /// headline's. Unqualified names resolve to temp first, the temp schema is
-  /// writable on a read-only handle, and the views read the same btrees, so
-  /// neither guard layer changes. Rebuilt per query; dropped when [today] is
-  /// null.
-  static Future<void> _serveToday(
-      Database db, ({String day, num? readiness})? today) async {
-    await db.execute('DROP VIEW IF EXISTS temp.v_daily');
-    await db.execute('DROP VIEW IF EXISTS temp.v_metric');
-    if (today == null) return;
-    final day = today.day.replaceAll("'", "''");
-    final v = today.readiness?.toString() ?? 'NULL';
+  /// [s] decoded when it is JSON (json_extract hands out nested objects as
+  /// text), else [s] itself.
+  static Object? _decodeOrSelf(String s) {
+    final t = s.trimLeft();
+    if (!t.startsWith('{') && !t.startsWith('[')) return s;
+    try {
+      return jsonDecode(s);
+    } on FormatException {
+      return s;
+    }
+  }
+
+  /// Shadow the coach's views with TEMP views. Unqualified names resolve to
+  /// temp first, the temp schema is writable on a read-only handle, and the
+  /// views read the same btrees, so neither guard layer changes. Rebuilt per
+  /// query.
+  ///
+  /// Two jobs, both done here so no query can skip them:
+  ///  * Imported WHOOP history is another vendor's data and does not go to the
+  ///    model (D3): every day [whoopDays] names is dropped from the day views
+  ///    and `v_insights`, WHOOP workouts from `v_sessions`, and every
+  ///    `v_baselines` row whose served columns name an imported night. The
+  ///    stored views are untouched, so the CSV export and the screens keep
+  ///    those rows.
+  ///  * Today's readiness is the headline's ([today]; null leaves it alone).
+  static Future<void> _serveToday(Database db,
+      ({String day, num? readiness})? today, Set<String> whoopDays) async {
+    for (final v in const [
+      'v_daily', 'v_metric', 'v_series', 'v_hypnogram', 'v_sessions',
+      'v_insights', 'v_baselines',
+    ]) {
+      await db.execute('DROP VIEW IF EXISTS temp.$v');
+    }
+    // Day labels only ever come from the database as YYYY-MM-DD; anything else
+    // is not interpolated.
+    final dayShape = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+    final list = [for (final d in whoopDays) if (dayShape.hasMatch(d)) "'$d'"]
+        .join(',');
+    final notWhoop = list.isEmpty ? '1' : 'date NOT IN ($list)';
+    await db.execute('CREATE TEMP VIEW v_series AS SELECT * FROM main.v_series '
+        'WHERE $notWhoop');
+    await db.execute('CREATE TEMP VIEW v_hypnogram AS '
+        'SELECT * FROM main.v_hypnogram WHERE $notWhoop');
+    await db.execute('CREATE TEMP VIEW v_insights AS '
+        'SELECT * FROM main.v_insights WHERE $notWhoop');
+    // A `v_baselines` row whose SERVED columns name an imported night is not
+    // served. Only what the view hands out is checked (the crossday rollup's
+    // per-date lists never reach it: they are not top-level value/mean/...),
+    // so no payload is parsed per query. Checked in Dart: JSON1 is missing on
+    // some phones' SQLite.
+    final dated = <String>[];
+    // Unreadable (no JSON1, or anything else): serve no row at all.
+    var served = const <Map<String, Object?>>[];
+    var unreadable = false;
+    if (whoopDays.isNotEmpty) {
+      try {
+        served = await db.rawQuery('SELECT key, value, mean, z, delta, '
+            'ratio, n, updated_at FROM main.v_baselines');
+      } on DatabaseException {
+        unreadable = true;
+      }
+    }
+    for (final r in served) {
+      final cells = [
+        for (final e in r.entries)
+          if (e.key != 'key')
+            e.value is String ? _decodeOrSelf(e.value as String) : e.value,
+      ];
+      if (namesImportedDay(cells, whoopDays) ||
+          namesImportedDay('${r['key']}', whoopDays)) {
+        dated.add("'${'${r['key']}'.replaceAll("'", "''")}'");
+      }
+    }
+    final keep = unreadable
+        ? ' WHERE 0'
+        : (dated.isEmpty ? '' : ' WHERE key NOT IN (${dated.join(',')})');
+    await db.execute(
+        'CREATE TEMP VIEW v_baselines AS SELECT * FROM main.v_baselines$keep');
+    await db.execute('CREATE TEMP VIEW v_sessions AS SELECT * FROM '
+        'main.v_sessions WHERE source IS NOT \'whoop\' AND '
+        "substr(id, 1, 6) <> 'whoop_'");
     final names = [
       for (final r in await db.rawQuery('PRAGMA main.table_info(v_daily)'))
         '${r['name']}',
     ];
+    if (today == null) {
+      await db.execute('CREATE TEMP VIEW v_daily AS SELECT * FROM '
+          'main.v_daily WHERE $notWhoop');
+      await db.execute('CREATE TEMP VIEW v_metric AS SELECT * FROM '
+          'main.v_metric WHERE $notWhoop');
+      return;
+    }
+    final day = today.day.replaceAll("'", "''");
+    final v = today.readiness?.toString() ?? 'NULL';
     final cols = [
       for (final n in names)
         n == 'readiness'
@@ -633,11 +712,12 @@ class CoachDb {
     ];
     await db.execute(
         'CREATE TEMP VIEW v_daily AS SELECT ${cols.join(', ')} FROM main.v_daily '
+        'WHERE $notWhoop '
         "UNION ALL SELECT ${added.join(', ')} WHERE $v IS NOT NULL AND NOT "
         "EXISTS (SELECT 1 FROM main.v_daily WHERE date = '$day')");
     await db.execute('CREATE TEMP VIEW v_metric AS SELECT date, key, '
         "CASE WHEN date = '$day' AND key = 'readiness' THEN $v ELSE value END "
-        'AS value FROM main.v_metric '
+        'AS value FROM main.v_metric WHERE $notWhoop '
         "UNION ALL SELECT '$day', 'readiness', $v WHERE $v IS NOT NULL AND NOT "
         "EXISTS (SELECT 1 FROM main.v_metric WHERE date = '$day' "
         "AND key = 'readiness')");
@@ -679,7 +759,7 @@ class CoachDb {
     try {
       final db = await _readonly();
       await LocalDb.refreshSessionScoreMask();
-      await _serveToday(db, today);
+      await _serveToday(db, today, await LocalDb.whoopImportedDayIds());
       await _assertAllowedBtrees(db, sql);
       // ponytail: sqflite exposes no sqlite3_progress_handler, so a slow
       // query (e.g. a giant cross-join of allowed views) can't be cancelled

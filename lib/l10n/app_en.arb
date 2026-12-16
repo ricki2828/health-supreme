@@ -10412,6 +10412,14 @@
   "@activityZonesAnchorManual": {
     "description": "Explanation shown when the user's own manual zone boundaries are in effect"
   },
+  "activityZonesWhoopTitle": "WHOOP zones",
+  "@activityZonesWhoopTitle": {
+    "description": "Title of the time-in-zones card for an imported WHOOP workout, whose minutes are WHOOP's own zones"
+  },
+  "activityZonesAnchorWhoop": "These minutes come from WHOOP, which binned them by its own heart rate zones, not the zones in this app.",
+  "@activityZonesAnchorWhoop": {
+    "description": "Footnote under the zone minutes of an imported WHOOP workout: WHOOP binned them by its own zones"
+  },
   "activityZonesSetYourOwnLink": "Set your own zones",
   "@activityZonesSetYourOwnLink": {
     "description": "Link opening the manual zone-boundary editor, shown when no manual override is set"
@@ -19131,5 +19139,8 @@
   "activityLiveThenLabel": "Then",
   "@activityLiveThenLabel": {
     "description": "Live interval zone screen: word before the next phase, e.g. THEN REST."
-  }
+  },
+  "activitySummaryWhoopNoTraceTitle": "Heart rate from WHOOP",
+  "activitySummaryWhoopNoTraceBody": "WHOOP kept the averages and zones for this session, not the minute-by-minute heart rate, so there is no trace to draw.",
+  "activitySummaryCalorieWhoop": "These calories are the figure WHOOP exported, not an estimate made in this app."
 }

@@ -5,7 +5,10 @@
 // second ones possibly fewer, to fit the upload cap); the small, diagnostic
 // tables come whole. The live database is only ever READ.
 //
-// Built entirely inside SQLite by [attachCopy], so no row passes through Dart.
+// Built inside SQLite by [attachCopy], so no row passes through Dart, except
+// the few baselines rows scrubbed of imported WHOOP nights afterwards.
+
+import 'dart:convert';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -15,6 +18,7 @@ import '../sync/file_log.dart';
 import 'attach_copy.dart';
 import 'day_label.dart';
 import 'db.dart';
+import 'whoop_source.dart';
 
 const int kSliceDays = 14;
 
@@ -154,14 +158,56 @@ Future<String> exportRecentSlice({DateTime? now, int rawDays = kSliceDays}) asyn
       dayLabelOf(DateTime(t.year, t.month, t.day - kSliceDays));
   final dest = p.join((await getTemporaryDirectory()).path,
       'openstrap_slice_${DateTime.now().microsecondsSinceEpoch}.db');
+  // Imported WHOOP history is another vendor's data and is not uploaded (D3).
+  final whoopDays = await LocalDb.whoopImportedDayIds();
   await attachCopy(live.path, dest,
-      (db, name) => _where(db, name, cutoff, rawCutoff, cutoffDay));
+      (db, name) => _where(db, name, cutoff, rawCutoff, cutoffDay, whoopDays));
+  if (whoopDays.isNotEmpty) await _scrubBaselines(dest, whoopDays);
   return dest;
+}
+
+/// The baselines rows that stay (`crossday`, `rolling`, ...) are rollups, but
+/// some carry per-night rows: `crossday.recent` and
+/// `crossday.regularity.value.pairs` name nights by date. Take every part that
+/// names an imported day out of the copy, in Dart (JSON1 is missing on some
+/// phones' SQLite), drop a row that names one and does not parse, then VACUUM
+/// so the old bytes are not left in the file's free pages.
+Future<void> _scrubBaselines(String dest, Set<String> whoopDays) async {
+  final out = await openDatabase(dest, singleInstance: false);
+  try {
+    var changed = 0;
+    for (final r in await out.rawQuery(
+        'SELECT rowid AS id, payload_json AS p FROM baselines')) {
+      final raw = r['p'];
+      if (raw is! String) continue;
+      Object? tree;
+      try {
+        tree = jsonDecode(raw);
+      } on FormatException {
+        if (namesImportedDay(raw, whoopDays)) {
+          await out.delete('baselines',
+              where: 'rowid = ?', whereArgs: [r['id']]);
+          changed++;
+        }
+        continue;
+      }
+      if (!namesImportedDay(tree, whoopDays)) continue;
+      await out.update('baselines',
+          {'payload_json': jsonEncode(scrubImportedDays(tree, whoopDays))},
+          where: 'rowid = ?', whereArgs: [r['id']]);
+      changed++;
+    }
+    if (changed > 0) await out.execute('VACUUM');
+    await FileLog.write(
+        '[report] slice: $changed baselines row(s) scrubbed of imported days');
+  } finally {
+    await out.close();
+  }
 }
 
 /// The WHERE clause that keeps [table]'s rows ('' = all), or null for none.
 Future<String?> _where(DatabaseExecutor db, String table, int cutoff,
-    int rawCutoff, String cutoffDay) async {
+    int rawCutoff, String cutoffDay, Set<String> whoopDays) async {
   var rule = kSliceTables[table];
   if (rule == null) {
     rule = await _fallback(db, table);
@@ -169,6 +215,8 @@ Future<String?> _where(DatabaseExecutor db, String table, int cutoff,
         '${rule.$1.name}${rule.$2 == null ? '' : ' on ${rule.$2}'}');
   }
   final col = rule.$2;
+  final notWhoop = _notWhoop(table, whoopDays);
+  if (notWhoop != null && rule.$1 == SliceKeep.all) return notWhoop;
   return switch (rule.$1) {
     SliceKeep.all => '',
     SliceKeep.none => null,
@@ -195,4 +243,51 @@ Future<(SliceKeep, String?, String)> _fallback(
   return n <= _smallTable
       ? (SliceKeep.all, null, 'unlisted, small')
       : (SliceKeep.none, null, 'unlisted, large, no time column');
+}
+
+/// The WHERE that leaves imported WHOOP rows out of [table], or null when the
+/// table holds none. Day labels only ever come from the database as
+/// YYYY-MM-DD; anything else is not interpolated.
+String? _notWhoop(String table, Set<String> whoopDays) {
+  final dayShape = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+  final list = [
+    for (final d in whoopDays)
+      if (dayShape.hasMatch(d)) "'$d'",
+  ].join(',');
+  String days(String col, [String also = '']) => list.isEmpty
+      ? (also.isEmpty ? '' : ' WHERE $also')
+      : " WHERE $col NOT IN ($list)${also.isEmpty ? '' : ' AND $also'}";
+  // By id prefix and by the session's own source, so a WHOOP row without the
+  // prefix is caught too. `src` is the attached live database.
+  String sessionChild(String col) => " WHERE substr($col, 1, "
+      "${kWhoopSessionIdPrefix.length}) <> '$kWhoopSessionIdPrefix' "
+      "AND $col NOT IN (SELECT id FROM src.sessions "
+      "WHERE source = '$kWhoopSessionSource')";
+  return switch (table) {
+    'day_result' || 'sleep_nap' || 'sleep_override' => days('day_id'),
+    'metric_series' =>
+      days('date', "substr(key, 1, 6) <> 'whoop_'"),
+    'metric_series_version' ||
+    'metric_method' ||
+    'derived_day' ||
+    'notifications' ||
+    'workout_suggestions' =>
+      days('date'),
+    'step_calibration_day' => days('day'),
+    // `crossday_input` holds ninety days of per-night inputs (onset, wake,
+    // sleep, strain) and `rolling_artifact` the raw per-day series the rolling
+    // baselines were folded from; both carry imported nights. `rolling` (plain
+    // averages and a count) and `crossday` STAY, but every part of them that
+    // names an imported night is taken out after the copy ([_scrubBaselines]):
+    // aggregates built partly from WHOOP nights may leave, imported dates not.
+    'baselines' =>
+      " WHERE key NOT IN ('crossday_input', 'rolling_artifact')",
+    'sessions' => " WHERE source IS NOT '$kWhoopSessionSource'"
+        " AND substr(id, 1, ${kWhoopSessionIdPrefix.length}) <> "
+        "'$kWhoopSessionIdPrefix'",
+    'session_score_mask' => sessionChild('session_id'),
+    'session_sensor' => sessionChild('session_id'),
+    'workout_split' => sessionChild('session_id'),
+    _ => null,
+  };
 }

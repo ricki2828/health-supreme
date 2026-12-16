@@ -5,6 +5,8 @@ library;
 
 import 'dart:math';
 
+import '../data/whoop_source.dart';
+
 final Random _secure = Random.secure();
 
 /// A random (version 4) uuid. The shared package has one but does not export it.
@@ -23,7 +25,7 @@ const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 
 /// "Sun 22 Nov".
 String hsShortDay(DateTime d) => '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
 
-enum HsFrom { run, gym, slot, manual, strapAuto, strap, watch }
+enum HsFrom { run, gym, slot, manual, strapAuto, strap, watch, whoop }
 
 class HsSession {
   const HsSession({
@@ -109,12 +111,15 @@ String hsKindOf(String edgeType) {
 HsSession? hsStrapSession(Map<String, dynamic> row) {
   final start = row['start_ts'], end = row['end_ts'];
   if (row['status'] != 'done' || start is! int || end is! int || end <= start) return null;
-  final strain = row['strain'];
+  // An imported WHOOP workout is shown as WHOOP's, and its strain (WHOOP's own
+  // scale and maths) is left out of the load this screen adds up.
+  final whoop = isWhoopImportedSession(row);
+  final strain = whoop ? null : row['strain'];
   return HsSession(
     start: DateTime.fromMillisecondsSinceEpoch(start * 1000),
     end: DateTime.fromMillisecondsSinceEpoch(end * 1000),
     kind: hsKindOf('${row['type']}'),
-    from: HsFrom.strap,
+    from: whoop ? HsFrom.whoop : HsFrom.strap,
     strain: strain is num ? strain.toDouble() : null,
   );
 }
