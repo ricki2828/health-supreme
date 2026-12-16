@@ -1854,11 +1854,8 @@ class AppState extends ChangeNotifier {
       // fresh install has no preferences. The install id regenerates on the next
       // launch, which is the point: the old anonymous id must not follow the
       // user through a "delete everything".
-      // The diagnostic logs are not preferences or rows: the sync log is a
-      // file, and queued telemetry is also held in memory, where the next
-      // record would persist it again.
-      await FileLog.clear();
-      TelemetryService.instance.clear();
+      // Queued telemetry is also held in memory, where the next record would
+      // persist it again.
       try {
         final prefs = await SharedPreferences.getInstance();
         final cleared = await prefs.clear();
@@ -1916,6 +1913,8 @@ class AppState extends ChangeNotifier {
 
       // signOut() unpairs, so by the time it returns nothing is delivering.
       await signOut();
+      // Last, so nothing the live link logged during the wipe is left behind.
+      await FileLog.clear();
       primaryEnded = true;
       return backupCleanupError;
     } finally {
