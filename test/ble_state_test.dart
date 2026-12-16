@@ -85,12 +85,17 @@ void main() {
       }
     });
 
+    test('a long backfill of ACKs stays below the live range', () {
+      final s = SeqAllocator();
+      for (var i = 0; i < 1000; i++) {
+        expect(s.nextSync(), lessThan(SeqAllocator.liveFloor));
+      }
+    });
+
     test('live and sync ranges never collide at low values', () {
       final s = SeqAllocator();
-      // The two ranges are disjoint by construction: sync wraps to 5 (well below
-      // 0xA0), live wraps to 0xA0. A sync value can climb into 0xA0+ on wrap, but
-      // it can never be confused for a *live* command because live commands are
-      // built with nextLive(). The invariant we assert: sync floor < live floor.
+      // Disjoint by construction: sync wraps back to 5 before it reaches 0xA0,
+      // live wraps back to 0xA0.
       expect(SeqAllocator.syncFloor, lessThan(SeqAllocator.liveFloor));
       s.reset();
       expect(s.nextLive(), 0xA0);
