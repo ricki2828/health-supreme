@@ -29,7 +29,8 @@ import '../compute/inputs/canonical.dart'
     show deviceFlagOn, withoutWearableEstimates;
 import '../compute/inputs/garmin_inputs.dart' show kHrCadenceSec;
 import '../compute/manual_session.dart';
-import '../compute/onehz_pipeline.dart' show kUnknownAbsenceNote, needInputNote;
+import '../compute/onehz_pipeline.dart' show kUnknownAbsenceNote, needInputNote,
+        readinessCalibrationNote;
 import '../compute/profile.dart';
 import '../compute/quiet_level.dart';
 import '../compute/vendor_sleep.dart'
@@ -550,7 +551,10 @@ class LocalRepositoryImpl extends LocalRepository {
     // 287 days of history.
     final overnightNote = showOvernight ? null : needInputNote('scored_night');
     final readinessNote = readinessScalar == null && showOvernight
-        ? _needNote(sleepBundle, 'clinical.readiness_composite') ??
+        ? readinessCalibrationNote(
+                _needNote(sleepBundle, 'clinical.readiness_composite'),
+                _sub(sleepBundle, 'readiness_absent_diag'),
+              ) ??
               kUnknownAbsenceNote
         : overnightNote;
     final readinessMetric = _scalarMetric(

@@ -203,6 +203,34 @@ String? zCapAbsentNote(Metric<Readiness> composite) {
   return 'unstable_baseline:z=${z.toStringAsFixed(3)},cap=$kReadinessZCap';
 }
 
+/// The stored readiness note, read for display while a baseline is still
+/// filling: `have` becomes the SECOND best input's count, because a composite
+/// needs [readinessCompositeMinInputs] of them. The package stores the best one
+/// (13 of 14, then "Not scored" the next night), and once one input clears the
+/// floor it says `need_inputs:`, which drops the ring's count altogether.
+///
+/// Counts HRV, resting HR and breathing rate, measured tonight or not; skin
+/// temperature only on a band that has never had beats. Returns [note]
+/// untouched without a [diag], for any other note, or when two inputs already
+/// have their nights. A read-time translation, like
+/// [readinessInputShortfallNote]: nothing stored changes.
+String? readinessCalibrationNote(String? note, Map<String, dynamic>? diag) {
+  if (note == null ||
+      diag == null ||
+      !(note.startsWith('need_baseline:') ||
+          note.startsWith('need_inputs:'))) {
+    return note;
+  }
+  int n(String key) =>
+      ((diag[key] as Map?)?['baseline_n'] as num?)?.toInt() ?? 0;
+  final noBeats = n('hrv') == 0 && n('resp') == 0;
+  final ns = [n('hrv'), n('rhr'), n('resp'), if (noBeats) n('temp')]
+    ..sort((a, b) => b.compareTo(a));
+  final have = ns[readinessCompositeMinInputs - 1];
+  if (have >= readinessCompositeMinBaseline) return note;
+  return needBaselineNote(have: have, need: readinessCompositeMinBaseline);
+}
+
 /// A genuine, human reason — or a real "N more nights" estimate — for a
 /// `readiness_absent_diag` the composite refused via its `need_inputs:` note:
 /// at least one input usable, but too few of them (or too little combined
