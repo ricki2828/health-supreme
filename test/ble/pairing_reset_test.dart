@@ -22,6 +22,11 @@ base class _AdapterOn extends FlutterBluePlusPlatform {
 
 /// A device whose connect outlasts a whole reset.
 class _ResetDuringConnect implements BluetoothDevice {
+  _ResetDuringConnect({this.alreadyResetting = false});
+
+  /// The reset began before the pairing did and ends during the connect.
+  final bool alreadyResetting;
+
   @override
   DeviceIdentifier get remoteId => const DeviceIdentifier('AA:BB:CC:DD:EE:FF');
   @override
@@ -32,7 +37,7 @@ class _ResetDuringConnect implements BluetoothDevice {
     int? mtu = 512,
     bool autoConnect = false,
   }) async {
-    ResetGate.enter();
+    if (!alreadyResetting) ResetGate.enter();
     ResetGate.leave();
   }
 
@@ -73,5 +78,17 @@ void main() {
 
   test('Oura pairing stops when a reset ran during connect', () async {
     expect(await pairOuraRing(_ResetDuringConnect()), kPairingResetText);
+  });
+
+  test('Mi Band pairing begun during a reset does not go ahead', () async {
+    ResetGate.enter();
+    expect(await pairMiBand234(_ResetDuringConnect(alreadyResetting: true)),
+        kPairingResetText);
+  });
+
+  test('Oura pairing begun during a reset does not go ahead', () async {
+    ResetGate.enter();
+    expect(await pairOuraRing(_ResetDuringConnect(alreadyResetting: true)),
+        kPairingResetText);
   });
 }
