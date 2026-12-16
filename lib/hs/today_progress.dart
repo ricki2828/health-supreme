@@ -9,12 +9,13 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:supreme_visuals/supreme_visuals.dart';
 
-import '../data/day_label.dart' show calendarDaysBetween;
+import '../data/day_label.dart' show calendarDaysBetween, dayLabelOf;
+import '../data/db.dart' show LocalDb;
 import '../data/local_repository.dart';
 import '../theme/hs_visual_look.dart';
 import '../theme/supreme_theme.dart';
 import '../ui2/sleep_ring_model.dart' show SleepStageMin;
-import '../ui2/screens/home_screen.dart' show denseDays, repoOf, valuesOf;
+import '../ui2/screens/home_screen.dart' show ChartPoint, denseDays, repoOf, valuesOf;
 import 'trend_measure.dart' show hsSpanOf;
 import '../ui2/revision.dart';
 import '../ui2/screens/metric_detail.dart' show MetricData;
@@ -257,6 +258,11 @@ Future<HsProgressSeries?> hsReadProgressSeries(
   return repo == null ? null : hsProgressSeriesOf(repo, days: days);
 }
 
+/// The read the server's score is made from: [hsProgressSeriesOf] without the
+/// days that are a WHOOP export's, which never leave the app (D3).
+Future<HsProgressSeries> hsServerProgressSeries(LocalRepository repo) async =>
+    hsProgressSeriesOf(repo, excludeDays: await LocalDb.whoopImportedDayIds());
+
 /// The score sent to the server reads this many days, and so does Progress.
 /// Today's tiles read the whole history ([days] null), like the trend page.
 const int kHsScoreDays = 40;
@@ -265,23 +271,38 @@ const int kHsScoreDays = 40;
 /// [days] is 40 for the score sent to the server; null reads every stored day
 /// (at least 40), the way the trend page does, so a past day or a long gap says
 /// what the trend page says.
+///
+/// [excludeDays] are day labels left out of every series and of the usual
+/// bands: the score that goes to the server passes the days that are a WHOOP
+/// export's, which never leave the app (D3).
 Future<HsProgressSeries> hsProgressSeriesOf(
   LocalRepository repo, {
   int? days = kHsScoreDays,
+  Set<String> excludeDays = const {},
 }) async {
   final failed = <String>{};
-  Future<(List<double?>, MetricData?)> one(String key) async {
+  Future<(List<double?>, MetricData?, List<ChartPoint>)> one(String key) async {
     try {
       final d = await MetricData.load(repo, key);
-      // Another vendor's imported nights are not the band's own: not slots here,
-      // and not in the usual band below (WHOOP import PR 2).
-      final own = d.ownSeries;
-      final span = hsSpanOf(d.series);
+      // Another vendor's imported nights are not the band's own: not slots here
+      // (WHOOP import PR 2), and the days a caller excludes are not read either
+      // (PR 3). The span still counts the imported stretch, so its slots stay
+      // empty rather than the history shrinking.
+      List<ChartPoint> keep(List<ChartPoint> xs) => excludeDays.isEmpty
+          ? xs
+          : [
+              for (final p in xs)
+                if (!excludeDays.contains(dayLabelOf(
+                    DateTime.fromMillisecondsSinceEpoch(p.t * 1000))))
+                  p,
+            ];
+      final pts = keep(d.ownSeries);
+      final span = hsSpanOf(keep(d.series));
       final n = days ?? (span > kHsScoreDays ? span : kHsScoreDays);
-      return (denseDays(own, n), d);
+      return (denseDays(pts, n), d, pts);
     } catch (_) {
       failed.add(key);
-      return (const <double?>[], null);
+      return (const <double?>[], null, const <ChartPoint>[]);
     }
   }
 
@@ -300,12 +321,12 @@ Future<HsProgressSeries> hsProgressSeriesOf(
         ? null
         : usualRangeFor(
             'resting_hr',
-            valuesOf(rhr.$2!.ownSeries),
+            valuesOf(rhr.$3),
             rhr.$2!.baselines,
           ),
     hrvBand: hrv.$2 == null
         ? null
-        : usualRangeFor('hrv', valuesOf(hrv.$2!.ownSeries), hrv.$2!.baselines),
+        : usualRangeFor('hrv', valuesOf(hrv.$3), hrv.$2!.baselines),
   );
 }
 

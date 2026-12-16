@@ -3269,6 +3269,8 @@
   "activitySetupNoMetEstimate": "无法预先估算：此活动没有公开的强度等级。在你的个人资料和心率范围已知后，卡路里将根据心率计算。",
   "activitySummaryCalorieNoMet": "根据你的心率和体重估算。此活动没有公开的强度等级，因此未使用强度等级。",
   "activityZonesAnchorManual": "由你设定，而非计算得出——这五个阈值会覆盖根据年龄或实测上限得出的数值。",
+  "activityZonesWhoopTitle": "WHOOP 区间",
+  "activityZonesAnchorWhoop": "这些分钟数来自 WHOOP 自己：它按自己的心率区间划分，而不是本应用的区间。",
   "activityZonesSetYourOwnLink": "设定自己的心率区间",
   "activityZonesEditYourOwnLink": "编辑自己的心率区间",
   "activityZonesEditYourOwnTitle": "设定自己的心率区间",
@@ -4242,5 +4244,8 @@
   "activityLiveThenLabel": "接下来",
   "@activityLiveThenLabel": {
     "description": "Live interval zone screen: word before the next phase, e.g. THEN REST."
-  }
+  },
+  "activitySummaryWhoopNoTraceTitle": "来自 WHOOP 的心率",
+  "activitySummaryWhoopNoTraceBody": "WHOOP 只保留了本次训练的平均值和心率区间，没有逐分钟的心率，所以无法绘制曲线。",
+  "activitySummaryCalorieWhoop": "这些卡路里是 WHOOP 导出的数值，不是本应用的估算。"
 }

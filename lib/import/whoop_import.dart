@@ -23,7 +23,7 @@ import '../compute/profile.dart';
 import '../compute/substrate.dart' show localDateLabel;
 import '../data/db.dart';
 import '../data/series_codec.dart';
-import '../health/health_export.dart';
+import '../health/health_export.dart' show HealthExporter;
 import 'import_container.dart';
 import 'journal_csv_import.dart' show parseCsv;
 
@@ -604,12 +604,16 @@ class WhoopImporter {
             oldEnd == legacyEnd &&
             legacy['source'] == 'whoop' &&
             await LocalDb.setSessionWindow(legacyId, start, end) > 0) {
-          unawaited(() async {
-            if (oldEnd != null) {
-              await HealthExporter.deleteWorkoutWindow(legacyStart, oldEnd);
-            }
-            await HealthExporter.exportWorkoutId(legacyId);
-          }());
+          // Only REMOVES the app's own stale Health sample at the old instant
+          // (a pre-fix import may have written one); nothing is written, and the
+          // moved row is not re-exported (D3).
+          // Not when a workout of the user's own sits in that window: the
+          // delete removes every sample this app wrote there.
+          if (oldEnd != null &&
+              !await LocalDb.ownSessionOverlaps(legacyStart, oldEnd,
+                  exceptId: legacyId)) {
+            unawaited(HealthExporter.deleteWorkoutWindow(legacyStart, oldEnd));
+          }
         }
         return false;
       }
@@ -638,11 +642,8 @@ class WhoopImporter {
       'zone_min_json': _zoneMinutes(row, start, end),
       'created_at': DateTime.now().millisecondsSinceEpoch,
     });
-    // exportAll only scans dates already present in day_result, so an
-    // imported workout on a date this import brought no day_result row for
-    // would otherwise never reach Health export — trigger it directly off
-    // the completed session row instead (edge#277).
-    unawaited(HealthExporter.exportWorkoutId(id));
+    // Deliberately NOT exported to Health Connect (D3): imported WHOOP history
+    // stays in this app. The exporter also refuses `source == 'whoop'` rows.
     return true;
   }
 

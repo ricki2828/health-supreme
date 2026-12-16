@@ -39,6 +39,7 @@ import 'package:openstrap_analytics/onehz.dart' as ana;
 
 import 'day_label.dart';
 import 'db.dart';
+import 'whoop_source.dart';
 import 'json_fallback.dart' show crossdayInputFirstDateOf;
 import 'activity_store.dart';
 import '../hs/run_strain.dart';
@@ -2604,6 +2605,11 @@ class LocalRepositoryImpl extends LocalRepository {
       count++;
       totalMin += (w['duration_min'] as int?) ?? 0;
       totalCal += (w['calories'] as int?) ?? 0;
+      // WHOOP's zone minutes are binned by WHOOP's own zones, not this app's:
+      // adding them to the app's own would sum two different things.
+      if (isWhoopImportedSession({'id': w['id'], 'source': w['source']})) {
+        continue;
+      }
       final zm = (w['zone_min'] as List?) ?? const [];
       for (var i = 0; i < zm.length; i++) {
         final v = (zm[i] as num?) ?? 0;
@@ -2662,7 +2668,10 @@ class LocalRepositoryImpl extends LocalRepository {
     // while the minutes can be a kept live split binned against an older
     // ceiling, and the detail card names the bands' ceiling under the minutes'
     // bars. False means it must not.
-    w['zone_min_rebinned'] = rescored.zoneMinutesRebinned;
+    // A WHOOP workout's minutes are WHOOP's own split, never binned against
+    // the bands/ceiling this card would otherwise name for them.
+    w['zone_min_rebinned'] =
+        isWhoopImportedSession(row) ? false : rescored.zoneMinutesRebinned;
     final startTs = w['start_ts'] as int?;
     if (startTs == null) return w;
     final endTs =
@@ -3451,6 +3460,11 @@ class LocalRepositoryImpl extends LocalRepository {
     final id = row['id'];
     final startTs = (row['start_ts'] as num?)?.toInt();
     final endTs = (row['end_ts'] as num?)?.toInt();
+    // A WHOOP row's stored split and strain are WHOOP's; the band's own HR over
+    // the same window (if any) must not overwrite them.
+    if (isWhoopImportedSession(row)) {
+      return (row: row, hrRows: null, zoneMinutesRebinned: false);
+    }
     // A live row is still accumulating; scoring it here would race the tally.
     if (id is! String ||
         startTs == null ||
