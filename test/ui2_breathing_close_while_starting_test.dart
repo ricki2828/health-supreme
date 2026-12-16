@@ -19,6 +19,7 @@ class _SlowStart extends AppState {
   _SlowStart() : super.forTesting();
 
   final gate = Completer<void>();
+  int starts = 0;
   int stops = 0;
 
   @override
@@ -26,8 +27,10 @@ class _SlowStart extends AppState {
       const [];
 
   @override
-  Future<void> startBreathingSession({BreathPattern? pattern, Duration? target}) =>
-      gate.future;
+  Future<void> startBreathingSession({BreathPattern? pattern, Duration? target}) {
+    starts++;
+    return gate.future;
+  }
 
   @override
   Future<void> stopBreathingSession() async => stops++;
@@ -39,6 +42,31 @@ class _SlowStart extends AppState {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('a second tap on Begin while starting does not start again',
+      (t) async {
+    final app = _SlowStart();
+    addTearDown(app.dispose);
+    await t.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: app,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: const CalmBreathing(),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Begin'));
+    await t.pump();
+    await t.tap(find.text('Begin'));
+    await t.pump();
+    expect(app.starts, 1);
+    app.gate.complete();
+    await t.pump();
+    // Unmount so the running session's ticker is disposed.
+    await t.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('closing mid-start stops the session once it starts', (t) async {
     final app = _SlowStart();
