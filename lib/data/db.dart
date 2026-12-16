@@ -13003,9 +13003,6 @@ class LocalDb {
     // backup's old schedule would leave every dose logged since at a minute
     // no slot reads, and bring the old reminder back. No edit stamp: local wins.
     'med_def': (['key'], null),
-    // Definitions carry no edit stamp either: a restore only fills gaps.
-    'food_def': (['key'], null),
-    'lab_marker_def': (['key'], null),
     // Edited in place from the food log; `update` restamps `updated_at`.
     'food_entry': (['id'], 'updated_at'),
     // Refit from every admissible finalized day, so an older backup's profile
