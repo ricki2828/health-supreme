@@ -131,6 +131,7 @@ import '../health/health_export.dart';
 import '../health/health_permission_status.dart';
 import '../health/phone_pedometer.dart';
 import '../import/noop_import.dart';
+import '../health/health_workout_import.dart' show rememberDeletedUuid;
 import '../import/whoop_import.dart';
 import '../platform/tasker_bridge.dart';
 import '../data/models.dart';
@@ -3454,8 +3455,18 @@ class AppState extends ChangeNotifier {
   Future<int> deleteDays(Set<String> dayIds) async {
     // Same race as resetAllData: a pass in flight would write the deleted
     // days back after the delete, with no substrate left to ever remove them.
-    final deleted =
-        await DerivationEngine.whileIdle(() => LocalDb.deleteDays(dayIds));
+    final deleted = await DerivationEngine.whileIdle(() async {
+      // Tombstone first, as deleteWorkout does: a failed delete then only
+      // leaves rows the importers already skip.
+      final imports = await LocalDb.importedWorkoutsOn(dayIds);
+      for (final (id, startTs) in imports.whoop) {
+        await WhoopImporter.rememberDeletedWorkout(id, startTs: startTs);
+      }
+      for (final uuid in imports.health) {
+        await rememberDeletedUuid(uuid);
+      }
+      return LocalDb.deleteDays(dayIds);
+    });
     await LocalDb.refreshComputeFreshness();
     lastSynced = await LocalDb.latestSample();
     // Deleting days is a durable write like any other, so the screens holding a
