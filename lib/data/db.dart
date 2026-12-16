@@ -6488,9 +6488,14 @@ class LocalDb {
       await db.execute('DROP VIEW IF EXISTS $v');
     }
     // Long-form scalar trends — the natural per-metric time series.
+    // `whoop_*` keys (the WHOOP importer's vendor extras) are NOT served here:
+    // this view feeds the coach and the metrics CSV export, neither of which
+    // carries a source column, so another vendor's number would read as ours.
+    // They stay in metric_series for the screens that label them.
     await db.execute('''
       CREATE VIEW IF NOT EXISTS v_metric AS
       SELECT date, key, value FROM metric_series
+      WHERE substr(key, 1, 6) <> 'whoop_'
     ''');
     // One row per day, common scalars pivoted from metric_series (no JSON path
     // drift; metric_series is the canonical scalar store).
