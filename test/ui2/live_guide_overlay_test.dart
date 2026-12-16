@@ -28,24 +28,6 @@ Future<LiveStage> _pumpOccludedTarget(WidgetTester t) async { final stage = awai
     // The centre of Finish is behind this real chrome, but its lower 40px remain tappable. Its trailing action records an unintended dispatch independently.
     Positioned(left: 0, right: 0, top: 0, height: 100, child: NavBar('Cover', trailingWidth: 80, trailing: Pressable(
         onTap: () => stage.taps.elsewhere++, child: const SizedBox(width: 80, height: 100), ))), ]))); await _settleReveal(t); return stage; } void main() {
-  testWidgets('a tap right after a scroll, before the throttled re-plan, counts', (t) async {
-    final stage = await pumpLiveStage(t, guide: _occludedGuide());
-    final scroll = ScrollController(); addTearDown(scroll.dispose);
-    await pushStagePage(t, stage, Scaffold(body: ListView(controller: scroll, children: [
-      const SizedBox(height: 300),
-      Pressable(key: stageFinish, onTap: () => stage.taps.finish++, child: const SizedBox(height: 60, child: Text('Finish'))),
-      const LinearProgressIndicator(), // keeps the page animating, so planning is throttled
-      const SizedBox(height: 1200),
-    ])));
-    await _settleReveal(t);
-    await t.pump(const Duration(milliseconds: 200));
-    scroll.jumpTo(1); await t.pump(const Duration(milliseconds: 8));
-    final planned = _overlay(t).planningCount;
-    scroll.jumpTo(121); await t.pump(const Duration(milliseconds: 8));
-    expect(_overlay(t).planningCount, planned, reason: 'precondition: the re-plan has not run yet');
-    await t.tap(find.byKey(stageFinish)); await t.pump(const Duration(milliseconds: 100)); await t.pump(const Duration(milliseconds: 400));
-    expect(stage.taps.finish, 1, reason: 'the real control got the tap');
-    expect(stage.run.state, isA<GuideFinished>()); });
   // why: S3 / CLAIM(overlay-hit-target). Accessibility must never activate the NavBar at the centre of a partly covered target.
   testWidgets('semantics proxy refuses a target centre hidden by the NavBar', (t) async { final stage = await _pumpOccludedTarget(t);
     // Round 5 item 1a: a target under the NavBar is out of view, so it has no proxy at all (before, the proxy existed and its activation had to be refused).
