@@ -8,6 +8,8 @@ import 'dart:io';
 
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import 'atomic_file.dart';
+
 /// One day from one source (`POST /v1/overlay/measured`). A value that is
 /// unknown or out of the contract's bounds is left OUT of the body: the server
 /// writes only the keys sent, and an explicit null would clear.
@@ -105,14 +107,18 @@ class HsUploadQueue {
     }
   }
 
-  Future<void> _persist() async {
+  final _writer = HsAtomicWriter();
+
+  Future<void> _persist() => _writer.run(_persistNow);
+
+  Future<void> _persistNow() async {
     final f = file;
     if (f == null) return;
     if (_items.isEmpty) {
-      if (await f.exists()) await f.delete();
+      await hsDelete(f);
       return;
     }
-    await f.writeAsString(jsonEncode([
+    await hsReplace(f, jsonEncode([
       for (final e in _items.entries)
         {'key': e.key, 'path': e.value.path, 'body': e.value.body},
     ]));
