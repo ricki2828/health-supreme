@@ -791,7 +791,7 @@ ReconciledSessionScore reconcileSessionScore({
       strain != liveStrain ||
       calories != liveCalories ||
       maxHr != liveMaxHr ||
-      !identical(zone, liveZoneMinutes);
+      !_sameZones(zone, liveZoneMinutes);
 
   return ReconciledSessionScore(
     strain: strain,
@@ -800,4 +800,15 @@ ReconciledSessionScore reconcileSessionScore({
     zoneMinutes: zone,
     changed: changed,
   );
+}
+
+/// By value. No split and an all-zero split are the same thing: the row stores
+/// `[]` for a session wholly below zone 1 and the re-score answers five zeros.
+bool _sameZones(List<double> a, List<double> b) {
+  if (a.every((v) => v == 0) && b.every((v) => v == 0)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }

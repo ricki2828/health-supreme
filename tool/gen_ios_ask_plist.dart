@@ -101,10 +101,17 @@ String _companyIdsBody(List<BandEntry> sensors) => <String>{
           '\t\t<string>${companyIdString(id)}</string>\n',
     }.join();
 
-String _labelsBody(List<BandEntry> registry) => registry
-    .map((e) => '\t\t<key>${plistUuid(e.service)}</key>\n'
-        '\t\t<string>${_esc(e.label)}</string>\n')
-    .join();
+// A dict key appears once: bands that share a service share a row.
+String _labelsBody(List<BandEntry> registry) {
+  final labels = <String, Set<String>>{};
+  for (final e in registry) {
+    (labels[plistUuid(e.service)] ??= {}).add(_esc(e.label));
+  }
+  return [
+    for (final l in labels.entries)
+      '\t\t<key>${l.key}</key>\n\t\t<string>${l.value.join(' or ')}</string>\n',
+  ].join();
+}
 
 String _replaceBody(String plist, String key, String tag, String body) {
   final re = RegExp(
