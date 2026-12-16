@@ -67,6 +67,7 @@ final Map<String, Object?> _crossday = {
   'sleep_debt': {
     'value': {'minutes': 42},
   },
+  'by_day': {'2023-06-03': 51, _bandDay: 52},
   'last_t': _t('2023-06-02'),
 };
 
@@ -94,7 +95,10 @@ List<String> _named(Object? cell, Set<String> days) {
         if (days.contains(d)) out.add('$d (epoch $v)');
       }
     } else if (v is Map) {
-      v.values.forEach(walk);
+      for (final e in v.entries) {
+        walk('${e.key}');
+        walk(e.value);
+      }
     } else if (v is List) {
       v.forEach(walk);
     }
@@ -232,6 +236,14 @@ void main() {
     await raw.insert('baselines', {
       'key': 'crossday',
       'payload_json': jsonEncode(_crossday),
+      'updated_at': 1,
+    });
+    await raw.insert('baselines', {
+      'key': 'dated_value',
+      'payload_json': jsonEncode({
+        'value': {'on': '2023-06-01', 'v': 3},
+        'n': 2,
+      }),
       'updated_at': 1,
     });
     await raw.insert('baselines', {
@@ -384,10 +396,16 @@ void main() {
       }
       // The band's own rows still reach it.
       expect(await coach('SELECT date FROM v_insights', 'date'), [_bandDay]);
-      final keys = await coach('SELECT key FROM v_baselines', 'key');
-      // The dated rollup is not served; the undated averages are.
-      expect(keys, contains('rolling'));
-      expect(keys, isNot(contains('crossday')));
+      // A row stays when what the view serves of it is undated: the rollup's
+      // dated lists are not among its columns.
+      expect(
+        await coach('SELECT key FROM v_baselines', 'key'),
+        containsAll(['crossday', 'rolling']),
+      );
+      expect(
+        await coach('SELECT key FROM v_baselines', 'key'),
+        isNot(contains('dated_value')),
+      );
     });
 
     test('raw tables are still refused after the views are shadowed', () async {
@@ -467,6 +485,7 @@ void main() {
           }
           expect(await col('SELECT key FROM baselines ORDER BY key'), [
             'crossday',
+            'dated_value',
             'movement_floor',
             'rolling',
           ]);
@@ -537,6 +556,7 @@ void main() {
           });
           expect(cd['n_days'], 4);
           expect(cd.containsKey('last_t'), isFalse);
+          expect(cd['by_day'], {_bandDay: 52});
         } finally {
           await out.close();
         }

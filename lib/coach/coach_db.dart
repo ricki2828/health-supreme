@@ -604,6 +604,18 @@ class CoachDb {
   static Future<void> debugAssertAllowedBtrees(String sql) async =>
       _assertAllowedBtrees(await _readonly(), sql);
 
+  /// [s] decoded when it is JSON (json_extract hands out nested objects as
+  /// text), else [s] itself.
+  static Object? _decodeOrSelf(String s) {
+    final t = s.trimLeft();
+    if (!t.startsWith('{') && !t.startsWith('[')) return s;
+    try {
+      return jsonDecode(s);
+    } on FormatException {
+      return s;
+    }
+  }
+
   /// Shadow the coach's views with TEMP views. Unqualified names resolve to
   /// temp first, the temp schema is writable on a read-only handle, and the
   /// views read the same btrees, so neither guard layer changes. Rebuilt per
@@ -613,8 +625,9 @@ class CoachDb {
   ///  * Imported WHOOP history is another vendor's data and does not go to the
   ///    model (D3): every day [whoopDays] names is dropped from the day views
   ///    and `v_insights`, WHOOP workouts from `v_sessions`, and every
-  ///    `v_baselines` row whose payload names an imported night. The stored views are untouched,
-  ///    so the CSV export and the screens keep those rows.
+  ///    `v_baselines` row whose served columns name an imported night. The
+  ///    stored views are untouched, so the CSV export and the screens keep
+  ///    those rows.
   ///  * Today's readiness is the headline's ([today]; null leaves it alone).
   static Future<void> _serveToday(Database db,
       ({String day, num? readiness})? today, Set<String> whoopDays) async {
@@ -636,25 +649,31 @@ class CoachDb {
         'SELECT * FROM main.v_hypnogram WHERE $notWhoop');
     await db.execute('CREATE TEMP VIEW v_insights AS '
         'SELECT * FROM main.v_insights WHERE $notWhoop');
-    // A baselines row whose payload names an imported night (the crossday
-    // rollup's per-date `recent` and `regularity` pairs) is not served at all.
-    // Read and parsed here, in Dart: JSON1 is missing on some phones' SQLite.
+    // A `v_baselines` row whose SERVED columns name an imported night is not
+    // served. Only what the view hands out is checked (the crossday rollup's
+    // per-date lists never reach it: they are not top-level value/mean/...),
+    // so no payload is parsed per query. Checked in Dart: JSON1 is missing on
+    // some phones' SQLite.
     final dated = <String>[];
+    // Without JSON1 the view cannot be read at all, by the coach either.
+    var served = const <Map<String, Object?>>[];
     if (whoopDays.isNotEmpty) {
-      for (final r in await db
-          .rawQuery('SELECT key, payload_json AS p FROM main.baselines')) {
-        final raw = r['p'];
-        Object? tree = raw;
-        if (raw is String) {
-          try {
-            tree = jsonDecode(raw);
-          } on FormatException {
-            tree = raw;
-          }
-        }
-        if (namesImportedDay(tree, whoopDays)) {
-          dated.add("'${'${r['key']}'.replaceAll("'", "''")}'");
-        }
+      try {
+        served = await db.rawQuery('SELECT key, value, mean, z, delta, '
+            'ratio, n FROM main.v_baselines');
+      } on DatabaseException {
+        served = const [];
+      }
+    }
+    for (final r in served) {
+      final cells = [
+        for (final e in r.entries)
+          if (e.key != 'key')
+            e.value is String ? _decodeOrSelf(e.value as String) : e.value,
+      ];
+      if (namesImportedDay(cells, whoopDays) ||
+          namesImportedDay('${r['key']}', whoopDays)) {
+        dated.add("'${'${r['key']}'.replaceAll("'", "''")}'");
       }
     }
     await db.execute('CREATE TEMP VIEW v_baselines AS SELECT * FROM '
