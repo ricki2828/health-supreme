@@ -279,7 +279,7 @@ void main() {
     });
   });
 
-  test("exportDaysDb carries a wearable's daily step count, not its other rows",
+  test("exportDaysDb carries the day's observations, as deleteDays removes them",
       () async {
     await clearLocal();
     Observation obs(String key, num v) => Observation(
@@ -298,6 +298,7 @@ void main() {
       final rows = await out.rawQuery('SELECT key, value FROM observation');
       expect(rows, [
         {'key': 'steps', 'value': 8123},
+        {'key': 'calories', 'value': 400},
       ]);
     } finally {
       await out.close();

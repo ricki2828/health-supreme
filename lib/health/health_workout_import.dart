@@ -290,6 +290,15 @@ Future<void> _tombstoneWrites = Future.value();
 Future<void> rememberDeletedUuid(String uuid) => _tombstoneWrites =
     _tombstoneWrites.catchError((_) {}).then((_) => _remember(uuid));
 
+/// Take [uuids] off the list: their workouts were restored from a file.
+Future<void> forgetDeletedUuids(Set<String> uuids) =>
+    _tombstoneWrites = _tombstoneWrites.catchError((_) {}).then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      final set = await deletedUuids();
+      await prefs.setStringList(
+          _kTombstonesPref, [...set.difference(uuids)]);
+    });
+
 Future<void> _remember(String uuid) async {
   final prefs = await SharedPreferences.getInstance();
   final set = await deletedUuids();
