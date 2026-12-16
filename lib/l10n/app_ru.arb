@@ -3454,6 +3454,16 @@
   "homeSyncBand": "Синхронизировать устройство",
   "homeCalibrating": "Изучаем ваш обычный уровень",
   "homeCalibratingRecoveryNights": "{have} из {need} ночей до сегодняшней",
+  "@homeCalibratingRecoveryNights": {
+    "placeholders": {
+      "have": {
+        "type": "int"
+      },
+      "need": {
+        "type": "int"
+      }
+    }
+  },
   "homeCalibratingNights": "{have} из {need} ночей",
   "@homeCalibratingNights": {
     "placeholders": {
