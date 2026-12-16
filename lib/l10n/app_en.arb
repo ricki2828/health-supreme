@@ -522,7 +522,7 @@
   "@bandNotifGrantAccess": {
     "description": "Fix button: grant access."
   },
-  "bandNotifEmptyTitle": "No app has notified you yet",
+  "bandNotifEmptyTitle": "No app notifications have reached the band yet.",
   "@bandNotifEmptyTitle": {
     "description": "Status card: no apps yet."
   },
@@ -12520,7 +12520,7 @@
   "@settingsBuzzFromShortcutSectionTitle": {
     "description": "Section heading explaining the inbound band-buzz endpoint"
   },
-  "settingsBuzzFromShortcutAndroidBody": "Send xyz.taiaroa.healthsupreme.BUZZ_STRAP with this token as the “token” string extra. Without it any app on the phone could buzz your band.",
+  "settingsBuzzFromShortcutAndroidBody": "Send xyz.taiaroa.healthsupreme.BUZZ_STRAP with this token as the “token” string extra, and set Package to xyz.taiaroa.healthsupreme. Without the token any app on the phone could buzz your band.",
   "@settingsBuzzFromShortcutAndroidBody": {
     "description": "Section body on Android explaining how to trigger the band buzz"
   },
