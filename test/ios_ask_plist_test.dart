@@ -36,6 +36,18 @@ void main() {
     );
   });
 
+  test('OSBandLabels names each service once', () {
+    final labels = RegExp(
+      '<key>$kLabelsKey</key>\\s*<dict>(.*?)</dict>',
+      dotAll: true,
+    ).firstMatch(plist)!.group(1)!;
+    final keys = [
+      for (final m in RegExp('<key>(.*?)</key>').allMatches(labels)) m[1],
+    ];
+    expect(keys, keys.toSet().toList(),
+        reason: 'a repeated key drops all labels but one');
+  });
+
   test('every framed service is declared, uppercased', () {
     for (final e in kFramedBands) {
       expect(plist, contains('<string>${plistUuid(e.service)}</string>'));

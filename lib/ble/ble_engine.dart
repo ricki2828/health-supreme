@@ -1814,6 +1814,8 @@ class BleEngine {
     bool? liveReady,
     bool armDrains = true,
     String remoteId = 'AA:BB:CC:DD:EE:FF',
+    // Set to drive the real characteristic write instead of [onWrite].
+    BluetoothCharacteristic? cmdTo,
   }) {
     final session = _Session(
       BluetoothDevice(remoteId: DeviceIdentifier(remoteId)),
@@ -1824,7 +1826,8 @@ class BleEngine {
     _session = session;
     if (listening) _phase = BleConnState.listening;
     _liveReady = liveReady ?? listening;
-    debugWriteHook = onWrite;
+    session.cmdTo = cmdTo;
+    debugWriteHook = cmdTo == null ? onWrite : null;
     // armDrains false: the state a real link is in before its connect
     // sequence builds the controllers (see _armForeignBuffer).
     _drain = null;
@@ -5088,13 +5091,13 @@ class BleEngine {
         // write, flutter_blue_plus throws "value > mtu-3" if the negotiated MTU
         // never rose, and _send would swallow the alarm silently. Long writes are
         // a no-op for the small (<=20B) frames every other command uses.
-        await cmd
-            .write(raw, withoutResponse: false, allowLongWrite: true)
-            .timeout(_writeTimeout);
+        // The deadline goes INTO the call: an outer `Future.timeout` reports
+        // failure while flutter_blue_plus keeps the write queued.
+        await cmd.write(raw,
+            withoutResponse: false,
+            allowLongWrite: true,
+            timeout: _writeTimeout.inSeconds);
         return true;
-      } on TimeoutException {
-        _log('write timeout: no GATT response in ${_writeTimeout.inSeconds}s.');
-        return false;
       } catch (e) {
         _log('write error: $e');
         return false;

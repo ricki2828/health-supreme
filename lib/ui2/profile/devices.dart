@@ -2090,8 +2090,10 @@ class _DeviceDetailState extends State<DeviceDetail> {
   Widget build(BuildContext c) {
     final app = widget.s.isBand ? c.watch<AppState>() : null;
     // A sensor page listens to its own row only, not every AppState tick.
+    // The band row is rebuilt from AppState, so name, battery and last data
+    // are not frozen at what they were when the page opened.
     final s = widget.s.isBand
-        ? widget.s
+        ? liveSources(app!).where((x) => x.isBand).firstOrNull ?? widget.s
         : refreshedSensorSource(
             widget.s, c.select<AppState, List<Map<String, Object?>>>((a) => a.sensors));
     // The page can open before the band has said which generation it is; the

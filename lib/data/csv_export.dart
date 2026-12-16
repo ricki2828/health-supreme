@@ -335,6 +335,8 @@ final _formulaLeaders = RegExp(r'^[=+\-@\t\r]');
 /// into the file, because nobody can recover it once it is a spreadsheet.
 String csvField(Object? v) {
   if (v == null) return '';
+  // Infinity and NaN are not measurements, and `toInt` throws on them.
+  if (v is double && !v.isFinite) return '';
   var s = v is double
       // Whole doubles as integers: `55.0` in a resting-HR column invites a
       // false impression of precision the metric does not have.

@@ -504,11 +504,11 @@ class SeqAllocator {
     return v;
   }
 
-  /// Next sync-ACK sequence byte (5..0xFF, wrapping back to 5).
+  /// Next sync-ACK sequence byte (5..0x9F, wrapping back to 5).
   int nextSync() {
     final v = _sync;
     _sync = (_sync + 1) & 0xFF;
-    if (_sync < syncFloor) _sync = syncFloor;
+    if (_sync >= liveFloor) _sync = syncFloor;
     return v;
   }
 

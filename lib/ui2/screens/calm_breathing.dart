@@ -328,6 +328,19 @@ class _CalmBreathingState extends State<CalmBreathing>
   /// pacer does not start until it finishes — the point of the window is that
   /// it is not paced.
   Future<void> _begin() async {
+    // The button stays "Begin" until the awaits below return.
+    if (_beginning) return;
+    _beginning = true;
+    try {
+      await _beginOnce();
+    } finally {
+      _beginning = false;
+    }
+  }
+
+  bool _beginning = false;
+
+  Future<void> _beginOnce() async {
     if (!_windows) return _start();
     final app = context.read<AppState>();
     await app.openBreathingWindow();
