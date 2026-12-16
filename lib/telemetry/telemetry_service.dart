@@ -367,6 +367,9 @@ class TelemetryService {
     if (enabled && _outbox.length >= _flushThreshold) unawaited(flush());
   }
 
+  /// Drops every queued record ("delete everything"); the caller clears prefs.
+  void clear() => _outbox.clear();
+
   /// Load any persisted outbox (e.g. crash records from a previous session).
   Future<void> load() async {
     if (_loaded) return;

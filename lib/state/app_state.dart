@@ -1854,6 +1854,11 @@ class AppState extends ChangeNotifier {
       // fresh install has no preferences. The install id regenerates on the next
       // launch, which is the point: the old anonymous id must not follow the
       // user through a "delete everything".
+      // The diagnostic logs are not preferences or rows: the sync log is a
+      // file, and queued telemetry is also held in memory, where the next
+      // record would persist it again.
+      await FileLog.clear();
+      TelemetryService.instance.clear();
       try {
         final prefs = await SharedPreferences.getInstance();
         final cleared = await prefs.clear();
