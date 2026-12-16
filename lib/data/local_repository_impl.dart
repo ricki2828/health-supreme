@@ -3563,11 +3563,37 @@ class LocalRepositoryImpl extends LocalRepository {
           (row['trace_samples'] as num?)?.toInt();
       final needsTrace = storedSec == null || stats.coveredSec > storedSec;
       // `identical`, not `==`: `reconcileSessionScore` returns one of the two
-      // vectors it was handed, so identity IS the answer to which side won —
-      // the same test its own `changed` flag is built on.
+      // vectors it was handed, so identity says which side won. Its `changed`
+      // flag is a different question and compares by value.
       final rebinned = identical(merged.zoneMinutes, stats.zoneMinutes);
+      // VO2max is backfill-only, like `avg_hr`: computed once from a completed
+      // km split (a real known distance held over a real known duration) and
+      // never recomputed once banked, because the raw substrate it needs ages
+      // out in days while the split it was computed from does not change. A
+      // pass with nothing else to write still owes it.
+      Future<double?> backfillVo2max() async {
+        if ((row['vo2max_estimate'] as num?) != null ||
+            hrMaxForSession == null ||
+            restingHrForSession == null) {
+          return null;
+        }
+        final v = await _submaxVo2maxFromSplits(
+          id,
+          hrRows: hrRows,
+          hrMaxBpm: hrMaxForSession,
+          restingHrBpm: restingHrForSession,
+        );
+        if (v != null) await LocalDb.setSessionVo2max(id, v);
+        return v;
+      }
+
       if (!merged.changed && !needsAvgBackfill && !needsTrace) {
-        return (row: row, hrRows: hrRows, zoneMinutesRebinned: rebinned);
+        final v = await backfillVo2max();
+        return (
+          row: v == null ? row : {...row, 'vo2max_estimate': v},
+          hrRows: hrRows,
+          zoneMinutesRebinned: rebinned,
+        );
       }
 
       String? traceJson;
@@ -3644,22 +3670,7 @@ class LocalRepositoryImpl extends LocalRepository {
       // split not written inside that window can never be written at all.
       // Forward-only.
       if (needsTrace) await _persistKmSplits(id, hrRows);
-      // VO2max — backfill-only, like `avg_hr`: computed once from a completed
-      // km split (a real known distance held over a real known duration) and
-      // never recomputed once banked, because the raw substrate it needs ages
-      // out in days while the split it was computed from does not change.
-      double? vo2max;
-      if ((row['vo2max_estimate'] as num?) == null &&
-          hrMaxForSession != null &&
-          restingHrForSession != null) {
-        vo2max = await _submaxVo2maxFromSplits(
-          id,
-          hrRows: hrRows,
-          hrMaxBpm: hrMaxForSession,
-          restingHrBpm: restingHrForSession,
-        );
-        if (vo2max != null) await LocalDb.setSessionVo2max(id, vo2max);
-      }
+      final vo2max = await backfillVo2max();
       final updated = {
         ...current,
         'strain': merged.strain,
