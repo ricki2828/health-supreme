@@ -671,6 +671,12 @@ void main() {
       expect(_result(t), 'pairedSecondary|');
     });
 
+    testWidgets('a pair that failed with nothing to say is a cancel, not an empty error', (t) async {
+      final calls = _Calls([const PairOutcome.failed('')]);
+      await _tap(t, calls, _cand('ble_hrs'), hasMain: true);
+      expect(_result(t), 'cancelled|');
+    });
+
     testWidgets('a thermometer is not a secondary sensor: no sheet, and no secondary message', (t) async {
       final calls = _Calls();
       await _tap(t, calls, _cand('thermometer'));

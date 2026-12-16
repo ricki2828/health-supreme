@@ -28,6 +28,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/day_label.dart';
 import '../data/db.dart';
+import '../data/whoop_source.dart';
 import 'health_heart_rate_batch.dart';
 import 'health_nap_export.dart';
 import 'health_permission_status.dart';
@@ -1219,10 +1220,13 @@ class HealthExporter {
       // the moments the user is watching. The bundles are fetched one at a time
       // inside the loops below, so only one is ever live.
       final rows = await LocalDb.recentDayResultsMeta(400); // newest-first
+      // Days whose numbers are a WHOOP export's never go to Health (D3).
+      final whoopDays = await LocalDb.whoopImportedDayIds();
       final pendingDays = <({String date, bool finalized, bool skipped})>[];
       for (final row in rows) {
         final date = (row['day_id'] ?? row['date'])?.toString();
         if (date == null || date.isEmpty) continue;
+        if (whoopDays.contains(date)) continue;
         if (cursor.isNotEmpty && date.compareTo(cursor) <= 0) continue;
         pendingDays.add((
           date: date,
@@ -1979,6 +1983,10 @@ class HealthExporter {
     if (r['source'] == kScoredImportSessionSource) {
       return null; // skip, not a failure
     }
+    // WHOOP history imported from an export never leaves the app (D3).
+    if (isWhoopImportedSession(r)) {
+      return null; // skip, not a failure
+    }
     final st = (r['start_ts'] as num?)?.toInt();
     final en = (r['end_ts'] as num?)?.toInt();
     if (st == null || en == null || en <= st) {
@@ -2029,6 +2037,8 @@ class HealthExporter {
     // refuse to write the replacement — would erase it for nothing.
     if ((session['end_ts_fabricated'] as num?)?.toInt() == 1) return false;
     if (session['source'] == kScoredImportSessionSource) return false;
+    // Before any delete, for the same reason as the fabricated-end skip above.
+    if (isWhoopImportedSession(session)) return false;
     final st = (session['start_ts'] as num?)?.toInt();
     final en = (session['end_ts'] as num?)?.toInt();
     if (st == null || en == null || en <= st) return false;

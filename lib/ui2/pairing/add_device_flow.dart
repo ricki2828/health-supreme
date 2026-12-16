@@ -264,7 +264,12 @@ class AddDeviceFlow {
               remoteId: cand.device.remoteId.str, bandEntryId: found.id));
     }
     final error = outcome.error;
-    if (error != null) return _r(AddDeviceOutcome.failed, error);
+    // An empty error is a pair the user backed out of: nothing to say.
+    if (error != null) {
+      return error.isEmpty
+          ? _r(AddDeviceOutcome.cancelled)
+          : _r(AddDeviceOutcome.failed, error);
+    }
     return _r(_isSecondarySensor(entry)
         ? AddDeviceOutcome.pairedSecondary
         : AddDeviceOutcome.pairedOther);

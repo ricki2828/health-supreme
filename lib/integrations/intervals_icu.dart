@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/db.dart';
+import '../data/whoop_source.dart';
 import '../data/day_label.dart';
 import 'oauth_loopback.dart';
 import '../gps/route_models.dart';
@@ -325,6 +326,9 @@ class IntervalsIcu extends ChangeNotifier {
   Future<bool> uploadWorkout(String sessionId,
       {String? name, Future<WorkoutRoute?> Function(String id)? routeOf}) async {
     _need;
+    // Imported WHOOP history never leaves the app (D3).
+    final row = await LocalDb.session(sessionId);
+    if (row != null && isWhoopImportedSession(row)) return false;
     final act = await tcxActivityForSession(sessionId, routeOf: routeOf);
     if (act == null) return false;
     await uploadTcx(sessionId, buildTcx(act), name: name);

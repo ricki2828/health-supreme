@@ -4833,6 +4833,8 @@
   },
   "activityZonesAnchorDefault": "Границы зон — доли максимального пульса.",
   "activityZonesAnchorManual": "Заданы вами, а не рассчитаны. Эти пять порогов заменяют значения по возрасту или измеренному максимуму.",
+  "activityZonesWhoopTitle": "Зоны WHOOP",
+  "activityZonesAnchorWhoop": "Эти минуты посчитаны самим WHOOP по его собственным пульсовым зонам, а не по зонам этого приложения.",
   "activityZonesSetYourOwnLink": "Задать свои зоны",
   "activityZonesEditYourOwnLink": "Изменить свои зоны",
   "activityZonesEditYourOwnTitle": "Задать свои зоны",
@@ -9653,5 +9655,8 @@
   "activityLiveThenLabel": "Затем",
   "@activityLiveThenLabel": {
     "description": "Live interval zone screen: word before the next phase, e.g. THEN REST."
-  }
+  },
+  "activitySummaryWhoopNoTraceTitle": "Пульс от WHOOP",
+  "activitySummaryWhoopNoTraceBody": "WHOOP сохранил для этой тренировки средние значения и зоны, но не пульс по минутам, поэтому графика нет.",
+  "activitySummaryCalorieWhoop": "Эти калории взяты из экспорта WHOOP, это не оценка приложения."
 }
