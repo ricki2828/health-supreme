@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository_impl.dart';
 import 'package:openstrap_edge/data/models.dart';
+import 'package:openstrap_edge/gps/route_models.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -77,5 +78,74 @@ void main() {
 
     await repo.getWorkout(id);
     expect(await writes(), 1);
+  });
+
+  test('an unchanged session still gets a missing VO2max estimate', () async {
+    const id = 'w-vo2-later';
+    const start = 700000;
+    const durationSec = 330;
+    const end = start + durationSec;
+    final repo = LocalRepositoryImpl(
+      getProfileMap: () => {'age': 30, 'resting_hr': 55},
+    );
+    await LocalDb.putSession({
+      'id': id,
+      'start_ts': start,
+      'end_ts': end,
+      'type': 'run',
+      'status': 'done',
+      'duration_min': (durationSec / 60).round(),
+      'source': 'manual',
+      'device_family': 'gen4',
+      'created_at': start * 1000,
+    });
+    final raws = <RawRecord>[];
+    final samples = <Sample?>[];
+    for (var ts = start, c = 5000; ts <= end; ts++, c++) {
+      raws.add(RawRecord(
+          counter: c,
+          packetType: 47,
+          hex: 'v02$c',
+          capturedAt: ts * 1000,
+          recTs: ts));
+      samples.add(Sample(
+          tsEpoch: ts,
+          counter: c,
+          hr: 150,
+          rrIntervalsMs: const [],
+          ax: 0,
+          ay: 0,
+          az: 0,
+          spo2RedRaw: 0,
+          spo2IrRaw: 0,
+          skinTempRaw: 0));
+    }
+    await LocalDb.commitSyncBatch(raws, samples, deviceFamily: 'gen4');
+    // 1 km in a straight line, so there is a full split to estimate from.
+    await LocalDb.appendRoutePoints(id, [
+      for (var i = 0; i <= 30; i++)
+        RoutePoint(
+          seq: i,
+          tsMs: (start + (durationSec * i / 30).round()) * 1000,
+          lat: 40.0 + 0.009 * i / 30,
+          lng: -74.0,
+        ).toRow(id),
+    ]);
+
+    await repo.getWorkout(id);
+    // As a row scored before the estimate existed.
+    final db = await LocalDb.instance;
+    await db.update('sessions', {'vo2max_estimate': null},
+        where: 'id = ?', whereArgs: [id]);
+    await db.execute('CREATE TABLE later_writes (id TEXT)');
+    await db.execute('CREATE TRIGGER count_later_writes '
+        'AFTER UPDATE OF zone_min_json ON sessions '
+        'BEGIN INSERT INTO later_writes VALUES (new.id); END');
+
+    final w = await repo.getWorkout(id);
+    expect(await db.query('later_writes'), isEmpty,
+        reason: 'precondition: the scores did not change');
+    expect(w['vo2max_estimate'], isNotNull);
+    expect((await LocalDb.session(id))?['vo2max_estimate'], isNotNull);
   });
 }
