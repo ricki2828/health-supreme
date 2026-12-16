@@ -581,6 +581,9 @@ List<String> staleMiBandRowIds(
 ///
 /// STILL HARDWARE-UNVERIFIED, like everything else on this path (R6).
 Future<String?> pairMiBand234(BluetoothDevice device) async {
+  // Begun during a reset, it would capture the raised generation and pass
+  // every check once that reset ends.
+  if (ResetGate.active) return kPairingResetText;
   // A reset run under this pairing ends it: nothing goes into the fresh store.
   final resetGen = ResetGate.generation;
   final rnd = Random.secure();
