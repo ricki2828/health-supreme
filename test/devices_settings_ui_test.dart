@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ import 'package:openstrap_edge/sync/paired_device.dart';
 import 'package:openstrap_edge/ui2/profile/connected_apps.dart';
 import 'package:openstrap_edge/ui2/profile/devices.dart';
 import 'package:openstrap_edge/ui2/profile/health_store.dart';
+import 'package:openstrap_edge/ui2/profile/settings.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
 class _Launcher extends UrlLauncherPlatform with MockPlatformInterfaceMixin {
@@ -141,5 +143,21 @@ void main() {
     final launcher = _fakeLauncher()..refused.add('x-apple-health://');
     await openHealthApp();
     expect(launcher.urls, ['x-apple-health://', 'app-settings:']);
+  });
+
+  // The English fallback (no localizations mounted). The receiver drops an
+  // intent that is not explicitly targeted, so the instructions must say so.
+  testWidgets('Automation: the buzz instructions say to set Package', (t) async {
+    t.view.physicalSize = const Size(390 * 3, 2400 * 3);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await t.pumpWidget(_host(const AutomationSettings()));
+    await t.pump();
+    final found =
+        find.textContaining('set Package to xyz.taiaroa.healthsupreme');
+    final n = found.evaluate().length;
+    debugDefaultTargetPlatformOverride = null;
+    expect(n, 1);
   });
 }
