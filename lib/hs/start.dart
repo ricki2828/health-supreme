@@ -25,7 +25,8 @@ LocalRepository? hsRepository;
 
 Future<HsProgressSeries?> _progressSeries() async {
   final repo = hsRepository;
-  return repo == null ? null : hsProgressSeriesOf(repo);
+  // The score goes to the server; days that are a WHOOP export's stay here (D3).
+  return repo == null ? null : hsServerProgressSeries(repo);
 }
 
 /// Edge finished deriving something. Cheap when nothing changed.

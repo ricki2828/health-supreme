@@ -151,11 +151,58 @@ class HsTrendView {
       full = denseDays(d.series, _fullLength(d, days)) {
     final from = full.length - days;
     raw = full.sublist(from);
-    readings = trendReadings(
-      full,
-      from: from,
-      step: trendStepFor(measure.key),
-    );
+    final step = trendStepFor(measure.key);
+    if (d.importedDays.isEmpty) {
+      // No import: exactly the one rule over every night, as it always was.
+      own = full;
+      readings = trendReadings(full, from: from, step: step);
+      imported = List<bool>.filled(days, false);
+      seams = const [];
+    } else {
+      // Nights an export supplied are another algorithm's output. The band's
+      // own nights make the average, the usual and the verdict alone; the
+      // import's nights get an average of their own and no usual, and the
+      // change of source is a seam.
+      bool isImp(({int t, double v}) p) => d.importedDays.contains(p.t);
+      own = denseDays([
+        for (final p in d.series)
+          if (!isImp(p)) p,
+      ], full.length);
+      final imp = denseDays([
+        for (final p in d.series)
+          if (isImp(p)) p,
+      ], full.length);
+      final ownR = trendReadings(own, from: from, step: step);
+      final impR = trendReadings(imp, from: from, step: step);
+      // The source of each slot: that of the latest night recorded at or before
+      // it, so a few empty days stay with the run they follow.
+      final era = List<bool>.filled(full.length, false);
+      final seamAt = <int>[];
+      bool? last;
+      for (var j = 0; j < full.length; j++) {
+        final bool? here = imp[j] != null
+            ? true
+            : own[j] != null
+            ? false
+            : null;
+        if (here != null) {
+          if (last != null && here != last && j >= from) seamAt.add(j - from);
+          last = here;
+        }
+        era[j] = last ?? false;
+      }
+      readings = [
+        for (var i = 0; i < ownR.length; i++)
+          era[from + i]
+              ? TrendReading(
+                  headline: impR[i].headline,
+                  previous: impR[i].previous,
+                )
+              : ownR[i],
+      ];
+      imported = [for (var i = 0; i < days; i++) era[from + i]];
+      seams = seamAt;
+    }
     line = [for (final r in readings) r.headline];
     bands = [for (final r in readings) r.usual];
   }
@@ -176,6 +223,16 @@ class HsTrendView {
   late final List<TrendBand?> bands;
   late final List<TrendReading> readings;
 
+  /// The history with only the band's own nights (the same list as [full] when
+  /// nothing was imported).
+  late final List<double?> own;
+
+  /// Per slot of the range: the stretch it belongs to is an import's.
+  late final List<bool> imported;
+
+  /// Slots where the source changes from the night before that has a reading.
+  late final List<int> seams;
+
   TrendReading get now => readings.last;
 
   /// Nights with a reading inside the range, and in all of the history.
@@ -188,7 +245,7 @@ class HsTrendView {
   /// Where the usual stands at slot [sel] of the range: nights recorded so
   /// far, and whether this is a new history rather than a long gap.
   ({int soFar, bool fresh}) progressAt(int sel) =>
-      trendUsualProgress(full, full.length - days + sel);
+      trendUsualProgress(own, full.length - days + sel);
 
   bool? get good => trendGood(now.side, measure.key);
 }

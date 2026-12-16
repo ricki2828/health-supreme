@@ -3285,6 +3285,8 @@
   "activitySetupRestLabel": "Descanso",
   "activitySetupRoundsLabel": "Rondas",
   "activityZonesAnchorManual": "Definidas por ti, no calculadas: estos cinco umbrales sustituyen a los que te habrían dado tu edad o un máximo medido.",
+  "activityZonesWhoopTitle": "Zonas de WHOOP",
+  "activityZonesAnchorWhoop": "Estos minutos son de WHOOP: los agrupó según sus propias zonas de frecuencia cardíaca, no las de esta app.",
   "activityZonesSetYourOwnLink": "Definir tus propias zonas",
   "activityZonesEditYourOwnLink": "Editar tus propias zonas",
   "activityZonesEditYourOwnTitle": "Definir tus propias zonas",
@@ -4242,5 +4244,8 @@
   "activityLiveThenLabel": "Luego",
   "@activityLiveThenLabel": {
     "description": "Live interval zone screen: word before the next phase, e.g. THEN REST."
-  }
+  },
+  "activitySummaryWhoopNoTraceTitle": "Frecuencia cardíaca de WHOOP",
+  "activitySummaryWhoopNoTraceBody": "WHOOP guardó los promedios y las zonas de esta sesión, no la frecuencia cardíaca minuto a minuto, así que no hay curva que dibujar.",
+  "activitySummaryCalorieWhoop": "Estas calorías son la cifra que exportó WHOOP, no una estimación de esta app."
 }

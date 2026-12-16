@@ -95,25 +95,57 @@ export function validateMeta(raw: unknown): Meta | null {
 const expiry = (createdIso: string, hasDb: boolean) =>
   new Date(Date.parse(createdIso) + (hasDb ? LIMITS.dbTtlDays : LIMITS.blobTtlDays) * DAY).toISOString();
 
+/** A client string on one line of Markdown: no line breaks, no live @mention. */
+const inline = (s: string) => s.replace(/[\r\n]+/g, " ").replace(/&/g, "&amp;").replace(/@/g, "@\u200b");
+/** The reporter's text in a code block, so nothing in it renders or pings anyone. */
+const fenced = (s: string) => {
+  const fence = "`".repeat(Math.max(3, ...(s.match(/`+/g) ?? []).map((r) => r.length + 1)));
+  return `${fence}text\n${s}\n${fence}`;
+};
+
+const githubHeaders = (token: string) => ({
+  authorization: `Bearer ${token}`, accept: "application/vnd.github+json",
+  "user-agent": "openstrap-reports", "content-type": "application/json",
+});
+
+/**
+ * Overwrites and closes the issue of a deleted report. "Issues: write" cannot delete an issue, so
+ * GitHub still holds the earlier text in the issue's edit history.
+ */
+async function scrubIssue(env: Env, id: string, issueUrl: string): Promise<boolean> {
+  const [, repo, n] = issueUrl.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)$/) ?? [];
+  if (!repo || !env.GITHUB_TOKEN) return false;
+  try {
+    const res = await fetch(`https://api.github.com/repos/${repo}/issues/${n}`, {
+      method: "PATCH",
+      headers: githubHeaders(env.GITHUB_TOKEN),
+      body: JSON.stringify({ title: `[${id}] deleted by reporter`, body: "Deleted by the reporter.", state: "closed" }),
+      signal: AbortSignal.timeout(5000),
+    });
+    // 410 is a deleted issue. 404 is also what a token without access gets, so it is not "done".
+    return res.ok || res.status === 410;
+  } catch {
+    return false;
+  }
+}
+
 async function createIssue(env: Env, id: string, m: Meta): Promise<string | null> {
   if (!env.GITHUB_TOKEN || !env.GITHUB_REPO) return null;
   try {
     const body = [
       `**Report:** ${id}`, `**Category:** ${m.category}`,
-      `**App:** ${m.appVersion} (${m.platform} ${m.osVersion}, ${m.deviceModel})`,
+      `**App:** ${inline(m.appVersion)} (${m.platform} ${inline(m.osVersion)}, ${inline(m.deviceModel)})`,
       ...(m.bandGeneration || m.bandFirmware
         ? [`**Band:** ${m.bandGeneration ?? "unknown"}, firmware ${m.bandFirmware ?? "unknown"}`]
         : []),
       `**Database attached:** ${m.hasDatabase ? "yes" : "no"} | **Screenshot:** ${m.hasScreenshot ? "yes" : "no"}`,
-      "", m.description || "(no description)",
+      // The reporter's title goes here, not in the issue title: GitHub shows old titles after a rename.
+      "", fenced(m.description ? `${m.title}\n\n${m.description}` : m.title),
     ].join("\n");
     const res = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/issues`, {
       method: "POST",
-      headers: {
-        authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: "application/vnd.github+json",
-        "user-agent": "openstrap-reports", "content-type": "application/json",
-      },
-      body: JSON.stringify({ title: `[${id}] ${m.category}: ${m.title}`, body, labels: [m.category, "report"] }),
+      headers: githubHeaders(env.GITHUB_TOKEN),
+      body: JSON.stringify({ title: `[${id}] ${m.category}`, body, labels: [m.category, "report"] }),
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return null;
@@ -239,11 +271,13 @@ async function postReport(req: Request, env: Env): Promise<Response> {
 
 async function deleteReport(req: Request, env: Env, id: string): Promise<Response> {
   const token = req.headers.get("x-delete-token") ?? "";
-  const row = await env.DB.prepare("SELECT delete_token_hash, blob_key FROM reports WHERE id = ?")
-    .bind(id).first<{ delete_token_hash: string; blob_key: string | null }>();
+  const row = await env.DB.prepare("SELECT delete_token_hash, blob_key, github_issue_url FROM reports WHERE id = ?")
+    .bind(id).first<{ delete_token_hash: string; blob_key: string | null; github_issue_url: string | null }>();
   if (!row || !row.delete_token_hash) return err(404, "not_found");
   if (!(await safeEqual(hex(await sha256(token)), row.delete_token_hash))) return err(403, "forbidden");
   if (row.blob_key) await env.BLOBS.delete(row.blob_key);
+  // Blob first: a GitHub outage never keeps it. On failure the row and token stay, so a repeat finishes.
+  if (row.github_issue_url && !(await scrubIssue(env, id, row.github_issue_url))) return err(502, "issue_not_removed");
   // Scrub but keep the row so the per-day rate limit still counts it; the cron removes it at 90 days.
   // Stats first: it reads the row's blob_bytes before the scrub zeroes it (a repeat delete subtracts 0).
   await env.DB.batch([
