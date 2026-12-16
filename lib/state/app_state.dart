@@ -1856,6 +1856,7 @@ class AppState extends ChangeNotifier {
       // user through a "delete everything".
       // Queued telemetry is also held in memory, where the next record would
       // persist it again.
+      TelemetryService.instance.clear();
       try {
         final prefs = await SharedPreferences.getInstance();
         final cleared = await prefs.clear();
