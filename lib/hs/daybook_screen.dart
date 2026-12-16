@@ -190,7 +190,7 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(_dayName(d, today), style: t.label),
-                    Text(notes[d] ?? 'No note yet', maxLines: 3, overflow: TextOverflow.ellipsis),
+                    Text(notes[d] ?? 'No note for this day', maxLines: 3, overflow: TextOverflow.ellipsis),
                   ],
                 ),
               ),

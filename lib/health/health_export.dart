@@ -1592,6 +1592,7 @@ class HealthExporter {
           success = false;
         }
       } catch (e) {
+        if (e is TimeoutException) _storeHung = true;
         debugPrint('[health] write Apple sleep session: $e');
         success = false;
       }
@@ -1606,9 +1607,12 @@ class HealthExporter {
       );
       try {
         // Both days independently: a failure on one must not skip the other —
-        // the cleanup may already have deleted that day's nap samples.
-        final todayOk = await HealthNapExporter.shared.exportDayNaps(date);
-        final prevOk = await HealthNapExporter.shared.exportDayNaps(prevDate);
+        // the cleanup may already have deleted that day's nap samples. A
+        // locked store is the exception: the day stays pending and retries.
+        final todayOk = !_storeHung &&
+            await HealthNapExporter.shared.exportDayNaps(date);
+        final prevOk = !_storeHung &&
+            await HealthNapExporter.shared.exportDayNaps(prevDate);
         if (!todayOk || !prevOk) {
           debugPrint('[health] write Apple naps returned false');
           success = false;

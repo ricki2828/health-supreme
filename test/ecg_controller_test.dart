@@ -185,6 +185,7 @@ class Rig {
   final phases = <EcgCapturePhase>[];
   bool failSave = false;
   Completer<void>? holdSave;
+  Completer<void>? holdScreenOn;
   String? busy;
   late final EcgController c;
   var now = 1787823754000;
@@ -199,7 +200,10 @@ class Rig {
         saved.add((r, p));
       },
       busyReason: () => busy,
-      holdScreen: (o) async => screen.add('hold:$o'),
+      holdScreen: (o) async {
+        screen.add('hold:$o');
+        await holdScreenOn?.future;
+      },
       releaseScreen: (o) async => screen.add('release:$o'),
       captureTimeout: timeout,
       nowMs: () => now,
@@ -212,6 +216,18 @@ class Rig {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('cancel while the screen hold is pending never sends START', () async {
+    final r = Rig()..holdScreenOn = Completer<void>();
+    final begun = r.c.begin(EcgWrist.left);
+    await r.settle();
+    expect(r.screen, ['hold:ecg']);
+    await r.c.cancel();
+    r.holdScreenOn!.complete();
+    await begun;
+    expect(r.t.calls, isNot(contains('start')));
+    expect(r.c.state.phase, EcgCapturePhase.cancelled);
+  });
 
   group('preconditions', () {
     test(

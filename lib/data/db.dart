@@ -64,6 +64,7 @@ import 'step_calibration.dart';
 import '../sync/reset_gate.dart';
 import 'hyrox_store.dart';
 import 'triathlon_store.dart';
+import 'whoop_source.dart';
 import 'med_store.dart';
 import 'models.dart';
 import 'nutrition_store.dart';
@@ -831,6 +832,16 @@ class LocalDb {
       "(SELECT device_id || '|' || night_onset_ts FROM vendor_sleep_epoch "
       'WHERE night_onset_ts < ? GROUP BY device_id, night_onset_ts '
       'HAVING MAX(end_ts) > ? AND MAX(end_ts) <= ?)';
+
+  /// Raw ECG records a day owns: those of a reading that started that day,
+  /// plus unassociated ones the strap stamped that day.
+  /// Args: [startSec, endSec, startSec, endSec].
+  static const String _ecgRawInWindowSql =
+      'reading_id IN (SELECT id FROM ecg_reading '
+      'WHERE start_ts >= ? AND start_ts < ?) '
+      'OR (reading_id IS NULL '
+      'AND COALESCE(strap_seconds, captured_at / 1000) >= ? '
+      'AND COALESCE(strap_seconds, captured_at / 1000) < ?)';
 
   /// THE PRIMARY BAND'S `device_id`, and it is reserved permanently.
   ///
@@ -11991,6 +12002,44 @@ class LocalDb {
         where: 'ts >= ? AND ts < ?',
         whereArgs: [startSec, endSec],
       );
+      // Imported and measured rows keyed by a timestamp, as deleteDays.
+      await copyRows(
+        'imported_workout',
+        where: 'start_ts >= ? AND start_ts < ?',
+        whereArgs: [startSec, endSec],
+      );
+      await copyRows(
+        'workout_route',
+        where: 'session_id IN (SELECT uuid FROM imported_workout '
+            'WHERE start_ts >= ? AND start_ts < ?)',
+        whereArgs: [startSec, endSec],
+      );
+      await copyRows(
+        'imported_measurement',
+        where: 'ts >= ? AND ts < ?',
+        whereArgs: [startSec, endSec],
+      );
+      await copyRows(
+        'breathing_session',
+        where: 'started_at >= ? AND started_at < ?',
+        whereArgs: [startSec * 1000, endSec * 1000],
+      );
+      await copyRows(
+        'ecg_reading',
+        where: 'start_ts >= ? AND start_ts < ?',
+        whereArgs: [startSec, endSec],
+      );
+      await copyRows(
+        'ecg_reading_packet',
+        where: 'reading_id IN (SELECT id FROM ecg_reading '
+            'WHERE start_ts >= ? AND start_ts < ?)',
+        whereArgs: [startSec, endSec],
+      );
+      await copyRows(
+        'ecg_raw_packet',
+        where: _ecgRawInWindowSql,
+        whereArgs: [startSec, endSec, startSec, endSec],
+      );
       await copyRows(
         'vendor_sleep_epoch',
         where: _vendorNightInWindowSql,
@@ -12043,13 +12092,28 @@ class LocalDb {
           whereArgs: [dayId],
         );
         await copyRows('metric_method', where: 'date = ?', whereArgs: [dayId]);
-        // A wearable's own daily step count is a derive input
-        // ([deviceDaySteps]); without it the exported day re-derives with
-        // a different total. Only that row, not the rest of the device's
-        // observations.
-        await copyRows('observation',
-            where: "date = ? AND key = 'steps' AND device_id IS NOT NULL",
-            whereArgs: [dayId]);
+        for (final table in const [
+          'observation',
+          'food_entry',
+          'med_dose',
+          'cycle_symptom',
+          'workout_suggestions',
+        ]) {
+          await copyRows(table, where: 'date = ?', whereArgs: [dayId]);
+        }
+        await copyRows('lab_result', where: 'taken_on = ?', whereArgs: [dayId]);
+        await copyRows('sleep_override', where: 'day_id = ?', whereArgs: [dayId]);
+        // Only the definitions this day's rows name: the file must not carry
+        // (and a restore bring back) the rest of the user's lists.
+        for (final (defs, rows, column, date) in const [
+          ('food_def', 'food_entry', 'food_key', 'date'),
+          ('med_def', 'med_dose', 'med_key', 'date'),
+          ('lab_marker_def', 'lab_result', 'marker', 'taken_on'),
+        ]) {
+          await copyRows(defs,
+              where: 'key IN (SELECT $column FROM $rows WHERE $date = ?)',
+              whereArgs: [dayId]);
+        }
         await copyRows('journal', where: 'date = ?', whereArgs: [dayId]);
         await copyRows('journal_metric', where: 'date = ?', whereArgs: [dayId]);
         await copyRows('cycle_log', where: 'date = ?', whereArgs: [dayId]);
@@ -12195,27 +12259,14 @@ class LocalDb {
           where: 'ts >= ? AND ts < ?',
           whereArgs: [startSec, endSec],
         );
-        // A wearable's own daily step count is a derive input now
-        // ([deviceDaySteps]): deleting the day deletes it.
-        deleted += await txn.delete(
-          'observation',
-          where: "date = ? AND key = 'steps' AND device_id IS NOT NULL",
-          whereArgs: [dayId],
-        );
         // CASCADE the GPS route and the typed sets BEFORE their session row
         // disappears — otherwise the join key is gone and every lat/lng point
         // of a deleted run (and every logged set) stays on disk forever. Must
         // run first: once `sessions` is deleted the subquery is empty and the
         // children are unreachable.
-        for (final child in const [
-          'workout_route',
-          'workout_split',
-          'strength_set',
-          'session_sensor',
-          'external_hr',
-        ]) {
+        for (final (child, key) in _sessionChildren) {
           deleted += await txn.rawDelete(
-            'DELETE FROM $child WHERE session_id IN '
+            'DELETE FROM $child WHERE $key IN '
             '(SELECT id FROM sessions WHERE start_ts >= ? AND start_ts < ?)',
             [startSec, endSec],
           );
@@ -12264,16 +12315,7 @@ class LocalDb {
           );
           for (final w in linked) {
             final wid = w['workout_id'] as String;
-            await txn.delete('workout_route',
-                where: 'session_id = ?', whereArgs: [wid]);
-            await txn.delete('workout_split',
-                where: 'session_id = ?', whereArgs: [wid]);
-            await txn.delete('session_sensor',
-                where: 'session_id = ?', whereArgs: [wid]);
-            await txn.delete('strength_set',
-                where: 'session_id = ?', whereArgs: [wid]);
-            await txn.delete('external_hr',
-                where: 'session_id = ?', whereArgs: [wid]);
+            await _deleteSessionChildren(txn, wid);
             deleted += await txn.delete('sessions',
                 where: 'id = ?', whereArgs: [wid]);
           }
@@ -12326,16 +12368,7 @@ class LocalDb {
           );
           for (final w in linked) {
             final wid = w['workout_id'] as String;
-            await txn.delete('workout_route',
-                where: 'session_id = ?', whereArgs: [wid]);
-            await txn.delete('workout_split',
-                where: 'session_id = ?', whereArgs: [wid]);
-            await txn.delete('session_sensor',
-                where: 'session_id = ?', whereArgs: [wid]);
-            await txn.delete('strength_set',
-                where: 'session_id = ?', whereArgs: [wid]);
-            await txn.delete('external_hr',
-                where: 'session_id = ?', whereArgs: [wid]);
+            await _deleteSessionChildren(txn, wid);
             deleted += await txn.delete('sessions',
                 where: 'id = ?', whereArgs: [wid]);
           }
@@ -12371,7 +12404,49 @@ class LocalDb {
           where: 'end_ts > ? AND start_ts < ?',
           whereArgs: [startSec, endSec],
         );
+        // An imported workout's route is keyed by its uuid and reachable only
+        // through that row, so the route goes first.
+        deleted += await txn.rawDelete(
+          'DELETE FROM workout_route WHERE session_id IN '
+          '(SELECT uuid FROM imported_workout '
+          'WHERE start_ts >= ? AND start_ts < ?)',
+          [startSec, endSec],
+        );
+        deleted += await txn.delete(
+          'imported_workout',
+          where: 'start_ts >= ? AND start_ts < ?',
+          whereArgs: [startSec, endSec],
+        );
+        deleted += await txn.delete(
+          'imported_measurement',
+          where: 'ts >= ? AND ts < ?',
+          whereArgs: [startSec, endSec],
+        );
+        deleted += await txn.delete(
+          'breathing_session',
+          where: 'started_at >= ? AND started_at < ?',
+          whereArgs: [startSec * 1000, endSec * 1000],
+        );
+        // Packets and raw records before the reading they are found through.
+        deleted += await txn.delete(
+          'ecg_raw_packet',
+          where: _ecgRawInWindowSql,
+          whereArgs: [startSec, endSec, startSec, endSec],
+        );
+        deleted += await txn.rawDelete(
+          'DELETE FROM ecg_reading_packet WHERE reading_id IN '
+          '(SELECT id FROM ecg_reading WHERE start_ts >= ? AND start_ts < ?)',
+          [startSec, endSec],
+        );
+        deleted += await txn.delete(
+          'ecg_reading',
+          where: 'start_ts >= ? AND start_ts < ?',
+          whereArgs: [startSec, endSec],
+        );
       }
+      await deleteByIn(txn, 'observation', 'date', sorted);
+      await deleteByIn(txn, 'food_entry', 'date', sorted);
+      await deleteByIn(txn, 'med_dose', 'date', sorted);
       await deleteByIn(txn, 'day_result', 'day_id', sorted);
       await deleteByIn(txn, 'metric_series', 'date', sorted);
       await deleteByIn(txn, 'metric_series_version', 'date', sorted);
@@ -12928,6 +13003,9 @@ class LocalDb {
     // backup's old schedule would leave every dose logged since at a minute
     // no slot reads, and bring the old reminder back. No edit stamp: local wins.
     'med_def': (['key'], null),
+    // Definitions carry no edit stamp either: a restore only fills gaps.
+    'food_def': (['key'], null),
+    'lab_marker_def': (['key'], null),
     // Edited in place from the food log; `update` restamps `updated_at`.
     'food_entry': (['id'], 'updated_at'),
     // Refit from every admissible finalized day, so an older backup's profile
@@ -14017,6 +14095,15 @@ class LocalDb {
                   // first, so the verdict is already known when they arrive.
                   skippedTriathlons.add('${row['id']}');
                   continue;
+                }
+                if (t == 'triathlon_session') {
+                  // As the hyrox branch: a replaced parent must not keep
+                  // local segments the backup does not carry.
+                  await txn.delete(
+                    'triathlon_segment',
+                    where: 'session_id = ?',
+                    whereArgs: ['${row['id']}'],
+                  );
                 }
                 if (t == 'triathlon_segment' &&
                     (protectedTriathlons.contains('${row['session_id']}') ||
@@ -16511,6 +16598,28 @@ class LocalDb {
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  /// Every table holding rows that belong to one `sessions` row, with the
+  /// column that names it. Shared by [deleteSession] and [deleteDays] so the
+  /// two cannot drift.
+  static const List<(String, String)> _sessionChildren = [
+    // GPS route and frozen per-km splits (CV-01): on-device only, no FK.
+    ('workout_route', 'session_id'),
+    ('workout_split', 'session_id'),
+    // A surviving set came back as "previous" and "best" on the strength
+    // screen and kept exporting under a dead session_id.
+    ('strength_set', 'session_id'),
+    ('session_sensor', 'session_id'),
+    ('external_hr', 'session_id'),
+    ('session_score_mask', 'session_id'),
+    ('live_workout_tally', 'workout_id'),
+  ];
+
+  static Future<void> _deleteSessionChildren(Transaction txn, String id) async {
+    for (final (table, key) in _sessionChildren) {
+      await txn.delete(table, where: '$key = ?', whereArgs: [id]);
+    }
+  }
+
   static Future<void> deleteSession(String id) async {
     final db = await instance;
     // One transaction: the children are found only through `sessions`, so a
@@ -16518,23 +16627,54 @@ class LocalDb {
     // workout's GPS trail kept riding along in every export).
     await db.transaction((txn) async {
       await txn.delete('sessions', where: 'id = ?', whereArgs: [id]);
-      await txn.delete('session_sensor',
-          where: 'session_id = ?', whereArgs: [id]);
-      // Cascade: a route belongs to its session (on-device only, no FK
-      // enforced).
-      await txn.delete('workout_route',
-          where: 'session_id = ?', whereArgs: [id]);
-      // …and its frozen per-km splits (CV-01), same reason.
-      await txn.delete('workout_split',
-          where: 'session_id = ?', whereArgs: [id]);
-      // …and so do its typed sets. These used to survive the delete, so a
-      // mistyped 200 kg set on a deleted workout kept coming back as
-      // "previous" and "best" on the strength screen (recentSetsFor reads
-      // strength_set with no session-existence filter) and kept exporting
-      // under a dead session_id.
-      await txn.delete('strength_set',
-          where: 'session_id = ?', whereArgs: [id]);
+      await _deleteSessionChildren(txn, id);
     });
+  }
+
+  /// Of the rows now stored, the ids an importer tombstone can name: every
+  /// imported workout uuid, and each WHOOP session's id and start-time id.
+  static Future<Set<String>> presentImportIds() async {
+    final db = await instance;
+    return {
+      for (final r in await db.query('imported_workout', columns: ['uuid']))
+        '${r['uuid']}',
+      for (final r in await db.query('sessions',
+          columns: ['id', 'start_ts'],
+          where: 'id LIKE ?',
+          whereArgs: ['$kWhoopSessionIdPrefix%'])) ...[
+        '${r['id']}',
+        '$kWhoopSessionIdPrefix${r['start_ts']}',
+      ],
+    };
+  }
+
+  /// The imported workouts starting on [dayIds]: WHOOP rows in `sessions`
+  /// and health-store rows in `imported_workout`. A day delete tombstones
+  /// them so the next import cannot bring them back.
+  static Future<({List<(String, int)> whoop, List<String> health})>
+      importedWorkoutsOn(Set<String> dayIds) async {
+    final db = await instance;
+    final whoop = <(String, int)>[];
+    final health = <String>[];
+    for (final dayId in dayIds) {
+      final (startSec, endSec) = _localDayWindow(dayId);
+      for (final r in await db.query('sessions',
+          columns: ['id', 'start_ts'],
+          where: 'start_ts >= ? AND start_ts < ?',
+          whereArgs: [startSec, endSec])) {
+        final id = '${r['id']}';
+        if (id.startsWith(kWhoopSessionIdPrefix)) {
+          whoop.add((id, (r['start_ts'] as num).toInt()));
+        }
+      }
+      for (final r in await db.query('imported_workout',
+          columns: ['uuid'],
+          where: 'start_ts >= ? AND start_ts < ?',
+          whereArgs: [startSec, endSec])) {
+        health.add('${r['uuid']}');
+      }
+    }
+    return (whoop: whoop, health: health);
   }
 
   // ── workout GPS routes (run/ride/walk) I/O ─────────────────────────────────

@@ -102,6 +102,15 @@ class WhoopImporter {
         await prefs.setStringList(_kDeletedWorkoutsPref, [...set, ...add]);
       });
 
+  /// Take [ids] off the deleted list: their workouts were restored.
+  static Future<void> forgetDeletedWorkouts(Set<String> ids) =>
+      _deletedWrites = _deletedWrites.catchError((_) {}).then((_) async {
+        final prefs = await SharedPreferences.getInstance();
+        final set = await deletedWorkoutIds();
+        await prefs.setStringList(
+            _kDeletedWorkoutsPref, [...set.difference(ids)]);
+      });
+
   /// Column aliases for the energy field. The unit is read from whichever of
   /// these actually matched — never inferred from the value (see [_kcal]).
   static const List<String> _energyCols = [

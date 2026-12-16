@@ -495,6 +495,27 @@ void main() {
       expect(cursors['health_nap_pending_deletes'], '[]');
     });
 
+    test('a stale pending delete spares the nap re-logged in its window',
+        () async {
+      final cursors = <String, String>{
+        'health_nap_pending_deletes':
+            '[{"dayId":"2026-08-03","startTs":$start,"endTs":$end}]',
+      };
+      final writer = FakeNapWriter();
+      // Same start, shorter end: the failed delete's window still covers it.
+      final e = exporter(
+        writer: writer,
+        cursors: cursors,
+        row: {'source': 'confirmed', 'start_ts': start, 'end_ts': end - 600},
+      );
+      await e.exportDayNaps('2026-08-03');
+      final delete =
+          writer.calls.singleWhere((c) => c.method == 'deleteNapRange');
+      expect(delete.protect, [
+        {'startMs': start * 1000, 'endMs': (end - 600) * 1000},
+      ]);
+    });
+
     test('a pending export of another day is retried; an obsolete one dropped',
         () async {
       final otherDay = '2026-08-01';

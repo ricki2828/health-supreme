@@ -67,7 +67,7 @@ void main() {
       t,
     ) async {
       await _pump(t, const BandNotificationsView(enabled: true, granted: true));
-      expect(find.text('No app has notified you yet'), findsOneWidget);
+      expect(find.text('No app notifications have reached the band yet.'), findsOneWidget);
       expect(find.textContaining('the first time each one notifies'),
           findsOneWidget);
       expect(find.text('—'), findsNothing);

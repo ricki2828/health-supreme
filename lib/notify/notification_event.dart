@@ -61,7 +61,8 @@ enum NotifClass {
 ///
 /// Classified from the category, because that is already the axis the emit
 /// sites express: health/device signals are exceptions; a `reminders` event at
-/// `critical` is the alarm (nothing else is allowed to claim that pair); the
+/// `critical` is the alarm (only the band alarm's own notices, fired or not
+/// confirmed, may claim that pair); the
 /// `recovery` channel carried "your recovery is ready" and "did you work out?",
 /// both nudges, and its genuine findings (low readiness, a shifted resting-HR
 /// trend) are folded into the day's health exception at the point they are
