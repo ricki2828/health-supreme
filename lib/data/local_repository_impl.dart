@@ -3572,7 +3572,10 @@ class LocalRepositoryImpl extends LocalRepository {
       // out in days while the split it was computed from does not change. A
       // pass with nothing else to write still owes it.
       Future<double?> backfillVo2max() async {
+        // Not from a window the raw store has partly pruned: the estimate is
+        // banked for good, and what is left is not the run.
         if ((row['vo2max_estimate'] as num?) != null ||
+            (storedSec != null && stats.coveredSec < storedSec) ||
             hrMaxForSession == null ||
             restingHrForSession == null) {
           return null;
