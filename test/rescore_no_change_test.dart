@@ -80,9 +80,8 @@ void main() {
     expect(await writes(), 1);
   });
 
-  test('an unchanged session still gets a missing VO2max estimate', () async {
-    const id = 'w-vo2-later';
-    const start = 700000;
+  /// A scored-ready 1 km run with full 1 Hz HR.
+  Future<LocalRepositoryImpl> seedRun(String id, int start, int firstCounter) async {
     const durationSec = 330;
     const end = start + durationSec;
     final repo = LocalRepositoryImpl(
@@ -101,7 +100,7 @@ void main() {
     });
     final raws = <RawRecord>[];
     final samples = <Sample?>[];
-    for (var ts = start, c = 5000; ts <= end; ts++, c++) {
+    for (var ts = start, c = firstCounter; ts <= end; ts++, c++) {
       raws.add(RawRecord(
           counter: c,
           packetType: 47,
@@ -132,6 +131,12 @@ void main() {
         ).toRow(id),
     ]);
 
+    return repo;
+  }
+
+  test('an unchanged session still gets a missing VO2max estimate', () async {
+    const id = 'w-vo2-later';
+    final repo = await seedRun(id, 700000, 5000);
     await repo.getWorkout(id);
     // As a row scored before the estimate existed.
     final db = await LocalDb.instance;
@@ -148,4 +153,23 @@ void main() {
     expect(w['vo2max_estimate'], isNotNull);
     expect((await LocalDb.session(id))?['vo2max_estimate'], isNotNull);
   });
+
+  test('no VO2max estimate from a window the raw store has partly pruned',
+      () async {
+    const id = 'w-vo2-pruned';
+    const start = 800000;
+    final repo = await seedRun(id, start, 9000);
+    await repo.getWorkout(id);
+    final db = await LocalDb.instance;
+    await db.update('sessions', {'vo2max_estimate': null},
+        where: 'id = ?', whereArgs: [id]);
+    expect(await db.delete('decoded_onehz',
+        where: 'rec_ts >= ? AND rec_ts <= ?',
+        whereArgs: [start, start + 60]), 61);
+
+    final w = await repo.getWorkout(id);
+    expect(w['vo2max_estimate'], isNull);
+    expect((await LocalDb.session(id))?['vo2max_estimate'], isNull);
+  });
+
 }
