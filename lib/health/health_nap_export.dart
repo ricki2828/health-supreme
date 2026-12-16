@@ -414,9 +414,14 @@ class HealthNapExporter {
             'startTs': w.s,
             'endTs': w.e,
           });
+          // A timeout means the store is locked: every later call would
+          // wait out the same 30 s. The caller stops its pass.
+          if (rowError is TimeoutException) rethrow;
         }
       }
       return ok;
+    } on TimeoutException {
+      rethrow;
     } catch (e) {
       debugPrint('[health] exportDayNaps $dayId: $e');
       return false;
@@ -497,6 +502,22 @@ class HealthNapExporter {
         final protect = [
           for (final w in windows) {'startMs': w.onsetMs, 'endMs': w.offsetMs},
         ];
+        // A nap re-logged over the old window is live data, not the stale one.
+        if (dayId is String) {
+          for (final row in await _dayNapRows(dayId)) {
+            final source = row['source'];
+            final rs = row['start_ts'], re = row['end_ts'];
+            if ((source != 'confirmed' && source != 'manual') ||
+                rs is! num ||
+                re is! num ||
+                rs >= e ||
+                re <= s) {
+              continue;
+            }
+            protect.add(
+                {'startMs': rs.toInt() * 1000, 'endMs': re.toInt() * 1000});
+          }
+        }
         if (await _writer.deleteRange(
           start: DateTime.fromMillisecondsSinceEpoch(s.toInt() * 1000),
           end: DateTime.fromMillisecondsSinceEpoch(e.toInt() * 1000),
@@ -504,6 +525,8 @@ class HealthNapExporter {
         )) {
           await _removePending(_kPendingNapDeletes, dayId is String ? dayId : null, s.toInt());
         }
+      } on TimeoutException {
+        rethrow; // locked store: the entry stays queued
       } catch (err) {
         // Lookup or store failure: keep the entry for a later pass.
         debugPrint('[health] retry pending nap delete $s-$e: $err');
