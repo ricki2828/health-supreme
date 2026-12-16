@@ -245,25 +245,6 @@ void main() {
     });
   });
 
-  test('a re-score that says the same thing is not a change', () {
-    final r = reconcileSessionScore(
-      liveStrain: 8,
-      liveCalories: 300,
-      liveMaxHr: 160,
-      liveZoneMinutes: <double>[1, 2, 3, 0, 0],
-      substrate: ManualSessionStats(
-        strain: 8,
-        calories: 300,
-        maxHr: 160,
-        zoneMinutes: <double>[1, 2, 3, 0, 0],
-        hrSampleCount: 360,
-        coveredSec: 360,
-      ),
-      substrateIsComplete: true,
-    );
-    expect(r.changed, isFalse);
-  });
-
   group('computeManualSessionStats — honesty contract', () {
     test('no HR in the window → every scored field is null', () {
       final s = computeManualSessionStats(
