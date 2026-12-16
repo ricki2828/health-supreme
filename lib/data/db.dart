@@ -12103,6 +12103,17 @@ class LocalDb {
         }
         await copyRows('lab_result', where: 'taken_on = ?', whereArgs: [dayId]);
         await copyRows('sleep_override', where: 'day_id = ?', whereArgs: [dayId]);
+        // Only the definitions this day's rows name: the file must not carry
+        // (and a restore bring back) the rest of the user's lists.
+        for (final (defs, rows, column, date) in const [
+          ('food_def', 'food_entry', 'food_key', 'date'),
+          ('med_def', 'med_dose', 'med_key', 'date'),
+          ('lab_marker_def', 'lab_result', 'marker', 'taken_on'),
+        ]) {
+          await copyRows(defs,
+              where: 'key IN (SELECT $column FROM $rows WHERE $date = ?)',
+              whereArgs: [dayId]);
+        }
         await copyRows('journal', where: 'date = ?', whereArgs: [dayId]);
         await copyRows('journal_metric', where: 'date = ?', whereArgs: [dayId]);
         await copyRows('cycle_log', where: 'date = ?', whereArgs: [dayId]);
@@ -12123,10 +12134,6 @@ class LocalDb {
       // `custom_magnesium` with no label, no unit and no idea what scale they
       // are on — the values survive the export and their meaning does not.
       await copyRows('journal_field_def');
-      // The same for what names a dose, a food or a lab marker.
-      await copyRows('med_def');
-      await copyRows('food_def');
-      await copyRows('lab_marker_def');
       await copyRows('activity_review_meta');
       // An old day's substrate lives in the archive, not the live tables:
       // exported as archive buckets cut to exactly these days, still
@@ -12440,7 +12447,6 @@ class LocalDb {
       await deleteByIn(txn, 'observation', 'date', sorted);
       await deleteByIn(txn, 'food_entry', 'date', sorted);
       await deleteByIn(txn, 'med_dose', 'date', sorted);
-      await deleteByIn(txn, 'lab_result', 'taken_on', sorted);
       await deleteByIn(txn, 'day_result', 'day_id', sorted);
       await deleteByIn(txn, 'metric_series', 'date', sorted);
       await deleteByIn(txn, 'metric_series_version', 'date', sorted);
@@ -12997,6 +13003,9 @@ class LocalDb {
     // backup's old schedule would leave every dose logged since at a minute
     // no slot reads, and bring the old reminder back. No edit stamp: local wins.
     'med_def': (['key'], null),
+    // Definitions carry no edit stamp either: a restore only fills gaps.
+    'food_def': (['key'], null),
+    'lab_marker_def': (['key'], null),
     // Edited in place from the food log; `update` restamps `updated_at`.
     'food_entry': (['id'], 'updated_at'),
     // Refit from every admissible finalized day, so an older backup's profile
@@ -16620,6 +16629,23 @@ class LocalDb {
       await txn.delete('sessions', where: 'id = ?', whereArgs: [id]);
       await _deleteSessionChildren(txn, id);
     });
+  }
+
+  /// Of the rows now stored, the ids an importer tombstone can name: every
+  /// imported workout uuid, and each WHOOP session's id and start-time id.
+  static Future<Set<String>> presentImportIds() async {
+    final db = await instance;
+    return {
+      for (final r in await db.query('imported_workout', columns: ['uuid']))
+        '${r['uuid']}',
+      for (final r in await db.query('sessions',
+          columns: ['id', 'start_ts'],
+          where: 'id LIKE ?',
+          whereArgs: ['$kWhoopSessionIdPrefix%'])) ...[
+        '${r['id']}',
+        '$kWhoopSessionIdPrefix${r['start_ts']}',
+      ],
+    };
   }
 
   /// The imported workouts starting on [dayIds]: WHOOP rows in `sessions`

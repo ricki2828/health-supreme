@@ -131,7 +131,7 @@ import '../health/health_export.dart';
 import '../health/health_permission_status.dart';
 import '../health/phone_pedometer.dart';
 import '../import/noop_import.dart';
-import '../health/health_workout_import.dart' show rememberDeletedUuid;
+import '../health/health_workout_import.dart' show deletedUuids, forgetDeletedUuids, rememberDeletedUuid;
 import '../import/whoop_import.dart';
 import '../platform/tasker_bridge.dart';
 import '../data/models.dart';
@@ -819,6 +819,22 @@ class AppState extends ChangeNotifier {
     settingsRestoredSignal.value++;
   }
 
+  static const _kDayDeleteTombstones = 'day_delete_tombstones';
+
+  /// A restore that brought back a workout a day delete removed lifts that
+  /// tombstone, or the next health import would delete it again.
+  Future<void> _liftDayDeleteTombstones() async {
+    final prefs = await SharedPreferences.getInstance();
+    final made = {...?prefs.getStringList(_kDayDeleteTombstones)};
+    if (made.isEmpty) return;
+    final back = made.intersection(await LocalDb.presentImportIds());
+    if (back.isEmpty) return;
+    await WhoopImporter.forgetDeletedWorkouts(back);
+    await forgetDeletedUuids(back);
+    await prefs.setStringList(
+        _kDayDeleteTombstones, [...made.difference(back)]);
+  }
+
   Future<int> importEdgeBackup(String path) async {
     lastImportNeedsReentry = const [];
     lastImportPrefsRestored = 0;
@@ -839,6 +855,8 @@ class AppState extends ChangeNotifier {
       counts = await LocalDb.importFromDbFile(path);
     } catch (_) {
       // Nothing committed to report: the caller's zero-count error path.
+      // Pages may still have landed before the failure.
+      await _liftDayDeleteTombstones();
       invalidateLiveStepCalibration();
       await _loadAlarmSchedule();
       if (isConnected) await _armNextAlarmOccurrence();
@@ -849,6 +867,7 @@ class AppState extends ChangeNotifier {
     // day count, so it is surfaced through importRollupError instead.
     try {
       await _adoptRestoredSettings(counts);
+      await _liftDayDeleteTombstones();
       await LocalDb.refitAllLiveStepGains();
     } catch (e) {
       importRollupError = '$e';
@@ -3459,11 +3478,24 @@ class AppState extends ChangeNotifier {
       // Tombstone first, as deleteWorkout does: a failed delete then only
       // leaves rows the importers already skip.
       final imports = await LocalDb.importedWorkoutsOn(dayIds);
+      // Note which tombstones are THIS delete's, so restoring the day can
+      // lift them and leave individually deleted workouts deleted.
+      final hadWhoop = await WhoopImporter.deletedWorkoutIds();
+      final hadHealth = await deletedUuids();
       for (final (id, startTs) in imports.whoop) {
         await WhoopImporter.rememberDeletedWorkout(id, startTs: startTs);
       }
       for (final uuid in imports.health) {
         await rememberDeletedUuid(uuid);
+      }
+      final made = {
+        ...(await WhoopImporter.deletedWorkoutIds()).difference(hadWhoop),
+        ...(await deletedUuids()).difference(hadHealth),
+      };
+      if (made.isNotEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setStringList(_kDayDeleteTombstones,
+            [...?prefs.getStringList(_kDayDeleteTombstones), ...made]);
       }
       return LocalDb.deleteDays(dayIds);
     });
