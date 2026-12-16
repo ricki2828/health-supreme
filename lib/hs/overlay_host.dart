@@ -354,7 +354,7 @@ class HsOverlayHost extends ChangeNotifier {
         final j = r != null && r.ok ? r.json : null;
         final links = j is Map ? j['links'] : null;
         final link = links is Map ? Uri.tryParse('${links['telegram']}') : null;
-        if (j is Map && j['nonce'] is String && j['poll_secret'] is String && link != null && link.hasScheme) {
+        if (j is Map && j['nonce'] is String && j['poll_secret'] is String && link != null && const {'https', 'tg'}.contains(link.scheme)) {
           enrolment = HsEnrolment(j['nonce'] as String, j['poll_secret'] as String, link);
         } else if (r?.status == 422) {
           // A server from before this app refuses `{"app":"health"}`.

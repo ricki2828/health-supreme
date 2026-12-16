@@ -85,7 +85,10 @@ class FileLog {
     return _file?.path;
   }
 
-  static Future<void> clear() async {
+  /// Queued behind pending writes, so none of them lands after the wipe.
+  static Future<void> clear() => _tail = _tail.then((_) => _clear());
+
+  static Future<void> _clear() async {
     await _ensure();
     try {
       await _file?.writeAsString('');
