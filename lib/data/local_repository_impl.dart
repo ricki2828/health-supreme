@@ -3583,7 +3583,15 @@ class LocalRepositoryImpl extends LocalRepository {
           hrMaxBpm: hrMaxForSession,
           restingHrBpm: restingHrForSession,
         );
-        if (v != null) await LocalDb.setSessionVo2max(id, v);
+        if (v == null) return null;
+        // Banked once and never recomputed, so not onto a row that was
+        // deleted or retimed while the splits were being read.
+        final now = await LocalDb.session(id);
+        if ((now?['start_ts'] as num?)?.toInt() != startTs ||
+            (now?['end_ts'] as num?)?.toInt() != endTs) {
+          return null;
+        }
+        await LocalDb.setSessionVo2max(id, v);
         return v;
       }
 
