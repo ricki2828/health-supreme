@@ -59,6 +59,12 @@ void main() {
       expect(csvField(55.5), '55.5');
     });
 
+    test('a non-finite number is left empty, not thrown on', () {
+      expect(csvField(double.infinity), '');
+      expect(csvField(double.negativeInfinity), '');
+      expect(csvField(double.nan), '');
+    });
+
     test('quotes a field containing a comma, quote or newline', () {
       expect(csvField('felt rough, slept badly'), '"felt rough, slept badly"');
       expect(csvField('he said "fine"'), '"he said ""fine"""');

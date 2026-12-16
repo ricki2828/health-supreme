@@ -7,6 +7,7 @@ Cloudflare Worker behind "Report an issue" in the app. Contract: `~/.openstrap-r
 - D1 `reports`: the plaintext meta the user saw (category, title, description, app/OS/device strings), install id, blob size, SHA-256 of the delete token, optional GitHub issue URL.
 - R2: one encrypted blob per report (`OSR1`: ECDH P-256 + HKDF + AES-256-GCM, only our private key opens it). Keys `logs/<id>` (no database) or `db/<id>` (database attached).
 - The delete token is never stored, only its hash. Blob contents never go to GitHub.
+- Deleting a report also overwrites and closes its GitHub issue. GitHub keeps earlier text in the issue's edit history; to remove that, a repo admin deletes the issue. If GitHub cannot be reached, or the token is unset or lacks access, the delete answers 502 (the blob is already gone) and can be repeated. The issue title holds only the report id and category; issues made before this change keep the old title visible in their timeline. If GitHub created an issue but did not answer within 5 s, its URL is not stored and a delete leaves it. Issues of reports that expire at 90 days are left as they are.
 
 ## Upload format
 

@@ -2787,8 +2787,10 @@ class _AutomationSettingsState extends State<AutomationSettings> {
                                       'Send '
                                           'xyz.taiaroa.healthsupreme.BUZZ_STRAP '
                                           'with this token as the “token” string '
-                                          'extra. Without it any app on the phone '
-                                          'could buzz your band.')
+                                          'extra, and set Package to '
+                                          'xyz.taiaroa.healthsupreme. Without the '
+                                          'token any app on the phone could buzz '
+                                          'your band.')
                                 : (l?.settingsBuzzFromShortcutIosBody ??
                                       'This direction works on iOS: a shortcut you '
                                           'run yourself can reach the app. What it '
