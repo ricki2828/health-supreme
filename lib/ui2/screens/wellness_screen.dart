@@ -905,7 +905,7 @@ class _WellnessScreenState extends State<WellnessScreen>
         _hsText(
           c,
           'No habits yet',
-          'Add one to tick off each day.',
+          'Add one to track it each day.',
         ),
       for (final h in _habits)
         HsTickRow(

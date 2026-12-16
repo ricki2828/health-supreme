@@ -188,7 +188,7 @@ class BandNotificationsView extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: S.x4),
                         child: StatusCard(
-                          l?.bandNotifEmptyTitle ?? 'No app has notified you yet',
+                          l?.bandNotifEmptyTitle ?? 'No app notifications have reached the band yet.',
                           // Absence with its reason, not an empty list: this
                           // is the cost of not asking for the permission that
                           // enumerates every installed app, and it resolves
