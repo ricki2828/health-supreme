@@ -10,6 +10,7 @@ import '../compute/derivation_engine.dart' show overnightSettled;
 import '../data/db.dart';
 import '../data/series_codec.dart';
 import 'upload_queue.dart';
+import 'atomic_file.dart';
 
 /// Days older than this are never sent, backfill included.
 const int kHsMaxBackfillDays = 35;
@@ -185,14 +186,18 @@ class HsCollector {
     await _persist();
   }
 
-  Future<void> _persist() async {
+  final _writer = HsAtomicWriter();
+
+  Future<void> _persist() => _writer.run(_persistNow);
+
+  Future<void> _persistNow() async {
     final f = file;
     if (f == null) return;
     if (_since == null) {
-      if (await f.exists()) await f.delete();
+      await hsDelete(f);
       return;
     }
-    await f.writeAsString(jsonEncode({'since': _since, 'offer': _offer, 'off': _off, 'sent': _sent}));
+    await hsReplace(f, jsonEncode({'since': _since, 'offer': _offer, 'off': _off, 'sent': _sent}));
   }
 
   String get _oldest => hsDay(now(), kHsMaxBackfillDays - 1);
