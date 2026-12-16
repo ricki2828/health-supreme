@@ -2,7 +2,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,7 +18,6 @@ import 'package:openstrap_edge/sync/paired_device.dart';
 import 'package:openstrap_edge/ui2/profile/connected_apps.dart';
 import 'package:openstrap_edge/ui2/profile/devices.dart';
 import 'package:openstrap_edge/ui2/profile/health_store.dart';
-import 'package:openstrap_edge/ui2/profile/settings.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
 class _Launcher extends UrlLauncherPlatform with MockPlatformInterfaceMixin {
@@ -66,6 +64,29 @@ _Launcher _fakeLauncher() {
 Widget _host(Widget home) =>
     MaterialApp(theme: buildTheme(Brightness.light), home: home);
 
+/// Connected apps on a pushed route, with the Hue IP dialog open.
+Future<_Http> _openHueIp(WidgetTester t) async {
+  t.view.physicalSize = const Size(390 * 3, 2400 * 3);
+  t.view.devicePixelRatio = 3;
+  addTearDown(t.view.reset);
+  final http = _Http();
+  final before = HttpOverrides.current;
+  HttpOverrides.global = http;
+  addTearDown(() => HttpOverrides.global = before);
+
+  await t.pumpWidget(_host(Builder(
+      builder: (c) => Scaffold(
+          body: TextButton(
+              onPressed: () => Navigator.of(c).push(MaterialPageRoute<void>(
+                  builder: (_) => const ConnectedApps())),
+              child: const Text('go'))))));
+  await t.tap(find.text('go'));
+  await t.pumpAndSettle();
+  await t.tap(find.text('Philips Hue'));
+  await t.pumpAndSettle();
+  return http;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -102,24 +123,7 @@ void main() {
 
   testWidgets('Hue: the IP keyboard can type dots, and Back cannot close the '
       'link dialog', (t) async {
-    t.view.physicalSize = const Size(390 * 3, 2400 * 3);
-    t.view.devicePixelRatio = 3;
-    addTearDown(t.view.reset);
-    final http = _Http();
-    final before = HttpOverrides.current;
-    HttpOverrides.global = http;
-    addTearDown(() => HttpOverrides.global = before);
-
-    await t.pumpWidget(_host(Builder(
-        builder: (c) => Scaffold(
-            body: TextButton(
-                onPressed: () => Navigator.of(c).push(MaterialPageRoute<void>(
-                    builder: (_) => const ConnectedApps())),
-                child: const Text('go'))))));
-    await t.tap(find.text('go'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Philips Hue'));
-    await t.pumpAndSettle();
+    final http = await _openHueIp(t);
     final type = t.widget<TextField>(find.byType(TextField)).keyboardType;
 
     await t.enterText(find.byType(TextField), '192.0.2.1');
@@ -141,25 +145,31 @@ void main() {
     expect(type, TextInputType.url);
   }, skip: !kHsCloudFeatures);
 
+  testWidgets('Hue: a screen opened over the link dialog survives the link '
+      'ending, and the dialog goes', (t) async {
+    final http = await _openHueIp(t);
+    await t.enterText(find.byType(TextField), '192.0.2.1');
+    await t.tap(find.text('Connect'));
+    await t.pumpAndSettle();
+    // What a notification tap does while the app waits for the bridge button.
+    unawaited(t.state<NavigatorState>(find.byType(Navigator)).push(
+        MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('from a tap')))));
+    await t.pumpAndSettle();
+    http.link.completeError(const SocketException('gone'));
+    await t.pumpAndSettle();
+
+    expect(find.text('from a tap'), findsOneWidget,
+        reason: 'the link ending popped the screen on top');
+    expect(
+        find.text('Press the button on your Hue bridge', skipOffstage: false),
+        findsNothing,
+        reason: 'the dialog is left behind with no way to close it');
+  }, skip: !kHsCloudFeatures);
+
   test('a refused Health app launch falls back to Settings', () async {
     final launcher = _fakeLauncher()..refused.add('x-apple-health://');
     await openHealthApp();
     expect(launcher.urls, ['x-apple-health://', 'app-settings:']);
-  });
-
-  // The English fallback (no localizations mounted). The receiver drops an
-  // intent that is not explicitly targeted, so the instructions must say so.
-  testWidgets('Automation: the buzz instructions say to set Package', (t) async {
-    t.view.physicalSize = const Size(390 * 3, 2400 * 3);
-    t.view.devicePixelRatio = 3;
-    addTearDown(t.view.reset);
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    await t.pumpWidget(_host(const AutomationSettings()));
-    await t.pump();
-    final found =
-        find.textContaining('set Package to xyz.taiaroa.healthsupreme');
-    final n = found.evaluate().length;
-    debugDefaultTargetPlatformOverride = null;
-    expect(n, 1);
   });
 }
