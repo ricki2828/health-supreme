@@ -31,11 +31,13 @@ Future<void> openHealthApp() async {
   // x-apple-health:// opens the Health app (declared in Info.plist's
   // LSApplicationQueriesSchemes). Launch directly and fall back to this app's
   // own Settings page only if the launch actually fails — canLaunchUrl alone
-  // is not reliable for it.
+  // is not reliable for it. A failure is a false return or a throw.
+  var opened = false;
   try {
-    await launchUrl(Uri.parse('x-apple-health://'),
+    opened = await launchUrl(Uri.parse('x-apple-health://'),
         mode: LaunchMode.externalApplication);
-  } catch (_) {
+  } catch (_) {}
+  if (!opened) {
     await launchUrl(Uri.parse('app-settings:'),
         mode: LaunchMode.externalApplication);
   }

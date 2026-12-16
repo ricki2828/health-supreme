@@ -210,9 +210,14 @@ class _ConnectedAppsState extends State<ConnectedApps> {
           showDialog<void>(
             context: context,
             barrierDismissible: false,
-            builder: (d) => AlertDialog(
-              title: Text(uiText(d, 'Press the button on your Hue bridge')),
-              content: Text(uiText(d, 'The round button on top. Waiting up to 30 seconds.')),
+            // Back must not close it: the `finally` below pops it, and would
+            // pop this screen instead.
+            builder: (d) => PopScope(
+              canPop: false,
+              child: AlertDialog(
+                title: Text(uiText(d, 'Press the button on your Hue bridge')),
+                content: Text(uiText(d, 'The round button on top. Waiting up to 30 seconds.')),
+              ),
             ),
           );
           try {
@@ -259,6 +264,7 @@ class _ConnectedAppsState extends State<ConnectedApps> {
           return;
         }
         if (pick == null) {
+          if (!mounted) return;
           setState(() => _hue = hue);
           return;
         }
@@ -282,7 +288,7 @@ class _ConnectedAppsState extends State<ConnectedApps> {
         title: Text(uiText(d, 'No bridge found')),
         content: TextField(
             controller: ip,
-            keyboardType: TextInputType.number,
+            keyboardType: TextInputType.url,
             decoration: InputDecoration(labelText: uiText(d, 'Bridge IP address'), hintText: '192.168.1.20')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: Text(uiText(d, 'Cancel'))),
