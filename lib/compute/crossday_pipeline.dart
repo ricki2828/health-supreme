@@ -539,7 +539,7 @@ Map<String, dynamic> buildCrossDayBundle(
         _nightClockMin((d['wake_sec'] as num).toInt(), d),
   ];
   final effs = <double>[for (final d in days) ?_numOrNull(d['efficiency'])];
-  final typicalWakeMin = _median(wakeMins);
+  final typicalWakeMin = _medianClockMin(wakeMins);
   // NO INVENTED 88 %. Bedtime is "wake − need ÷ efficiency", so a substituted
   // efficiency moves the recommendation by real minutes (at a need of 8 h, 88 %
   // vs a true 95 % is 36 min of bedtime the user did not need to give up). A
@@ -975,6 +975,22 @@ double? _median(List<double> xs) {
   final s = [...xs]..sort();
   final mid = s.length ~/ 2;
   return s.length.isOdd ? s[mid] : (s[mid - 1] + s[mid]) / 2.0;
+}
+
+/// Median of clock-minutes [0,1440), null when empty. The clock is a circle, so
+/// the line is cut at the widest empty stretch before taking the middle: 23:30
+/// and 00:30 give midnight, not noon.
+double? _medianClockMin(List<double> mins) {
+  if (mins.isEmpty) return null;
+  final s = [...mins]..sort();
+  var gap = s.first + 1440.0 - s.last, start = s.first;
+  for (var i = 1; i < s.length; i++) {
+    if (s[i] - s[i - 1] > gap) {
+      gap = s[i] - s[i - 1];
+      start = s[i];
+    }
+  }
+  return _median([for (final m in s) m < start ? m + 1440.0 : m])! % 1440.0;
 }
 
 /// The value of [key] on the MOST RECENT day only, or null if that day did not
