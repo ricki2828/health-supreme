@@ -525,6 +525,8 @@ class _HsTrendPageState extends State<HsTrendPage>
             raw: v.raw,
             line: v.line,
             bands: v.bands,
+            imported: v.imported,
+            seams: v.seams,
             color: m.color,
             selected: _pick == null ? null : sel,
             onTick: widget.onTick,

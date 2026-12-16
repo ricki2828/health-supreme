@@ -36,6 +36,7 @@ const _tags = {
   HsFrom.strapAuto: 'Auto · Strap',
   HsFrom.strap: 'This phone',
   HsFrom.watch: 'Imported',
+  HsFrom.whoop: 'WHOOP',
 };
 
 String hsLength(Duration d) =>

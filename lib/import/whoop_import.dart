@@ -23,7 +23,7 @@ import '../compute/profile.dart';
 import '../compute/substrate.dart' show localDateLabel;
 import '../data/db.dart';
 import '../data/series_codec.dart';
-import '../health/health_export.dart';
+import '../health/health_export.dart' show HealthExporter;
 import 'import_container.dart';
 import 'journal_csv_import.dart' show parseCsv;
 
@@ -259,6 +259,9 @@ class WhoopImporter {
 
   // a blank/0/garbage cell is no reading, not a 0% night.
   static num? _pct(num? v, num lo) => v != null && v >= lo && v <= 100 ? v : null;
+  static num? _pos(num? v) => v != null && v > 0 ? v : null;
+  static num? _nonNeg(num? v) => v != null && v >= 0 ? v : null;
+  static num? _bpm(num? v) => v != null && v >= 20 && v <= 250 ? v : null;
 
   /// Pure extraction: (date, raw field map) from one CSV row, or null when
   /// the row has no parseable anchor timestamp. No DB access — callers
@@ -316,6 +319,16 @@ class WhoopImporter {
       // need, a different number; _pick takes the first column that exists,
       // so listing it here stored performance as efficiency.
       'effPct': n(['sleep efficiency %']),
+      // WHOOP-only extras, filed under vendor-prefixed series keys (the app
+      // owns plain sleep_need_min / sleep debt). A blank or non-positive cell
+      // is no reading: it stays absent rather than becoming a 0.
+      'skinTempC': _pos(n(['skin temp (celsius)', 'skin temp (°c)'])),
+      'sleepNeedMin': _pos(n(['sleep need (min)'])),
+      'sleepDebtMin': _nonNeg(n(['sleep debt (min)'])),
+      'sleepConsistencyPct': _pct(n(['sleep consistency %']), 1),
+      'sleepPerformancePct': _pct(n(['sleep performance %']), 1),
+      'avgHr': _bpm(n(['average hr (bpm)'])),
+      'maxHr': _bpm(n(['max hr (bpm)'])),
       'sleepOnset': parseExportTs(get(['sleep onset']), zone: zone),
       'sleepWake': parseExportTs(get(['wake onset']), zone: zone),
     });
@@ -352,6 +365,19 @@ class WhoopImporter {
       'caloriesTotal': s['calories_total'],
       'resp': s['resp_rate'],
       'spo2': s['spo2'],
+      'skinTempC': s['whoop_skin_temp_c'],
+      'avgHr': s['whoop_avg_hr'],
+      'maxHr': s['whoop_max_hr'],
+      // About THIS night's sleep: carried only when the prior row describes the
+      // same sleep window, so a different night's need/debt never lands on it.
+      // (Independent of the stage-minute group above: a sleeps file with its
+      // own stages but no need column still keeps the same night's need.)
+      if (sameWindow) ...{
+        'sleepNeedMin': s['whoop_sleep_need_min'],
+        'sleepDebtMin': s['whoop_sleep_debt_min'],
+        'sleepConsistencyPct': s['whoop_sleep_consistency_pct'],
+        'sleepPerformancePct': s['whoop_sleep_performance_pct'],
+      },
       if (sameWindow && !_sleepKeys.any((k) => f[k] != null)) ...{
         'asleepMin': s['tst_min'],
         'inBedMin': div(acct['in_bed_sec'], 60),
@@ -410,6 +436,16 @@ class WhoopImporter {
             : null);
     final sleepOnset = f['sleepOnset'] as int?;
     final sleepWake = f['sleepWake'] as int?;
+    // Vendor-prefixed extras (null = absent, never written as 0).
+    final extras = <String, num?>{
+      'whoop_skin_temp_c': f['skinTempC'] as num?,
+      'whoop_sleep_need_min': f['sleepNeedMin'] as num?,
+      'whoop_sleep_debt_min': f['sleepDebtMin'] as num?,
+      'whoop_sleep_consistency_pct': f['sleepConsistencyPct'] as num?,
+      'whoop_sleep_performance_pct': f['sleepPerformancePct'] as num?,
+      'whoop_avg_hr': f['avgHr'] as num?,
+      'whoop_max_hr': f['maxHr'] as num?,
+    };
 
     final hasSleep = asleepMin != null && asleepMin > 0;
     Map<String, dynamic>? acct, win;
@@ -475,6 +511,8 @@ class WhoopImporter {
         'deep_min': deepMin,
         'light_min': lightMin,
         'efficiency': effPct,
+        for (final e in extras.entries)
+          if (e.value != null) e.key: e.value,
       },
     };
 
@@ -494,6 +532,11 @@ class WhoopImporter {
       // byte-identical. Same tag the payload already carries, so the side table
       // and the bundle cannot drift apart.
       source: 'whoop_export',
+      // The whoop_* rows mirror the merged day: a key this import ends up with
+      // no value for (a different night than the one before, say) is cleared,
+      // not left stale. A blank cell on a LATER import of the SAME night does
+      // not clear it: mergeWithPriorWhoopImport carries the earlier value.
+      clearIfAbsent: extras.keys.toSet(),
       rhr: d(rhr),
       rmssd: d(rmssd),
       readiness: d(recovery),
@@ -513,6 +556,8 @@ class WhoopImporter {
         'deep_min': d(deepMin),
         'light_min': d(lightMin),
         'efficiency': d(effPct),
+        for (final e in extras.entries)
+          if (e.value != null) e.key: d(e.value),
       },
     );
     return _DayWrite.written;
@@ -559,12 +604,16 @@ class WhoopImporter {
             oldEnd == legacyEnd &&
             legacy['source'] == 'whoop' &&
             await LocalDb.setSessionWindow(legacyId, start, end) > 0) {
-          unawaited(() async {
-            if (oldEnd != null) {
-              await HealthExporter.deleteWorkoutWindow(legacyStart, oldEnd);
-            }
-            await HealthExporter.exportWorkoutId(legacyId);
-          }());
+          // Only REMOVES the app's own stale Health sample at the old instant
+          // (a pre-fix import may have written one); nothing is written, and the
+          // moved row is not re-exported (D3).
+          // Not when a workout of the user's own sits in that window: the
+          // delete removes every sample this app wrote there.
+          if (oldEnd != null &&
+              !await LocalDb.ownSessionOverlaps(legacyStart, oldEnd,
+                  exceptId: legacyId)) {
+            unawaited(HealthExporter.deleteWorkoutWindow(legacyStart, oldEnd));
+          }
         }
         return false;
       }
@@ -584,14 +633,39 @@ class WhoopImporter {
       'strain': n(['activity strain', 'strain'])?.toDouble(),
       'max_hr': n(['max hr (bpm)', 'max heart rate (bpm)'])?.toInt(),
       'duration_min': (end != null) ? ((end - start) / 60).round() : null,
+      // WHOOP's own average and zone split, kept only when the export has
+      // them. Absent columns/blank cells stay null (no 0 minutes in a zone).
+      // The zones are WHOOP's: binned against WHOOP's own heart-rate zones, not
+      // this app's bands or ceiling. Nothing here says so on the row yet; the
+      // display and summing guards (a `source == 'whoop'` check) are PR 3.
+      'avg_hr': _bpm(n(['average hr (bpm)']))?.round(),
+      'zone_min_json': _zoneMinutes(row, start, end),
       'created_at': DateTime.now().millisecondsSinceEpoch,
     });
-    // exportAll only scans dates already present in day_result, so an
-    // imported workout on a date this import brought no day_result row for
-    // would otherwise never reach Health export — trigger it directly off
-    // the completed session row instead (edge#277).
-    unawaited(HealthExporter.exportWorkoutId(id));
+    // Deliberately NOT exported to Health Connect (D3): imported WHOOP history
+    // stays in this app. The exporter also refuses `source == 'whoop'` rows.
     return true;
+  }
+
+  /// Minutes per HR zone (Z1..Z5) from the "HR Zone N %" columns × the
+  /// workout's duration, as a JSON list; null unless all five cells are
+  /// present and sane (a blank column is no data, not five zeros).
+  static String? _zoneMinutes(_Row row, int start, int? end) {
+    final dur = end != null && end > start
+        ? (end - start) / 60
+        : double.tryParse(row.get(['duration (min)']));
+    if (dur == null || dur <= 0) return null;
+    final pcts = <double>[];
+    for (var z = 1; z <= 5; z++) {
+      final v = double.tryParse(row.get(['hr zone $z %']));
+      if (v == null || v < 0 || v > 100) return null;
+      pcts.add(v);
+    }
+    final sum = pcts.fold<double>(0, (a, b) => a + b);
+    if (sum <= 0 || sum > 101) return null;
+    return jsonEncode([
+      for (final p in pcts) double.parse((p / 100 * dur).toStringAsFixed(2)),
+    ]);
   }
 
   // ── parsing helpers ──────────────────────────────────────────────────────────
@@ -619,7 +693,9 @@ class WhoopImporter {
   static Duration? zoneOffset(String tz) {
     final t = tz.trim().toUpperCase();
     if (t == 'UTC' || t == 'GMT' || t == 'Z') return Duration.zero;
-    final m = RegExp(r'^(?:UTC|GMT)?\s*([+-])(\d{1,2})(?::?(\d{2}))?$').firstMatch(t);
+    // `\+?` tolerates the doubled sign an API-era row can carry ("UTC++08:00",
+    // "UTC+-05:00": a "UTC+" prefix glued onto an already-signed offset).
+    final m = RegExp(r'^(?:UTC|GMT)?\s*\+?([+-])(\d{1,2})(?::?(\d{2}))?$').firstMatch(t);
     if (m == null) return null;
     final h = int.parse(m.group(2)!);
     final min = int.parse(m.group(3) ?? '0');

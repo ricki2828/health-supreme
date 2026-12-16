@@ -1765,6 +1765,11 @@ Future<String?> _pairOuraRing(
   int skipped = 0,
   int overflow = 0,
 }) async {
+  // Begun during a reset, it would capture the raised generation and pass
+  // every check once that reset ends.
+  if (ResetGate.active) return kPairingResetText;
+  // A reset run under this pairing ends it: nothing goes into the fresh store.
+  final resetGen = ResetGate.generation;
   final rnd = Random.secure();
   final install = existingKeys == null;
   final keys = existingKeys ??
@@ -1882,6 +1887,7 @@ Future<String?> _pairOuraRing(
             }
             await device.connect(timeout: const Duration(seconds: 20));
             final services = await device.discoverServices();
+            if (ResetGate.changedSince(resetGen)) return kPairingResetText;
             final localLink = GattBandLink(
               entry: kOura,
               services: services,
@@ -1955,6 +1961,7 @@ Future<String?> _pairOuraRing(
             // drain, so it is only written once the key is stored AND the ring
             // has proved it accepts it.
             //
+            if (ResetGate.changedSince(resetGen)) return kPairingResetText;
             // A reused id on what may be a different ring drops the old ring's
             // decisecond bookmark and anchor first: another ring's counter is
             // not this one's, and a stale origin would stamp its seconds wrong.
@@ -2007,12 +2014,15 @@ Future<String?> _pairOuraRing(
     // the new key, it keeps it — see [ouraFailedPairKey] for why a different
     // ring does not.
     if (!paired) {
-      switch (ouraFailedPairKey(
-        reused: reusedId != null,
-        sameRing: sameRing,
-        keyInstalled: keyInstalled,
-        hadPriorKey: priorKey != null,
-      )) {
+      // After a reset there is no pairing to keep or restore a key for.
+      switch (ResetGate.changedSince(resetGen)
+          ? OuraFailedPairKey.drop
+          : ouraFailedPairKey(
+              reused: reusedId != null,
+              sameRing: sameRing,
+              keyInstalled: keyInstalled,
+              hadPriorKey: priorKey != null,
+            )) {
         case OuraFailedPairKey.drop:
           await OuraLink._dropKey(deviceId);
         case OuraFailedPairKey.keep:

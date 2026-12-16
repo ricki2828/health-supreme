@@ -493,6 +493,20 @@ class MetricData {
   /// readiness moved across them: 2026-08-08 went 43.8 → 47.9.
   final List<int> algoBreaks;
 
+  /// Noon stamps ([series] `t`) of the days another vendor's export supplied.
+  /// Empty on every install that never imported, which keeps every chart as it
+  /// was.
+  final Set<int> importedDays;
+
+  /// [series] without the imported days: what a statistic (a usual, a band) may
+  /// read. The same list when nothing was imported.
+  List<ChartPoint> get ownSeries => importedDays.isEmpty
+      ? series
+      : [
+          for (final p in series)
+            if (!importedDays.contains(p.t)) p,
+        ];
+
   /// The daily step-goal target, read from the profile. Only ever loaded for
   /// `key == 'steps'` — every other metric leaves it at the default and never
   /// draws it.
@@ -545,6 +559,7 @@ class MetricData {
     this.movers = const [],
     this.daysAvailable = 0,
     this.algoBreaks = const [],
+    this.importedDays = const {},
     this.stepGoal = kDefaultStepGoal,
     this.coverage = const {},
     this.recording = const {},
@@ -608,6 +623,10 @@ class MetricData {
         for (final b in (chart['algo_breaks'] as List? ?? const []))
           if (b is Map && b['t'] is num) (b['t'] as num).round(),
       ],
+      importedDays: {
+        for (final t in (chart['imported_days'] as List? ?? const []))
+          if (t is num) t.round(),
+      },
       stepGoal: stepGoal,
       coverage: coverage,
       recording: recording,
@@ -1283,7 +1302,9 @@ class _MetricDetailState extends State<MetricDetail> {
     final asOf = all.isEmpty ? '' : axisDay(all.last.t);
     // Your usual range: the band behind the chart and the verdict on the
     // newest reading. Null under two weeks of history.
-    final stored = valuesOf(all);
+    // Imported days stay in the picture; the usual is the band's own nights.
+    final own = d.ownSeries;
+    final stored = valuesOf(own);
     // In Health Supreme a measure with a trend page is judged by the same usual
     // as its tile and that page.
     final key = widget.metricKey;
@@ -1291,7 +1312,7 @@ class _MetricDetailState extends State<MetricDetail> {
         kHsDarkOnly && kHsTrendKeys.contains(key)
         ? hsDetailUsualOf(
             key,
-            denseDays(all, math.max(hsSpanOf(all), 1)),
+            denseDays(own, math.max(hsSpanOf(all), 1)),
             latest,
             when: axisDay(all.last.t, todayWord: 'Last night'),
           )

@@ -133,9 +133,12 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
             padding: const EdgeInsets.all(S.x4),
             children: [
               if (on && h.backfillNights > 0) ...[_backfillCard(h, t), const SizedBox(height: S.x3)],
-              if (!on)
-                _linkCard(h, t)
-              else ...[
+              if (!on) ...[
+                _linkCard(h, t),
+                // Linked but nothing to show (unreachable, or off on the
+                // server): unlinking must still be on offer.
+                if (h.linked) ...[const SizedBox(height: S.x3), _switchOff(c, h, t)],
+              ] else ...[
                 if (h.workouts case final w?)
                   _card(
                     t,
@@ -149,14 +152,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                   ),
                 if (h.problem != null) Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
                 const SizedBox(height: S.x3),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                      backgroundColor: t.surfaceSunken,
-                      foregroundColor: t.habitBad,
-                      minimumSize: const Size.fromHeight(48)),
-                  onPressed: h.busy ? null : () => _confirmOff(c, h),
-                  child: const CapsText('Switch off'),
-                ),
+                _switchOff(c, h, t),
               ],
               const SizedBox(height: S.x5),
               Text('Gym workouts arrive through Health Connect, when the Health Connect switch in Gym Supreme is on.',
@@ -174,6 +170,15 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
       ),
     );
   }
+
+  Widget _switchOff(BuildContext c, HsOverlayHost h, OverlayTheme t) => FilledButton(
+        style: FilledButton.styleFrom(
+            backgroundColor: t.surfaceSunken,
+            foregroundColor: t.habitBad,
+            minimumSize: const Size.fromHeight(48)),
+        onPressed: h.busy ? null : () => _confirmOff(c, h),
+        child: const CapsText('Switch off'),
+      );
 
   Widget _card(OverlayTheme t, Widget child) => Container(
         width: double.infinity,

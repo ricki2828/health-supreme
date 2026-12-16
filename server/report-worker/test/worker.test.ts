@@ -232,7 +232,8 @@ describe("POST /v1/reports", () => {
     const [url, init] = spy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://api.github.com/repos/OpenStrap/reports/issues");
     const body = JSON.parse(init.body as string);
-    expect(body.title).toBe(`[${id}] sync: Sync stuck`);
+    expect(body.title).toBe(`[${id}] sync`);
+    expect(body.body).toContain("```text\nSync stuck\n\nIt hangs\n```");
     expect(body.labels).toContain("sync");
     // No band fields in this report: no Band line, rather than "unknown, unknown".
     expect(body.body).not.toContain("**Band:**");
@@ -275,6 +276,73 @@ describe("DELETE /v1/reports/:id", () => {
   });
 
   it("unknown id 404", async () => expect((await del("OS-ZZZZZZ", "x")).status).toBe(404));
+
+  const withIssue = async (description = "It hangs", o: Record<string, unknown> = {}) => {
+    e.GITHUB_TOKEN = "t"; e.GITHUB_REPO = "OpenStrap/reports";
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ html_url: "https://github.com/OpenStrap/reports/issues/7" }), { status: 201 }));
+    const j = (await (await post(meta({ description, ...o }))).json()) as any;
+    return { j, spy };
+  };
+
+  it("delete also scrubs and closes the GitHub issue", async () => {
+    const { j, spy } = await withIssue("my private text");
+    spy.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    expect((await del(j.id, j.deleteToken)).status).toBe(204);
+    const [url, init] = spy.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe("https://api.github.com/repos/OpenStrap/reports/issues/7");
+    expect(init.method).toBe("PATCH");
+    const sent = JSON.parse(init.body as string);
+    expect(sent.state).toBe("closed");
+    expect(sent.title).toBe(`[${j.id}] deleted by reporter`);
+    expect(String(init.body)).not.toContain("my private text");
+    expect(String(init.body)).not.toContain("Sync stuck");
+    spy.mockRestore();
+  });
+
+  it("GitHub failure answers 502 with the blob gone, and a retry finishes the job", async () => {
+    const { j, spy } = await withIssue();
+    spy.mockResolvedValueOnce(new Response("no", { status: 500 }));
+    expect((await del(j.id, j.deleteToken)).status).toBe(502);
+    expect(await e.BLOBS.head(`logs/${j.id}`)).toBeNull();
+    spy.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    expect((await del(j.id, j.deleteToken)).status).toBe(204);
+    expect(await stat("bytes")).toBe(0);
+    expect(await sumBytes()).toBe(0);
+    spy.mockRestore();
+  });
+
+  it("an issue already removed on GitHub does not block the delete", async () => {
+    const { j, spy } = await withIssue();
+    spy.mockResolvedValueOnce(new Response("gone", { status: 410 }));
+    expect((await del(j.id, j.deleteToken)).status).toBe(204);
+    spy.mockRestore();
+  });
+
+  it("404 (token cannot see the repo) is a failure, so the delete can be retried", async () => {
+    const { j, spy } = await withIssue();
+    spy.mockResolvedValueOnce(new Response("not found", { status: 404 }));
+    expect((await del(j.id, j.deleteToken)).status).toBe(502);
+    spy.mockRestore();
+  });
+
+  it("scrubs in the repo the issue was made in, even after GITHUB_REPO changes", async () => {
+    const { j, spy } = await withIssue();
+    e.GITHUB_REPO = "OpenStrap/other";
+    spy.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    await del(j.id, j.deleteToken);
+    expect(spy.mock.calls[1][0]).toBe("https://api.github.com/repos/OpenStrap/reports/issues/7");
+    spy.mockRestore();
+  });
+
+  it("user text cannot ping people or break out of its block in the issue", async () => {
+    const { spy } = await withIssue("hi @octocat\n```\n@hubot", { deviceModel: "x\n@evil" });
+    const body = JSON.parse((spy.mock.calls[0] as [string, RequestInit])[1].body as string).body as string;
+    expect(body).toContain("````text\nSync stuck\n\nhi @octocat\n```\n@hubot\n````");
+    expect(body).not.toContain("@evil");
+    expect(body).not.toContain("x\n");
+    spy.mockRestore();
+  });
 });
 
 describe("admin + health", () => {

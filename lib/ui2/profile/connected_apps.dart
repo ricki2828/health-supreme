@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../hs_flags.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -207,18 +209,27 @@ class _ConnectedAppsState extends State<ConnectedApps> {
           final ip = ips.isNotEmpty ? ips.first : await _askIp();
           if (ip == null) return;
           if (!mounted) return;
-          showDialog<void>(
+          // A route of our own, so it is the one removed: a notification tap
+          // can push a screen over it while we wait, and pop() would take that.
+          final navigator = Navigator.of(context, rootNavigator: true);
+          final waiting = DialogRoute<void>(
             context: context,
             barrierDismissible: false,
-            builder: (d) => AlertDialog(
-              title: Text(uiText(d, 'Press the button on your Hue bridge')),
-              content: Text(uiText(d, 'The round button on top. Waiting up to 30 seconds.')),
+            themes: InheritedTheme.capture(from: context, to: navigator.context),
+            // Back must not close it either: nothing else says we are waiting.
+            builder: (d) => PopScope(
+              canPop: false,
+              child: AlertDialog(
+                title: Text(uiText(d, 'Press the button on your Hue bridge')),
+                content: Text(uiText(d, 'The round button on top. Waiting up to 30 seconds.')),
+              ),
             ),
           );
+          unawaited(navigator.push(waiting));
           try {
             hue = await HueBridge.link(ip);
           } finally {
-            if (mounted) Navigator.of(context).pop();
+            if (waiting.isActive) navigator.removeRoute(waiting);
           }
         }
         var rooms = const <HueRoom>[];
@@ -259,6 +270,7 @@ class _ConnectedAppsState extends State<ConnectedApps> {
           return;
         }
         if (pick == null) {
+          if (!mounted) return;
           setState(() => _hue = hue);
           return;
         }
@@ -282,7 +294,7 @@ class _ConnectedAppsState extends State<ConnectedApps> {
         title: Text(uiText(d, 'No bridge found')),
         content: TextField(
             controller: ip,
-            keyboardType: TextInputType.number,
+            keyboardType: TextInputType.url,
             decoration: InputDecoration(labelText: uiText(d, 'Bridge IP address'), hintText: '192.168.1.20')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: Text(uiText(d, 'Cancel'))),
