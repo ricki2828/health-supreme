@@ -655,14 +655,15 @@ class CoachDb {
     // so no payload is parsed per query. Checked in Dart: JSON1 is missing on
     // some phones' SQLite.
     final dated = <String>[];
-    // Without JSON1 the view cannot be read at all, by the coach either.
+    // Unreadable (no JSON1, or anything else): serve no row at all.
     var served = const <Map<String, Object?>>[];
+    var unreadable = false;
     if (whoopDays.isNotEmpty) {
       try {
         served = await db.rawQuery('SELECT key, value, mean, z, delta, '
-            'ratio, n FROM main.v_baselines');
+            'ratio, n, updated_at FROM main.v_baselines');
       } on DatabaseException {
-        served = const [];
+        unreadable = true;
       }
     }
     for (final r in served) {
@@ -676,9 +677,11 @@ class CoachDb {
         dated.add("'${'${r['key']}'.replaceAll("'", "''")}'");
       }
     }
-    await db.execute('CREATE TEMP VIEW v_baselines AS SELECT * FROM '
-        'main.v_baselines'
-        '${dated.isEmpty ? '' : ' WHERE key NOT IN (${dated.join(',')})'}');
+    final keep = unreadable
+        ? ' WHERE 0'
+        : (dated.isEmpty ? '' : ' WHERE key NOT IN (${dated.join(',')})');
+    await db.execute(
+        'CREATE TEMP VIEW v_baselines AS SELECT * FROM main.v_baselines$keep');
     await db.execute('CREATE TEMP VIEW v_sessions AS SELECT * FROM '
         'main.v_sessions WHERE source IS NOT \'whoop\' AND '
         "substr(id, 1, 6) <> 'whoop_'");
