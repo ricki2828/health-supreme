@@ -132,6 +132,8 @@ void main() {
         find.text('Press the button on your Hue bridge').evaluate().length;
     http.link.completeError(const SocketException('gone'));
     await t.pumpAndSettle();
+    expect(find.text('Press the button on your Hue bridge'), findsNothing,
+        reason: 'the link ending still closes its dialog');
 
     expect(stillOpen, 1, reason: 'Back closed the link dialog');
     expect(find.byType(ConnectedApps), findsOneWidget,
