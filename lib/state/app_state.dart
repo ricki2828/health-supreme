@@ -823,16 +823,21 @@ class AppState extends ChangeNotifier {
 
   /// A restore that brought back a workout a day delete removed lifts that
   /// tombstone, or the next health import would delete it again.
+  /// Never throws: a failure here must not replace the import's own error.
   Future<void> _liftDayDeleteTombstones() async {
-    final prefs = await SharedPreferences.getInstance();
-    final made = {...?prefs.getStringList(_kDayDeleteTombstones)};
-    if (made.isEmpty) return;
-    final back = made.intersection(await LocalDb.presentImportIds());
-    if (back.isEmpty) return;
-    await WhoopImporter.forgetDeletedWorkouts(back);
-    await forgetDeletedUuids(back);
-    await prefs.setStringList(
-        _kDayDeleteTombstones, [...made.difference(back)]);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final made = {...?prefs.getStringList(_kDayDeleteTombstones)};
+      if (made.isEmpty) return;
+      final back = made.intersection(await LocalDb.presentImportIds());
+      if (back.isEmpty) return;
+      await WhoopImporter.forgetDeletedWorkouts(back);
+      await forgetDeletedUuids(back);
+      await prefs.setStringList(
+          _kDayDeleteTombstones, [...made.difference(back)]);
+    } catch (e) {
+      _log('import: could not lift day-delete tombstones: $e');
+    }
   }
 
   Future<int> importEdgeBackup(String path) async {
@@ -863,11 +868,13 @@ class AppState extends ChangeNotifier {
       rethrow;
     }
     await _settleCorrections(waiting);
+    // First, so a failure further down cannot leave a restored workout to be
+    // deleted again by the next health import.
+    await _liftDayDeleteTombstones();
     // Rows are committed from here on. A later failure must not discard the
     // day count, so it is surfaced through importRollupError instead.
     try {
       await _adoptRestoredSettings(counts);
-      await _liftDayDeleteTombstones();
       await LocalDb.refitAllLiveStepGains();
     } catch (e) {
       importRollupError = '$e';
