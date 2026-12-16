@@ -273,9 +273,12 @@ Future<HsProgressSeries> hsProgressSeriesOf(
   Future<(List<double?>, MetricData?)> one(String key) async {
     try {
       final d = await MetricData.load(repo, key);
+      // Another vendor's imported nights are not the band's own: not slots here,
+      // and not in the usual band below (WHOOP import PR 2).
+      final own = d.ownSeries;
       final span = hsSpanOf(d.series);
       final n = days ?? (span > kHsScoreDays ? span : kHsScoreDays);
-      return (denseDays(d.series, n), d);
+      return (denseDays(own, n), d);
     } catch (_) {
       failed.add(key);
       return (const <double?>[], null);
@@ -297,12 +300,12 @@ Future<HsProgressSeries> hsProgressSeriesOf(
         ? null
         : usualRangeFor(
             'resting_hr',
-            valuesOf(rhr.$2!.series),
+            valuesOf(rhr.$2!.ownSeries),
             rhr.$2!.baselines,
           ),
     hrvBand: hrv.$2 == null
         ? null
-        : usualRangeFor('hrv', valuesOf(hrv.$2!.series), hrv.$2!.baselines),
+        : usualRangeFor('hrv', valuesOf(hrv.$2!.ownSeries), hrv.$2!.baselines),
   );
 }
 

@@ -50,6 +50,7 @@ import 'journal_fields.dart';
 import '../ble/adapters/_registry.dart' show kBandRegistry;
 import 'local_repository.dart';
 import 'series_codec.dart';
+import 'source_seam.dart';
 import '../gps/route_models.dart';
 import '../gps/route_math.dart' as rmath;
 
@@ -2250,6 +2251,13 @@ class LocalRepositoryImpl extends LocalRepository {
     // that day's coverage too.
     final oldestDaySec =
         dates.isEmpty ? _nowSec() : _localMidnightSec(dates.first);
+    // WHICH DAYS ANOTHER VENDOR SUPPLIED (a WHOOP export). The same mask every
+    // baseline read takes, so the chart and the statistics agree on what an
+    // imported day is. A series with no imported day gets an empty list and no
+    // extra break: nothing here changes for it.
+    final importedSet = await LocalDb.withReadExecutor(
+        (db) => LocalDb.importedDates(executor: db));
+    final importedDays = importedDaysOf(dates, importedSet);
 
     return {
       'points': [
@@ -2287,7 +2295,16 @@ class LocalRepositoryImpl extends LocalRepository {
       // `rawRetentionDays`). It makes the seam visible, so a change-point
       // search refuses to run across one instead of reporting the day of a
       // version bump as a finding about the user.
-      'algo_breaks': _algoBreaks(versions),
+      //
+      // A change of SOURCE is a break too: a night the band measured next to a
+      // night an export supplied is another algorithm's output, so a
+      // change-point search or a sweep refuses to run across it, and the
+      // detail chart marks it, instead of reading the step as the user.
+      'algo_breaks': _withSourceBreaks(
+        _algoBreaks(versions),
+        sourceBreakDays(dates, importedSet),
+      ),
+      'imported_days': [for (final d in importedDays) _dateToEpoch(d)],
       'coverage_devices': coverageDevices,
       // WHAT WAS RECORDING, for the middle row of §6.2's readout. Queried ONLY
       // when the day sets above already name two or more devices — a
@@ -2323,6 +2340,23 @@ class LocalRepositoryImpl extends LocalRepository {
       }
       prev = v;
     }
+    return out;
+  }
+
+  /// [breaks] plus one entry per change of source (`kind: 'source'`), by time.
+  /// A day that is both an algo break and a source break keeps the algo one.
+  List<Map<String, dynamic>> _withSourceBreaks(
+    List<Map<String, dynamic>> breaks,
+    List<String> sourceDays,
+  ) {
+    if (sourceDays.isEmpty) return breaks;
+    final have = {for (final b in breaks) b['t']};
+    final out = [
+      ...breaks,
+      for (final d in sourceDays)
+        if (!have.contains(_dateToEpoch(d)))
+          {'t': _dateToEpoch(d), 'kind': 'source'},
+    ]..sort((a, b) => (a['t'] as int).compareTo(b['t'] as int));
     return out;
   }
 
