@@ -321,6 +321,9 @@ class HealthNapExporter {
   /// overlap with main sleep or with another nap exported in this pass) are
   /// skipped silently; false means an attempted write failed. On Android or
   /// with the sync switch off this is a no-op `true`.
+  ///
+  /// The one throw is a [TimeoutException] (locked store): the export pass
+  /// stops instead of waiting out the same timeout on every later call.
   Future<bool> exportDayNaps(String dayId) => synchronized(() async {
     try {
       if (!isApple) return true;
