@@ -692,6 +692,17 @@ class ReconciledSessionScore {
 ///
 /// Absent stays absent: a null on both sides stays null rather than becoming
 /// `0.0`. [substrate] must be the re-score of exactly `[start_ts, end_ts)`.
+/// By value. No split and an all-zero split are the same thing: the row stores
+/// `[]` for a session wholly below zone 1 and the re-score answers five zeros.
+bool _sameZones(List<double> a, List<double> b) {
+  if (a.every((v) => v == 0) && b.every((v) => v == 0)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
 ReconciledSessionScore reconcileSessionScore({
   required double? liveStrain,
   required double? liveCalories,
@@ -791,9 +802,7 @@ ReconciledSessionScore reconcileSessionScore({
       strain != liveStrain ||
       calories != liveCalories ||
       maxHr != liveMaxHr ||
-      zone.length != liveZoneMinutes.length ||
-      [for (var i = 0; i < zone.length; i++) i]
-          .any((i) => zone[i] != liveZoneMinutes[i]);
+      !_sameZones(zone, liveZoneMinutes);
 
   return ReconciledSessionScore(
     strain: strain,
