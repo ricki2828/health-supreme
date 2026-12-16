@@ -1,6 +1,7 @@
 // A keyboard taller than the room between the bars must not give the guide
 // overlay a negative layout height (debug-only assertion).
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/live_guide_stage.dart';

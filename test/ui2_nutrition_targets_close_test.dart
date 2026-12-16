@@ -4,9 +4,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/db.dart';
+import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/ui2/screens/nutrition_screen.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:path/path.dart' as p;
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -38,9 +40,12 @@ void main() {
     t.view.physicalSize = const Size(390 * 3, 2400 * 3);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
+    final app = AppState()..initialized = true;
+    addTearDown(app.dispose);
     await t.pumpWidget(MaterialApp(
         theme: buildTheme(Brightness.light),
-        home: const Scaffold(body: NutritionScreen())));
+        home: ChangeNotifierProvider<AppState>.value(
+            value: app, child: const Scaffold(body: NutritionScreen()))));
     await _settle(t);
     await t.tap(find.text('Goals'));
     await _settle(t);
