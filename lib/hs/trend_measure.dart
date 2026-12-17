@@ -140,15 +140,57 @@ int hsDefaultRange(List<HsRange> r) => r[1].open ? 1 : 0;
 /// The history is counted in calendar days from the first record, so it says
 /// "days of history". ALL opens past a week, so at 8 days.
 String hsLockedText(HsRange r, int span) {
-  final need = r.days == 0 ? 8 : r.days;
+  final need = r.days <= 0 ? 8 : r.days;
   return '${r.label} opens at $need days of history. You have $span.';
 }
 
-/// One measure over one range, worked out once.
+/// Whether the dates along the x axis need a year: when the first and last
+/// night shown fall in different calendar years, "12 Apr" alone could be any
+/// of several. Inside one year the short form stays.
+bool hsAxisNeedsYear(DateTime first, DateTime last) => first.year != last.year;
+
+/// Whole calendar days from [a] to [b] (b later), safe across a clock change.
+int hsDaysBetween(DateTime a, DateTime b) => DateTime.utc(
+  b.year,
+  b.month,
+  b.day,
+).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
+
+/// Nights in the long moving average, and how many of them must have a reading
+/// before a point is drawn.
+const int kHsLongAvgNights = 30;
+const int kHsLongAvgMin = 10;
+
+/// The mean of the [window] nights ending at each slot, or null where fewer than
+/// [min] of them have a reading. A missing night is skipped, never read as zero.
+List<double?> hsMovingAverage(
+  List<double?> slots, {
+  int window = kHsLongAvgNights,
+  int min = kHsLongAvgMin,
+}) => [
+  for (var i = 0; i < slots.length; i++)
+    () {
+      var sum = 0.0, n = 0;
+      for (var k = i - window + 1; k <= i; k++) {
+        final v = k >= 0 ? slots[k] : null;
+        if (v != null) {
+          sum += v;
+          n++;
+        }
+      }
+      return n >= min ? sum / n : null;
+    }(),
+];
+
+/// One measure over one range, worked out once. [endBack] is how many days
+/// before today the range ends: 0 for the presets, more for a custom range.
 class HsTrendView {
-  HsTrendView(this.measure, MetricData d, this.days)
+  HsTrendView(this.measure, MetricData d, this.days, {this.endBack = 0})
     : span = hsSpanOf(d.series),
-      full = denseDays(d.series, _fullLength(d, days)) {
+      full = denseDays(
+        d.series,
+        _fullLength(d, days + endBack),
+      ).sublist(0, _fullLength(d, days + endBack) - endBack) {
     final from = full.length - days;
     raw = full.sublist(from);
     final step = trendStepFor(measure.key);
@@ -167,11 +209,11 @@ class HsTrendView {
       own = denseDays([
         for (final p in d.series)
           if (!isImp(p)) p,
-      ], full.length);
+      ], full.length + endBack).sublist(0, full.length);
       final imp = denseDays([
         for (final p in d.series)
           if (isImp(p)) p,
-      ], full.length);
+      ], full.length + endBack).sublist(0, full.length);
       final ownR = trendReadings(own, from: from, step: step);
       final impR = trendReadings(imp, from: from, step: step);
       // The source of each slot: that of the latest night recorded at or before
@@ -204,6 +246,7 @@ class HsTrendView {
       seams = seamAt;
     }
     line = [for (final r in readings) r.headline];
+    avg30 = hsMovingAverage(own).sublist(from);
     bands = [for (final r in readings) r.usual];
   }
 
@@ -216,6 +259,12 @@ class HsTrendView {
 
   /// Calendar days the history covers, and the range's length.
   final int span, days;
+
+  /// Days between the range's last night and today.
+  final int endBack;
+
+  /// The 30-night average at each night of the range (own nights only).
+  late final List<double?> avg30;
 
   /// Every night from the first record to today, then the range's slice of it.
   final List<double?> full;

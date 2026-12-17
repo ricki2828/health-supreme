@@ -58,14 +58,18 @@ class HsRangeSegments extends StatelessWidget {
                             borderRadius: BorderRadius.circular(999),
                           )
                         : null,
-                    child: Text(
-                      ranges[i].label,
-                      style: F.cap.copyWith(
-                        fontSize: 13,
-                        fontWeight: ranges[i].open
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: ranges[i].open ? p.ink : p.ink3,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        ranges[i].label,
+                        maxLines: 1,
+                        style: F.cap.copyWith(
+                          fontSize: 13,
+                          fontWeight: ranges[i].open
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: ranges[i].open ? p.ink : p.ink3,
+                        ),
                       ),
                     ),
                   ),

@@ -79,6 +79,15 @@ class _HsTrendPageState extends State<HsTrendPage>
   /// that started under an older one is dropped, whichever measure it is for.
   int _gen = 0;
   int _range = -1; // -1 = the default
+
+  /// A range the user picked from the calendar, first and last night; null
+  /// until they do. It is the "Custom" button's range, and drives the same
+  /// chart as the presets.
+  DateTimeRange? _custom;
+
+  /// Draw the 30-night average over the line. Off: just the nights and the
+  /// 7-night line, as before.
+  bool _avg30 = false;
   int? _pick;
   String? _msg;
 
@@ -310,7 +319,8 @@ class _HsTrendPageState extends State<HsTrendPage>
     'resting_hr' =>
       'No resting heart rate yet. It comes from the lowest sleeping heart '
           'rate of a night.',
-    'sleep' => 'No sleep recorded yet. It appears once a night’s sleep is detected.',
+    'sleep' =>
+      'No sleep recorded yet. It appears once a night’s sleep is detected.',
     _ =>
       'No breathing rate yet. It comes from the beat timing recorded '
           'overnight, so it needs a device that records beats.',
@@ -368,13 +378,17 @@ class _HsTrendPageState extends State<HsTrendPage>
   int _memoDays = -1;
   int _memoDay = -1;
 
-  HsTrendView _viewOf(HsMeasure m, MetricData d, int days) {
+  int _memoEnd = -1;
+
+  HsTrendView _viewOf(HsMeasure m, MetricData d, int days, int endBack) {
     if (_memo == null ||
         !identical(_memoData, d) ||
         _memoKey != m.key ||
         _memoDays != days ||
+        _memoEnd != endBack ||
         _memoDay != _day) {
-      _memo = HsTrendView(m, d, days);
+      _memoEnd = endBack;
+      _memo = HsTrendView(m, d, days, endBack: endBack);
       _memoData = d;
       _memoKey = m.key;
       _memoDays = days;
@@ -385,11 +399,29 @@ class _HsTrendPageState extends State<HsTrendPage>
 
   List<Widget> _body(BuildContext c, P p, HsMeasure m, MetricData d) {
     final span = hsSpanOf(d.series);
-    final ranges = hsRangesFor(span);
-    var ri = _range >= 0 ? _range : hsDefaultRange(ranges);
+    final presets = hsRangesFor(span);
+    final ranges = [...presets, (label: 'CUSTOM', days: -1, open: span > 7)];
+    var ri = _range >= 0 && _range < ranges.length
+        ? _range
+        : hsDefaultRange(ranges);
     if (!ranges[ri].open) ri = hsDefaultRange(ranges);
-    final days = ranges[ri].days == 0 ? span : ranges[ri].days;
-    final v = _viewOf(m, d, days);
+    final custom = ri == presets.length && _custom != null;
+    if (ri == presets.length && !custom) ri = hsDefaultRange(ranges);
+    final today = pc.clock.now();
+    final today0 = DateTime(today.year, today.month, today.day);
+    // The custom range as days: how far its last night is behind today, and
+    // how many nights it covers. Both are limited to the history, so a range
+    // picked before an import was deleted cannot reach past the first night.
+    final endBack = custom
+        ? hsDaysBetween(_custom!.end, today0).clamp(0, span - 1)
+        : 0;
+    final days = custom
+        ? (hsDaysBetween(_custom!.start, today0) - endBack + 1).clamp(
+            1,
+            span - endBack,
+          )
+        : (ranges[ri].days == 0 ? span : ranges[ri].days);
+    final v = _viewOf(m, d, days, endBack);
     final last = v.days - 1;
     final sel = (_pick != null && _pick! <= last && v.line[_pick!] != null)
         ? _pick!
@@ -402,13 +434,30 @@ class _HsTrendPageState extends State<HsTrendPage>
         ranges: ranges,
         on: ri,
         span: span,
-        onOpen: (i) => setState(() {
-          _range = i;
-          _pick = null;
-          _msg = null;
-        }),
+        onOpen: (i) {
+          if (i == presets.length) {
+            _pickCustom(c, span);
+            return;
+          }
+          setState(() {
+            _range = i;
+            _pick = null;
+            _msg = null;
+          });
+        },
         onLocked: (t) => setState(() => _msg = t),
       ),
+      if (custom)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, S.x3),
+          child: Text(
+            '${localizedDate(_custom!.start, dateCodeOf(c), pattern: 'd MMM yyyy')}'
+            ' to '
+            '${localizedDate(_custom!.end, dateCodeOf(c), pattern: 'd MMM yyyy')}',
+            style: F.cap.copyWith(color: p.ink2),
+          ),
+        ),
+      _avgToggle(p),
       if (_msg != null)
         Semantics(
           liveRegion: true,
@@ -422,12 +471,61 @@ class _HsTrendPageState extends State<HsTrendPage>
     ];
   }
 
-  String _dateOf(BuildContext c, int back) {
+  /// Whether the dates for [v] cross a year, so each must say which.
+  bool _yearIn(HsTrendView v) {
+    final n = pc.clock.now();
+    DateTime at(int back) => DateTime(n.year, n.month, n.day - back);
+    return hsAxisNeedsYear(at(v.days - 1 + v.endBack), at(v.endBack));
+  }
+
+  /// The calendar, limited to the nights the history covers.
+  Future<void> _pickCustom(BuildContext c, int span) async {
+    final n = pc.clock.now();
+    final last = DateTime(n.year, n.month, n.day);
+    final first = DateTime(n.year, n.month, n.day - (span - 1));
+    final cur = _custom;
+    final got = await showDateRangePicker(
+      context: c,
+      firstDate: first,
+      lastDate: last,
+      initialDateRange: cur,
+      helpText: 'Choose a range',
+    );
+    if (got == null || !mounted) return;
+    setState(() {
+      _custom = got;
+      _range = hsRangesFor(span).length;
+      _pick = null;
+      _msg = null;
+    });
+  }
+
+  Widget _avgToggle(P p) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 0, 0, S.x3),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            '30-night average line',
+            style: F.cap.copyWith(color: p.ink2),
+          ),
+        ),
+        Switch(
+          key: const ValueKey('hs-avg30'),
+          value: _avg30,
+          onChanged: (v) => setState(() => _avg30 = v),
+        ),
+      ],
+    ),
+  );
+
+  /// The date [back] days before today. The year is written when the range crosses one ([year]).
+  String _dateOf(BuildContext c, int back, {bool year = false}) {
     final n = pc.clock.now();
     return localizedDate(
       DateTime(n.year, n.month, n.day - back),
       dateCodeOf(c),
-      pattern: 'd MMM',
+      pattern: year ? 'd MMM yyyy' : 'd MMM',
     );
   }
 
@@ -438,11 +536,11 @@ class _HsTrendPageState extends State<HsTrendPage>
 
   Widget _hero(BuildContext c, HsTrendView v, TrendReading r, int sel) {
     final m = v.measure;
-    final isNow = sel == v.days - 1;
+    final isNow = sel == v.days - 1 && v.endBack == 0;
     final kicker = isNow
         ? 'LAST $kTrendHeadlineNights NIGHTS, AVERAGE'
         : '$kTrendHeadlineNights NIGHTS TO '
-              '${_dateOf(c, v.days - 1 - sel).toUpperCase()}';
+              '${_dateOf(c, v.days - 1 - sel + v.endBack, year: _yearIn(v)).toUpperCase()}';
     final String verdict, say;
     final u = r.usual;
     final h = r.headline;
@@ -531,9 +629,16 @@ class _HsTrendPageState extends State<HsTrendPage>
             selected: _pick == null ? null : sel,
             onTick: widget.onTick,
             yLabel: m.axis,
-            xLabel: (i) => _dateOf(c, v.days - 1 - i),
+            avg30: _avg30 ? v.avg30 : null,
+            endsToday: v.endBack == 0,
+            xLabel: (i) =>
+                _dateOf(c, v.days - 1 - i + v.endBack, year: _yearIn(v)),
             readingLabel: (i) {
-              final date = _dateOf(c, v.days - 1 - i);
+              final date = _dateOf(
+                c,
+                v.days - 1 - i + v.endBack,
+                year: _yearIn(v),
+              );
               if (v.line[i] != null) {
                 return '$date, ${m.withUnit(v.line[i]!)} average';
               }
@@ -657,7 +762,11 @@ class _HsTrendPageState extends State<HsTrendPage>
       decoration: _card(p),
       child: Column(
         children: [
-          _row(p, 'Last night', last == null ? '–' : m.withUnit(last)),
+          _row(
+            p,
+            v.endBack == 0 ? 'Last night' : 'Last night shown',
+            last == null ? '–' : m.withUnit(last),
+          ),
           _row(p, 'Nights recorded', '${v.recorded} of ${v.days}', rule: true),
           _row(
             p,
