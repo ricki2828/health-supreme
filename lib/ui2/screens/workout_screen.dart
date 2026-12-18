@@ -3118,12 +3118,7 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     // one month of sessions would read as a band that stopped measuring.
     try {
       final since = end.subtract(Motion.tick * 86400 * 31);
-      // A Run or Gym copy in the health store that the phone or the server
-      // already reported is one workout, not two.
-      final hiddenHc = await HsSiblingIndex.hiddenImports(await LocalDb.instance,
-          serverRuns: await ActivityStore.gate?.sessions() ?? const []);
       for (final r in await LocalDb.importedWorkouts(limit: 200)) {
-        if (hiddenHc.contains(r['uuid'])) continue;
         final ts = (r['start_ts'] as num?)?.toInt();
         final endTs = (r['end_ts'] as num?)?.toInt();
         final src = (r['source'] as String?)?.trim();

@@ -4,6 +4,9 @@
 // well, so a queue file that was tampered with cannot write a window either.
 library;
 
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
 import 'package:sqflite/sqflite.dart';
 
 const int kSiblingSignalVersion = 1;
@@ -90,4 +93,58 @@ Future<bool> hsApplySiblingSignal(DatabaseExecutor db, HsSiblingSignal s) async 
     conflictAlgorithm: ConflictAlgorithm.replace,
   );
   return true;
+}
+
+const String kSiblingChannelName = 'openstrap/sibling_signals';
+
+/// Reads what the Android provider queued, writes it to `sibling_session`, and
+/// only then tells the queue to forget it: a crash in between replays, and the
+/// write is idempotent. Returns how many reports changed a window.
+///
+/// A line that does not parse is dropped with the rest. A failed database write
+/// stops the drain there: that line and every later one stay queued for the next
+/// pass. Never throws (no Android, no queue: nothing happens).
+Future<int> hsDrainSiblingSignals(
+  DatabaseExecutor db, {
+  MethodChannel channel = const MethodChannel(kSiblingChannelName),
+}) async {
+  final List<dynamic> entries;
+  try {
+    // Bounded: this runs inside the detection gate, which must never wait on a
+    // channel that has no listener.
+    entries = await channel.invokeMethod<List<dynamic>>('peek').timeout(const Duration(seconds: 3)) ?? const [];
+  } catch (_) {
+    return 0;
+  }
+  if (entries.isEmpty) return 0;
+  var changed = 0;
+  var through = 0;
+  for (final e in entries) {
+    final int seq;
+    HsSiblingSignal? parsed;
+    try {
+      seq = ((e as Map)['seq'] as num).toInt();
+    } catch (_) {
+      continue;
+    }
+    try {
+      parsed = hsParseSiblingSignal((jsonDecode(e['json'] as String) as Map).cast<String, Object?>());
+    } catch (_) {
+      parsed = null;
+    }
+    if (parsed != null) {
+      try {
+        if (await hsApplySiblingSignal(db, parsed)) changed++;
+      } catch (_) {
+        break;
+      }
+    }
+    if (seq > through) through = seq;
+  }
+  if (through > 0) {
+    try {
+      await channel.invokeMethod<void>('ack', {'seq': through});
+    } catch (_) {}
+  }
+  return changed;
 }

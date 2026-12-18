@@ -13,7 +13,6 @@ import 'package:openstrap_edge/hs/detection_gate.dart';
 import 'package:openstrap_edge/hs/sibling_index.dart';
 import 'package:openstrap_edge/hs/sibling_reconcile.dart';
 import 'package:openstrap_edge/hs/sibling_signal.dart';
-import 'package:openstrap_edge/hs/sibling_sync.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
 import 'package:openstrap_edge/models/activity_suggestion.dart';
 import 'package:path/path.dart' as p;
@@ -279,7 +278,7 @@ void main() {
       expect((await hsReconcileSiblings(db)).hidden, 0);
     });
 
-    test('keep both survives the next pass, and a restore of the row', () async {
+    test('keep both survives the next pass', () async {
       await accepted('suggestion:a2', run);
       await signal('end', sent: 10);
       await hsReconcileSiblings(db);
@@ -316,20 +315,6 @@ void main() {
       // reconcile() does not look at the gate; the pass does.
       expect((await hsReconcileSiblings(db)).suggestions, 1);
       expect((await store.get(bout.id))!.status, ActivityReviewStatus.superseded);
-    });
-
-    test('the Health Connect copy of a session the phone already reported is hidden, a lone one is not', () async {
-      await LocalDb.putImportedWorkouts([
-        {'uuid': 'copy', 'start_ts': run.start, 'end_ts': run.end, 'kind': 'x', 'source': 'app.runsupreme'},
-      ]);
-      expect(await HsSiblingIndex.hiddenImports(db), isEmpty, reason: 'it is the only record');
-      await signal('end', sent: 10);
-      expect(await HsSiblingIndex.hiddenImports(db), {'copy'});
-      // Imports replace by uuid: nothing stored on the row to wipe.
-      await LocalDb.putImportedWorkouts([
-        {'uuid': 'copy', 'start_ts': run.start, 'end_ts': run.end, 'kind': 'x', 'source': 'app.runsupreme'},
-      ]);
-      expect(await HsSiblingIndex.hiddenImports(db), {'copy'});
     });
   });
 
@@ -393,12 +378,64 @@ void main() {
       expect(await hsDrainSiblingSignals(db), 0);
     });
 
+    test('a bout derived while HS was closed is not asked about: the gate drains first', () async {
+      queue = [{'seq': 1, 'json': line('end')}];
+      // Nothing was drained by the foreground: the band sync asks the gate.
+      final bout = await detect((start: run.start + 60, end: run.end + 60));
+      expect(await store.toAnnounce([bout]), isEmpty);
+      expect(acked, 1);
+    });
+
+    test('a failed database write keeps that line, and the ones after it, queued', () async {
+      queue = [
+        {'seq': 1, 'json': line('end', id: 'run-0001-abcd')},
+        {'seq': 2, 'json': line('end', id: 'run-0002-abcd')},
+      ];
+      await db.execute('DROP TABLE sibling_session');
+      expect(await hsDrainSiblingSignals(db), 0);
+      expect(acked, isNull, reason: 'nothing was stored, so nothing is forgotten');
+      expect(queue, hasLength(2));
+    });
+
     test('a pass after a report hides the copy and tells the pages', () async {
       await accepted('suggestion:d1', run);
       queue = [{'seq': 1, 'json': line('end')}];
       await hsDrainSiblingSignals(db);
       final r = await store.reconcileSiblings();
       expect(r.hidden, 1);
+    });
+  });
+
+  group('backup and restore', () {
+    test('windows and hides survive a real export and restore; a newer local delete beats an older backup', () async {
+      await signal('end', sent: 10);
+      await signal('end', id: 'gym-0001-abcd', app: 'gym', start: run.start - 20000, end: run.start - 17000, sent: 10);
+      await accepted('suggestion:hid', run);
+      await accepted('suggestion:kept', run);
+      await hsReconcileSiblings(db);
+      await hsKeepSessionBoth(db, 'suggestion:kept');
+      expect(await hiddenBy('suggestion:hid'), 'run:run-0001-abcd');
+      final dir = await databaseFactory.getDatabasesPath();
+      final path = p.join(dir, 'hs_sibling_backup.db');
+      if (File(path).existsSync()) File(path).deleteSync();
+      await db.execute("VACUUM INTO '$path'");
+
+      // Lose everything, then a newer local fact: the gym report was deleted.
+      await db.delete('sessions');
+      await db.delete('sibling_session');
+      await signal('end', id: 'gym-0001-abcd', app: 'gym', start: run.start - 20000, end: run.start - 17000, sent: 50);
+      await signal('delete', id: 'gym-0001-abcd', app: 'gym', start: run.start - 20000, end: run.start - 17000, sent: 60);
+
+      await LocalDb.importFromDbFile(path);
+      final back = await LocalDb.instance;
+      final windows = {
+        for (final r in await back.query('sibling_session')) r['id']: r['deleted'],
+      };
+      expect(windows['run-0001-abcd'], 0, reason: 'the report came back');
+      expect(windows['gym-0001-abcd'], 1, reason: 'the older backup does not undo a newer delete');
+      expect(await hiddenBy('suggestion:hid'), 'run:run-0001-abcd');
+      expect(await hiddenBy('suggestion:kept'), '');
+      File(path).deleteSync();
     });
   });
 

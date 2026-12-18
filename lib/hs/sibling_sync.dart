@@ -4,10 +4,7 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
-
 import 'package:flutter/services.dart';
-import 'package:sqflite/sqflite.dart';
 
 import '../data/activity_store.dart';
 import '../data/db.dart';
@@ -16,45 +13,7 @@ import 'activity_changed.dart';
 import 'detection_gate.dart';
 import 'sibling_signal.dart';
 
-const MethodChannel _channel = MethodChannel('openstrap/sibling_signals');
-
-/// Reads what the Android provider queued, writes it to `sibling_session`, and
-/// only then tells the queue to forget it: a crash in between replays, and the
-/// write is idempotent. Returns how many reports changed a window. Never throws
-/// (no Android, no queue, a bad entry: nothing happens).
-Future<int> hsDrainSiblingSignals(DatabaseExecutor db, {MethodChannel channel = _channel}) async {
-  final List<dynamic> entries;
-  try {
-    entries = await channel.invokeMethod<List<dynamic>>('peek') ?? const [];
-  } catch (_) {
-    return 0;
-  }
-  if (entries.isEmpty) return 0;
-  var changed = 0;
-  var through = 0;
-  for (final e in entries) {
-    try {
-      final seq = ((e as Map)['seq'] as num).toInt();
-      final parsed = hsParseSiblingSignal(
-        (jsonDecode(e['json'] as String) as Map).cast<String, Object?>(),
-      );
-      if (parsed != null && await hsApplySiblingSignal(db, parsed)) changed++;
-      if (seq > through) through = seq;
-    } catch (_) {
-      // A line that does not parse is dropped with the rest, not retried for ever.
-      try {
-        final seq = ((e as Map)['seq'] as num).toInt();
-        if (seq > through) through = seq;
-      } catch (_) {}
-    }
-  }
-  if (through > 0) {
-    try {
-      await channel.invokeMethod<void>('ack', {'seq': through});
-    } catch (_) {}
-  }
-  return changed;
-}
+const MethodChannel _channel = MethodChannel(kSiblingChannelName);
 
 class HsSiblingSync {
   HsSiblingSync._();

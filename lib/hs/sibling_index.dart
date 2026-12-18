@@ -118,21 +118,4 @@ class HsSiblingIndex {
 
   static List<HsSpan> spans(Iterable<HsSiblingWindow> w) =>
       [for (final x in w) (start: x.start, end: x.end)];
-
-  /// Sibling-package Health Connect rows that a local or server window already
-  /// stands for. Derived on every read, never stored: the next import replaces
-  /// the row, and a copy with no other record is the record.
-  static Future<Set<String>> hiddenImports(
-    DatabaseExecutor db, {
-    Iterable<HsRecorded> serverRuns = const [],
-    int? nowSec,
-  }) async {
-    final stands = [...await local(db, nowSec: nowSec), ...server(serverRuns)];
-    if (stands.isEmpty) return const {};
-    final cover = spans(stands);
-    return {
-      for (final w in await imported(db))
-        if (hsOverlapsSibling(w.start, w.end, cover)) w.key.substring(3),
-    };
-  }
 }

@@ -13,6 +13,7 @@ import 'activity_changed.dart';
 import 'overlay_host.dart';
 import 'run_strain.dart';
 import 'sibling_index.dart';
+import 'sibling_signal.dart';
 import 'timeline.dart';
 import 'token_store.dart';
 
@@ -163,6 +164,10 @@ class HsStoredGate implements HsDetectionGate {
   @override
   Future<List<HsSpan>?> known(DatabaseExecutor db, {bool wait = false}) async {
     final link = await _link();
+    // A report Run or Gym queued while HS was closed or in the background is
+    // written first: a band sync that derives a bout asks here (wait) before it
+    // prompts. A screen read does not drain; the foreground sync has.
+    if (wait) await hsDrainSiblingSignals(db);
     // Read first and straight from the phone: a signal never waits on the
     // two-minute server throttle below. An open session counts up to now.
     final imported = <HsSpan>[

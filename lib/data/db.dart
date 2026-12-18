@@ -364,6 +364,8 @@ class LocalDb {
     // their ledger so local decisions can guard incoming records before an
     // imported confirmation becomes local too.
     'sessions',
+    // What Run and Gym reported: a hidden copy's `superseded_by` points at it.
+    'sibling_session',
     'session_sensor',
     'activity_suggestions',
     'activity_review_meta',
@@ -12949,6 +12951,7 @@ class LocalDb {
       'workout_suggestions',
       // Keep the decision merge after both kinds of accepted activity.
       'sessions',
+      'sibling_session',
       'session_sensor',
       // The recorded round boundaries and their plans cannot be rebuilt.
       'hyrox_session',
