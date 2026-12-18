@@ -337,4 +337,93 @@ void main() {
       expect(calls.map((c) => c.pkg), ['app.runsolo.dogfood']);
     });
   });
+
+  group('review round 1', () {
+    test('a package that fails is not asked again for the other rows of the pass', () async {
+      for (var i = 1; i <= 4; i++) {
+        await session('run', 'run-000$i-abcd', s: start - i * 4000, e: end - i * 4000);
+      }
+      result = HsStrainResult.error;
+      await push(scorer(() => (strain: 9.0, covered: 1.0, after: false)));
+      expect(calls, hasLength(1));
+      HsStrainPush.resetForTest();
+      calls.clear();
+      result = HsStrainResult.notInstalled;
+      await push(scorer(() => (strain: 9.0, covered: 1.0, after: false)));
+      expect(calls, hasLength(1));
+    });
+
+    test('a package that already has the final figure is never sent again', () async {
+      installed = {'app.runsupreme', 'app.runsolo.dogfood'};
+      await session('run', 'run-0001-abcd');
+      perPkg = {'app.runsolo.dogfood': HsStrainResult.error};
+      await push(scorer(() => (strain: 10.0, covered: 0.98, after: false)));
+      expect(calls.where((c) => c.pkg == 'app.runsupreme'), hasLength(1));
+      calls.clear();
+      perPkg = {};
+      await push(scorer(() => (strain: 10.5, covered: 1.0, after: false)));
+      expect(calls.map((c) => c.pkg), ['app.runsolo.dogfood']);
+      expect(hsStrainShouldPush(lastStrain: 10.0, lastFinal: true, strain: 12.0, isFinal: true), isFalse);
+    });
+
+    test('a window that can never reach 80% is settled: scored once', () async {
+      await session('run', 'run-0001-abcd');
+      var asked = 0;
+      HsWindowScorer low = (a, b) async {
+        asked++;
+        return (strain: null, covered: 0.3, after: true);
+      };
+      await push(low);
+      await push(low);
+      expect(asked, 1);
+      expect(calls, isEmpty);
+    });
+
+    test('a window still waiting for the band is scored again', () async {
+      await session('run', 'run-0001-abcd');
+      var asked = 0;
+      HsWindowScorer wait = (a, b) async {
+        asked++;
+        return (strain: null, covered: 0.3, after: false);
+      };
+      await push(wait);
+      await push(wait);
+      expect(asked, 2);
+    });
+
+    test('a bad id is not scored', () async {
+      await session('run', 'a b');
+      var asked = 0;
+      await push((a, b) async {
+        asked++;
+        return (strain: 5.0, covered: 1.0, after: false);
+      });
+      expect(asked, 0);
+    });
+
+    test('the figure turning final goes out even when cover dipped', () async {
+      await session('run', 'run-0001-abcd');
+      await push(scorer(() => (strain: 9.0, covered: 0.9, after: false)));
+      await push(scorer(() => (strain: 9.0, covered: 0.85, after: true)));
+      expect(calls, hasLength(2));
+      expect(calls.last.extras['final'], true);
+    });
+
+    test('an open session is left alone', () async {
+      await session('run', 'run-0001-abcd', open: 1);
+      await push(scorer(() => (strain: 9.0, covered: 1.0, after: false)));
+      expect(calls, isEmpty);
+    });
+
+    test('a refused figure stays refused over a restart and over jitter', () async {
+      await session('run', 'run-0001-abcd');
+      result = HsStrainResult.rejectedPayload;
+      await push(scorer(() => (strain: 9.0, covered: 0.85, after: false)));
+      HsStrainPush.resetForTest();
+      await push(scorer(() => (strain: 9.04, covered: 0.85, after: false)));
+      expect(calls, hasLength(1));
+      await push(scorer(() => (strain: 9.5, covered: 0.9, after: false)));
+      expect(calls, hasLength(2));
+    });
+  });
 }

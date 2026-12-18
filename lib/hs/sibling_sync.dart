@@ -61,8 +61,10 @@ class HsSiblingSync {
           await HsStrainPush.runDefault();
           if (got > 0) {
             final out = await AutoWorkoutImport.maybeRun(interval: kImportAfterSignal);
-            if (out == AutoImportOutcome.ran) await reconcile();
-            await HsStrainPush.runDefault();
+            if (out == AutoImportOutcome.ran) {
+              await reconcile();
+              await HsStrainPush.runDefault();
+            }
           }
         } while (_again);
       } catch (_) {

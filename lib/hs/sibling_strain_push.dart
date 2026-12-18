@@ -50,6 +50,9 @@ const double _kWhole = 0.98;
 const int _kSkewSec = 300;
 const int _kMaxWindowSec = 86400;
 const int _kLookBackSec = 31 * 86400;
+// Keys of non-send state in the same map: a settled window, a refused figure.
+const String _kSettled = '*';
+const String _kRefused = 'x';
 final RegExp _idPattern = RegExp(r'^[A-Za-z0-9_-]{8,64}$');
 
 /// The contract's own checks, as the receivers run them. Used as the last gate
@@ -120,8 +123,10 @@ bool hsStrainShouldPush({
   required double strain,
   required bool isFinal,
 }) {
+  // A final figure is the last word.
+  if (lastFinal) return false;
   if (lastStrain == null) return true;
-  if (isFinal && !lastFinal) return true;
+  if (isFinal) return true;
   // 9.1 - 9.0 is 0.0999999...: allow for it.
   return (strain - lastStrain).abs() >= 0.1 - 1e-9;
 }
@@ -141,13 +146,9 @@ class HsStrainPush {
   /// app restarts.
   static final Set<String> _blocked = {};
 
-  /// Payloads a receiver called malformed: not sent again, as a loop guard.
-  static final Set<String> _refused = {};
-
   @visibleForTesting
   static void resetForTest() {
     _blocked.clear();
-    _refused.clear();
     _running = null;
     _again = false;
     scorer = null;
@@ -165,8 +166,9 @@ class HsStrainPush {
       final score = scorer;
       if (score == null) return;
       // Nothing to do (and no database to open) without a sibling.
-      if ((await _nativeInstalled()).isEmpty) return;
-      await run(db: await LocalDb.instance, score: score);
+      final here = await _nativeInstalled();
+      if (here.isEmpty) return;
+      await run(db: await LocalDb.instance, score: score, installed: () async => here);
     } catch (_) {}
   }
 
@@ -223,28 +225,37 @@ class HsStrainPush {
 
     final rows = await db.query(
       'sibling_session',
-      where: 'deleted = 0 AND end_ts IS NOT NULL AND end_ts > ?',
+      where: 'deleted = 0 AND open = 0 AND end_ts IS NOT NULL AND end_ts > ?',
       whereArgs: [now - _kLookBackSec],
     );
+    // A package that failed this pass is not asked again until the next one.
+    final failed = <String>{};
     for (final r in rows) {
       final app = r['app'] as String;
       final id = r['id'] as String;
       final start = r['start_ts'] as int;
       final end = r['end_ts'] as int;
+      String key(String p) => '$p|$app:$id';
       final pkgs = [
         for (final p in kHsStrainTargets[app] ?? const <String>[])
-          if (here.contains(p) && !_blocked.contains(p)) p,
+          if (here.contains(p) && !_blocked.contains(p) && !failed.contains(p) && saved[key(p)]?['f'] != true) p,
       ];
-      if (pkgs.isEmpty || end <= start || end - start > _kMaxWindowSec) continue;
-      String key(String p) => '$p|$app:$id';
-      // Final everywhere: nothing more to say, nothing to score.
-      if (pkgs.every((p) => saved[key(p)]?['f'] == true)) continue;
+      if (pkgs.isEmpty || end <= start || end - start > _kMaxWindowSec || !_idPattern.hasMatch(id)) continue;
+      // Heart rate already landed after it and it still is under 80%: never.
+      if (saved['$_kSettled|$app:$id'] != null) continue;
 
       HsWindowScore? v;
       try {
         v = await score(start, end);
       } catch (_) {}
-      if (v == null || v.strain == null) continue;
+      if (v == null) continue;
+      if (v.strain == null || v.covered < kHsStrainMinCover) {
+        if (v.after) {
+          saved['$_kSettled|$app:$id'] = {'e': end};
+          changed = true;
+        }
+        continue;
+      }
       final isFinal = v.after || v.covered >= _kWhole;
       final payload = hsBuildStrainPayload(
         app: app,
@@ -259,22 +270,31 @@ class HsStrainPush {
       );
       if (payload == null) continue;
       final strain = payload['strain'] as double;
+      final cover = payload['covered'] as double;
 
       for (final p in pkgs) {
         final last = saved[key(p)];
+        final lastFinal = last?['f'] == true;
         final lastCover = (last?['c'] as num?)?.toDouble();
-        // Less heart rate than last time (pruned): what was sent stands.
-        if (lastCover != null && v.covered < lastCover) continue;
+        // Less heart rate than last time (pruned): what was sent stands, unless
+        // this is the figure turning final.
+        if (lastCover != null && cover < lastCover && !(isFinal && !lastFinal)) continue;
         if (!hsStrainShouldPush(
           lastStrain: (last?['s'] as num?)?.toDouble(),
-          lastFinal: last?['f'] == true,
+          lastFinal: lastFinal,
           strain: strain,
           isFinal: isFinal,
         )) {
           continue;
         }
-        final sig = '${key(p)}|$strain|$isFinal';
-        if (_refused.contains(sig)) continue;
+        // A receiver called this figure malformed: not again, nor a hair's change.
+        final no = saved['$_kRefused|${key(p)}'];
+        if (no != null &&
+            no['f'] == isFinal &&
+            ((no['s'] as num?)?.toDouble() ?? -1) - strain < 0.1 - 1e-9 &&
+            strain - ((no['s'] as num?)?.toDouble() ?? -1) < 0.1 - 1e-9) {
+          continue;
+        }
         HsStrainResult out;
         try {
           out = await transport(p, payload);
@@ -283,15 +303,17 @@ class HsStrainPush {
         }
         switch (out) {
           case HsStrainResult.sent:
-            saved[key(p)] = {'s': strain, 'f': isFinal, 'c': v.covered, 'e': end};
+            saved[key(p)] = {'s': strain, 'f': isFinal, 'c': cover, 'e': end};
+            saved.remove('$_kRefused|${key(p)}');
             changed = true;
           case HsStrainResult.rejectedCaller:
             _blocked.add(p);
           case HsStrainResult.rejectedPayload:
-            _refused.add(sig);
+            saved['$_kRefused|${key(p)}'] = {'s': strain, 'f': isFinal, 'e': end};
+            changed = true;
           case HsStrainResult.notInstalled:
           case HsStrainResult.error:
-            break;
+            failed.add(p);
         }
       }
     }
