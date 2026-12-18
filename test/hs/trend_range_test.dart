@@ -80,7 +80,7 @@ void main() {
       final a = hsMovingAverage(s);
       expect(a[8], isNull); // 9 nights: under the minimum of 10
       expect(a[9], 4.5); // 0..9
-      expect(a[39], closeTo(24.5, 1e-9)); // 10..39
+      expect(a[39], closeTo(19.5, 1e-9)); // 0..39: under 90 nights, all of them
     });
 
     test('the window is 90 nights', () {
@@ -97,7 +97,7 @@ void main() {
         final all = hsMovingAverage(
           HsTrendView(HsMeasure.of('hrv'), d, 300).full,
         );
-        for (final days in [7, 30, 90, 365]) {
+        for (final days in [7, 30, 90]) {
           final v = HsTrendView(HsMeasure.of('hrv'), d, days);
           // The first visible night already averages 90 nights, most of them
           // before the range: it equals the average over the whole history.

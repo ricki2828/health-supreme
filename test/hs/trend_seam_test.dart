@@ -203,8 +203,13 @@ void main() {
       across.avg90[19],
       impAll[99],
     ); // last import night, import nights only
-    expect(across.avg90[20], want[100]); // first own night, own nights only
+    // The first own nights have too few of their own readings to draw: the
+    // import's nights, 90-night warm-up or not, are never borrowed.
+    for (var k = 20; k < 29; k++) {
+      expect(across.avg90[k], isNull, reason: 'slot $k');
+    }
+    expect(across.avg90[29], want[109]);
+    expect(across.avg90[29]!, lessThan(60));
     expect(across.avg90[19]!, closeTo(80, 8));
-    expect(across.avg90[20]!, lessThan(60));
   });
 }
