@@ -232,34 +232,40 @@ class HsReadinessBrief {
   static Future<void> refresh({int? nowSec, HsBriefRead? read, HsBriefSend? send}) {
     final running = _running;
     if (running != null) return running;
-    return _running = () async {
-      try {
-        final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
-        if (_lastSec != 0 && now - _lastSec < kHsBriefMinGapSec && now >= _lastSec) return;
-        final got = await (read ?? _readStored)(now);
-        if (got == null) return;
-        final brief = hsBuildReadinessBrief(
-          nowSec: now,
-          deriveVersion: kHsBriefDeriveVersion,
-          recoveryPct: got.recovery,
-          hrvMs: got.hrvMs,
-          hrvDeltaPct: got.hrvDeltaPct,
-          sleepMin: got.sleepMin,
-          strainToday: got.strainToday,
-          strainLo: got.strainLo,
-          strainHi: got.strainHi,
-          illnessWatch: got.illness,
-          restingHr: got.restingHr,
-        );
-        if (brief == null) return;
-        await (send ?? _nativeSend)(brief);
-        _lastSec = now;
-      } catch (_) {
-        // Best effort: the next derive tries again.
-      } finally {
-        _running = null;
-      }
-    }();
+    final f = _once(nowSec, read, send);
+    _running = f;
+    // Cleared after the assignment above, even when _once finished at once.
+    unawaited(f.whenComplete(() {
+      if (identical(_running, f)) _running = null;
+    }));
+    return f;
+  }
+
+  static Future<void> _once(int? nowSec, HsBriefRead? read, HsBriefSend? send) async {
+    try {
+      final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      if (_lastSec != 0 && now - _lastSec < kHsBriefMinGapSec && now >= _lastSec) return;
+      final got = await (read ?? _readStored)(now);
+      if (got == null) return;
+      final brief = hsBuildReadinessBrief(
+        nowSec: now,
+        deriveVersion: kHsBriefDeriveVersion,
+        recoveryPct: got.recovery,
+        hrvMs: got.hrvMs,
+        hrvDeltaPct: got.hrvDeltaPct,
+        sleepMin: got.sleepMin,
+        strainToday: got.strainToday,
+        strainLo: got.strainLo,
+        strainHi: got.strainHi,
+        illnessWatch: got.illness,
+        restingHr: got.restingHr,
+      );
+      if (brief == null) return;
+      await (send ?? _nativeSend)(brief);
+      _lastSec = now;
+    } catch (_) {
+      // Best effort: the next derive tries again.
+    }
   }
 
   /// "Delete everything": the cached brief goes too. Never throws.

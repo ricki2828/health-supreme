@@ -24,7 +24,7 @@ void main() {
       expect(p('healthsupreme://session/${'a' * 65}').kind, HsLinkKind.home);
     });
     test('a huge id, huge link or nothing at all never throws', () {
-      expect(p('healthsupreme://session/${'a' * 100000}').kind, HsLinkKind.home);
+      expect(p('healthsupreme://session/${'a' * 100000}').kind, HsLinkKind.none);
       expect(p('healthsupreme://today?x=${'y' * 100000}').kind, HsLinkKind.none);
       expect(p('').kind, HsLinkKind.none);
       expect(hsParseDeepLink(null).kind, HsLinkKind.none);

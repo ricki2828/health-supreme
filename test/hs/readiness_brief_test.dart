@@ -127,7 +127,7 @@ void main() {
       expect([ok['strain_lo'], ok['strain_hi']], [13.0, 15.5]);
     });
     test('resting rate is dropped when it is not below max rate', () {
-      final b = build(maxHr: 150, rhr: 160)!;
+      final b = build(maxHr: 105, rhr: 110)!;
       expect(b.containsKey('max_hr_used') || b.containsKey('resting_hr'), isFalse);
     });
     test('a bad version or clock gives no brief at all', () {
