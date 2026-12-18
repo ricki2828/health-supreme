@@ -41,19 +41,9 @@ Future<HsSiblingResult> hsReconcileSiblings(
   int? nowSec,
 }) async {
   return db.transaction((tx) async {
-    final all = await HsSiblingIndex.all(tx, serverRuns: serverRuns, nowSec: nowSec);
-    // A report the person deleted in Run or Gym outranks the copies it left in
-    // the server cache and the health store: they must not re-hide what the
-    // delete just lifted (under a key that could never be lifted).
-    final gone = [
-      for (final r in await tx.query('sibling_session',
-          columns: ['app', 'start_ts', 'end_ts'], where: 'deleted = 1 AND end_ts IS NOT NULL'))
-        (app: r['app'] as String, start: r['start_ts'] as int, end: r['end_ts'] as int),
-    ];
-    final windows = [
-      for (final w in all)
-        if (w.source == 'signal' || !gone.any((g) => g.app == w.app && g.start < w.end && g.end > w.start)) w,
-    ];
+    // `all` already leaves out the server and Health Connect copies of a report
+    // that was deleted in Run or Gym, so they cannot re-hide what the delete lifted.
+    final windows = await HsSiblingIndex.all(tx, serverRuns: serverRuns, nowSec: nowSec);
     final spans = HsSiblingIndex.spans(windows);
     var suggestions = 0, hidden = 0, restored = 0;
 

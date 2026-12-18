@@ -124,15 +124,18 @@ class HsHiddenCard extends StatelessWidget {
 
 /// A workout you logged yourself, over a session Run or Gym recorded.
 class HsManualCard extends StatelessWidget {
-  const HsManualCard({super.key, required this.onRemove, required this.onKeep});
+  const HsManualCard({super.key, required this.onRemove, required this.onKeep, this.start});
   final VoidCallback onRemove, onKeep;
+
+  /// Which workout ("Remove mine" deletes it).
+  final DateTime? start;
 
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
     return Surface(
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Run or Gym has this one too', style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w600)),
+        Text(start == null ? 'Run or Gym has this one too' : 'Run or Gym has this one too · ${HsHiddenCard.when(start!)}', style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w600)),
         const SizedBox(height: S.x1),
         Text('You logged a workout at the same time. Both are still counted.',
             style: F.cap.copyWith(color: p.ink3, height: 1.5)),

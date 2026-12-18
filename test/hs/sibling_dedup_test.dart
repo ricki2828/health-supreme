@@ -567,6 +567,52 @@ void main() {
     });
   });
 
+  group('deleted reports in every reader', () {
+    Future<void> staleHc() => LocalDb.putImportedWorkouts([
+          {'uuid': 'hc-old', 'start_ts': run.start, 'end_ts': run.end, 'kind': 'x', 'source': 'app.runsupreme'},
+        ]);
+
+    test('the gate and the index leave out a Health Connect copy of a deleted report', () async {
+      await signal('end', sent: 10);
+      await staleHc();
+      expect(await HsSiblingIndex.imported(db), hasLength(1), reason: 'before the delete');
+      await signal('delete', sent: 20);
+      expect(await HsSiblingIndex.imported(db), isEmpty);
+      expect(await HsSiblingIndex.all(db), isEmpty);
+      expect(await HsStoredGate(tokens: _NoToken()).known(db), isNull, reason: 'nothing known: nothing held');
+      expect(await hsPhoneSiblingSessions(), isEmpty);
+    });
+
+    test('a deleted report no longer retires a pending bout; one with a live report still does', () async {
+      await signal('end', sent: 10);
+      await staleHc();
+      await signal('delete', sent: 20);
+      final bout = await detect((start: run.start + 60, end: run.end - 60));
+      expect((await store.get(bout.id))!.status, ActivityReviewStatus.pending);
+      expect(await store.toAnnounce([bout]), isNotEmpty);
+    });
+
+    test('a drain inside the gate hands the after-work to the sync', () async {
+      const ch = MethodChannel('openstrap/sibling_signals');
+      final queue = [
+        {'seq': 1, 'json': jsonEncode({'v': 1, 'app': 'run', 'id': 'run-0001-abcd', 'event': 'end', 'kind': 'run', 'start_ts': run.start, 'end_ts': run.end, 'sent_at': now - 100})},
+      ];
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+        if (call.method == 'peek') return [...queue];
+        if (call.method == 'ack') queue.clear();
+        return null;
+      });
+      var told = 0;
+      HsStoredGate.onSignals = () => told++;
+      addTearDown(() {
+        HsStoredGate.onSignals = null;
+        TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null);
+      });
+      await HsStoredGate(tokens: _NoToken()).known(db, wait: true);
+      expect(told, 1);
+    });
+  });
+
   group('review round 5', () {
     const ch = MethodChannel('openstrap/sibling_signals');
     String line() => jsonEncode({

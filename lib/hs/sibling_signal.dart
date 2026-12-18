@@ -167,7 +167,7 @@ Future<int> _drain(DatabaseExecutor db, MethodChannel channel) async {
     } catch (_) {
       parsed = null;
     }
-    if (ResetGate.changedSince(gen)) return changed;
+    if (ResetGate.changedSince(gen)) return 0;
     if (parsed != null) {
       try {
         if (await hsApplySiblingSignal(db, parsed)) changed++;
@@ -183,5 +183,7 @@ Future<int> _drain(DatabaseExecutor db, MethodChannel channel) async {
       await channel.invokeMethod<void>('ack', {'seq': through}).timeout(const Duration(seconds: 3));
     } catch (_) {}
   }
+  // A reset began while we were writing: nothing here counts.
+  if (ResetGate.changedSince(gen)) return 0;
   return changed;
 }

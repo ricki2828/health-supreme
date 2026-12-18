@@ -129,6 +129,10 @@ class HsStoredGate implements HsDetectionGate {
   /// are reconciled with them. Set by HsSiblingSync.
   static void Function()? onServerRuns;
 
+  /// Told when a drain inside [known] brought new reports, so the sync does its
+  /// after-work (tell the pages, read Health Connect) that the drain consumed.
+  static void Function()? onSignals;
+
   /// The last token read, kept a minute: a badge refresh must not wait on the
   /// Keystore each time.
   static ({HsTokenStore store, String token, DateTime at})? _seen;
@@ -166,22 +170,20 @@ class HsStoredGate implements HsDetectionGate {
     // A report Run or Gym queued while HS was closed or in the background is
     // written first: a band sync that derives a bout asks here (wait) before it
     // prompts. A screen read does not drain; the foreground sync has.
-    if (wait) await hsDrainSiblingSignals(db);
-    // Read first and straight from the phone: a signal never waits on the
-    // two-minute server throttle below. An open session counts up to now.
-    final imported = <HsSpan>[
-      ...HsSiblingIndex.spans(await HsSiblingIndex.local(db, nowSec: now().millisecondsSinceEpoch ~/ 1000)),
-      for (final r in await db.query('imported_workout', columns: ['start_ts', 'end_ts', 'source']))
-        if (hsSiblingPackage('${r['source']}')) (start: r['start_ts'] as int, end: r['end_ts'] as int),
-    ];
+    if (wait && await hsDrainSiblingSignals(db) > 0) onSignals?.call();
     final token = link.token;
     final server = token != null
         ? await _server(token, wait)
         : link.failed && await _wasLinked()
-            ? [for (final s in await hsCachedSessions()) (start: s.start, end: s.end)]
+            ? await hsCachedSessions()
             : null;
-    if (server == null) return imported.isEmpty ? null : imported;
-    return [...server, ...imported];
+    // One list of windows for every source, less what a deleted report accounts
+    // for: the phone's own report is read straight from the database and never
+    // waits on the two-minute server throttle. An open session counts up to now.
+    final windows = await HsSiblingIndex.all(db,
+        serverRuns: server ?? const [], nowSec: now().millisecondsSinceEpoch ~/ 1000);
+    if (server == null && windows.isEmpty) return null;
+    return HsSiblingIndex.spans(windows);
   }
 
   @override
@@ -191,7 +193,7 @@ class HsStoredGate implements HsDetectionGate {
   }
 
   /// Asked at most every two minutes; the last good answer is kept.
-  Future<List<HsSpan>> _server(String token, bool wait) async {
+  Future<List<HsRecorded>> _server(String token, bool wait) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final at = prefs.getInt(kHsKnownAtPref) ?? 0, nowMs = now().millisecondsSinceEpoch;
@@ -201,7 +203,7 @@ class HsStoredGate implements HsDetectionGate {
       // A slow answer still lands in the cache for the next look.
       await (wait ? fetch : fetch.timeout(const Duration(milliseconds: 1500), onTimeout: () {}));
     }
-    return [for (final s in await hsCachedSessions()) (start: s.start, end: s.end)];
+    return hsCachedSessions();
   }
 
   /// The 31 days the Activity list shows. Never throws.

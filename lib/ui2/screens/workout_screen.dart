@@ -1483,6 +1483,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// count until you say; only "Remove mine" deletes anything.
   Widget _manualCardFor(_WorkoutData d, _PastWorkout mine) => HsManualCard(
         key: ValueKey('hs-manual-${mine.id}'),
+        start: mine.start,
         onRemove: () async {
           await hsRemoveStrapCopy(mine.id,
               deleteLocal: context.read<AppState>().deleteWorkout);
@@ -3226,13 +3227,19 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     // Health Supreme: what Run and Gym sent to the server, so a detection they
     // explain is replaced by the session itself. Read-only rows (no id), and
     // none where a row already covers that time.
-    if (ActivityStore.gate != null) {
+    {
       final since = end.subtract(Motion.tick * 86400 * 31);
       // What the server has, plus sessions only the phone was told about (no
       // companion, offline, Gym): without them a strap copy hidden for a local
       // report would leave nothing in the list. A run is scored from the band's
       // stored heart rate, as a server run is; nothing is invented for Gym.
-      final fromServer = await ActivityStore.gate!.sessions();
+      var fromServer = const <HsRecorded>[];
+      try {
+        fromServer = await HsSiblingIndex.withoutDeleted(
+            await LocalDb.instance, await ActivityStore.gate?.sessions() ?? const []);
+      } catch (_) {
+        // No server rows is the normal state; an unreadable store is no reason to lose the screen.
+      }
       var fromPhone = const <HsRecorded>[];
       try {
         // Local reports first, then Run/Gym copies in the health store: a strap

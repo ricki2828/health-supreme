@@ -37,6 +37,7 @@ class HsSiblingSync {
       });
       // A change in the server's list of runs is a source too.
       HsStoredGate.onServerRuns = () => unawaited(reconcile());
+      HsStoredGate.onSignals = () => unawaited(afterSignals());
     }
     unawaited(run());
   }
@@ -52,23 +53,39 @@ class HsSiblingSync {
       try {
         do {
           _again = false;
-          final db = await LocalDb.instance;
-          final got = await hsDrainSiblingSignals(db);
-          final told = await reconcile();
-          // A new report is news even when it hid nothing (a typed workout to ask
-          // about, a delete with nothing to restore).
-          if (got > 0 && !told) hsActivityChanged.value++;
-          if (got > 0) {
-            final out = await AutoWorkoutImport.maybeRun(interval: kImportAfterSignal);
-            if (out == AutoImportOutcome.ran) await reconcile();
+          // Inside the loop: a failure in one pass must not drop a rerun queued
+          // while it was running.
+          try {
+            final db = await LocalDb.instance;
+            final got = await hsDrainSiblingSignals(db);
+            final told = await reconcile();
+            // A new report is news even when it hid nothing (a typed workout to
+            // ask about, a delete with nothing to restore).
+            if (got > 0 && !told) hsActivityChanged.value++;
+            if (got > 0) await _importSoon();
+          } catch (_) {
+            // Best effort: the next pass tries again.
           }
         } while (_again);
-      } catch (_) {
-        // Best effort: the next pass tries again.
       } finally {
         _running = null;
       }
     }();
+  }
+
+  /// Reports the detection gate drained before this class could: the same
+  /// after-work as [run].
+  static Future<void> afterSignals() async {
+    try {
+      final told = await reconcile();
+      if (!told) hsActivityChanged.value++;
+      await _importSoon();
+    } catch (_) {}
+  }
+
+  static Future<void> _importSoon() async {
+    final out = await AutoWorkoutImport.maybeRun(interval: kImportAfterSignal);
+    if (out == AutoImportOutcome.ran) await reconcile();
   }
 
   /// One reconcile pass over everything known now. Tells the Activity pages when

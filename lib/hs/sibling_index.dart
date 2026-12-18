@@ -92,20 +92,42 @@ class HsSiblingIndex {
       ];
 
   /// Workouts Health Connect holds that a sibling app wrote.
+  /// Reports the person deleted in Run or Gym (a tombstone with an end).
+  static Future<List<({String app, int start, int end})>> tombstones(DatabaseExecutor db) async {
+    try {
+      return [
+        for (final r in await db.query('sibling_session',
+            columns: ['app', 'start_ts', 'end_ts'], where: 'deleted = 1 AND end_ts IS NOT NULL'))
+          (app: r['app'] as String, start: r['start_ts'] as int, end: r['end_ts'] as int),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// A copy left in the server cache or the health store of a report that was
+  /// deleted: it must not count, hide or hold anything.
+  static bool _deleted(String app, int start, int end, List<({String app, int start, int end})> gone) =>
+      gone.any((g) => g.app == app && g.start < end && g.end > start);
+
+  /// [runs] without the ones a deleted report accounts for.
+  static Future<List<HsRecorded>> withoutDeleted(DatabaseExecutor db, Iterable<HsRecorded> runs) async {
+    final gone = await tombstones(db);
+    return [for (final s in runs) if (!_deleted(s.app, s.start, s.end, gone)) s];
+  }
+
+  /// Workouts Health Connect holds that Run or Gym wrote, less deleted ones.
   static Future<List<HsSiblingWindow>> imported(DatabaseExecutor db) async {
+    final gone = await tombstones(db);
     final out = <HsSiblingWindow>[];
     try {
       for (final r in await db.query('imported_workout', columns: ['uuid', 'start_ts', 'end_ts', 'source'])) {
         final src = '${r['source']}';
         if (!hsSiblingPackage(src)) continue;
-        out.add((
-          key: 'hc:${r['uuid']}',
-          app: hsPackageUnder(src, 'app.gymsupreme') ? 'gym' : 'run',
-          start: r['start_ts'] as int,
-          end: r['end_ts'] as int,
-          open: false,
-          source: 'health_connect',
-        ));
+        final app = hsPackageUnder(src, 'app.gymsupreme') ? 'gym' : 'run';
+        final start = r['start_ts'] as int, end = r['end_ts'] as int;
+        if (_deleted(app, start, end, gone)) continue;
+        out.add((key: 'hc:${r['uuid']}', app: app, start: start, end: end, open: false, source: 'health_connect'));
       }
     } catch (_) {}
     return out;
@@ -116,7 +138,11 @@ class HsSiblingIndex {
     Iterable<HsRecorded> serverRuns = const [],
     int? nowSec,
   }) async =>
-      [...await local(db, nowSec: nowSec), ...server(serverRuns), ...await imported(db)];
+      [
+        ...await local(db, nowSec: nowSec),
+        ...server(await withoutDeleted(db, serverRuns)),
+        ...await imported(db),
+      ];
 
   static List<HsSpan> spans(Iterable<HsSiblingWindow> w) =>
       [for (final x in w) (start: x.start, end: x.end)];
