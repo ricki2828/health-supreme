@@ -463,7 +463,8 @@ class _TrendPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round;
       for (var i = 1; i < days; i++) {
         final a = long[i - 1], b = long[i];
-        if (a == null || b == null) continue;
+        // Never joined across a change of source, as the line is not.
+        if (a == null || b == null || imp(i - 1) != imp(i)) continue;
         _dashed(
           canvas,
           Offset(x(i - 1), y(a)),

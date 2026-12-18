@@ -197,6 +197,7 @@ class HsTrendView {
     if (d.importedDays.isEmpty) {
       // No import: exactly the one rule over every night, as it always was.
       own = full;
+      avg30 = hsMovingAverage(own).sublist(from);
       readings = trendReadings(full, from: from, step: step);
       imported = List<bool>.filled(days, false);
       seams = const [];
@@ -244,9 +245,15 @@ class HsTrendView {
       ];
       imported = [for (var i = 0; i < days; i++) era[from + i]];
       seams = seamAt;
+      // Each source averages its own nights, as the line does: the import's
+      // stretch is not left empty, and the two are never blended.
+      final ownAvg = hsMovingAverage(own), impAvg = hsMovingAverage(imp);
+      avg30 = [
+        for (var i = 0; i < days; i++)
+          era[from + i] ? impAvg[from + i] : ownAvg[from + i],
+      ];
     }
     line = [for (final r in readings) r.headline];
-    avg30 = hsMovingAverage(own).sublist(from);
     bands = [for (final r in readings) r.usual];
   }
 
@@ -263,7 +270,8 @@ class HsTrendView {
   /// Days between the range's last night and today.
   final int endBack;
 
-  /// The 30-night average at each night of the range (own nights only).
+  /// The 30-night average at each night of the range: the band's own nights
+  /// over its stretch, an import's over the import's.
   late final List<double?> avg30;
 
   /// Every night from the first record to today, then the range's slice of it.
