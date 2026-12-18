@@ -3228,17 +3228,20 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
       final fromServer = await ActivityStore.gate!.sessions();
       var fromPhone = const <HsRecorded>[];
       try {
-        fromPhone = [
-          // Local reports, and Run/Gym copies in the health store: a strap copy
-          // hidden for either must keep its load.
-          for (final w in [
-            ...await HsSiblingIndex.local(await LocalDb.instance),
-            ...await HsSiblingIndex.imported(await LocalDb.instance),
-          ])
-            if (!w.open &&
-                !fromServer.any((s) => s.start < w.end && s.end > w.start))
-              (start: w.start, end: w.end, app: w.app, strain: null, estimated: true),
-        ];
+        // Local reports first, then Run/Gym copies in the health store: a strap
+        // copy hidden for either keeps its load. One window per stretch of time,
+        // so a run that is in both counts once.
+        final phone = <HsRecorded>[];
+        for (final w in [
+          ...await HsSiblingIndex.local(await LocalDb.instance),
+          ...await HsSiblingIndex.imported(await LocalDb.instance),
+        ]) {
+          if (w.open) continue;
+          bool covers(HsRecorded s) => s.start < w.end && s.end > w.start;
+          if (fromServer.any(covers) || phone.any(covers)) continue;
+          phone.add((start: w.start, end: w.end, app: w.app, strain: null, estimated: true));
+        }
+        fromPhone = phone;
       } catch (_) {
         // No local reports is the normal state; an unreadable table is no reason
         // to lose the server's sessions.

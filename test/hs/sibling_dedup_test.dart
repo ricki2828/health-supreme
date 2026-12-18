@@ -2,6 +2,7 @@
 // asked about, an accepted one is hidden (never deleted), a typed one only asks.
 // Synthetic sessions only. Run with --dart-define=HS_CLOUD_FEATURES=true (CI's
 // mode): the gate is then null until a test sets it.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,6 +13,8 @@ import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/hs/detection_gate.dart';
 import 'package:openstrap_edge/hs/sibling_index.dart';
 import 'package:openstrap_edge/hs/strap_copy.dart';
+import 'package:openstrap_edge/hs/timeline.dart';
+import 'package:openstrap_edge/sync/reset_gate.dart';
 import 'package:openstrap_edge/hs/sibling_reconcile.dart';
 import 'package:openstrap_edge/hs/sibling_signal.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
@@ -507,6 +510,85 @@ void main() {
       final r = await Future.wait([hsDrainSiblingSignals(db), hsDrainSiblingSignals(db), hsDrainSiblingSignals(db)]);
       expect(r.fold<int>(0, (a, b) => a + b), 1, reason: 'one change, however many callers');
       expect(acks, [1]);
+    });
+  });
+
+  group('review round 5', () {
+    const ch = MethodChannel('openstrap/sibling_signals');
+    String line() => jsonEncode({
+          'v': 1, 'app': 'run', 'id': 'run-0001-abcd', 'event': 'end', 'kind': 'run',
+          'start_ts': run.start, 'end_ts': run.end, 'sent_at': now - 100,
+        });
+    tearDown(() {
+      ResetGate.resetForTest();
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null);
+    });
+
+    test('a reset while a drain is in flight: nothing from before it is written', () async {
+      final peek = Completer<Object?>();
+      final calls = <String>[];
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+        calls.add(call.method);
+        if (call.method == 'peek') return peek.future;
+        return null;
+      });
+      final drain = hsDrainSiblingSignals(db);
+      await Future<void>.delayed(Duration.zero);
+      ResetGate.enter();
+      peek.complete([{'seq': 1, 'json': line()}]);
+      expect(await drain, 0);
+      expect(await db.query('sibling_session'), isEmpty);
+      expect(calls, ['peek'], reason: 'no ack either: the queue is cleared by the reset');
+      // And a drain that starts during the reset does not even look.
+      calls.clear();
+      expect(await hsDrainSiblingSignals(db), 0);
+      expect(calls, isEmpty);
+    });
+
+    test('clearing the queue waits for a drain in flight', () async {
+      final peek = Completer<Object?>();
+      final order = <String>[];
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+        order.add(call.method);
+        if (call.method == 'peek') return peek.future;
+        return null;
+      });
+      final drain = hsDrainSiblingSignals(db);
+      final clear = hsClearSiblingQueue();
+      await Future<void>.delayed(Duration.zero);
+      expect(order, ['peek'], reason: 'clear has not run ahead of the drain');
+      peek.complete(const []);
+      await drain;
+      await clear;
+      expect(order, ['peek', 'clear']);
+    });
+
+    test('an ack that never answers does not wedge later drains', () async {
+      var peeks = 0;
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+        if (call.method == 'peek') {
+          peeks++;
+          return [{'seq': peeks, 'json': line()}];
+        }
+        if (call.method == 'ack') {
+          await Completer<void>().future; // never
+        }
+        return null;
+      });
+      expect(await hsDrainSiblingSignals(db), 1);
+      expect(await hsDrainSiblingSignals(db), 0, reason: 'the second drain ran, and found nothing new');
+      expect(peeks, 2);
+    });
+
+    test('Run in both the report table and Health Connect is one entry on the Activity page; HC alone is listed', () async {
+      await LocalDb.putImportedWorkouts([
+        {'uuid': 'hc-a', 'start_ts': run.start + 30, 'end_ts': run.end + 30, 'kind': 'x', 'source': 'app.runsupreme'},
+        {'uuid': 'hc-b', 'start_ts': run.start - 20000, 'end_ts': run.start - 18000, 'kind': 'x', 'source': 'app.gymsupreme'},
+      ]);
+      await signal('end', sent: 10);
+      final list = await hsPhoneSiblingSessions();
+      expect(list.map((s) => s.from).toSet(), {HsFrom.run, HsFrom.gym});
+      expect(list, hasLength(2));
     });
   });
 

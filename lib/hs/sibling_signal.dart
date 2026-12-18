@@ -9,6 +9,8 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../sync/reset_gate.dart';
+
 const int kSiblingSignalVersion = 1;
 const int kSiblingSkewSec = 300;
 const int kSiblingMaxSessionSec = 24 * 3600;
@@ -125,14 +127,22 @@ Future<int> hsDrainSiblingSignals(
 
 Future<void> _drainTail = Future.value();
 
-/// Empties the native queue (a data reset). Never throws.
-Future<void> hsClearSiblingQueue({MethodChannel channel = const MethodChannel(kSiblingChannelName)}) async {
-  try {
-    await channel.invokeMethod<void>('clear').timeout(const Duration(seconds: 3));
-  } catch (_) {}
+/// Empties the native queue (a data reset). Never throws. Runs behind any
+/// drain in flight, so nothing it already read can be written after it.
+Future<void> hsClearSiblingQueue({MethodChannel channel = const MethodChannel(kSiblingChannelName)}) {
+  final run = _drainTail.then((_) async {
+    try {
+      await channel.invokeMethod<void>('clear').timeout(const Duration(seconds: 3));
+    } catch (_) {}
+  });
+  _drainTail = run.then((_) {}, onError: (_) {});
+  return run;
 }
 
 Future<int> _drain(DatabaseExecutor db, MethodChannel channel) async {
+  // Nothing from before a data reset may be written after it.
+  if (ResetGate.active) return 0;
+  final gen = ResetGate.generation;
   final List<dynamic> entries;
   try {
     // Bounded: this runs inside the detection gate, which must never wait on a
@@ -157,6 +167,7 @@ Future<int> _drain(DatabaseExecutor db, MethodChannel channel) async {
     } catch (_) {
       parsed = null;
     }
+    if (ResetGate.changedSince(gen)) return changed;
     if (parsed != null) {
       try {
         if (await hsApplySiblingSignal(db, parsed)) changed++;
@@ -166,9 +177,10 @@ Future<int> _drain(DatabaseExecutor db, MethodChannel channel) async {
     }
     if (seq > through) through = seq;
   }
-  if (through > 0) {
+  if (through > 0 && !ResetGate.changedSince(gen)) {
     try {
-      await channel.invokeMethod<void>('ack', {'seq': through});
+      // Bounded, like peek: a reply that never comes must not wedge every drain.
+      await channel.invokeMethod<void>('ack', {'seq': through}).timeout(const Duration(seconds: 3));
     } catch (_) {}
   }
   return changed;

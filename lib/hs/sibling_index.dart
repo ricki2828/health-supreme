@@ -125,18 +125,21 @@ class HsSiblingIndex {
 /// Closed Run and Gym reports as list entries for the Activity page and recap;
 /// the figure comes from the band's heart rate (`hsMeasuredTimeline`).
 Future<List<HsSession>> hsPhoneSiblingSessions() async {
-  final windows = await HsSiblingIndex.local(await LocalDb.instance);
-  return [
-    for (final w in windows)
-      if (!w.open)
-        HsSession(
-          start: DateTime.fromMillisecondsSinceEpoch(w.start * 1000),
-          end: DateTime.fromMillisecondsSinceEpoch(w.end * 1000),
-          kind: w.app,
-          from: w.app == 'gym' ? HsFrom.gym : HsFrom.run,
-          estimated: true,
-        ),
-  ];
+  final db = await LocalDb.instance;
+  final out = <HsSession>[];
+  // Local reports first, then Health Connect copies, one entry per stretch.
+  for (final w in [...await HsSiblingIndex.local(db), ...await HsSiblingIndex.imported(db)]) {
+    if (w.open) continue;
+    final s = HsSession(
+      start: DateTime.fromMillisecondsSinceEpoch(w.start * 1000),
+      end: DateTime.fromMillisecondsSinceEpoch(w.end * 1000),
+      kind: w.app,
+      from: w.app == 'gym' ? HsFrom.gym : HsFrom.run,
+      estimated: true,
+    );
+    if (!out.any(s.overlaps)) out.add(s);
+  }
+  return out;
 }
 
 /// [pkg] is [prefix] or lies under it (`app.runsolo.dogfood`, never `app.runsolo2`).

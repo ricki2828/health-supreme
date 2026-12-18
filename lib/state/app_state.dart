@@ -1821,9 +1821,10 @@ class AppState extends ChangeNotifier {
       // hand-written table list, and for the sync_cursor decision). The reset
       // holds the derive latch from before the gate went up, so no pass that
       // read the substrate before the wipe can write its days back after it.
-      await LocalDb.wipeAll();
-      // Reports Run and Gym queued but HS has not read yet are data too.
+      // Reports Run and Gym queued but HS has not read yet are data too. Cleared
+      // first, behind any drain in flight; the gate is up, so no new drain writes.
       await hsClearSiblingQueue();
+      await LocalDb.wipeAll();
       // The rows are gone; the cached fit is not. Without this a walk banked
       // after a data reset would still be corrected by the pre-reset gain.
       invalidateLiveStepCalibration();
