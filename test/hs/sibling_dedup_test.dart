@@ -169,7 +169,7 @@ void main() {
   group('plausible reports only', () {
     Map<String, Object?> m({int? start, int? end, int? sent}) => {
           'v': 1, 'app': 'run', 'id': 'run-0009-abcd', 'event': end == null ? 'start' : 'end', 'kind': 'run',
-          'start_ts': start ?? now - 100, if (end != null) 'end_ts': end, 'sent_at': sent ?? now - 90,
+          'start_ts': start ?? now - 100, 'end_ts': ?end, 'sent_at': sent ?? now - 90,
         };
     test('the future, and a window over a day long, are refused', () {
       expect(hsParseSiblingSignal(m(), nowSec: now), isNotNull);
