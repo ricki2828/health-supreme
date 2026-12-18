@@ -16501,6 +16501,20 @@ class LocalDb {
     ), executor: db);
   }
 
+  /// Workouts hidden because Run or Gym recorded the same time, newest first,
+  /// for the "show it again" notes. `superseded_by` names the window.
+  static Future<List<Map<String, dynamic>>> hiddenSessions(int fromTs, {int limit = 20}) async {
+    final db = await instance;
+    return db.query(
+      'sessions',
+      columns: ['id', 'start_ts', 'end_ts', 'type', 'superseded_by'],
+      where: "COALESCE(superseded_by, '') <> '' AND start_ts >= ?",
+      whereArgs: [fromTs],
+      orderBy: 'start_ts DESC',
+      limit: limit,
+    );
+  }
+
   /// The most-used finished sessions' activity keys, most-used first — rows
   /// of `{'type', 'n', 'last_ts'}` for the activity picker's quick row.
   /// `type` comes back NORMALIZED exactly the way [activityByName] resolves

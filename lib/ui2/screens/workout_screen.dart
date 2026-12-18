@@ -29,6 +29,8 @@ import '../../data/whoop_source.dart';
 import '../../hs/activity_changed.dart';
 import '../../hs/activity_one.dart';
 import '../../hs/detection_gate.dart';
+import '../../hs/sibling_index.dart';
+import '../../hs/sibling_sync.dart';
 import '../../hs/run_handoff.dart';
 import '../../hs/simple_parts.dart';
 import '../../hs_flags.dart' show kHsDarkOnly;
@@ -528,6 +530,21 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       for (final w in doubles) ...[
         const SizedBox(height: S.x3),
         _doubleCardFor(d, w),
+      ],
+      for (final w in d.workouts)
+        if (d.askManual.contains(w.id)) ...[
+          const SizedBox(height: S.x3),
+          _manualCardFor(d, w),
+        ],
+      for (final h in d.hiddenCopies.take(3)) ...[
+        const SizedBox(height: S.x3),
+        HsHiddenCard(
+          key: ValueKey('hs-hidden-${h.id}'),
+          onShow: () async {
+            await hsShowHidden(h.id);
+            if (mounted) reload();
+          },
+        ),
       ],
       ValueListenableBuilder<String?>(
         valueListenable: hsImportProblem,
@@ -1457,6 +1474,21 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     return const [];
   }
 
+  /// Your own entry over a Run or Gym session. Both stay in the list and the
+  /// count until you say; only "Remove mine" deletes anything.
+  Widget _manualCardFor(_WorkoutData d, _PastWorkout mine) => HsManualCard(
+        key: ValueKey('hs-manual-${mine.id}'),
+        onRemove: () async {
+          await hsRemoveStrapCopy(mine.id,
+              deleteLocal: context.read<AppState>().deleteWorkout);
+          if (mounted) reload();
+        },
+        onKeep: () async {
+          await hsShowHidden(mine.id);
+          if (mounted) reload();
+        },
+      );
+
   Widget _doubleCardFor(_WorkoutData d, _PastWorkout copy) => HsDoubleCard(
         onRemove: () async {
           await hsRemoveStrapCopy(copy.id,
@@ -1466,6 +1498,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         onKeep: () async {
           await hsKeepBoth(copy.id,
               listed: {for (final w in d.workouts) w.id});
+          // Also on the session, where a reconcile pass and a restore see it.
+          await hsShowHidden(copy.id);
           if (mounted) reload();
         },
       );
@@ -1675,7 +1709,10 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       hsImportRunning.value = null;
     }
     // Pages that are still open (the Activity page under this one) read again.
-    if (ok) app.insightsRevision.value = app.insightsRevision.value + 1;
+    if (ok) {
+      await HsSiblingSync.reconcile();
+      app.insightsRevision.value = app.insightsRevision.value + 1;
+    }
     if (!mounted || !current) return;
     setState(() {
       _importNote = note;
@@ -2912,6 +2949,14 @@ class _WorkoutData {
   /// Health Supreme: accepted copies still to be asked about.
   final Set<String> askDoubles;
 
+  /// Health Supreme: workouts you logged yourself that Run or Gym also
+  /// recorded. They stay listed and counted; this only asks.
+  final Set<String> askManual;
+
+  /// Health Supreme: strap workouts hidden because Run or Gym has them
+  /// (id, start seconds), newest first, so each can be shown again.
+  final List<({String id, int start})> hiddenCopies;
+
   /// When the phone's health store last handed us a workout, or null for
   /// never. It is the whole difference between an Import button and a Refresh
   /// one — see health_import_state.dart for why the store cannot be asked.
@@ -2945,6 +2990,8 @@ class _WorkoutData {
     this.suggestions = const [],
     this.placed = const [],
     this.askDoubles = const {},
+    this.askManual = const {},
+    this.hiddenCopies = const [],
     this.importedLast,
     this.profileFailed = false,
     this.importReadFailed = false,
@@ -3017,6 +3064,9 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     // Not caught: a failed read of the session history has to reach the
     // retry card, not draw as "No sessions recorded yet".
     final past = <_PastWorkout>[];
+    // "Keep both" is stored on the session itself, so it survives a restore.
+    final keptInDb = <String>{};
+    final manualIds = <String>{};
     {
       final rows = (await repo.getWorkouts(range: 'month'))['workouts'];
       if (rows is List) {
@@ -3024,6 +3074,11 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
           if (r is! Map) continue;
           final ts = (r['start_ts'] as num?)?.toInt();
           if (ts == null) continue;
+          final rid = (r['id'] as String?) ?? '';
+          if (r['superseded_by'] == '') keptInDb.add(rid);
+          if (r['source'] == 'manual' && !rid.startsWith('suggestion:') && r['private'] != true) {
+            manualIds.add(rid);
+          }
           // An unknown type keeps its own name: a scored import is saved
           // under the store's sport (`surfing`), which the catalogue may lack.
           final a = activityByName(r['type'] as String?) ??
@@ -3063,7 +3118,12 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     // one month of sessions would read as a band that stopped measuring.
     try {
       final since = end.subtract(Motion.tick * 86400 * 31);
+      // A Run or Gym copy in the health store that the phone or the server
+      // already reported is one workout, not two.
+      final hiddenHc = await HsSiblingIndex.hiddenImports(await LocalDb.instance,
+          serverRuns: await ActivityStore.gate?.sessions() ?? const []);
       for (final r in await LocalDb.importedWorkouts(limit: 200)) {
+        if (hiddenHc.contains(r['uuid'])) continue;
         final ts = (r['start_ts'] as num?)?.toInt();
         final endTs = (r['end_ts'] as num?)?.toInt();
         final src = (r['source'] as String?)?.trim();
@@ -3124,6 +3184,7 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
           if (known != null &&
               w.importedFrom == null &&
               w.id.startsWith('suggestion:') &&
+              !keptInDb.contains(w.id) &&
               hsAlreadyRecorded(w.startSec, w.endSec, known)) {
             doubles.add(w.id);
           }
@@ -3134,6 +3195,29 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
       }
     }
 
+    // Health Supreme: a workout you logged yourself over a Run or Gym session
+    // is asked about, never hidden or dropped from the count.
+    final askManual = <String>{};
+    final hiddenCopies = <({String id, int start})>[];
+    try {
+      final db = await LocalDb.instance;
+      final windows = await HsSiblingIndex.all(db,
+          serverRuns: await ActivityStore.gate?.sessions() ?? const []);
+      for (final w in past) {
+        if (manualIds.contains(w.id) &&
+            !keptInDb.contains(w.id) &&
+            hsOverlapsSibling(w.startSec, w.endSec, HsSiblingIndex.spans(windows))) {
+          askManual.add(w.id);
+        }
+      }
+      final floor = end.subtract(Motion.tick * 86400 * 7).millisecondsSinceEpoch ~/ 1000;
+      for (final r in await LocalDb.hiddenSessions(floor)) {
+        hiddenCopies.add((id: r['id'] as String, start: (r['start_ts'] as num).toInt()));
+      }
+    } catch (_) {
+      // No question is better than no screen.
+    }
+
     // Health Supreme: the Run and Gym sessions that count in weekly load.
     var recorded = const <HsRecorded>[];
 
@@ -3142,8 +3226,18 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     // none where a row already covers that time.
     if (ActivityStore.gate != null) {
       final since = end.subtract(Motion.tick * 86400 * 31);
-      final sessions = await hsMeasuredRecorded(
-          await ActivityStore.gate!.sessions(), repo.windowScore);
+      // What the server has, plus sessions only the phone was told about (no
+      // companion, offline, Gym): without them a strap copy hidden for a local
+      // report would leave nothing in the list. A run is scored from the band's
+      // stored heart rate, as a server run is; nothing is invented for Gym.
+      final fromServer = await ActivityStore.gate!.sessions();
+      final fromPhone = [
+        for (final w in await HsSiblingIndex.local(await LocalDb.instance))
+          if (!w.open &&
+              !fromServer.any((s) => s.start < w.end && s.end > w.start))
+            (start: w.start, end: w.end, app: w.app, strain: null, estimated: true),
+      ];
+      final sessions = await hsMeasuredRecorded([...fromServer, ...fromPhone], repo.windowScore);
       // One of our own scored sessions already stands for its time; a double
       // or an unscored one does not.
       final scored = [
@@ -3309,6 +3403,8 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
       // One placing feeds the tab; the plain list only without a review.
       suggestions: placed.isEmpty ? await activeSuggestions(repo) : const [],
       askDoubles: doubles.difference(kept),
+      askManual: askManual,
+      hiddenCopies: hiddenCopies,
       importedLast: await lastImportAt(HealthImport.workouts),
       profileFailed: profileFailed,
       importReadFailed: importReadFailed,

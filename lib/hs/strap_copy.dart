@@ -5,6 +5,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../data/db.dart';
+import 'activity_changed.dart';
+import 'sibling_reconcile.dart';
 import '../health/health_export.dart';
 import '../ui2/ui2.dart';
 
@@ -59,6 +61,57 @@ class HsDoubleCard extends StatelessWidget {
         Text('You also saved this as a strap workout.', style: F.cap.copyWith(color: p.ink3, height: 1.5)),
         const SizedBox(height: S.x3),
         BigButton('Remove strap copy', soft: true, onTap: onRemove),
+        const SizedBox(height: S.x2),
+        BigButton('Keep both', soft: true, onTap: onKeep),
+      ]),
+    );
+  }
+}
+
+/// Shows a hidden workout again, and no later pass hides it: the choice is kept
+/// on the session itself ([hsKeepSessionBoth]), so it also survives a restore.
+Future<void> hsShowHidden(String id) async {
+  await hsKeepSessionBoth(await LocalDb.instance, id);
+  hsActivityChanged.value++;
+}
+
+/// A strap workout hidden because Run or Gym recorded the same time.
+class HsHiddenCard extends StatelessWidget {
+  const HsHiddenCard({super.key, required this.onShow});
+  final VoidCallback onShow;
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    return Surface(
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Hid a duplicate', style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w600)),
+        const SizedBox(height: S.x1),
+        Text('Run or Gym recorded this workout, so your strap\'s copy is hidden. Its heart rate is kept.',
+            style: F.cap.copyWith(color: p.ink3, height: 1.5)),
+        const SizedBox(height: S.x3),
+        BigButton('Show it again', soft: true, onTap: onShow),
+      ]),
+    );
+  }
+}
+
+/// A workout you logged yourself, over a session Run or Gym recorded.
+class HsManualCard extends StatelessWidget {
+  const HsManualCard({super.key, required this.onRemove, required this.onKeep});
+  final VoidCallback onRemove, onKeep;
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    return Surface(
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Run or Gym has this one too', style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w600)),
+        const SizedBox(height: S.x1),
+        Text('You logged a workout at the same time. Both are still counted.',
+            style: F.cap.copyWith(color: p.ink3, height: 1.5)),
+        const SizedBox(height: S.x3),
+        BigButton('Remove mine', soft: true, onTap: onRemove),
         const SizedBox(height: S.x2),
         BigButton('Keep both', soft: true, onTap: onKeep),
       ]),

@@ -2525,6 +2525,8 @@ class LocalRepositoryImpl extends LocalRepository {
       // schema, so a row that predates the column reads false, which is what it
       // has always meant.
       'private': (r['private'] as num?)?.toInt() == 1,
+      // '' = "keep both" was chosen; hidden rows never get this far.
+      'superseded_by': r['superseded_by'],
     };
   }
 
