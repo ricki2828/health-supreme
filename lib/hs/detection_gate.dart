@@ -14,6 +14,7 @@ import 'overlay_host.dart';
 import 'run_strain.dart';
 import 'sibling_index.dart';
 import 'sibling_signal.dart';
+import 'sibling_strain_push.dart' show kHsStrainPushPref;
 import 'timeline.dart';
 import 'token_store.dart';
 
@@ -90,7 +91,7 @@ Future<void> hsForgetKnown() async {
   HsStoredGate._seen = null;
   try {
     final prefs = await SharedPreferences.getInstance();
-    for (final k in const [kHsKnownPref, kHsKnownAtPref, kHsHeldPref, kHsRunStrainPref]) {
+    for (final k in const [kHsKnownPref, kHsKnownAtPref, kHsHeldPref, kHsRunStrainPref, kHsStrainPushPref]) {
       await prefs.remove(k);
     }
   } catch (_) {}

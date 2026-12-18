@@ -74,7 +74,7 @@ const _mustStay = {
   'hs_overnight_force',
   // Health Supreme: the Run/Gym cache and bouts waiting to be announced.
   'hs_known_sessions', 'hs_known_at', 'hs_held_bouts', 'hs_kept_doubles',
-  'hs_run_strain',
+  'hs_run_strain', 'hs_strain_push',
   // H2: "Not a workout" times of day, learned again on a new install.
   'hs_suggestion_routines',
   'device_alerts.low_armed',
