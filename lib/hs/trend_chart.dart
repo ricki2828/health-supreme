@@ -582,6 +582,8 @@ class _TrendPainter extends CustomPainter {
       !identical(o.bands, bands) ||
       !identical(o.imported, imported) ||
       !identical(o.seams, seams) ||
+      !identical(o.avg30, avg30) ||
+      o.endsToday != endsToday ||
       o.selected != selected ||
       o.color != color ||
       o.onFlood != onFlood ||

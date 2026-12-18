@@ -451,9 +451,11 @@ class _HsTrendPageState extends State<HsTrendPage>
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, S.x3),
           child: Text(
-            '${localizedDate(_custom!.start, dateCodeOf(c), pattern: 'd MMM yyyy')}'
+            // From the nights drawn, not the picked dates: the history may
+            // have shrunk since, and the line says what the chart shows.
+            '${_dateOf(c, v.days - 1 + v.endBack, year: true)}'
             ' to '
-            '${localizedDate(_custom!.end, dateCodeOf(c), pattern: 'd MMM yyyy')}',
+            '${_dateOf(c, v.endBack, year: true)}',
             style: F.cap.copyWith(color: p.ink2),
           ),
         ),
@@ -488,7 +490,12 @@ class _HsTrendPageState extends State<HsTrendPage>
       context: c,
       firstDate: first,
       lastDate: last,
-      initialDateRange: cur,
+      // Only a range still inside the history: the picker asserts on one that
+      // is not (an import deleted since it was chosen).
+      initialDateRange:
+          cur != null && !cur.start.isBefore(first) && !cur.end.isAfter(last)
+          ? cur
+          : null,
       helpText: 'Choose a range',
     );
     if (got == null || !mounted) return;
@@ -500,22 +507,27 @@ class _HsTrendPageState extends State<HsTrendPage>
     });
   }
 
-  Widget _avgToggle(P p) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 0, 0, S.x3),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            '30-night average line',
-            style: F.cap.copyWith(color: p.ink2),
-          ),
+  Widget _avgToggle(P p) => MergeSemantics(
+    child: InkWell(
+      onTap: () => setState(() => _avg30 = !_avg30),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 0, S.x3),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                '30-night average line',
+                style: F.cap.copyWith(color: p.ink2),
+              ),
+            ),
+            Switch(
+              key: const ValueKey('hs-avg30'),
+              value: _avg30,
+              onChanged: (v) => setState(() => _avg30 = v),
+            ),
+          ],
         ),
-        Switch(
-          key: const ValueKey('hs-avg30'),
-          value: _avg30,
-          onChanged: (v) => setState(() => _avg30 = v),
-        ),
-      ],
+      ),
     ),
   );
 

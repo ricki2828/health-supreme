@@ -1,6 +1,7 @@
 // Year on the x axis, the custom range, and the 30-night average. Synthetic
 // nights only; today is pinned to 24 Nov 2026.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderCustomPaint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/trend_chart.dart' show HsTrendChart;
 import 'package:openstrap_edge/hs/trend_measure.dart';
@@ -91,8 +92,17 @@ void main() {
       await atFixtureDay(() async {
         await open(t, fixtureAll(120));
         expect(chart(t).avg30, isNull);
+        RenderCustomPaint paintBox() => t.renderObject<RenderCustomPaint>(
+          find.descendant(
+            of: find.byType(HsTrendChart),
+            matching: find.byType(CustomPaint),
+          ),
+        );
+        final before = paintBox().painter!;
         await t.tap(find.byKey(const ValueKey('hs-avg30')));
         await t.pump();
+        // The switch alone must repaint: nothing else about the chart moves.
+        expect((paintBox().painter! as dynamic).shouldRepaint(before), true);
         final a = chart(t).avg30!;
         expect(a.length, chart(t).raw.length);
         expect(a.last, isNotNull);
