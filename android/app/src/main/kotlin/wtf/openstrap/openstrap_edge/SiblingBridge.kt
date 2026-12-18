@@ -46,6 +46,14 @@ object SiblingBridge {
                             }
                         }
                     }
+                    "clear" -> io.execute {
+                        try {
+                            queue(app).clear()
+                            main.post { result.success(null) }
+                        } catch (e: Exception) {
+                            main.post { result.error("queue", e.message, null) }
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }

@@ -11,6 +11,7 @@ import 'package:openstrap_edge/data/activity_store.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/hs/detection_gate.dart';
 import 'package:openstrap_edge/hs/sibling_index.dart';
+import 'package:openstrap_edge/hs/strap_copy.dart';
 import 'package:openstrap_edge/hs/sibling_reconcile.dart';
 import 'package:openstrap_edge/hs/sibling_signal.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
@@ -463,10 +464,49 @@ void main() {
       expect(await hiddenBy('suggestion:two'), 'run:run-aaaa-abcd');
     });
 
-    test('keep both only acts on a hidden row', () async {
+    test('Keep both on a typed workout (HsManualCard) is remembered: it is not asked about again', () async {
+      await signal('end', sent: 10);
+      await accepted('manual:typed', run);
+      expect((await hsReconcileSiblings(db)).askManual, ['manual:typed']);
+      await hsShowHidden('manual:typed');
+      expect(await hiddenBy('manual:typed'), '');
+      expect((await hsReconcileSiblings(db)).askManual, isEmpty);
+    });
+
+    test('Keep both on a double that is still visible (HsDoubleCard) stops a later hide', () async {
       await accepted('suggestion:vis', run);
-      expect(await hsKeepSessionBoth(db, 'suggestion:vis'), isFalse);
-      expect(await hiddenBy('suggestion:vis'), isNull);
+      await hsShowHidden('suggestion:vis');
+      await signal('end', sent: 10);
+      await hsReconcileSiblings(db);
+      expect(await hiddenBy('suggestion:vis'), '');
+    });
+
+    test('a package that only starts with the prefix is not a sibling', () async {
+      expect(hsPackageUnder('app.runsolo.dogfood', 'app.runsolo'), isTrue);
+      expect(hsPackageUnder('app.runsolo2', 'app.runsolo'), isFalse);
+      expect(hsSiblingPackage('app.gymsupreme'), isTrue);
+      expect(hsSiblingPackage('app.gymsupremeevil'), isFalse);
+    });
+
+    test('concurrent drains apply each line once and ack in order', () async {
+      const ch = MethodChannel('openstrap/sibling_signals');
+      final queue = [
+        {'seq': 1, 'json': jsonEncode({'v': 1, 'app': 'run', 'id': 'run-0001-abcd', 'event': 'end', 'kind': 'run', 'start_ts': run.start, 'end_ts': run.end, 'sent_at': now - 100})},
+      ];
+      final acks = <int>[];
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+        if (call.method == 'peek') return [...queue];
+        if (call.method == 'ack') {
+          final n = (call.arguments as Map)['seq'] as int;
+          acks.add(n);
+          queue.removeWhere((e) => (e['seq'] as int) <= n);
+        }
+        return null;
+      });
+      addTearDown(() => TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null));
+      final r = await Future.wait([hsDrainSiblingSignals(db), hsDrainSiblingSignals(db), hsDrainSiblingSignals(db)]);
+      expect(r.fold<int>(0, (a, b) => a + b), 1, reason: 'one change, however many callers');
+      expect(acks, [1]);
     });
   });
 

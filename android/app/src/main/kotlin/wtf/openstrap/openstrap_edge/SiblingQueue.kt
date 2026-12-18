@@ -32,6 +32,9 @@ class SiblingQueue(
 
     fun peek(): List<Entry> = synchronized(LOCK) { read() }
 
+    /** Empties the queue (a data reset). */
+    fun clear() = synchronized(LOCK) { write(emptyList()) }
+
     /** Removes every entry up to and including [throughSeq]. */
     fun ack(throughSeq: Long) = synchronized(LOCK) {
         write(read().filter { it.seq > throughSeq })

@@ -3229,7 +3229,12 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
       var fromPhone = const <HsRecorded>[];
       try {
         fromPhone = [
-          for (final w in await HsSiblingIndex.local(await LocalDb.instance))
+          // Local reports, and Run/Gym copies in the health store: a strap copy
+          // hidden for either must keep its load.
+          for (final w in [
+            ...await HsSiblingIndex.local(await LocalDb.instance),
+            ...await HsSiblingIndex.imported(await LocalDb.instance),
+          ])
             if (!w.open &&
                 !fromServer.any((s) => s.start < w.end && s.end > w.start))
               (start: w.start, end: w.end, app: w.app, strain: null, estimated: true),

@@ -116,7 +116,23 @@ const String kSiblingChannelName = 'openstrap/sibling_signals';
 Future<int> hsDrainSiblingSignals(
   DatabaseExecutor db, {
   MethodChannel channel = const MethodChannel(kSiblingChannelName),
-}) async {
+}) {
+  // One drain at a time: the gate, the foreground sync and a poke can all ask.
+  final run = _drainTail.then((_) => _drain(db, channel));
+  _drainTail = run.then((_) {}, onError: (_) {});
+  return run;
+}
+
+Future<void> _drainTail = Future.value();
+
+/// Empties the native queue (a data reset). Never throws.
+Future<void> hsClearSiblingQueue({MethodChannel channel = const MethodChannel(kSiblingChannelName)}) async {
+  try {
+    await channel.invokeMethod<void>('clear').timeout(const Duration(seconds: 3));
+  } catch (_) {}
+}
+
+Future<int> _drain(DatabaseExecutor db, MethodChannel channel) async {
   final List<dynamic> entries;
   try {
     // Bounded: this runs inside the detection gate, which must never wait on a

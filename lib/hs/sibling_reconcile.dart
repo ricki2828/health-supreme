@@ -109,6 +109,6 @@ Future<HsSiblingResult> hsReconcileSiblings(
 /// Keep both: the workout shows again, and no later pass hides it. Returns
 /// whether a row changed.
 Future<bool> hsKeepSessionBoth(DatabaseExecutor db, String id) async =>
-    // Only a hidden row: keeping both of a row nothing hid would stop a later pass.
-    await db.update('sessions', {'superseded_by': ''},
-        where: "id = ? AND COALESCE(superseded_by, '') != ''", whereArgs: [id]) > 0;
+    // Any row: a typed or still-visible workout the person chose to keep is
+    // marked too, or the next pass would hide or ask again.
+    await db.update('sessions', {'superseded_by': ''}, where: 'id = ?', whereArgs: [id]) > 0;

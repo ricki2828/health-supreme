@@ -97,10 +97,10 @@ class HsSiblingIndex {
     try {
       for (final r in await db.query('imported_workout', columns: ['uuid', 'start_ts', 'end_ts', 'source'])) {
         final src = '${r['source']}';
-        if (!_packages.any(src.startsWith)) continue;
+        if (!hsSiblingPackage(src)) continue;
         out.add((
           key: 'hc:${r['uuid']}',
-          app: src.startsWith('app.gymsupreme') ? 'gym' : 'run',
+          app: hsPackageUnder(src, 'app.gymsupreme') ? 'gym' : 'run',
           start: r['start_ts'] as int,
           end: r['end_ts'] as int,
           open: false,
@@ -138,3 +138,9 @@ Future<List<HsSession>> hsPhoneSiblingSessions() async {
         ),
   ];
 }
+
+/// [pkg] is [prefix] or lies under it (`app.runsolo.dogfood`, never `app.runsolo2`).
+bool hsPackageUnder(String pkg, String prefix) => pkg == prefix || pkg.startsWith('$prefix.');
+
+/// Whether a Health Connect source is one of Run's or Gym's packages.
+bool hsSiblingPackage(String pkg) => HsSiblingIndex._packages.any((p) => hsPackageUnder(pkg, p));

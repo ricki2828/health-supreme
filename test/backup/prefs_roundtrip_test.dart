@@ -126,6 +126,24 @@ void main() {
     expect(now.containsKey('backup.folder'), isFalse);
   });
 
+  test('fresh install with only a Run/Gym report on it is still fresh: settings restore', () async {
+    await env.wipe();
+    await setPrefs({..._settings, ..._denied});
+    await env.seedData();
+    final path = await LocalDb.exportCopy();
+
+    await env.wipe();
+    final db = await LocalDb.instance;
+    await setPrefs({'install_device_id': 'install-BBB', 'theme_choice': 'light'});
+    await db.insert('sibling_session', {
+      'id': 'run-0001-abcd', 'app': 'run', 'kind': 'run', 'start_ts': 1, 'end_ts': 2,
+      'open': 0, 'deleted': 0, 'sent_at': 1, 'source': 'signal',
+    });
+    await LocalDb.importFromDbFile(path);
+    expect((await allPrefs())['notif_water_interval'], 90);
+    expect((await allPrefs())['theme_choice'], 'dark', reason: 'the backup won: this was a new phone');
+  });
+
   test('install with data: device values win, absent keys are restored',
       () async {
     await env.wipe();

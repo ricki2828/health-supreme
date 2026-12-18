@@ -123,7 +123,6 @@ class HsStoredGate implements HsDetectionGate {
   final OverlayTransport? transport;
   final DateTime Function() now;
 
-  static const _packages = ['app.runsolo', 'app.runsupreme', 'app.gymsupreme'];
   static HsTransport? _http;
 
   /// Told when the cached server runs really changed, so Run's and Gym's windows
@@ -173,7 +172,7 @@ class HsStoredGate implements HsDetectionGate {
     final imported = <HsSpan>[
       ...HsSiblingIndex.spans(await HsSiblingIndex.local(db, nowSec: now().millisecondsSinceEpoch ~/ 1000)),
       for (final r in await db.query('imported_workout', columns: ['start_ts', 'end_ts', 'source']))
-        if (_packages.any('${r['source']}'.startsWith)) (start: r['start_ts'] as int, end: r['end_ts'] as int),
+        if (hsSiblingPackage('${r['source']}')) (start: r['start_ts'] as int, end: r['end_ts'] as int),
     ];
     final token = link.token;
     final server = token != null
