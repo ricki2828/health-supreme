@@ -3,7 +3,6 @@ package wtf.openstrap.openstrap_edge
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -110,12 +109,8 @@ object SiblingStrainPush {
             val auth = authority(pkg)
             val bundle = bundleOf(extras)
             val resolver = context.contentResolver
-            // The Uri overload is API 29; the authority-string one is older.
-            val reply: Bundle? = if (Build.VERSION.SDK_INT >= 29) {
-                resolver.call(Uri.parse("content://$auth"), METHOD, null, bundle)
-            } else {
-                resolver.call(auth, METHOD, null, bundle)
-            }
+            // The Uri overload exists from API 11 (the authority-string one is API 29).
+            val reply: Bundle? = resolver.call(Uri.parse("content://$auth"), METHOD, null, bundle)
             // null: the provider is not there (older build, or disabled).
             if (reply == null) Result.NOT_INSTALLED
             else classify(
