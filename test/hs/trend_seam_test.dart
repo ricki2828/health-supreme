@@ -149,4 +149,25 @@ void main() {
     expect(v.now.usual!.hi, lessThan(60));
     expect(v.now.side, TrendSide.inside);
   });
+
+  test('the 30-night average runs over imported nights too, each source on '
+      'its own', () {
+    final d = fixtureSeam(own: 60, imported: 60);
+    final v = view(d, 120);
+    final imp = hsMovingAverage(only(d, imported: true));
+    final own = hsMovingAverage(only(d, imported: false));
+    expect(v.avg30.length, 120);
+    // The import's stretch (slots 0-59) is drawn: not the null the band's
+    // own series gives there.
+    for (var i = 0; i < 60; i++) {
+      expect(v.avg30[i], imp[i], reason: 'slot $i');
+    }
+    expect(v.avg30[59], isNotNull);
+    expect(v.avg30[59]!, closeTo(80, 8));
+    // The band's stretch reads its own nights only, never the import's.
+    for (var i = 60; i < 120; i++) {
+      expect(v.avg30[i], own[i], reason: 'slot $i');
+    }
+    expect(v.avg30.last!, lessThan(60));
+  });
 }
