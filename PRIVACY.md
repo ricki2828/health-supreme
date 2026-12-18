@@ -72,6 +72,12 @@ Any request shows the receiving service your IP address.
 - **Broadcasts to other apps:** after every complete strap sync the app sends a
   "sync complete" broadcast (record count and time) that any app on this phone
   can receive. A "double tap" broadcast is sent only if you set that gesture.
+- **Run Supreme and Gym Supreme** on the same phone tell the app when a session
+  starts, ends, changes or is deleted (their app, the start and end time, an id).
+  Only those two apps can: Android reports who is calling, and the app's name and
+  signing certificate must match the ones this app lists. The times stay on the
+  phone, are included in a backup, and are used to hide your strap's own copy of
+  the same workout and to skip asking whether it was one. Nothing is sent.
 - Exports and backup copies go only where you save or share them. A folder that
   syncs to a cloud service will upload what is put in it.
 
