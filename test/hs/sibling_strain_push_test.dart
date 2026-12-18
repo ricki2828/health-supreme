@@ -31,19 +31,17 @@ void main() {
     db = await LocalDb.instance;
   });
 
-  Future<void> session(String app, String id, {int? s, int? e, int deleted = 0, int open = 0}) => db.insert(
-        'sibling_session',
-        {
-          'id': id,
-          'app': app,
-          'kind': app,
-          'start_ts': s ?? start,
-          'end_ts': e ?? end,
-          'open': open,
-          'deleted': deleted,
-          'sent_at': now - 5000,
-        },
-      );
+  Future<void> session(String app, String id, {int? s, int? e, int deleted = 0, int open = 0}) =>
+      db.insert('sibling_session', {
+        'id': id,
+        'app': app,
+        'kind': app,
+        'start_ts': s ?? start,
+        'end_ts': e ?? end,
+        'open': open,
+        'deleted': deleted,
+        'sent_at': now - 5000,
+      });
 
   final calls = <({String pkg, Map<String, Object> extras})>[];
   var result = HsStrainResult.sent;
@@ -62,23 +60,17 @@ void main() {
     return perPkg[pkg] ?? result;
   }
 
-  HsWindowScorer scorer(({double? strain, double covered, bool after}) Function() v) => (a, b) async => v();
+  HsWindowScorer scorer(({double? strain, double covered, bool after}) Function() v) =>
+      (a, b) async => v();
 
-  Future<void> push(HsWindowScorer s) => HsStrainPush.run(
-        db: db,
-        score: s,
-        nowSec: now,
-        transport: transport,
-        installed: () async => installed,
-      );
+  Future<void> push(HsWindowScorer s) =>
+      HsStrainPush.run(db: db, score: s, nowSec: now, transport: transport, installed: () async => installed);
 
   group('fixture parity', () {
     final fx = jsonDecode(File('test/fixtures/session_strain_v1.json').readAsStringSync()) as Map<String, dynamic>;
     final cases = (fx['cases'] as List).cast<Map<String, dynamic>>();
 
-    Map<String, Object?> decode(Map<String, dynamic> x) => {
-          for (final e in x.entries) e.key: e.value,
-        };
+    Map<String, Object?> decode(Map<String, dynamic> x) => {for (final e in x.entries) e.key: e.value};
 
     test('the validator accepts and rejects exactly what the contract says', () {
       for (final c in cases) {
@@ -132,7 +124,16 @@ void main() {
       // The ones that are plainly unsendable come back null.
       Map<String, Object>? b({String id = 'run-0001-abcd', int e = 1766043600, double? s = 11.4, double c = 0.99}) =>
           hsBuildStrainPayload(
-              app: 'run', id: id, start: 1766040000, end: e, strain: s, covered: c, isFinal: true, scoredAt: 1766044000, now: 1766044001);
+            app: 'run',
+            id: id,
+            start: 1766040000,
+            end: e,
+            strain: s,
+            covered: c,
+            isFinal: true,
+            scoredAt: 1766044000,
+            now: 1766044001,
+          );
       expect(b(c: 0.79), isNull);
       expect(b(s: double.nan), isNull);
       expect(b(s: null), isNull);
@@ -145,8 +146,16 @@ void main() {
 
     test('scored_at in the future is held back to now, nothing passes now + 300', () {
       final built = hsBuildStrainPayload(
-          app: 'run', id: 'run-0001-abcd', start: 1766040000, end: 1766043600, strain: 5, covered: 1, isFinal: true,
-          scoredAt: 4102444800, now: 1766044001)!;
+        app: 'run',
+        id: 'run-0001-abcd',
+        start: 1766040000,
+        end: 1766043600,
+        strain: 5,
+        covered: 1,
+        isFinal: true,
+        scoredAt: 4102444800,
+        now: 1766044001,
+      )!;
       expect(built['scored_at'], 1766044001);
       expect(built['sent_at'], 1766044001);
     });
@@ -259,10 +268,11 @@ void main() {
       await session('run', 'run-0002-abcd');
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
-          kHsStrainPushPref,
-          jsonEncode({
-            'app.runsupreme|run:run-0001-abcd': {'s': 5.0, 'f': true, 'e': now - 40 * 86400},
-          }));
+        kHsStrainPushPref,
+        jsonEncode({
+          'app.runsupreme|run:run-0001-abcd': {'s': 5.0, 'f': true, 'e': now - 40 * 86400},
+        }),
+      );
       await push(scorer(() => v));
       final saved = jsonDecode(prefs.getString(kHsStrainPushPref)!) as Map;
       expect(saved.keys.any((k) => '$k'.contains('run-0001-abcd')), isFalse);

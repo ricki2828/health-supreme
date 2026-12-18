@@ -11,6 +11,8 @@ import '../data/db.dart';
 import '../health/auto_workout_import.dart';
 import 'activity_changed.dart';
 import 'detection_gate.dart';
+import 'run_strain.dart';
+import 'sibling_strain_push.dart';
 import 'sibling_signal.dart';
 
 const MethodChannel _channel = MethodChannel(kSiblingChannelName);
@@ -28,7 +30,8 @@ class HsSiblingSync {
 
   /// Starts listening for the provider's "something new" poke, and runs once.
   /// Safe to call from every foreground pass.
-  static void start() {
+  static void start({HsWindowScorer? score}) {
+    if (score != null) HsStrainPush.scorer = score;
     if (!_listening) {
       _listening = true;
       _channel.setMethodCallHandler((call) async {
@@ -55,9 +58,11 @@ class HsSiblingSync {
           final db = await LocalDb.instance;
           final got = await hsDrainSiblingSignals(db);
           await reconcile();
+          await HsStrainPush.runDefault();
           if (got > 0) {
             final out = await AutoWorkoutImport.maybeRun(interval: kImportAfterSignal);
             if (out == AutoImportOutcome.ran) await reconcile();
+            await HsStrainPush.runDefault();
           }
         } while (_again);
       } catch (_) {
