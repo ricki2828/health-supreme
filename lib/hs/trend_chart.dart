@@ -512,11 +512,16 @@ class _TrendPainter extends CustomPainter {
 
     // Three dates along the bottom, the last always "Today".
     if (!compact) {
-      final idx = days <= 7
+      // A custom range can be a single night, so the three labels are the
+      // first, the middle and the last night, and a middle that lands on
+      // either end (1 or 2 nights) is left out rather than printed on top.
+      final idx = days == 7
           ? [0, 3, 6]
           : [0, ((days - 1) / 2).round(), days - 1];
       for (var j = 0; j < 3; j++) {
         final i = idx[j].clamp(0, days - 1);
+        if (j == 1 && (i == idx[0] || i == idx[2])) continue;
+        if (j == 2 && idx[2] == idx[0]) continue;
         _text(
           canvas,
           j == 2 && endsToday ? 'Today' : (xLabel?.call(i) ?? ''),
