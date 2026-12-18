@@ -41,8 +41,8 @@ object DeepLinkBridge {
 
     /** Whether a VIEW intent carries one of our links. Pure, for the JVM test. */
     fun acceptable(action: String?, scheme: String?, uri: String?, flags: Int = 0): Boolean =
-        !fromHistory(flags) && action == Intent.ACTION_VIEW && scheme == SCHEME && uri != null &&
-            uri.length <= MAX_LENGTH && uri.startsWith("$SCHEME:")
+        !fromHistory(flags) && action == Intent.ACTION_VIEW && scheme.equals(SCHEME, ignoreCase = true) && uri != null &&
+            uri.length <= MAX_LENGTH && uri.startsWith("$SCHEME:", ignoreCase = true)
 
     /** Reopened from Recents: Android re-delivers the task's first intent, and an
      *  old link must not open its screen again. Pure, for the JVM test. */

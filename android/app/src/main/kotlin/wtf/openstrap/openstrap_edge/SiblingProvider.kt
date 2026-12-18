@@ -22,8 +22,9 @@ import java.security.MessageDigest
  *  - `readiness_brief` (contract: test/fixtures/readiness_brief_v1.json): returns
  *    to a VERIFIED caller the cached readiness brief Health Supreme's Dart side
  *    last wrote to its own files ([ReadinessBriefCache]): recovery, HRV, sleep,
- *    today's strain and target range, illness watch flag, resting and max heart
- *    rate, each only when known. It computes nothing, wakes no Dart, reads nothing
+ *    today's strain and target range, sleep debt, illness watch flag and resting
+ *    heart rate, each only when known (max heart rate is in the contract but not
+ *    served yet). It computes nothing, wakes no Dart, reads nothing
  *    from the caller's Bundle, and replies `{ok:false, reason:"none"}` when there
  *    is no valid brief. This is the only call that returns Health Supreme data.
  *

@@ -226,8 +226,24 @@ bool? hsBriefIllness(Object? entry, {required String today, required String yest
 /// Whether a cross-day rollup was built for today or yesterday: anything older
 /// must not ride on a fresh `as_of` (its strain target and sleep debt are then
 /// days old).
-bool hsBriefCrossDayFresh(Object? builtForDay, {required String today, required String yesterday}) =>
-    builtForDay == today || builtForDay == yesterday;
+bool hsBriefCrossDayFresh(
+  Object? builtForDay, {
+  required String today,
+  required String yesterday,
+  required bool settled,
+}) =>
+    // Today's rollup is today's only once the night has settled, so a target
+    // or debt from a half-drained night is never paired with yesterday's
+    // settled recovery.
+    builtForDay == today && settled || builtForDay == yesterday;
+
+/// Today as the app itself calls it (`status.today_day` of the Today payload),
+/// else the phone's local date: the two can differ around midnight, and every
+/// other day here is counted from this one.
+String hsBriefToday(Object? status, DateTime now) {
+  final d = status is Map ? status['today_day'] : null;
+  return d is String && dayLabelBefore(d, 0) != null ? d : dayLabelOf(now);
+}
 
 /// Sleep debt in minutes from the rollup's `sleep_debt` envelope
 /// (`value.debt_hours`), or null.
@@ -351,7 +367,21 @@ class HsReadinessBrief {
   /// The app's stored rows only: nothing is derived or recomputed here.
   static Future<HsBriefInputs?> _readStored(int nowSec) async {
     final now = DateTime.fromMillisecondsSinceEpoch(nowSec * 1000);
-    final today = dayLabelOf(now);
+    final repo = hsRepository;
+    // Before the app's repository exists (a cold start) nothing can be judged:
+    // keep whatever brief is already cached rather than replace it with less.
+    if (repo == null) return null;
+    double? lo, hi, debtMin;
+    bool? illness;
+    var settled = false;
+    Map<String, dynamic> td;
+    try {
+      td = await repo.getToday();
+    } catch (_) {
+      // Cannot tell what is settled: keep the cached brief rather than guess.
+      return null;
+    }
+    final today = hsBriefToday(td['status'], now);
     final yesterday = dayLabelBefore(today, 1)!;
     final from = dayLabelBefore(today, 40)!;
     final series = <String, Map<String, double>>{};
@@ -361,15 +391,7 @@ class HsReadinessBrief {
           if (r['date'] is String && r['value'] is num) r['date'] as String: (r['value'] as num).toDouble(),
       };
     }
-    double? lo, hi, debtMin;
-    bool? illness;
-    var settled = false;
-    final repo = hsRepository;
-    // Before the app's repository exists (a cold start) nothing can be judged:
-    // keep whatever brief is already cached rather than replace it with less.
-    if (repo == null) return null;
     try {
-      final td = await repo.getToday();
       // Today's own night is served only once it has settled (a partial night
       // is not this morning's score), and readiness is the pinned morning
       // headline the Today screen shows.
@@ -384,7 +406,7 @@ class HsReadinessBrief {
       try {
         ins = await repo.getInsights();
       } catch (_) {}
-      if (ins != null && hsBriefCrossDayFresh(ins['built_for_day'], today: today, yesterday: yesterday)) {
+      if (ins != null && hsBriefCrossDayFresh(ins['built_for_day'], today: today, yesterday: yesterday, settled: settled)) {
         final t = td['coach'];
         final target = t is Map ? t['strain_target'] : null;
         if (target is Map && target['low'] is num && target['high'] is num) {

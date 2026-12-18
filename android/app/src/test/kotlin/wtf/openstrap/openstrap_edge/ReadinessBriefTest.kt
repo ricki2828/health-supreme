@@ -151,6 +151,7 @@ class ReadinessBriefTest {
     @Test fun deepLinksOnlyAcceptOurViewIntents() {
         assertTrue(DeepLinkBridge.acceptable("android.intent.action.VIEW", "healthsupreme", "healthsupreme://today"))
         assertFalse(DeepLinkBridge.acceptable("android.intent.action.MAIN", "healthsupreme", "healthsupreme://today"))
+        assertTrue("scheme case does not matter (Dart agrees)", DeepLinkBridge.acceptable("android.intent.action.VIEW", "HealthSupreme", "HEALTHSUPREME://today"))
         assertFalse(DeepLinkBridge.acceptable("android.intent.action.VIEW", "https", "https"))
         assertFalse(DeepLinkBridge.acceptable("android.intent.action.VIEW", "healthsupreme", null))
         assertFalse(DeepLinkBridge.acceptable("android.intent.action.VIEW", "healthsupreme", "healthsupreme://" + "a".repeat(3000)))

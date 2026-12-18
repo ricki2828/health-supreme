@@ -175,8 +175,6 @@ class HsDeepLinks {
     unawaited(take());
   }
 
-  /// Stops listening, unless a newer shell has called [listen] since: a replaced
-  /// shell's dispose runs after its successor's initState.
   /// "Delete everything": a link still waiting natively is dropped. Never throws.
   static Future<void> clear() async {
     try {
@@ -184,6 +182,8 @@ class HsDeepLinks {
     } catch (_) {}
   }
 
+  /// Stops listening, unless a newer shell has called [listen] since: a replaced
+  /// shell's dispose runs after its successor's initState.
   static void stop(void Function(HsLink link) onLink) {
     if (_listener != onLink) return;
     _listener = null;

@@ -165,11 +165,23 @@ void main() {
       expect(ill({'date': yesterday, 'state': 'red'}, settled: false), isTrue);
     });
     test('a target or debt is only served from a rollup built for today or yesterday', () {
-      bool f(Object? d) => hsBriefCrossDayFresh(d, today: today, yesterday: yesterday);
+      bool f(Object? d, {bool settled = true}) =>
+          hsBriefCrossDayFresh(d, today: today, yesterday: yesterday, settled: settled);
       expect(f(today), isTrue);
       expect(f(yesterday), isTrue);
       expect(f('2025-12-14'), isFalse);
       expect(f(null), isFalse);
+      // Today's rollup waits for the night to settle; yesterday's does not.
+      expect(f(today, settled: false), isFalse);
+      expect(f(yesterday, settled: false), isTrue);
+    });
+    test('today is the app\'s own day when it names one, else the phone\'s', () {
+      final late = DateTime(2025, 12, 19, 23, 59);
+      expect(hsBriefToday({'today_day': '2025-12-20'}, late), '2025-12-20');
+      expect(hsBriefToday({'today_day': 'garbage'}, late), '2025-12-19');
+      expect(hsBriefToday({'today_day': 5}, late), '2025-12-19');
+      expect(hsBriefToday(null, late), '2025-12-19');
+      expect(hsBriefToday(const {}, late), '2025-12-19');
     });
     test('sleep debt hours become minutes; junk is absent', () {
       expect(hsBriefSleepDebtMin({'value': {'debt_hours': 1.5}}), 90.0);
