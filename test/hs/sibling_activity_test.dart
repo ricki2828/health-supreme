@@ -38,4 +38,36 @@ void main() {
     await m.load();
     expect(m.localRow(phoneRun()), isNotNull);
   });
+
+  Map<String, dynamic> row(String id, {String source = 'manual', String? supersededBy, String type = 'running'}) {
+    final s = start.millisecondsSinceEpoch ~/ 1000;
+    return {
+      'id': id, 'status': 'done', 'type': type, 'start_ts': s + 60, 'end_ts': s + 2300, 'strain': 5.0,
+      'source': source, 'superseded_by': supersededBy,
+    };
+  }
+
+  test('a typed workout over a phone or Health Connect report is still listed', () async {
+    final m = HsActivities(host: null, strap: _Rows([row('manual:1')]), phone: () async => [phoneRun()], now: () => now);
+    await m.load();
+    expect(m.sessions.map((s) => s.from).toSet(), {HsFrom.run, HsFrom.strap});
+    expect(m.sessions, hasLength(2));
+  });
+
+  test('a workout kept with "Keep both" is still listed over a report', () async {
+    final m = HsActivities(
+        host: null,
+        strap: _Rows([row('suggestion:k', source: 'strap', supersededBy: '')]),
+        phone: () async => [phoneRun()],
+        now: () => now);
+    await m.load();
+    expect(m.sessions, hasLength(2));
+  });
+
+  test('a plain detection over a report is still the report\'s copy: listed once', () async {
+    final m = HsActivities(
+        host: null, strap: _Rows([row('suggestion:d', source: 'strap')]), phone: () async => [phoneRun()], now: () => now);
+    await m.load();
+    expect(m.sessions.map((s) => s.from), [HsFrom.run]);
+  });
 }

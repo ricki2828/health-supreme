@@ -125,10 +125,19 @@ class HsActivities extends ChangeNotifier {
     loadFailed = false;
     final from = daysAgo(kHsActivityBackDays - 1);
     var local = <HsSession>[];
+    // Typed by the person, or kept with "Keep both": never dropped for overlapping
+    // a report, whichever source it came from.
+    var kept = <HsSession>[];
     try {
       final rows = await strap.since(from);
       _rows = rows;
-      local = [for (final r in rows) ?hsStrapSession(r)];
+      for (final r in rows) {
+        final one = hsStrapSession(r);
+        if (one == null) continue;
+        final id = '${r['id']}';
+        final typed = r['source'] == 'manual' && !id.startsWith('suggestion:') && r['private'] != 1;
+        (typed || r['superseded_by'] == '' ? kept : local).add(one);
+      }
     } catch (_) {
       _rows = const [];
       problem = 'Could not read the strap sessions.';
@@ -175,6 +184,10 @@ class HsActivities extends ChangeNotifier {
       strap: local,
       watch: imported,
     );
+    for (final k in kept) {
+      if (!merged.any((m) => m.from == k.from && m.start == k.start && m.end == k.end)) merged.add(k);
+    }
+    merged.sort((a, b) => b.start.compareTo(a.start));
     sessions = await hsMeasuredTimeline(merged, score);
     if (host?.uploads.refused case final why? when takeRefused) {
       host!.uploads.refused = null;
