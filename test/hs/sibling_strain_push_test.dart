@@ -369,10 +369,11 @@ void main() {
     test('a window that can never reach 80% is settled: scored once', () async {
       await session('run', 'run-0001-abcd');
       var asked = 0;
-      HsWindowScorer low = (a, b) async {
+      Future<HsWindowScore?> low(int a, int b) async {
         asked++;
         return (strain: null, covered: 0.3, after: true);
-      };
+      }
+
       await push(low);
       await push(low);
       expect(asked, 1);
@@ -382,10 +383,11 @@ void main() {
     test('a window still waiting for the band is scored again', () async {
       await session('run', 'run-0001-abcd');
       var asked = 0;
-      HsWindowScorer wait = (a, b) async {
+      Future<HsWindowScore?> wait(int a, int b) async {
         asked++;
         return (strain: null, covered: 0.3, after: false);
-      };
+      }
+
       await push(wait);
       await push(wait);
       expect(asked, 2);
