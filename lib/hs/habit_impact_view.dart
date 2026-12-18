@@ -31,11 +31,15 @@ String signedAmount(double v, String unit) {
 
 String habitRowDetail(LedgerRow r) {
   final e = r.effect;
-  final split = '${e.nWith} yes · ${e.nWithout} no';
   if (e.verdict == HabitVerdict.tooSoon || e.delta == null) {
-    final need = kHabitMinPerArm;
-    return '$split · needs $need logged days on each side';
+    final raw = '${e.nWith} yes · ${e.nWithout} no';
+    final enough = e.nWith >= kHabitMinPerArm && e.nWithout >= kHabitMinPerArm;
+    return enough
+        ? '$raw · too few comparable days once matched by weekday, strain '
+              'and bedtime'
+        : '$raw · needs $kHabitMinPerArm logged days on each side';
   }
+  final split = '${e.nWithUsed} yes · ${e.nWithoutUsed} no';
   final u = r.outcome.unit;
   return '$split · ${signedAmount(e.delta!, u)} '
       '(${signedAmount(e.ciLow!, u)} to ${signedAmount(e.ciHigh!, u)})';
@@ -94,7 +98,7 @@ class _HabitImpactSectionState extends State<HabitImpactSection> {
         const SizedBox(height: S.x3),
         if (rows.isEmpty)
           StatusCard(
-            'Nothing logged yet',
+            'No yes/no habits to compare yet',
             'Log a few habits for a few weeks and they are compared here '
                 'against your ${outcome.label.toLowerCase()}.',
             icon: LucideIcons.scatterChart,
@@ -103,20 +107,23 @@ class _HabitImpactSectionState extends State<HabitImpactSection> {
           Surface(
             pad: const EdgeInsets.symmetric(horizontal: S.x4, vertical: S.x2),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final r in rows)
                   _ForestRow(row: r, reach: reach == 0 ? 1 : reach),
               ],
             ),
           ),
-        const SizedBox(height: S.x2),
-        Text(
-          'Each row compares the nights after the days you did it with the '
-          'nights after the days you did not, within matching weekday-or-'
-          'weekend, prior-day strain and bedtime. A link on your own days, '
-          'never a proven cause.',
-          style: F.over.copyWith(color: p.ink3, height: 1.5),
-        ),
+        if (rows.isNotEmpty) ...[
+          const SizedBox(height: S.x2),
+          Text(
+            'Each row compares the nights after the days you did it with the '
+            'nights after the days you did not, within matching weekday-or-'
+            'weekend, prior-day strain and bedtime. A link on your own days, '
+            'never a proven cause.',
+            style: F.over.copyWith(color: p.ink3, height: 1.5),
+          ),
+        ],
         if (cliffs.isNotEmpty) ...[
           const SizedBox(height: S.x4),
           for (final k in cliffs) ...[
@@ -225,7 +232,12 @@ class _WhiskerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WhiskerPainter o) =>
-      o.low != low || o.high != high || o.mid != mid || o.reach != reach;
+      o.low != low ||
+      o.high != high ||
+      o.mid != mid ||
+      o.reach != reach ||
+      o.track != track ||
+      o.ink != ink;
 }
 
 class _CliffCard extends StatelessWidget {
@@ -250,13 +262,14 @@ class _CliffCard extends StatelessWidget {
             'No time of day separated your ${row.outcome.label.toLowerCase()} '
             'once every candidate cutoff was accounted for (${r.n} days).';
       case CliffState.cliff:
-        final at = formatMinuteOfDay(r.cutoffMin!);
+        final at = formatMinuteOfDay(r.cutoffMin! % 1440);
         head = '${row.label}: your cutoff looks like $at';
         body =
             'After $at your ${row.outcome.label.toLowerCase()} averaged '
             '${signedAmount(r.delta!, u)} against earlier days '
             '(${r.nBefore} earlier · ${r.nAfter} later). '
-            'Last time logged only, so two cups and five look the same.';
+            'Only the last time each day is logged, so one dose and several look '
+            'the same.';
     }
     return Surface(
       key: Key('habit-cliff-${row.habit}'),

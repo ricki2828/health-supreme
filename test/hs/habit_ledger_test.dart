@@ -94,4 +94,91 @@ void main() {
     );
     expect(enough.cliffs, hasLength(1));
   });
+
+  test('a timed-only habit makes no forest row, just its cliff', () {
+    final y = {for (var i = 0; i < 80; i++) _day(i): 55.0 + _j(i, 6)};
+    final l = buildLedger(
+      habits: [
+        HabitSeries(
+          key: 'caf',
+          label: 'Caffeine',
+          did: const {},
+          lagDays: 0,
+          lastAtMin: {
+            for (var i = 0; i < 50; i++) _day(i): 600 + (i * 37) % 600,
+          },
+        ),
+      ],
+      outcomes: {'rmssd': y},
+      strainByDay: const {},
+      onsetSecByDay: const {},
+      outcomeDefs: const [LedgerOutcome('rmssd', 'HRV', 'ms', true)],
+    );
+    expect(l.rows, isEmpty);
+    expect(l.cliffs, hasLength(1));
+  });
+
+  test('a 00:30 last drink sorts after 23:00, so a late cliff is found', () {
+    // Outcome drops for drinks after 22:00 including past-midnight ones.
+    final times = <String, int>{};
+    final y = <String, double>{};
+    for (var i = 0; i < 60; i++) {
+      final late = i % 2 == 0;
+      final at = late
+          ? (i % 4 == 0 ? 30 : 23 * 60 + (i % 40))
+          : 17 * 60 + (i % 60);
+      times[_day(i)] = at;
+      y[_day(i)] = (late ? 40 : 60) + _j(i, 7);
+    }
+    final l = buildLedger(
+      habits: [
+        HabitSeries(
+          key: 'alc',
+          label: 'Alcohol',
+          did: const {},
+          lagDays: 0,
+          lastAtMin: times,
+        ),
+      ],
+      outcomes: {'rmssd': y},
+      strainByDay: const {},
+      onsetSecByDay: const {},
+      outcomeDefs: const [LedgerOutcome('rmssd', 'HRV', 'ms', true)],
+    );
+    final r = l.cliffs.single.result;
+    expect(r.state.name, 'cliff');
+    expect(r.cutoffMin!, inInclusiveRange(17 * 60 + 30, 23 * 60));
+    expect(r.delta!, lessThan(-15));
+  });
+
+  test(
+    'multi-outcome ledgers run FDR per outcome and confounders feed strata',
+    () {
+      final did = {for (var i = 0; i < 80; i++) _day(i): i % 3 == 0};
+      final a = {for (var i = 0; i < 80; i++) _day(i): 50.0 + _j(i, 8) * 3};
+      final b = {
+        for (var i = 0; i < 80; i++)
+          _day(i): (i % 3 == 0 ? 58.0 : 50.0) + _j(i, 9) * 2,
+      };
+      final strain = {for (var i = 0; i < 80; i++) _day(i): (i % 5).toDouble()};
+      final onset = {
+        for (var i = 0; i < 80; i++) _day(i): 82800.0 + (i % 7) * 1800,
+      };
+      final l = buildLedger(
+        habits: [HabitSeries(key: 'h', label: 'H', did: did, lagDays: 0)],
+        outcomes: {'noise': a, 'real': b},
+        strainByDay: strain,
+        onsetSecByDay: onset,
+        outcomeDefs: const [
+          LedgerOutcome('noise', 'Noise', '', true),
+          LedgerOutcome('real', 'Real', '', true),
+        ],
+      );
+      expect(l.rows, hasLength(2));
+      final real = l.rows.firstWhere((r) => r.outcome.key == 'real').effect;
+      expect(real.delta, closeTo(8, 2));
+      expect(real.strataUsed, greaterThan(2));
+      expect(real.verdict, HabitVerdict.proven);
+    },
+  );
 }

@@ -14,7 +14,8 @@
 
 import 'dart:math' as math;
 
-/// Fewest days a habit needs on EACH side before any verdict is offered.
+/// Fewest days a habit needs on EACH side, among days that can actually be
+/// compared, before any verdict is offered.
 const int kHabitMinPerArm = 8;
 
 /// BH false-discovery rate for "Proven".
@@ -57,7 +58,8 @@ class HabitEffect {
     required this.outcome,
     required this.nWith,
     required this.nWithout,
-    required this.nUsed,
+    required this.nWithUsed,
+    required this.nWithoutUsed,
     required this.strataUsed,
     required this.delta,
     required this.ciLow,
@@ -69,12 +71,17 @@ class HabitEffect {
 
   final String habit;
   final String outcome;
+
+  /// Every day the habit was answered and paired with an outcome.
   final int nWith;
   final int nWithout;
 
   /// Days that sat in a stratum holding both arms, i.e. that actually informed
-  /// the adjusted delta. Smaller than nWith + nWithout when strata are lopsided.
-  final int nUsed;
+  /// the adjusted delta. Smaller than [nWith]/[nWithout] when strata are
+  /// lopsided; the UI prints THESE beside an estimate.
+  final int nWithUsed;
+  final int nWithoutUsed;
+  int get nUsed => nWithUsed + nWithoutUsed;
   final int strataUsed;
 
   /// Adjusted mean difference (habit days minus other days), outcome units.
@@ -91,7 +98,8 @@ class HabitEffect {
     outcome: outcome,
     nWith: nWith,
     nWithout: nWithout,
-    nUsed: nUsed,
+    nWithUsed: nWithUsed,
+    nWithoutUsed: nWithoutUsed,
     strataUsed: strataUsed,
     delta: delta,
     ciLow: ciLow,
@@ -107,11 +115,14 @@ class HabitEffect {
 /// Within each stratum holding at least one day on each side, take the
 /// difference of means; combine strata weighted by n1*n0/(n1+n0), the
 /// inverse-variance weight under equal variances. The standard error comes
-/// from the per-arm sample variances. Strata with one arm only say nothing
-/// about the habit and are dropped (and counted out of [HabitEffect.nUsed]).
+/// from the per-arm sample variances and the degrees of freedom from
+/// Welch-Satterthwaite over the strata. Strata with one arm only say nothing
+/// about the habit and are dropped; the per-arm floor is then applied to the
+/// days that survive.
 ///
 /// Returns an effect whose verdict is provisional ([HabitVerdict.tooSoon] or
-/// [HabitVerdict.noClearEffect]); [applyFdr] assigns proven/emerging.
+/// [HabitVerdict.emerging]/[HabitVerdict.noClearEffect]); [applyFdr] assigns
+/// the final one.
 HabitEffect estimateHabitEffect({
   required String habit,
   required String outcome,
@@ -120,12 +131,13 @@ HabitEffect estimateHabitEffect({
 }) {
   final nWith = days.where((d) => d.did).length;
   final nWithout = days.length - nWith;
-  HabitEffect refuse(int used, int strata) => HabitEffect(
+  HabitEffect refuse(int usedWith, int usedWithout, int strata) => HabitEffect(
     habit: habit,
     outcome: outcome,
     nWith: nWith,
     nWithout: nWithout,
-    nUsed: used,
+    nWithUsed: usedWith,
+    nWithoutUsed: usedWithout,
     strataUsed: strata,
     delta: null,
     ciLow: null,
@@ -133,7 +145,7 @@ HabitEffect estimateHabitEffect({
     p: null,
     verdict: HabitVerdict.tooSoon,
   );
-  if (nWith < minPerArm || nWithout < minPerArm) return refuse(0, 0);
+  if (nWith < minPerArm || nWithout < minPerArm) return refuse(0, 0, 0);
 
   final byStratum = <String, List<HabitDay>>{};
   for (final d in days) {
@@ -143,8 +155,8 @@ HabitEffect estimateHabitEffect({
   // A singleton arm has no spread of its own; borrow the whole-sample variance
   // so a thin stratum widens the interval instead of silently shrinking it.
   final overall = _var([for (final d in days) d.outcome]);
-  var wSum = 0.0, wDelta = 0.0, wVar = 0.0;
-  var used = 0, strata = 0;
+  var wSum = 0.0, wDelta = 0.0, wVar = 0.0, dfDen = 0.0;
+  var usedWith = 0, usedWithout = 0, strata = 0;
   for (final s in byStratum.values) {
     final a = [
       for (final d in s)
@@ -159,36 +171,53 @@ HabitEffect estimateHabitEffect({
     final w = n1 * n0 / (n1 + n0);
     final v1 = (n1 > 1 ? _var(a) : overall) / n1;
     final v0 = (n0 > 1 ? _var(b) : overall) / n0;
+    final sv = v1 + v0;
+    // Welch df of this stratum; a singleton arm counts as one degree.
+    final dfS = sv <= 0
+        ? 1.0
+        : sv *
+              sv /
+              (v1 * v1 / math.max(1, n1 - 1) + v0 * v0 / math.max(1, n0 - 1));
+    final u = w * w * sv;
     wSum += w;
     wDelta += w * (_mean(a) - _mean(b));
-    wVar += w * w * (v1 + v0);
-    used += n1 + n0;
+    wVar += u;
+    dfDen += u * u / math.max(1.0, dfS);
+    usedWith += n1;
+    usedWithout += n0;
     strata++;
   }
-  if (strata == 0 || wSum <= 0) return refuse(0, 0);
+  // The floor applies to the days that actually informed the estimate: 20 yes
+  // days in one stratum and 20 no days in another leave nothing to compare.
+  if (strata == 0 ||
+      wSum <= 0 ||
+      usedWith < minPerArm ||
+      usedWithout < minPerArm) {
+    return refuse(usedWith, usedWithout, strata);
+  }
 
   final delta = wDelta / wSum;
-  final seUsed = math.max(math.sqrt(wVar) / wSum, 1e-9);
-
-  // Degrees of freedom: days actually used, less one mean per stratum arm.
-  final df = math.max(1, used - 2 * strata);
-  final t = _tCrit975(df);
-  final p = _twoSidedP(delta / seUsed, df);
-  final low = delta - t * seUsed;
-  final high = delta + t * seUsed;
-  final clear = low > 0 || high < 0;
+  final se = math.max(math.sqrt(wVar) / wSum, 1e-9);
+  final df = dfDen <= 0 ? 1.0 : math.max(1.0, wVar * wVar / dfDen);
+  final t = studentCrit975(df);
+  final p = studentTwoSidedP(delta / se, df);
+  final low = delta - t * se;
+  final high = delta + t * se;
   return HabitEffect(
     habit: habit,
     outcome: outcome,
     nWith: nWith,
     nWithout: nWithout,
-    nUsed: used,
+    nWithUsed: usedWith,
+    nWithoutUsed: usedWithout,
     strataUsed: strata,
     delta: delta,
     ciLow: low,
     ciHigh: high,
     p: p,
-    verdict: clear ? HabitVerdict.emerging : HabitVerdict.noClearEffect,
+    verdict: (low > 0 || high < 0)
+        ? HabitVerdict.emerging
+        : HabitVerdict.noClearEffect,
   );
 }
 
@@ -243,56 +272,80 @@ double _var(List<double> v) {
   return s / (v.length - 1);
 }
 
-/// Two-sided 97.5% t quantile, tabled for small df and 1.96 beyond.
-double _tCrit975(int df) {
-  const table = <int, double>{
-    1: 12.706,
-    2: 4.303,
-    3: 3.182,
-    4: 2.776,
-    5: 2.571,
-    6: 2.447,
-    7: 2.365,
-    8: 2.306,
-    9: 2.262,
-    10: 2.228,
-    12: 2.179,
-    15: 2.131,
-    20: 2.086,
-    25: 2.060,
-    30: 2.042,
-    40: 2.021,
-    60: 2.000,
-    120: 1.980,
-  };
-  if (df >= 120) return 1.96;
-  var best = 1;
-  for (final k in table.keys) {
-    if (k <= df) best = k;
+/// Two-sided 97.5% t quantile for fractional [df], solved from the exact
+/// Student-t CDF by bisection, so a thin sample gets its honestly wide
+/// interval.
+double studentCrit975(double df) {
+  var lo = 0.0, hi = 2000.0;
+  for (var i = 0; i < 60; i++) {
+    final mid = (lo + hi) / 2;
+    if (studentTwoSidedP(mid, df) > 0.05) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
   }
-  return table[best]!;
+  return (lo + hi) / 2;
 }
 
-/// Two-sided p from a t statistic via a normal approximation with a
-/// small-sample inflation (t -> z by the Cornish-Fisher shrink). Conservative
-/// enough for ranking; the interval, not this p, carries the claim.
-double _twoSidedP(double t, int df) {
-  final z = t.abs() * (1 - 1 / (4 * df)) / math.sqrt(1 + t * t / (2 * df));
-  return math.min(1.0, 2 * (1 - _normalCdf(z)));
+/// Exact two-sided Student-t p: I_x(df/2, 1/2) with x = df / (df + t^2).
+double studentTwoSidedP(double t, double df) =>
+    _betaInc(df / 2, 0.5, df / (df + t * t)).clamp(0.0, 1.0);
+
+/// Regularised incomplete beta by Lentz's continued fraction.
+double _betaInc(double a, double b, double x) {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  final lbeta = _lgamma(a + b) - _lgamma(a) - _lgamma(b);
+  final front = math.exp(lbeta + a * math.log(x) + b * math.log(1 - x));
+  if (x < (a + 1) / (a + b + 2)) return front * _betaCf(a, b, x) / a;
+  return 1 - front * _betaCf(b, a, 1 - x) / b;
 }
 
-double _normalCdf(double x) {
-  // Abramowitz-Stegun 7.1.26.
-  final s = x < 0 ? -1.0 : 1.0;
-  final a = x.abs() / math.sqrt2;
-  final tt = 1 / (1 + 0.3275911 * a);
-  final y =
-      1 -
-      (((((1.061405429 * tt - 1.453152027) * tt) + 1.421413741) * tt -
-                      0.284496736) *
-                  tt +
-              0.254829592) *
-          tt *
-          math.exp(-a * a);
-  return 0.5 * (1 + s * y);
+double _betaCf(double a, double b, double x) {
+  const tiny = 1e-300;
+  var c = 1.0;
+  var d = 1 - (a + b) * x / (a + 1);
+  if (d.abs() < tiny) d = tiny;
+  d = 1 / d;
+  var h = d;
+  for (var m = 1; m <= 300; m++) {
+    final m2 = 2 * m;
+    var aa = m * (b - m) * x / ((a + m2 - 1) * (a + m2));
+    d = 1 + aa * d;
+    if (d.abs() < tiny) d = tiny;
+    c = 1 + aa / c;
+    if (c.abs() < tiny) c = tiny;
+    d = 1 / d;
+    h *= d * c;
+    aa = -(a + m) * (a + b + m) * x / ((a + m2) * (a + m2 + 1));
+    d = 1 + aa * d;
+    if (d.abs() < tiny) d = tiny;
+    c = 1 + aa / c;
+    if (c.abs() < tiny) c = tiny;
+    d = 1 / d;
+    final del = d * c;
+    h *= del;
+    if ((del - 1).abs() < 1e-14) break;
+  }
+  return h;
+}
+
+/// Lanczos approximation of ln Gamma(x), x > 0.
+double _lgamma(double x) {
+  const g = [
+    76.18009172947146,
+    -86.50532032941677,
+    24.01409824083091,
+    -1.231739572450155,
+    0.1208650973866179e-2,
+    -0.5395239384953e-5,
+  ];
+  var y = x;
+  final tmp = x + 5.5 - (x + 0.5) * math.log(x + 5.5);
+  var ser = 1.000000000190015;
+  for (final c in g) {
+    ser += c / ++y;
+  }
+  return -tmp + math.log(2.5066282746310005 * ser / x);
 }

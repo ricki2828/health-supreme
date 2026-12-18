@@ -114,7 +114,8 @@ void main() {
           outcome: 'o',
           nWith: 20,
           nWithout: 20,
-          nUsed: 40,
+          nWithUsed: 20,
+          nWithoutUsed: 20,
           strataUsed: 1,
           delta: 3,
           ciLow: lo,
@@ -149,7 +150,8 @@ void main() {
         outcome: 'o',
         nWith: 2,
         nWithout: 30,
-        nUsed: 0,
+        nWithUsed: 0,
+        nWithoutUsed: 0,
         strataUsed: 0,
         delta: null,
         ciLow: null,
@@ -203,6 +205,101 @@ void main() {
           CliffPoint(14 * 60 + i % 10, 50 + _j(i, 14)),
       ]);
       expect(r.state, CliffState.tooSoon);
+    });
+  });
+
+  group('statistics', () {
+    test('t quantile and p match the exact Student-t', () {
+      expect(studentCrit975(10), closeTo(2.228, 0.002));
+      expect(studentCrit975(1.5), greaterThan(4));
+      expect(studentTwoSidedP(6, 5), closeTo(0.00185, 0.0002));
+      expect(studentTwoSidedP(0, 7), closeTo(1, 1e-9));
+      // No floor: a huge statistic at df 2 is still a tiny p.
+      expect(studentTwoSidedP(1000, 2), lessThan(1e-5));
+    });
+
+    test('thin strata widen the interval (Welch df, not pooled)', () {
+      // Two lopsided strata: 2 yes / 20 no and 20 yes / 2 no.
+      List<HabitDay> thin(bool wk) => [
+        ..._days(wk ? 2 : 20, true, (i) => 52 + _j(i, 20) * 6, weekend: wk),
+        ..._days(wk ? 20 : 2, false, (i) => 50 + _j(i, 21) * 6, weekend: wk),
+      ];
+      final lop = estimateHabitEffect(
+        habit: 'h',
+        outcome: 'o',
+        days: [...thin(true), ...thin(false)],
+      );
+      final bal = estimateHabitEffect(
+        habit: 'h',
+        outcome: 'o',
+        days: [
+          for (final wk in [true, false]) ...[
+            ..._days(11, true, (i) => 52 + _j(i, 22) * 6, weekend: wk),
+            ..._days(11, false, (i) => 50 + _j(i, 23) * 6, weekend: wk),
+          ],
+        ],
+      );
+      expect(lop.ciHigh! - lop.ciLow!, greaterThan(bal.ciHigh! - bal.ciLow!));
+    });
+
+    test('the per-arm floor counts days that can be compared', () {
+      // 21 yes and 21 no overall, but only 1 + 1 share a stratum.
+      final e = estimateHabitEffect(
+        habit: 'h',
+        outcome: 'o',
+        days: [
+          ..._days(20, true, (i) => 60 + _j(i, 24), weekend: true),
+          ..._days(20, false, (i) => 50 + _j(i, 25), weekend: false),
+          ..._days(1, true, (i) => 55, weekend: false),
+          ..._days(1, false, (i) => 54, weekend: false),
+        ],
+      );
+      expect(e.nWith, 21);
+      expect(e.nWithout, 21);
+      expect(e.nWithUsed, 1);
+      expect(e.verdict, HabitVerdict.tooSoon);
+      expect(e.delta, isNull);
+    });
+
+    test('an unknown bucket is not merged with a known one', () {
+      // Known-weekday days run high, unknown-bucket days low; the habit does
+      // nothing. Merging unknown into "weekday" would blend the two means.
+      final e = estimateHabitEffect(
+        habit: 'h',
+        outcome: 'o',
+        days: [
+          ..._days(10, true, (i) => 70 + _j(i, 26), weekend: false),
+          ..._days(10, false, (i) => 70 + _j(i, 27), weekend: false),
+          ..._days(10, true, (i) => 30 + _j(i, 28)),
+          ..._days(10, false, (i) => 30 + _j(i, 29)),
+        ],
+      );
+      expect(e.strataUsed, 2);
+      expect(e.delta!.abs(), lessThan(1));
+    });
+
+    test('BH clamps from the tail and keeps input order', () {
+      HabitEffect mk(String h, double p) => HabitEffect(
+        habit: h,
+        outcome: 'o',
+        nWith: 20,
+        nWithout: 20,
+        nWithUsed: 20,
+        nWithoutUsed: 20,
+        strataUsed: 1,
+        delta: 1,
+        ciLow: .5,
+        ciHigh: 1.5,
+        p: p,
+        verdict: HabitVerdict.emerging,
+      );
+      // Unsorted; p*m/rank for the middle one (.04*3/2=.06) exceeds the
+      // largest rank's (.05*3/3=.05), so it is clamped down to .05.
+      final out = applyFdr([mk('mid', .04), mk('hi', .05), mk('lo', .001)]);
+      expect(out.map((e) => e.habit), ['mid', 'hi', 'lo']);
+      expect(out[0].q, closeTo(.05, 1e-9));
+      expect(out[1].q, closeTo(.05, 1e-9));
+      expect(out[2].q, closeTo(.003, 1e-9));
     });
   });
 }

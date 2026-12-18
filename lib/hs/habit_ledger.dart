@@ -137,10 +137,16 @@ Ledger buildLedger({
 
   final rows = <LedgerRow>[];
   final cliffs = <CliffRow>[];
+  // A habit with no yes/no answers (a timed dose) has nothing to compare; it
+  // exists only for its cliff.
+  final comparable = [
+    for (final h in habits)
+      if (h.did.isNotEmpty) h,
+  ];
   for (final o in outcomeDefs) {
     final series = outcomes[o.key] ?? const {};
     final raw = <LedgerRow>[];
-    for (final h in habits) {
+    for (final h in comparable) {
       final days = <HabitDay>[];
       for (final e in h.did.entries) {
         final od = shiftLabel(e.key, h.lagDays);
@@ -176,7 +182,7 @@ Ledger buildLedger({
           label: raw[i].label,
           outcome: o,
           effect: fdr[i],
-          helped: d == null ? null : (d > 0) == o.higherBetter,
+          helped: (d == null || d == 0) ? null : (d > 0) == o.higherBetter,
         ),
       );
     }
@@ -186,16 +192,22 @@ Ledger buildLedger({
       final pts = <CliffPoint>[];
       for (final e in h.lastAtMin.entries) {
         final y = series[shiftLabel(e.key, h.lagDays)];
-        if (y != null) pts.add(CliffPoint(e.value, y));
+        // A day runs 06:00 to 06:00: a 00:30 drink belongs after 23:00, not
+        // before 10:00.
+        if (y != null)
+          pts.add(CliffPoint(e.value < 360 ? e.value + 1440 : e.value, y));
       }
-      final r = findCliff(pts);
+      // Several outcomes are scanned per habit; split the alpha between them.
+      final r = findCliff(pts, alpha: kCliffAlpha / outcomeDefs.length);
       cliffs.add(
         CliffRow(
           habit: h.key,
           label: h.label,
           outcome: o,
           result: r,
-          helped: r.delta == null ? null : (r.delta! > 0) == o.higherBetter,
+          helped: (r.delta == null || r.delta == 0)
+              ? null
+              : (r.delta! > 0) == o.higherBetter,
         ),
       );
     }

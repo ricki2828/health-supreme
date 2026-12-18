@@ -19,9 +19,10 @@ const int kCliffMinSide = 6;
 const int kCliffStepMin = 30;
 
 /// Shuffles for the scan-level permutation test.
-const int kCliffPermutations = 400;
+const int kCliffPermutations = 600;
 
-/// Significance for the scan-level test.
+/// Significance for the scan-level test of ONE (habit, outcome) scan. The
+/// ledger divides it by the number of outcomes scanned for that habit.
 const double kCliffAlpha = 0.05;
 
 enum CliffState { tooSoon, noCliff, cliff }

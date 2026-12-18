@@ -23,7 +23,8 @@ HabitEffect _eff(
   outcome: 'rmssd',
   nWith: nw,
   nWithout: no,
-  nUsed: nw + no,
+  nWithUsed: nw,
+  nWithoutUsed: no,
   strataUsed: 2,
   delta: d,
   ciLow: lo,
@@ -140,7 +141,7 @@ void main() {
     await tester.tap(find.byKey(const Key('habit-outcome-readiness')));
     await tester.pumpAndSettle();
     expect(find.text('PROVEN'), findsNothing);
-    expect(find.text('Nothing logged yet'), findsOneWidget);
+    expect(find.text('No yes/no habits to compare yet'), findsOneWidget);
   });
 
   test('signedAmount keeps a real minus and one decimal under ten', () {

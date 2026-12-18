@@ -4285,11 +4285,14 @@ class LocalRepositoryImpl extends LocalRepository {
     final imported = await LocalDb.importedDates();
     // Measured days only, as in getJournalInsights: an imported day is another
     // vendor's number on another scale.
-    Future<Map<String, double>> series(String key) async {
+    Future<Map<String, double>> series(String key, {bool windowed = false}) async {
       final notOurs = await LocalDb.metricNotOursDates(key);
       return {
         for (final r in await LocalDb.metricSeries(key))
+          // The confounder cut-points are medians of the user's own recent
+          // history: a schedule that changed 8 months ago must not set them.
           if (r['date'] is String &&
+              (!windowed || since == null || (r['date'] as String).compareTo(since) >= 0) &&
               r['value'] is num &&
               !imported.contains(r['date']) &&
               !notOurs.contains(r['date']))
@@ -4300,25 +4303,38 @@ class LocalRepositoryImpl extends LocalRepository {
     final outcomes = {
       for (final o in kLedgerOutcomes) o.key: await series(o.key),
     };
-    final strain = await series('strain');
-    final onset = await series('sleep_onset_sec');
+    final strain = await series('strain', windowed: true);
+    final onset = await series('sleep_onset_sec', windowed: true);
 
     final habits = <HabitSeries>[];
     // Tags: a day with a journal row but without the tag is a day it did not
     // happen; a day with no row stays unknown.
+    // A row with no tags_json at all (a note-only or numbers-only entry) never
+    // answered the tag question, so it stays unknown rather than "did not".
     final tagsByDate = <String, Set<String>>{};
     for (final j in journal) {
       final d = j['date'] as String?;
-      if (d == null) continue;
+      if (d == null || j['tags_json'] == null) continue;
       (tagsByDate[d] ??= <String>{}).addAll(_decodeStrList(j['tags_json']));
     }
-    final allTags = {for (final t in tagsByDate.values) ...t};
-    for (final tag in allTags) {
+    final firstSeen = <String, String>{};
+    for (final d in tagsByDate.keys.toList()..sort()) {
+      for (final t in tagsByDate[d]!) {
+        firstSeen.putIfAbsent(t, () => d);
+      }
+    }
+    for (final tag in firstSeen.keys) {
       habits.add(
         HabitSeries(
           key: 'tag:$tag',
           label: tag,
-          did: {for (final e in tagsByDate.entries) e.key: e.value.contains(tag)},
+          // Days before the tag was first used are unknown, not "did not":
+          // the user had not started tracking it.
+          did: {
+            for (final e in tagsByDate.entries)
+              if (e.key.compareTo(firstSeen[tag]!) >= 0)
+                e.key: e.value.contains(tag),
+          },
           // A tag is written at bedtime about the daytime: the night that
           // follows is the one it can have affected.
           lagDays: 1,
@@ -4347,7 +4363,14 @@ class LocalRepositoryImpl extends LocalRepository {
           did: binary
               ? {for (final e in byDay.entries) e.key: e.value.value == 1}
               : const {},
-          lagDays: kJournalFieldLagDays[f] ?? 0,
+          // An unlisted field (a custom one) has no known lag. A rating is a
+          // retrospective self-report of the night just ended; anything
+          // else is a behaviour whose effect lands on the night that follows.
+          // Defaulting a daytime habit to lag 0 would pair it with the night
+          // BEFORE it happened.
+          lagDays:
+              kJournalFieldLagDays[f] ??
+              (spec?.kind == JournalFieldKind.rating ? 0 : 1),
           lastAtMin: timed,
         ),
       );
