@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import 'package:sqflite/sqflite.dart';
 
 const int kSiblingSignalVersion = 1;
+const int kSiblingSkewSec = 300;
+const int kSiblingMaxSessionSec = 24 * 3600;
 final RegExp _idPattern = RegExp(r'^[A-Za-z0-9_-]{8,64}$');
 const _events = {'start', 'end', 'edit', 'delete'};
 
@@ -26,7 +28,7 @@ typedef HsSiblingSignal = ({
 
 /// Null for anything the contract does not allow. [extras] is the provider
 /// call's Bundle as a plain map.
-HsSiblingSignal? hsParseSiblingSignal(Map<Object?, Object?> extras) {
+HsSiblingSignal? hsParseSiblingSignal(Map<Object?, Object?> extras, {int? nowSec}) {
   int? integer(String k) {
     final v = extras[k];
     return v is int ? v : (v is num && v == v.truncate() ? v.toInt() : null);
@@ -46,6 +48,11 @@ HsSiblingSignal? hsParseSiblingSignal(Map<Object?, Object?> extras) {
   if (event == 'start' && hasEnd) return null;
   if (event == 'end' && !hasEnd) return null;
   if (end != null && end <= start) return null;
+  // Plausible only: a buggy or hostile sibling must not be able to cover a year,
+  // or sit in the future and win every later report.
+  final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+  if (start > now + kSiblingSkewSec || sent > now + kSiblingSkewSec) return null;
+  if (end != null && (end > now + kSiblingSkewSec || end - start > kSiblingMaxSessionSec)) return null;
   return (app: app, id: id, event: event, kind: kind, startTs: start, endTs: end, sentAt: sent);
 }
 

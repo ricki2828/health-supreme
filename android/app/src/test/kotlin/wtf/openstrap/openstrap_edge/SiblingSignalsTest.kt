@@ -122,4 +122,44 @@ class SiblingSignalsTest {
         f.writeText("garbage\n7\t{\"ok\":1}\n")
         assertEquals(listOf("{\"ok\":1}"), SiblingQueue(f).peek().map { it.json })
     }
+
+    @Test fun implausibleTimesAreRefused() {
+        val now = 1766040100L
+        assertNull("future start", SiblingSignals.parse(extras(start = now + 1000), now))
+        assertNull("future sent_at", SiblingSignals.parse(extras(sent = now + 1000), now))
+        assertNull("a year long", SiblingSignals.parse(extras("end", start = 1L + 1000, end = 1000L + 366L * 86400, sent = 1766040001L), now))
+        assertNotNull(SiblingSignals.parse(extras("start"), now))
+    }
+
+    /** A delete of a session that never ended (a discarded Gym workout) is valid. */
+    @Test fun deleteNeedsNoEnd() {
+        assertNotNull(SiblingSignals.parse(extras("delete")))
+    }
+
+    /** The fixture file is the contract: its case names and verdicts must be the ones tested above. */
+    @Test fun fixtureCasesAreTheOnesTested() {
+        val text = File("../../test/fixtures/sibling_signal_v1.json").readText()
+        val cases = Regex("\"name\": \"([a-z_]+)\".*?\"valid\": (true|false)").findAll(text)
+            .associate { it.groupValues[1] to it.groupValues[2].toBoolean() }
+        assertEquals(
+            mapOf(
+                "run_start" to true, "run_end" to true, "gym_edit" to true, "run_delete" to true,
+                "end_without_end_ts" to false, "end_before_start" to false,
+                "bad_version" to false, "app_kind_mismatch" to false,
+            ),
+            cases,
+        )
+    }
+
+    @Test fun separateQueueObjectsOnOneFileLoseNothingAcrossThreads() {
+        val f = File(tmp.root, "q")
+        val threads = (0 until 8).map { t ->
+            Thread { repeat(20) { n -> SiblingQueue(f, max = 1000).append("{\"t\":$t,\"n\":$n}") } }
+        }
+        threads.forEach { it.start() }
+        // An ack from another instance runs in the middle and must not drop appends.
+        repeat(5) { SiblingQueue(f, max = 1000).ack(0) }
+        threads.forEach { it.join() }
+        assertEquals(160, SiblingQueue(f, max = 1000).peek().size)
+    }
 }

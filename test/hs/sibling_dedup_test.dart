@@ -132,6 +132,54 @@ void main() {
     });
   });
 
+  group('Gym undo and discard', () {
+    Future<Map<String, Object?>> row(String id) async =>
+        (await db.query('sibling_session', where: 'id = ?', whereArgs: [id])).single;
+
+    test('undo-delete resends end (or edit) for a deleted id and revives it', () async {
+      await signal('end', app: 'gym', id: 'gym-0001-abcd', sent: 10);
+      await signal('delete', app: 'gym', id: 'gym-0001-abcd', sent: 20);
+      expect((await row('gym-0001-abcd'))['deleted'], 1);
+      await signal('end', app: 'gym', id: 'gym-0001-abcd', sent: 30);
+      expect((await row('gym-0001-abcd'))['deleted'], 0);
+      await signal('delete', app: 'gym', id: 'gym-0001-abcd', sent: 40);
+      await signal('edit', app: 'gym', id: 'gym-0001-abcd', sent: 50);
+      expect((await row('gym-0001-abcd'))['deleted'], 0);
+      expect((await row('gym-0001-abcd'))['end_ts'], run.end);
+      // ...and a late copy of the old delete does not kill it again.
+      await signal('delete', app: 'gym', id: 'gym-0001-abcd', sent: 40);
+      expect((await row('gym-0001-abcd'))['deleted'], 0);
+    });
+
+    test('delete closes a session that is still open and has no end_ts', () async {
+      await signal('start', app: 'gym', id: 'gym-0002-abcd', start: now - 600, sent: now - 590);
+      expect((await row('gym-0002-abcd'))['open'], 1);
+      final d = hsParseSiblingSignal({
+        'v': 1, 'app': 'gym', 'id': 'gym-0002-abcd', 'event': 'delete', 'kind': 'gym',
+        'start_ts': now - 600, 'sent_at': now - 100,
+      });
+      expect(d, isNotNull, reason: 'a discard has no end');
+      await hsApplySiblingSignal(db, d!);
+      final r = await row('gym-0002-abcd');
+      expect([r['deleted'], r['open'], r['end_ts']], [1, 0, null]);
+      expect(await HsSiblingIndex.local(db, nowSec: now), isEmpty, reason: 'no longer suppresses detection');
+    });
+  });
+
+  group('plausible reports only', () {
+    Map<String, Object?> m({int? start, int? end, int? sent}) => {
+          'v': 1, 'app': 'run', 'id': 'run-0009-abcd', 'event': end == null ? 'start' : 'end', 'kind': 'run',
+          'start_ts': start ?? now - 100, if (end != null) 'end_ts': end, 'sent_at': sent ?? now - 90,
+        };
+    test('the future, and a window over a day long, are refused', () {
+      expect(hsParseSiblingSignal(m(), nowSec: now), isNotNull);
+      expect(hsParseSiblingSignal(m(start: now + 3600), nowSec: now), isNull);
+      expect(hsParseSiblingSignal(m(sent: now + 3600), nowSec: now), isNull);
+      expect(hsParseSiblingSignal(m(start: now - 200000, end: now - 100), nowSec: now), isNull);
+      expect(hsParseSiblingSignal(m(start: now - 3000, end: now - 100), nowSec: now), isNotNull);
+    });
+  });
+
   group('the sibling_session table', () {
     test('start opens, end closes, edit moves, delete is kept as a tombstone', () async {
       await signal('start', sent: 10);
@@ -403,6 +451,22 @@ void main() {
       await hsDrainSiblingSignals(db);
       final r = await store.reconcileSiblings();
       expect(r.hidden, 1);
+    });
+  });
+
+  group('review fixes', () {
+    test('with two windows over a session the hide key is the earlier one, every time', () async {
+      await signal('end', id: 'run-zzzz-abcd', sent: 10);
+      await signal('end', id: 'run-aaaa-abcd', start: run.start - 200, end: run.end - 100, sent: 10);
+      await accepted('suggestion:two', run);
+      await hsReconcileSiblings(db);
+      expect(await hiddenBy('suggestion:two'), 'run:run-aaaa-abcd');
+    });
+
+    test('keep both only acts on a hidden row', () async {
+      await accepted('suggestion:vis', run);
+      expect(await hsKeepSessionBoth(db, 'suggestion:vis'), isFalse);
+      expect(await hiddenBy('suggestion:vis'), isNull);
     });
   });
 

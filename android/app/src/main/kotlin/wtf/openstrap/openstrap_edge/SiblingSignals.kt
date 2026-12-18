@@ -26,6 +26,8 @@ data class SiblingSignal(
 object SiblingSignals {
     private val ID = Regex("^[A-Za-z0-9_-]{8,64}$")
     private val EVENTS = setOf("start", "end", "edit", "delete")
+    const val SKEW_SEC = 300L
+    const val MAX_SESSION_SEC = 24L * 3600
 
     private fun long(extras: Map<String, Any?>, key: String): Long? = when (val v = extras[key]) {
         is Int -> v.toLong()
@@ -34,7 +36,7 @@ object SiblingSignals {
     }
 
     /** Null for anything the contract does not allow. */
-    fun parse(extras: Map<String, Any?>): SiblingSignal? {
+    fun parse(extras: Map<String, Any?>, nowSec: Long = System.currentTimeMillis() / 1000): SiblingSignal? {
         if (long(extras, "v") != 1L) return null
         val app = extras["app"] as? String ?: return null
         val kind = extras["kind"] as? String ?: return null
@@ -51,6 +53,9 @@ object SiblingSignals {
         if (event == "start" && hasEnd) return null
         if (event == "end" && !hasEnd) return null
         if (end != null && end <= start) return null
+        // Plausible only (mirrors lib/hs/sibling_signal.dart).
+        if (start > nowSec + SKEW_SEC || sent > nowSec + SKEW_SEC) return null
+        if (end != null && (end > nowSec + SKEW_SEC || end - start > MAX_SESSION_SEC)) return null
         return SiblingSignal(app, id, event, kind, start, end, sent)
     }
 

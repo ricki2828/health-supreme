@@ -3156,7 +3156,7 @@ class LocalRepositoryImpl extends LocalRepository {
         prior != null && (prior['start_ts'] as num?)?.toInt() != startTs;
     if (moved) {
       prior = null;
-      for (final r in await LocalDb.sessionsInRange(startTs, startTs)) {
+      for (final r in await LocalDb.sessionsInRange(startTs, startTs, includeSuperseded: true)) {
         if ((r['id'] as String?)?.startsWith('$id:') ?? false) {
           prior = r;
           break;

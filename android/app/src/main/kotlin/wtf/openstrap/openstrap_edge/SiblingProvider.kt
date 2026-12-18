@@ -36,17 +36,27 @@ class SiblingProvider : ContentProvider() {
         val ctx = context ?: return reject("caller")
         val uid = Binder.getCallingUid()
         if (uid == Process.myUid()) return reject("caller")
-        val map = HashMap<String, Any?>()
-        if (extras != null) {
-            for (key in extras.keySet()) map[key] = extras.get(key)
-        }
-        // The claimed app only picks which prefixes to test; a lie fails the test.
-        val claimed = map["app"] as? String ?: return reject("caller")
+        // Who is calling comes first: nothing from the caller's Bundle is read
+        // (unparcelled) until some app's prefix and signing cert match this uid.
         val pm = ctx.packageManager
-        val packages = pm.getPackagesForUid(uid)?.toList().orEmpty()
-        if (!SiblingSignals.callerAllowed(claimed, packages) { certDigests(pm, it) }) {
-            return reject("caller")
+        var packages = pm.getPackagesForUid(uid)?.toList().orEmpty()
+        // Where Android names the calling package, it must be one of the uid's.
+        callingPackage?.let { cp -> packages = if (cp in packages) listOf(cp) else emptyList() }
+        val allowed = SiblingAllowlist.PREFIXES.keys.filter {
+            SiblingSignals.callerAllowed(it, packages) { pkg -> certDigests(pm, pkg) }
         }
+        if (allowed.isEmpty()) return reject("caller")
+        val map = HashMap<String, Any?>()
+        try {
+            if (extras != null) {
+                for (key in extras.keySet()) map[key] = extras.get(key)
+            }
+        } catch (e: RuntimeException) {
+            return reject("payload")
+        }
+        // The claimed app must be one this caller is verified as.
+        val claimed = map["app"] as? String ?: return reject("payload")
+        if (claimed !in allowed) return reject("caller")
         val signal = SiblingSignals.parse(map) ?: return reject("payload")
         return try {
             SiblingBridge.queue(ctx).append(signal.toJson())

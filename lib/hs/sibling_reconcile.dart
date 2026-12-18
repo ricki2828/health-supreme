@@ -66,12 +66,14 @@ Future<HsSiblingResult> hsReconcileSiblings(
     for (final r in await tx.query(
       'sessions',
       columns: ['id', 'start_ts', 'end_ts', 'source', 'private', 'superseded_by'],
-      where: "superseded_by IS NULL AND source NOT IN ('whoop', 'scored_import')",
+      // A row with no source (older installs) is a session like any other.
+      where: "superseded_by IS NULL AND (source IS NULL OR source NOT IN ('whoop', 'scored_import'))",
     )) {
       final start = r['start_ts'] as int;
       final end = (r['end_ts'] as int?) ?? now;
       if (end <= start) continue;
-      final hit = windows.where((w) => w.start < end && w.end > start).toList();
+      final hit = windows.where((w) => w.start < end && w.end > start).toList()
+        ..sort((a, b) => a.start != b.start ? a.start.compareTo(b.start) : a.key.compareTo(b.key));
       if (hit.isEmpty) continue;
       final id = r['id'] as String;
       if (id.startsWith(kHsAcceptedPrefix)) {
@@ -106,4 +108,6 @@ Future<HsSiblingResult> hsReconcileSiblings(
 /// Keep both: the workout shows again, and no later pass hides it. Returns
 /// whether a row changed.
 Future<bool> hsKeepSessionBoth(DatabaseExecutor db, String id) async =>
-    await db.update('sessions', {'superseded_by': ''}, where: 'id = ?', whereArgs: [id]) > 0;
+    // Only a hidden row: keeping both of a row nothing hid would stop a later pass.
+    await db.update('sessions', {'superseded_by': ''},
+        where: "id = ? AND COALESCE(superseded_by, '') != ''", whereArgs: [id]) > 0;

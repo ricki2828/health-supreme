@@ -11,7 +11,7 @@ import java.io.FileOutputStream
  *
  * One line per entry, `<seq>\t<json>`. Bounded: the oldest are dropped past
  * [max]. Every change rewrites a temp file and renames it over the queue, under
- * one lock (provider and channel handler share the process).
+ * one process-wide lock (provider and channel handler share the process).
  */
 class SiblingQueue(
     private val file: File,
@@ -20,44 +20,49 @@ class SiblingQueue(
 ) {
     data class Entry(val seq: Long, val json: String)
 
-    private val lock = Any()
-
-    fun append(json: String): Long = synchronized(lock) {
+    fun append(json: String): Long = synchronized(LOCK) {
         val all = read()
         val seq = maxOf((all.lastOrNull()?.seq ?: 0L) + 1, clock())
         write((all + Entry(seq, json)).takeLast(max))
         seq
     }
 
-    fun peek(): List<Entry> = synchronized(lock) { read() }
+    fun peek(): List<Entry> = synchronized(LOCK) { read() }
 
     /** Removes every entry up to and including [throughSeq]. */
-    fun ack(throughSeq: Long) = synchronized(lock) {
+    fun ack(throughSeq: Long) = synchronized(LOCK) {
         write(read().filter { it.seq > throughSeq })
     }
 
     private fun read(): List<Entry> {
         if (!file.exists()) return emptyList()
-        return try {
-            file.readLines().mapNotNull { line ->
-                val tab = line.indexOf('\t')
-                val seq = if (tab > 0) line.substring(0, tab).toLongOrNull() else null
-                if (seq == null) null else Entry(seq, line.substring(tab + 1))
-            }
-        } catch (e: java.io.IOException) {
-            emptyList()
+        // Only a missing file is an empty queue. A read error propagates, so an
+        // append or ack never writes over entries it could not read.
+        return file.readLines().mapNotNull { line ->
+            val tab = line.indexOf('\t')
+            val seq = if (tab > 0) line.substring(0, tab).toLongOrNull() else null
+            if (seq == null) null else Entry(seq, line.substring(tab + 1))
         }
     }
 
     private fun write(entries: List<Entry>) {
-        val tmp = File(file.parentFile, file.name + ".tmp")
+        val tmp = File(file.parentFile, file.name + "." + java.util.UUID.randomUUID() + ".tmp")
         FileOutputStream(tmp).use { out ->
             out.write(entries.joinToString("") { "${it.seq}\t${it.json}\n" }.toByteArray())
             out.fd.sync()
         }
         if (!tmp.renameTo(file)) {
             file.delete()
-            if (!tmp.renameTo(file)) throw java.io.IOException("queue rename failed")
+            if (!tmp.renameTo(file)) {
+                tmp.delete()
+                throw java.io.IOException("queue rename failed")
+            }
         }
+    }
+
+    companion object {
+        /** Process-wide: [SiblingBridge] builds a queue per call, and the provider
+         *  (binder threads) and the channel handler share the one file. */
+        private val LOCK = Any()
     }
 }

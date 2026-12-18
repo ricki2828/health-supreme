@@ -16,6 +16,8 @@ import java.io.File
 object SiblingBridge {
     private const val CHANNEL = "openstrap/sibling_signals"
     private val main = Handler(Looper.getMainLooper())
+    // peek and ack fsync: never on the UI thread.
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     fun queue(context: Context): SiblingQueue =
         SiblingQueue(File(context.applicationContext.filesDir, "sibling_signals.q"))
@@ -25,13 +27,24 @@ object SiblingBridge {
         MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "peek" -> result.success(
-                        queue(app).peek().map { mapOf("seq" to it.seq, "json" to it.json) },
-                    )
+                    "peek" -> io.execute {
+                        try {
+                            val out = queue(app).peek().map { mapOf("seq" to it.seq, "json" to it.json) }
+                            main.post { result.success(out) }
+                        } catch (e: Exception) {
+                            main.post { result.error("queue", e.message, null) }
+                        }
+                    }
                     "ack" -> {
                         val seq = (call.argument<Number>("seq") ?: 0).toLong()
-                        queue(app).ack(seq)
-                        result.success(null)
+                        io.execute {
+                            try {
+                                queue(app).ack(seq)
+                                main.post { result.success(null) }
+                            } catch (e: Exception) {
+                                main.post { result.error("queue", e.message, null) }
+                            }
+                        }
                     }
                     else -> result.notImplemented()
                 }
