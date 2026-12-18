@@ -8,6 +8,7 @@ import '../l10n/decimal_text.dart' show displayFixed;
 import '../theme/supreme_theme.dart';
 import '../ui2/screens/home_screen.dart' show daysBehind, denseDays, hm;
 import '../ui2/screens/metric_detail.dart' show MetricData;
+import 'dual_horizon.dart';
 import 'trend_rule.dart';
 
 /// The five, in the order the pills and the list give them.
@@ -291,6 +292,14 @@ class HsTrendView {
   late final List<int> seams;
 
   TrendReading get now => readings.last;
+
+  /// The last night's 28-night usual beside the 90-night anchor, read from the
+  /// band's own nights (an import's are another algorithm's output).
+  late final DualHorizon anchorNow = dualHorizonAt(
+    own,
+    own.length - 1,
+    step: trendStepFor(measure.key),
+  );
 
   /// Nights with a reading inside the range, and in all of the history.
   int get recorded => raw.where((v) => v != null).length;

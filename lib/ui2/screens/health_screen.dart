@@ -31,6 +31,7 @@ import '../../hs_flags.dart' show kHsDarkOnly;
 import '../../hs/health_one.dart';
 import '../../hs/simple_parts.dart' show HsHeading;
 import '../../hs/trend_page.dart' show HsTrendLoader, hsMetricScreen;
+import '../../hs/trajectory_card.dart' show HsTrajectoryCard;
 import '../../hs/trends_list.dart' show HsTrendsList;
 import '../profile/profile.dart' show ProfileAvatar;
 import '../profile/wearable_numbers.dart'
@@ -1290,6 +1291,7 @@ class _HealthScreenState extends State<HealthScreen>
       if (gap != null) ...[gap, const SizedBox(height: S.x3)],
       ..._observations(c, d, _illnessCard(c, d)),
       const SizedBox(height: S.x3),
+      HsTrajectoryCard(data: widget.trends, loader: widget.trendLoader),
       HsTrendsList(rows: true, data: widget.trends, loader: widget.trendLoader),
       HsHealthDoors(
         measureCount: _e?.measureCount,
