@@ -3182,8 +3182,11 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
           known = await ActivityStore.gate!.known(await LocalDb.instance);
         } catch (_) {
           // The server sessions alone still say which copies are doubles.
+          // The same rule as every other reader: a deleted or re-logged run is
+          // not a copy of anything.
           known = [
-            for (final s in await ActivityStore.gate!.sessions())
+            for (final s in await HsSiblingIndex.withoutDeleted(
+                await LocalDb.instance, await ActivityStore.gate!.sessions()))
               (start: s.start, end: s.end),
           ];
         }

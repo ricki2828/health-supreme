@@ -61,7 +61,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
           strap: const HsLocalSessions(),
           watch: hsImportedWorkouts,
           phone: hsPhoneSiblingSessions,
-    serverFilter: hsDropSiblingCopies,
+          serverFilter: hsDropSiblingCopies,
           score: context.read<AppState>().repo?.windowScore);
 
   @override

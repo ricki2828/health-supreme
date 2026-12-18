@@ -82,10 +82,13 @@ Future<HsSiblingResult> hsReconcileSiblings(
         // because that cache moved on; only when the report was deleted in Run
         // or Gym. (If another window still covers it, the hide pass below puts it
         // back under that one.)
-        final app = key.startsWith('srv:run:') ? 'run' : key.startsWith('srv:gym:') ? 'gym' : null;
-        final deleted = w == null &&
-            gone.any((g) => (app == null || g.app == app) && g.start < end && g.end > start);
-        if (!deleted) continue;
+        // Only a window that is GONE waits for a tombstone; one that is still
+        // live but no longer overlaps (trimmed or retimed in place) lifts now.
+        if (w == null) {
+          final app = key.startsWith('srv:run:') ? 'run' : key.startsWith('srv:gym:') ? 'gym' : null;
+          final deleted = gone.any((g) => (app == null || g.app == app) && g.start < end && g.end > start);
+          if (!deleted) continue;
+        }
       }
       restored += await tx.update('sessions', {'superseded_by': null},
           where: 'id = ?', whereArgs: [r['id']]);

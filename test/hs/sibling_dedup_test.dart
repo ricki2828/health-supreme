@@ -862,6 +862,41 @@ void main() {
       expect(await HsSiblingIndex.withoutDeleted(db, gym), hasLength(1));
     });
 
+    test('a server row with the same bounds as the local report keeps its figures', () async {
+      await signal('end', sent: 10);
+      final srv = (start: run.start, end: run.end, app: 'run', strain: 11.5, estimated: true);
+      final kept = await HsSiblingIndex.withoutDeleted(db, [srv]);
+      expect(kept, [srv]);
+      final row = HsSession(
+        start: DateTime.fromMillisecondsSinceEpoch(run.start * 1000),
+        end: DateTime.fromMillisecondsSinceEpoch(run.end * 1000),
+        kind: 'run',
+        from: HsFrom.run,
+        strain: 11.5,
+      );
+      expect(await hsDropSiblingCopies([row]), [row]);
+      // Re-logged with other bounds: the stale copy goes.
+      await signal('end', sent: 20, end: run.end - 600);
+      expect(await HsSiblingIndex.withoutDeleted(db, [srv]), isEmpty);
+    });
+
+    test('a hide on a server window that is still live but trimmed away lifts', () async {
+      final srv = (start: run.start, end: run.end, app: 'run', strain: null, estimated: false);
+      await accepted('suggestion:t', (start: run.start + 60, end: run.end - 60), source: 'strap');
+      await db.update('sessions', {'superseded_by': 'srv:run:${run.start}'}, where: 'id = ?', whereArgs: ['suggestion:t']);
+      // Same key, window now ends before the session starts.
+      final trimmed = (start: run.start, end: run.start + 30, app: 'run', strain: null, estimated: false);
+      await hsReconcileSiblings(db, serverRuns: [srv]);
+      expect(await hiddenBy('suggestion:t'), 'srv:run:${run.start}', reason: 'still overlapping');
+      await hsReconcileSiblings(db, serverRuns: [trimmed]);
+      expect(await hiddenBy('suggestion:t'), isNull);
+    });
+
+    test('a zero-length Health Connect row is not a window', () async {
+      await hc('hc-bad', run.start, run.start);
+      expect(await HsSiblingIndex.imported(db), isEmpty);
+    });
+
     test('a legacy Keep both choice is backfilled before the first reconcile', () async {
       await signal('end', sent: 10);
       await accepted('suggestion:legacy', (start: run.start + 60, end: run.end - 60), source: 'strap');

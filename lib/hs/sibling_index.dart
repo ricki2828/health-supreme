@@ -122,25 +122,48 @@ class HsSiblingIndex {
   ///
   /// The one place the phone-first rules live: a copy is dropped when a deleted
   /// report accounts for it, or when a closed report from the SAME app over the
-  /// same time is held locally (a shortened or re-logged report supersedes a
-  /// stale server or Health Connect copy). Used by the Activity list, the weekly
-  /// count and the Workout page.
-  static Future<List<HsRecorded>> withoutDeleted(DatabaseExecutor db, Iterable<HsRecorded> runs) async {
-    final gone = await tombstones(db);
-    final locals = await local(db);
-    return [
-      for (final s in runs)
-        if (!_deleted(s.app, s.start, s.end, gone) && !_coveredByLocal(s.app, s.start, s.end, locals)) s
-    ];
+  /// same time is held locally with DIFFERENT bounds (a shortened or re-logged
+  /// report supersedes a stale copy). A copy with the same bounds stays: it
+  /// carries the server's own figures (strain, estimate) the phone report lacks,
+  /// and the list shows it instead of the bare phone entry.
+  static Future<List<HsRecorded>> withoutDeleted(DatabaseExecutor db, Iterable<HsRecorded> runs) async =>
+      _keep(runs, await tombstones(db), await local(db));
+
+  static List<HsRecorded> _keep(
+    Iterable<HsRecorded> runs,
+    List<({String app, int start, int end})> gone,
+    List<HsSiblingWindow> locals,
+  ) =>
+      [
+        for (final s in runs)
+          if (!_deleted(s.app, s.start, s.end, gone) && !supersededByLocal(s.app, s.start, s.end, locals)) s
+      ];
+
+  /// A closed same-app local report overlaps the time and none of those has the
+  /// same bounds (to the second or two).
+  static bool supersededByLocal(String app, int start, int end, List<HsSiblingWindow> locals) {
+    var overlaps = false;
+    for (final l in locals) {
+      if (l.open || l.app != app || l.start >= end || l.end <= start) continue;
+      if ((l.start - start).abs() <= 2 && (l.end - end).abs() <= 2) return false;
+      overlaps = true;
+    }
+    return overlaps;
   }
 
   static bool _coveredByLocal(String app, int start, int end, List<HsSiblingWindow> locals) =>
       locals.any((l) => !l.open && l.app == app && l.start < end && l.end > start);
 
-  /// Workouts Health Connect holds that Run or Gym wrote, less deleted ones.
-  static Future<List<HsSiblingWindow>> imported(DatabaseExecutor db) async {
-    final gone = await tombstones(db);
-    final locals = await local(db);
+  /// Workouts Health Connect holds that Run or Gym wrote, less deleted ones and
+  /// ones a local report of the same app already stands for.
+  static Future<List<HsSiblingWindow>> imported(DatabaseExecutor db) async =>
+      _imported(db, await tombstones(db), await local(db));
+
+  static Future<List<HsSiblingWindow>> _imported(
+    DatabaseExecutor db,
+    List<({String app, int start, int end})> gone,
+    List<HsSiblingWindow> locals,
+  ) async {
     final out = <HsSiblingWindow>[];
     try {
       for (final r in await db.query('imported_workout', columns: ['uuid', 'start_ts', 'end_ts', 'source'])) {
@@ -148,6 +171,7 @@ class HsSiblingIndex {
         if (!hsSiblingPackage(src)) continue;
         final app = hsPackageUnder(src, 'app.gymsupreme') ? 'gym' : 'run';
         final start = r['start_ts'] as int, end = r['end_ts'] as int;
+        if (end <= start) continue;
         if (_deleted(app, start, end, gone) || _coveredByLocal(app, start, end, locals)) continue;
         out.add((key: 'hc:${r['uuid']}', app: app, start: start, end: end, open: false, source: 'health_connect'));
       }
@@ -155,16 +179,20 @@ class HsSiblingIndex {
     return out;
   }
 
+  /// Every window, from one read of the report table.
   static Future<List<HsSiblingWindow>> all(
     DatabaseExecutor db, {
     Iterable<HsRecorded> serverRuns = const [],
     int? nowSec,
-  }) async =>
-      [
-        ...await local(db, nowSec: nowSec),
-        ...server(await withoutDeleted(db, serverRuns)),
-        ...await imported(db),
-      ];
+  }) async {
+    final locals = await local(db, nowSec: nowSec);
+    final gone = await tombstones(db);
+    return [
+      ...locals,
+      ...server(_keep(serverRuns, gone, locals)),
+      ...await _imported(db, gone, locals),
+    ];
+  }
 
   static List<HsSpan> spans(Iterable<HsSiblingWindow> w) =>
       [for (final x in w) (start: x.start, end: x.end)];
@@ -205,15 +233,16 @@ Future<List<HsSession>> hsDropSiblingCopies(List<HsSession> rows) async {
     final db = await LocalDb.instance;
     final gone = await HsSiblingIndex.tombstones(db);
     final locals = await HsSiblingIndex.local(db);
-    bool same(HsSession r, String app, int a, int b) =>
-        app == (r.from == HsFrom.gym ? 'gym' : 'run') &&
-        a < r.end.millisecondsSinceEpoch ~/ 1000 &&
-        b > r.start.millisecondsSinceEpoch ~/ 1000;
+    int sec(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
     return [
       for (final r in rows)
-        if (r.from != HsFrom.run && r.from != HsFrom.gym ||
-            !(gone.any((g) => same(r, g.app, g.start, g.end)) ||
-                locals.any((l) => !l.open && same(r, l.app, l.start, l.end))))
+        if ((r.from != HsFrom.run && r.from != HsFrom.gym) ||
+            !(() {
+              final app = r.from == HsFrom.gym ? 'gym' : 'run';
+              final a = sec(r.start), b = sec(r.end);
+              return gone.any((g) => g.app == app && g.start < b && g.end > a) ||
+                  HsSiblingIndex.supersededByLocal(app, a, b, locals);
+            })())
           r
     ];
   } catch (_) {
