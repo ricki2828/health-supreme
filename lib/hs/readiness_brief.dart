@@ -253,17 +253,6 @@ String hsBriefToday(Object? status, DateTime now) {
   return d is String && dayLabelBefore(d, 0) != null ? d : dayLabelOf(now);
 }
 
-/// Sleep debt in minutes from the rollup's `sleep_debt` envelope
-/// (`value.debt_hours`), or null.
-double? hsBriefSleepDebtMin(Object? envelope) {
-  // A note means the estimate abstained (e.g. not enough nights).
-  if (envelope is Map && envelope['note'] != null) return null;
-  final v = envelope is Map ? envelope['value'] : null;
-  final h = v is Map ? v['debt_hours'] : null;
-  if (h is! num || !h.isFinite || h < 0) return null;
-  return h * 60.0;
-}
-
 /// The strain target range from the rollup's `strain_coach` metric
 /// (`value.target_min` / `target_max`), or null when it abstained or is not a
 /// proper range. Both ends or neither.
