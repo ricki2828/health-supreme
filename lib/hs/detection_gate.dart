@@ -125,6 +125,10 @@ class HsStoredGate implements HsDetectionGate {
   static const _packages = ['app.runsolo', 'app.runsupreme', 'app.gymsupreme'];
   static HsTransport? _http;
 
+  /// Told when the cached server runs really changed, so Run's and Gym's windows
+  /// are reconciled with them. Set by HsSiblingSync.
+  static void Function()? onServerRuns;
+
   /// The last token read, kept a minute: a badge refresh must not wait on the
   /// Keystore each time.
   static ({HsTokenStore store, String token, DateTime at})? _seen;
@@ -225,7 +229,10 @@ class HsStoredGate implements HsDetectionGate {
       await prefs.setString(kHsKnownPref, list);
       // A page that read before this answer reads again. Never on the same
       // answer: that read would ask, be told the same, and go round for ever.
-      if (list != (was ?? '[]')) hsActivityChanged.value++;
+      if (list != (was ?? '[]')) {
+        hsActivityChanged.value++;
+        onServerRuns?.call();
+      }
     } catch (_) {
       // Offline: the cache stands.
     }

@@ -66,6 +66,14 @@ Future<bool> hsApplySiblingSignal(DatabaseExecutor db, HsSiblingSignal s) async 
   final prior = rows.isEmpty ? null : rows.single;
   final keepEnd = s.event == 'edit' || deleted;
   final end = s.endTs ?? (keepEnd ? (prior?['end_ts'] as int?) : null);
+  if (prior != null &&
+      prior['start_ts'] == s.startTs &&
+      prior['end_ts'] == end &&
+      prior['deleted'] == (deleted ? 1 : 0) &&
+      prior['open'] == ((!deleted && end == null) ? 1 : 0) &&
+      prior['sent_at'] == s.sentAt) {
+    return false;
+  }
   await db.insert(
     'sibling_session',
     {

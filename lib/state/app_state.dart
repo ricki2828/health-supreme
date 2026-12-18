@@ -127,6 +127,7 @@ import '../notify/notification_event.dart';
 import '../notify/notification_prefs.dart';
 import '../gestures/gesture_settings.dart';
 import '../health/auto_workout_import.dart';
+import '../hs/sibling_sync.dart';
 import '../health/health_export.dart';
 import '../health/health_permission_status.dart';
 import '../health/phone_pedometer.dart';
@@ -2811,6 +2812,9 @@ class AppState extends ChangeNotifier {
   /// any prefs change), then run the data-driven foreground nudges.
   Future<void> runCadenceChecks() async {
     try {
+      // Run's and Gym's reports, whether or not a band is paired: a workout
+      // typed or accepted here can double one of theirs.
+      HsSiblingSync.start();
       if (!hasSource) return;
       await _ensureRemindersScheduled();
       await _maybeNotifyStepGoal();

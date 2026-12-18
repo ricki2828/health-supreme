@@ -8,6 +8,7 @@ import '../compute/derivation_engine.dart' show kAlgoVersion;
 import '../compute/nap_edits.dart';
 import '../hs/detection_gate.dart';
 import '../hs/sibling_index.dart' show hsTouchesSibling;
+import '../hs/sibling_reconcile.dart';
 import '../hs/suggest_policy.dart' show HsPlaced;
 import '../hs/suggest_review.dart';
 import '../hs_flags.dart';
@@ -189,6 +190,18 @@ class ActivityStore {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Hides what Run or Gym already recorded, from every source HS has: the
+  /// phone's own reports, the cached server runs and Health Connect. See
+  /// [hsReconcileSiblings]. Called after a report is drained, after a Health
+  /// Connect import, when the server list changes and on start; safe to repeat.
+  Future<HsSiblingResult> reconcileSiblings({int? nowTs}) async {
+    List<HsRecorded> server = const [];
+    try {
+      server = await gate?.sessions() ?? const [];
+    } catch (_) {}
+    return hsReconcileSiblings(db, serverRuns: server, nowSec: nowTs);
   }
 
   /// Which proposals to consider notifying about now: [created] less those

@@ -5,6 +5,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/activity_store.dart';
 import 'package:openstrap_edge/data/db.dart';
@@ -12,6 +13,7 @@ import 'package:openstrap_edge/hs/detection_gate.dart';
 import 'package:openstrap_edge/hs/sibling_index.dart';
 import 'package:openstrap_edge/hs/sibling_reconcile.dart';
 import 'package:openstrap_edge/hs/sibling_signal.dart';
+import 'package:openstrap_edge/hs/sibling_sync.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
 import 'package:openstrap_edge/models/activity_suggestion.dart';
 import 'package:path/path.dart' as p;
@@ -35,6 +37,7 @@ void main() {
   final run = (start: now - 9000, end: now - 5400);
 
   setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   });
@@ -327,6 +330,75 @@ void main() {
         {'uuid': 'copy', 'start_ts': run.start, 'end_ts': run.end, 'kind': 'x', 'source': 'app.runsupreme'},
       ]);
       expect(await HsSiblingIndex.hiddenImports(db), {'copy'});
+    });
+  });
+
+  group('draining the native queue', () {
+    const ch = MethodChannel('openstrap/sibling_signals');
+    late List<Map<String, Object?>> queue;
+    int? acked;
+    setUp(() {
+      queue = [];
+      acked = null;
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+        if (call.method == 'peek') return queue;
+        if (call.method == 'ack') {
+          acked = (call.arguments as Map)['seq'] as int;
+          queue.removeWhere((e) => (e['seq'] as int) <= acked!);
+          return null;
+        }
+        return null;
+      });
+    });
+    tearDown(() => TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null));
+
+    String line(String event, {String id = 'run-0001-abcd', int sent = 100, bool end = true}) => jsonEncode({
+          'v': 1, 'app': 'run', 'id': id, 'event': event, 'kind': 'run', 'start_ts': run.start,
+          if (end) 'end_ts': run.end, 'sent_at': sent,
+        });
+
+    test('writes the windows, then acks what it stored', () async {
+      queue = [
+        {'seq': 5, 'json': line('start', end: false, sent: 90)},
+        {'seq': 6, 'json': line('end')},
+      ];
+      expect(await hsDrainSiblingSignals(db), 2);
+      expect(acked, 6);
+      expect(queue, isEmpty);
+      expect((await db.query('sibling_session')).single['end_ts'], run.end);
+    });
+
+    test('a bad line, a stale one and a tampered one are dropped, the good one lands', () async {
+      queue = [
+        {'seq': 1, 'json': 'not json'},
+        {'seq': 2, 'json': jsonEncode({'v': 1, 'app': 'run', 'id': '../x', 'event': 'start', 'kind': 'run', 'start_ts': 5, 'sent_at': 5})},
+        {'seq': 3, 'json': line('end', sent: 200)},
+        {'seq': 4, 'json': line('end', sent: 100)},
+      ];
+      expect(await hsDrainSiblingSignals(db), 1);
+      expect(acked, 4, reason: 'nothing is retried for ever');
+      expect((await db.query('sibling_session')).single['sent_at'], 200);
+    });
+
+    test('replaying the same queue changes nothing', () async {
+      queue = [{'seq': 1, 'json': line('end')}];
+      await hsDrainSiblingSignals(db);
+      queue = [{'seq': 1, 'json': line('end')}];
+      expect(await hsDrainSiblingSignals(db), 0);
+      expect(await db.query('sibling_session'), hasLength(1));
+    });
+
+    test('no queue (not Android) is no signals, not an error', () async {
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null);
+      expect(await hsDrainSiblingSignals(db), 0);
+    });
+
+    test('a pass after a report hides the copy and tells the pages', () async {
+      await accepted('suggestion:d1', run);
+      queue = [{'seq': 1, 'json': line('end')}];
+      await hsDrainSiblingSignals(db);
+      final r = await store.reconcileSiblings();
+      expect(r.hidden, 1);
     });
   });
 
