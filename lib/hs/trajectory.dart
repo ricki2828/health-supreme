@@ -364,6 +364,9 @@ TrajectorySignal? _paceSignal(
               _median([for (final s in anchor) s.avgHr!]))
           .abs();
   if (hrGap > kPaceHrBand / 2) return none();
+  // Reported at the heart rate of the splits actually compared, not the
+  // pooled median the band was drawn around.
+  final at = _median([for (final s in near) s.avgHr!]);
   final r = _median([for (final s in recent) pace(s)]);
   final a = _median([for (final s in anchor) pace(s)]);
   final d = r - a; // negative = faster
@@ -382,7 +385,7 @@ TrajectorySignal? _paceSignal(
     detail: dir == TrajectoryDirection.steady
         ? null
         : '${d.abs().round()} s/km ${d < 0 ? 'faster' : 'slower'} at '
-              '${centre.round()} bpm',
+              '${at.round()} bpm',
   );
 }
 

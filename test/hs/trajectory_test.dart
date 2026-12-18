@@ -254,6 +254,27 @@ void main() {
       },
     );
 
+    test(
+      'the heart rate written is the compared runs\', not the pooled one',
+      () {
+        // 16 splits at 144 bpm are compared; 15 threshold splits at 175 are not.
+        // The pooled median over everything sits near 150.
+        final mixed = [
+          for (var d = 30; d < 118; d += 22)
+            ...runs(n - 1 - d, 3, 330, hr: 144),
+          ...runs(n - 1 - 100, 1, 330, hr: 155),
+          for (var d = 2; d < 28; d += 9) ...runs(n - 1 - d, 2, 310, hr: 144),
+          for (var d = 3; d < 118; d += 8) ...runs(n - 1 - d, 1, 250, hr: 175),
+        ];
+        final f = pillar(
+          trajectoryVerdict(TrajectoryInput(slots: n, splits: mixed)),
+          TrajectoryPillarId.faster,
+        );
+        expect(f.direction, TrajectoryDirection.improving);
+        expect(f.signals.single.detail, contains('at 144 bpm'));
+      },
+    );
+
     test('too few runs on a side: insufficient', () {
       final few = [...runs(n - 1 - 60, 3, 330), ...runs(n - 1 - 5, 3, 300)];
       expect(

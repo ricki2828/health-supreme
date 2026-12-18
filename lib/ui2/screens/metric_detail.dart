@@ -630,7 +630,11 @@ class MetricData {
           if (b is Map && b['t'] is num) (b['t'] as num).round(),
       ],
       versionBreaks: [
-        for (final b in (chart['algo_breaks'] as List? ?? const []))
+        // The band's own days only, when the repository says so; else the
+        // algo breaks that are not a change of source.
+        for (final b
+            in (chart['version_breaks'] ?? chart['algo_breaks']) as List? ??
+                const [])
           if (b is Map && b['t'] is num && b['kind'] != 'source')
             (b['t'] as num).round(),
       ],

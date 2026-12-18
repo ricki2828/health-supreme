@@ -159,7 +159,8 @@ Future<TrajectoryExtras> loadTrajectoryExtras(
         'w.duration_sec AS duration_sec, w.avg_hr AS avg_hr, '
         'w.net_elev_m AS net_elev_m '
         'FROM workout_split w JOIN sessions s ON s.id = w.session_id '
-        "WHERE s.status = 'done' AND s.private = 0 "
+        'LEFT JOIN session_score_mask m ON m.session_id = s.id '
+        "WHERE s.status = 'done' AND s.private = 0 AND m.session_id IS NULL "
         "AND s.type IN ('running', 'trail_running', 'cross_country') "
         "AND s.source IS NOT 'whoop' AND substr(s.id, 1, 6) <> 'whoop_' "
         'AND s.start_ts >= ?',

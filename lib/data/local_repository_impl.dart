@@ -2305,6 +2305,13 @@ class LocalRepositoryImpl extends LocalRepository {
         _algoBreaks(versions),
         sourceBreakDays(dates, importedSet),
       ),
+      // The calculation's own changes, read from the band's own days alone: an
+      // imported day carries whatever version was current when it was written,
+      // and a statistic of the band's nights must not be cut by it.
+      'version_breaks': _algoBreaks([
+        for (final r in versions)
+          if (!importedSet.contains(r['date'])) r,
+      ]),
       'imported_days': [for (final d in importedDays) _dateToEpoch(d)],
       'coverage_devices': coverageDevices,
       // WHAT WAS RECORDING, for the middle row of §6.2's readout. Queried ONLY
