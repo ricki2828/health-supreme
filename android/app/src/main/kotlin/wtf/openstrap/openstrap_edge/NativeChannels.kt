@@ -93,6 +93,10 @@ object NativeChannels {
         SiblingBridge.register(engine, app)
         // Band strain for Run's and Gym's sessions, sent to their providers.
         SiblingStrainPush.register(engine, app)
+        // The readiness brief Run and Gym may read (SiblingProvider serves it).
+        ReadinessBriefBridge.register(engine, app)
+        // healthsupreme:// links, handed to Dart as a bare URL.
+        DeepLinkBridge.register(engine)
         // The phone's own step counter. Registered here (from EdgeApplication.ensureEngine,
         // which runs on the process's FIRST engine need — cold launch or headless wake)
         // so the channel exists headless; the sensor listener itself arms on the first

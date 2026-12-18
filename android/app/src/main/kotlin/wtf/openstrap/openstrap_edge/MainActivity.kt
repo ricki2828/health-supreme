@@ -62,10 +62,22 @@ class MainActivity : FlutterFragmentActivity() {
             MethodChannel(engine.dartExecutor.binaryMessenger, ACTIVITY_CHANNEL)
                 .invokeMethod("relaunched", null)
         }
+        // A healthsupreme:// link that started this Activity. Not on a restore
+        // (savedInstanceState): Android re-delivers the old intent then, and the
+        // link must not open its screen a second time.
+        if (savedInstanceState == null && DeepLinkBridge.offer(intent)) DeepLinkBridge.poke(engine)
         CompanionBridge.currentActivity = this
         // Re-arm CDM device-presence observation for an already-associated band
         // (idempotent; no-op below API 31 or when nothing is associated).
         CompanionBridge.ensureObserving(applicationContext)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // A link while the Activity is up (singleTop).
+        if (DeepLinkBridge.offer(intent)) {
+            EdgeApplication.ensureEngine(applicationContext).let { DeepLinkBridge.poke(it) }
+        }
     }
 
     override fun onStart() {

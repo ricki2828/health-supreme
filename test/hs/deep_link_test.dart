@@ -83,7 +83,7 @@ void main() {
 
   group('runsupreme://start builder', () {
     test('every field valid', () {
-      final u = hsRunStartUrl(workout: 'tempo', hrCap: 160, strainCap: 12.5)!;
+      final u = hsRunStartUrl(workout: 'tempo', hrCap: 160, strainCap: 12.5);
       expect(u, 'runsupreme://start?workout=tempo&hr_cap=160&strain_cap=12.5&source=hs');
       final r = hsParseRunStart(u)!;
       expect([r.workout, r.hrCap, r.strainCap, r.fromHs], ['tempo', 160, 12.5, true]);

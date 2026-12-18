@@ -2,6 +2,8 @@
 // hub's server rows go first, then the phone. The token is never kept.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,6 +13,7 @@ import 'detection_gate.dart';
 import 'suggest_review.dart' show kHsSugRoutinesPref;
 import 'watch_route.dart';
 import 'overlay_host.dart';
+import 'readiness_brief.dart';
 import 'overnight_service.dart';
 import 'sleep_corrections.dart';
 import 'sleep_model.dart';
@@ -83,6 +86,7 @@ Future<void> hsForgetOverlay() async {
   hsImportProblem.value = null;
   hsDeleteDaybook();
   hsDeleteRoutes();
+  unawaited(HsReadinessBrief.clear());
   HsSleepModel.instance.value?.clear();
   // Synchronous, so it is done before the wipe goes on. The root is known
   // whenever capture has been started.

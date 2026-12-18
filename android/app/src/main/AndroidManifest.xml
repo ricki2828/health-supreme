@@ -157,6 +157,18 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- healthsupreme:// links (deep_links_v1): open a screen, nothing else.
+                 Flutter's own link routing is off (below): MainActivity hands the
+                 URL to lib/hs/deep_link.dart, which validates every part. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="healthsupreme"/>
+            </intent-filter>
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"/>
             <!-- Health Connect: permission-rationale entry point (required). -->
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'hs/deep_link.dart';
 import 'hs/locales.dart';
 import 'hs_flags.dart';
 import 'package:flutter/material.dart';
@@ -627,6 +628,8 @@ class _ShellState extends State<AppMainShell> implements GuideShellLink {
     // Android relaunch from the launcher: close screens left open on the
     // engine that outlived the closed Activity (#650).
     ActivityRelaunch.listen(_relaunchNavigator);
+    // healthsupreme:// links (deep_links_v1): open a screen, nothing more.
+    HsDeepLinks.listen(_openDeepLink);
     // Cold launch from a tapped notification: the route may already be set
     // before this shell mounted (so the listener never fired). Consume it once
     // attached.
@@ -641,6 +644,21 @@ class _ShellState extends State<AppMainShell> implements GuideShellLink {
 
   NavigatorState? _relaunchNavigator() =>
       mounted ? Navigator.of(context) : null;
+
+  /// A typed link: show its screen. Never starts or writes anything. Pushed
+  /// screens are closed first, except one that refuses to close (a recording).
+  void _openDeepLink(HsLink link) {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) =>
+        route.isFirst || route.popDisposition == RoutePopDisposition.doNotPop);
+    _go(switch (link.kind) {
+      // The session's own screen needs a loader the shell does not have; the
+      // Activity tab is where it is listed (the contract's fallback).
+      HsLinkKind.session => ShellDomain.activity,
+      HsLinkKind.trajectory => ShellDomain.health,
+      HsLinkKind.home || HsLinkKind.none => ShellDomain.today,
+    });
+  }
 
   bool _pending = false;
 
@@ -712,6 +730,7 @@ class _ShellState extends State<AppMainShell> implements GuideShellLink {
     _app?.navRequest.removeListener(_consumeSoon);
     _app?.screenRequest.removeListener(_consumeSoon);
     ActivityRelaunch.stop(_relaunchNavigator);
+    HsDeepLinks.stop();
     _selection.dispose();
     super.dispose();
   }
