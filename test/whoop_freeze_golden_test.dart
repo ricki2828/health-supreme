@@ -235,7 +235,9 @@ Future<Map<String, dynamic>> _snapshot(Profile profile) async {
         'SELECT * FROM activity_suggestions WHERE day_id >= ? '
         'ORDER BY start_ts, kind'),
     'sessions': [
-      for (final r in await db.query('sessions', orderBy: 'start_ts')) clean(r)
+      // `superseded_by` is the hide-a-duplicate marker (sibling dedup): storage,
+      // not WHOOP output, and null for every row here.
+      for (final r in await db.query('sessions', orderBy: 'start_ts')) clean(r)..remove('superseded_by')
     ],
     'sleep_nap': await rows(
         'SELECT * FROM sleep_nap WHERE day_id >= ? ORDER BY start_ts'),
