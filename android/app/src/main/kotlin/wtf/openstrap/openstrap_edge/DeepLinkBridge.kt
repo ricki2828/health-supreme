@@ -10,14 +10,34 @@ import io.flutter.plugin.common.MethodChannel
  * link opens a screen and nothing more. The newest URL waits here until Dart
  * takes it, so a cold start's link is not lost and nothing is replayed.
  */
+/** The newest link waiting for Dart, dropped after [ttlMs] (a link that came
+ *  while onboarding showed must not fire minutes later). Pure, for the JVM test. */
+class PendingLink(private val ttlMs: Long, private val clock: () -> Long) {
+    private var link: String? = null
+    private var at = 0L
+
+    @Synchronized fun offer(uri: String) { link = uri; at = clock() }
+
+    /** The waiting link if it is still fresh; either way nothing waits after. */
+    @Synchronized fun take(): String? {
+        val l = link
+        link = null
+        return if (l != null && clock() - at in 0..ttlMs) l else null
+    }
+
+    @Synchronized fun clear() { link = null }
+}
+
 object DeepLinkBridge {
     private const val CHANNEL = "openstrap/deep_link"
     const val SCHEME = "healthsupreme"
     /** Longer than any link of ours; the Dart side applies the same cap. */
     const val MAX_LENGTH = 2048
 
-    @Volatile
-    private var pending: String? = null
+    /** Long enough for a cold start, short enough that onboarding cannot replay it. */
+    const val TTL_MS = 60_000L
+
+    private val pending = PendingLink(TTL_MS) { android.os.SystemClock.elapsedRealtime() }
 
     /** Whether a VIEW intent carries one of our links. Pure, for the JVM test. */
     fun acceptable(action: String?, scheme: String?, uri: String?, flags: Int = 0): Boolean =
@@ -34,7 +54,7 @@ object DeepLinkBridge {
         val data = intent?.data ?: return false
         val s = data.toString()
         if (!acceptable(intent.action, data.scheme, s, intent.flags)) return false
-        pending = s
+        pending.offer(s)
         return true
     }
 
@@ -42,10 +62,11 @@ object DeepLinkBridge {
         MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "take" -> {
-                        val p = pending
-                        pending = null
-                        result.success(p)
+                    "take" -> result.success(pending.take())
+                    // "Delete everything": a link still waiting is dropped.
+                    "clear" -> {
+                        pending.clear()
+                        result.success(null)
                     }
                     else -> result.notImplemented()
                 }

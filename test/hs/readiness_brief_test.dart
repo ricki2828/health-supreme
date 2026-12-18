@@ -145,6 +145,41 @@ void main() {
     });
   });
 
+  group('what the rollup may say', () {
+    const today = '2025-12-19', yesterday = '2025-12-18';
+    bool? ill(Object? e, {bool settled = true}) =>
+        hsBriefIllness(e, today: today, yesterday: yesterday, settled: settled);
+
+    test('red on a scored night is true, a scored non-red night is false', () {
+      expect(ill({'date': today, 'state': 'red'}), isTrue);
+      expect(ill({'date': yesterday, 'state': 'red'}), isTrue);
+      expect(ill({'date': today, 'state': 'green'}), isFalse);
+    });
+    test('unknown stays absent: no entry, unsettled today, an old night, a bad shape', () {
+      expect(ill(null), isNull);
+      expect(ill('red'), isNull);
+      expect(ill({'date': today}), isNull);
+      expect(ill({'date': today, 'state': 'green'}, settled: false), isNull);
+      expect(ill({'date': '2025-12-10', 'state': 'red'}), isNull);
+      // Yesterday's alert is not wiped by an unsettled today.
+      expect(ill({'date': yesterday, 'state': 'red'}, settled: false), isTrue);
+    });
+    test('a target or debt is only served from a rollup built for today or yesterday', () {
+      bool f(Object? d) => hsBriefCrossDayFresh(d, today: today, yesterday: yesterday);
+      expect(f(today), isTrue);
+      expect(f(yesterday), isTrue);
+      expect(f('2025-12-14'), isFalse);
+      expect(f(null), isFalse);
+    });
+    test('sleep debt hours become minutes; junk is absent', () {
+      expect(hsBriefSleepDebtMin({'value': {'debt_hours': 1.5}}), 90.0);
+      expect(hsBriefSleepDebtMin({'value': {'debt_hours': -1}}), isNull);
+      expect(hsBriefSleepDebtMin({'value': {'debt_hours': double.nan}}), isNull);
+      expect(hsBriefSleepDebtMin({'value': '—'}), isNull);
+      expect(hsBriefSleepDebtMin(null), isNull);
+    });
+  });
+
   group('inputs read from stored series', () {
     const today = '2025-12-19', yesterday = '2025-12-18';
     Map<String, Map<String, double>> series(Map<String, Map<String, double>> s) => s;
@@ -283,6 +318,43 @@ void main() {
       final sent = <Map<String, Object>>[];
       await HsReadinessBrief.refresh(nowSec: 1766096400, read: (_) async => inputs(), send: (m) async => sent.add(m));
       expect(sent, hasLength(1));
+    });
+
+    test('a derive that finishes inside the minute still writes (force)', () async {
+      var n = 0;
+      Future<void> go(int at, {bool force = false}) => HsReadinessBrief.refresh(
+            force: force,
+            nowSec: at,
+            read: (_) async => inputs(),
+            send: (m) async => n++,
+          );
+      await go(1766096400);
+      await go(1766096410);
+      expect(n, 1);
+      await go(1766096410, force: true);
+      expect(n, 2);
+    });
+    test('a request that arrives mid-refresh is run again, not dropped', () async {
+      final hold = Completer<void>();
+      final sent = <int>[];
+      var reads = 0;
+      Future<HsBriefInputs?> read(int _) async {
+        reads++;
+        if (reads == 1) await hold.future;
+        return HsBriefInputs(recovery: reads * 10.0);
+      }
+
+      final first = HsReadinessBrief.refresh(nowSec: 1766096400, read: read, send: (m) async => sent.add(m['recovery_pct']! as int));
+      // The derive finishes while the first read is still going.
+      final second = HsReadinessBrief.refresh(force: true, nowSec: 1766096405, read: read, send: (m) async => sent.add(m['recovery_pct']! as int));
+      hold.complete();
+      await Future.wait([first, second]);
+      expect(sent, [10, 20]);
+    });
+    test('nothing to judge (no repository yet) leaves the cached brief alone', () async {
+      var sends = 0;
+      await HsReadinessBrief.refresh(nowSec: 1766096400, read: (_) async => null, send: (m) async => sends++);
+      expect(sends, 0);
     });
   });
 }

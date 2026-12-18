@@ -129,6 +129,25 @@ class ReadinessBriefTest {
         assertTrue(DeepLinkBridge.acceptable("android.intent.action.VIEW", "healthsupreme", "healthsupreme://today", 0x10000000))
     }
 
+    @Test fun aWaitingLinkExpiresAndIsTakenOnce() {
+        var now = 1000L
+        val p = PendingLink(60_000L) { now }
+        assertNull(p.take())
+        p.offer("healthsupreme://today")
+        now += 59_000
+        assertEquals("healthsupreme://today", p.take())
+        assertNull("only once", p.take())
+        p.offer("healthsupreme://today")
+        now += 61_000
+        assertNull("expired", p.take())
+        p.offer("healthsupreme://today")
+        p.clear()
+        assertNull("cleared by a reset", p.take())
+        p.offer("healthsupreme://trajectory")
+        p.offer("healthsupreme://today")
+        assertEquals("newest wins", "healthsupreme://today", p.take())
+    }
+
     @Test fun deepLinksOnlyAcceptOurViewIntents() {
         assertTrue(DeepLinkBridge.acceptable("android.intent.action.VIEW", "healthsupreme", "healthsupreme://today"))
         assertFalse(DeepLinkBridge.acceptable("android.intent.action.MAIN", "healthsupreme", "healthsupreme://today"))

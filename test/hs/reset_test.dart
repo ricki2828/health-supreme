@@ -28,9 +28,12 @@ void main() {
   // The reset also clears prefs and the readiness brief's native cache; without
   // a mock those calls never answer here.
   setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
     SharedPreferences.setMockInitialValues({});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(const MethodChannel('openstrap/readiness_brief'), (_) async => null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('openstrap/deep_link'), (_) async => null);
   });
 
   /// Presses a button that runs the server-delete step; returns its answer.

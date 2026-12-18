@@ -137,7 +137,8 @@ String hsRunStartUrl({String? workout, int? hrCap, double? strainCap}) {
   if (workout != null && kHsRunWorkouts.contains(workout)) q.add('workout=$workout');
   if (hrCap != null && hrCap >= kHsRunHrCapMin && hrCap <= kHsRunHrCapMax) q.add('hr_cap=$hrCap');
   if (strainCap != null && strainCap.isFinite && strainCap >= 0 && strainCap <= kHsRunStrainCapMax) {
-    q.add('strain_cap=${strainCap.toStringAsFixed(1)}');
+    // + 0.0: -0.0 would print as "-0.0", which the receiver refuses.
+    q.add('strain_cap=${(strainCap + 0.0).toStringAsFixed(1)}');
   }
   q.add('source=hs');
   return 'runsupreme://start?${q.join('&')}';
@@ -176,6 +177,13 @@ class HsDeepLinks {
 
   /// Stops listening, unless a newer shell has called [listen] since: a replaced
   /// shell's dispose runs after its successor's initState.
+  /// "Delete everything": a link still waiting natively is dropped. Never throws.
+  static Future<void> clear() async {
+    try {
+      await _channel.invokeMethod<void>('clear');
+    } catch (_) {}
+  }
+
   static void stop(void Function(HsLink link) onLink) {
     if (_listener != onLink) return;
     _listener = null;

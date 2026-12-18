@@ -55,7 +55,7 @@ Map<String, Object>? hsBuildReadinessBrief({
   double? maxHrUsed,
   double? restingHr,
 }) {
-  if (nowSec < 1000000000 || nowSec > 4000000000 || deriveVersion < 0) return null;
+  if (nowSec < 1000000000 || nowSec > 4000000000 || deriveVersion < 0 || deriveVersion > 0x7fffffff) return null;
   bool fin(double? x) => x != null && x.isFinite;
   int? whole(double? x, int lo, int hi) {
     if (!fin(x)) return null;
@@ -120,7 +120,7 @@ bool hsReadinessBriefValid(Object? reply) {
 
     if (i('v', 1, 1, required: true) != 1) return false;
     i('as_of', 1000000000, 4000000000, required: true);
-    i('derive_version', 0, 1 << 30, required: true);
+    i('derive_version', 0, 0x7fffffff, required: true);
     i('recovery_pct', 0, 100);
     d('hrv_ms', 0, 400, loOpen: true);
     d('hrv_delta_pct', -100, 300);
@@ -155,6 +155,7 @@ class HsBriefInputs {
     this.hrvMs,
     this.hrvDeltaPct,
     this.sleepMin,
+    this.sleepDebtMin,
     this.strainToday,
     this.strainLo,
     this.strainHi,
@@ -162,7 +163,7 @@ class HsBriefInputs {
     this.restingHr,
   });
 
-  final double? recovery, hrvMs, hrvDeltaPct, sleepMin, strainToday, strainLo, strainHi, restingHr;
+  final double? recovery, hrvMs, hrvDeltaPct, sleepMin, sleepDebtMin, strainToday, strainLo, strainHi, restingHr;
   final bool? illness;
 }
 
@@ -175,6 +176,7 @@ HsBriefInputs hsBriefInputsFromSeries(
   required String yesterday,
   double? strainLo,
   double? strainHi,
+  double? sleepDebtMin,
   bool? illness,
 }) {
   double? latest(String key) => series[key]?[today] ?? series[key]?[yesterday];
@@ -199,12 +201,41 @@ HsBriefInputs hsBriefInputsFromSeries(
     hrvMs: hrv,
     hrvDeltaPct: usualDelta(hrv),
     sleepMin: latest('tst_min'),
+    sleepDebtMin: sleepDebtMin,
     strainToday: series['strain']?[today],
     strainLo: strainLo,
     strainHi: strainHi,
     illness: illness,
     restingHr: latest('rhr'),
   );
+}
+
+/// The illness watch's verdict as the brief states it: true only when the
+/// latest SCORED night (the rollup's own `illness` entry, which skips unsettled
+/// nights and nights with no resting heart rate) is red; false only when that
+/// night is scored and not red; null (unknown) for no entry, an unsettled
+/// today, or any night older than yesterday.
+bool? hsBriefIllness(Object? entry, {required String today, required String yesterday, required bool settled}) {
+  if (entry is! Map) return null;
+  final day = entry['date'], state = entry['state'];
+  if (state is! String) return null;
+  if (day == today && settled || day == yesterday) return state == 'red';
+  return null;
+}
+
+/// Whether a cross-day rollup was built for today or yesterday: anything older
+/// must not ride on a fresh `as_of` (its strain target and sleep debt are then
+/// days old).
+bool hsBriefCrossDayFresh(Object? builtForDay, {required String today, required String yesterday}) =>
+    builtForDay == today || builtForDay == yesterday;
+
+/// Sleep debt in minutes from the rollup's `sleep_debt` envelope
+/// (`value.debt_hours`), or null.
+double? hsBriefSleepDebtMin(Object? envelope) {
+  final v = envelope is Map ? envelope['value'] : null;
+  final h = v is Map ? v['debt_hours'] : null;
+  if (h is! num || !h.isFinite || h < 0) return null;
+  return h * 60.0;
 }
 
 typedef HsBriefRead = Future<HsBriefInputs?> Function(int nowSec);
@@ -217,34 +248,52 @@ class HsReadinessBrief {
 
   static int _lastSec = 0;
   static int _clearGen = 0;
+  static bool _again = false, _againForce = false;
   static Future<void>? _running;
 
   static void resetForTest() {
     _lastSec = 0;
     _clearGen = 0;
+    _again = _againForce = false;
     _running = null;
   }
 
-  /// Called after a derive or sync. Cheap when called again within a minute.
-  /// Never throws, never waits.
-  static void nudge() => unawaited(refresh());
+  /// Called after a derive or sync. A [force] (a derive just finished, so there
+  /// is something new) skips the one-a-minute throttle. Never throws, never
+  /// waits.
+  static void nudge({bool force = false}) => unawaited(refresh(force: force));
 
   /// Builds the brief from stored figures and hands it to the native cache.
-  /// Throttled to [kHsBriefMinGapSec]; a failed attempt does not start the
-  /// clock. Never throws.
-  static Future<void> refresh({int? nowSec, HsBriefRead? read, HsBriefSend? send}) {
+  /// Throttled to [kHsBriefMinGapSec] unless [force]d; a failed attempt does not
+  /// start the clock. A request that arrives while one is running is not
+  /// dropped: it runs once more afterwards. Never throws.
+  static Future<void> refresh({bool force = false, int? nowSec, HsBriefRead? read, HsBriefSend? send}) {
     final running = _running;
-    if (running != null) return running;
-    final f = _once(nowSec, read, send);
+    if (running != null) {
+      _again = true;
+      if (force) _againForce = true;
+      return running;
+    }
+    final f = _run(force, nowSec, read, send);
     _running = f;
-    // Cleared after the assignment above, even when _once finished at once.
+    // Cleared after the assignment above, even when _run finished at once.
     unawaited(f.whenComplete(() {
       if (identical(_running, f)) _running = null;
     }));
     return f;
   }
 
-  static Future<void> _once(int? nowSec, HsBriefRead? read, HsBriefSend? send) async {
+  static Future<void> _run(bool force, int? nowSec, HsBriefRead? read, HsBriefSend? send) async {
+    var f = force;
+    do {
+      _again = false;
+      _againForce = false;
+      await _once(f, nowSec, read, send);
+      f = _againForce;
+    } while (_again);
+  }
+
+  static Future<void> _once(bool force, int? nowSec, HsBriefRead? read, HsBriefSend? send) async {
     try {
       // A wipe in flight, or one that ran while this was reading or sending,
       // must not leave deleted figures in the cache.
@@ -253,7 +302,7 @@ class HsReadinessBrief {
       final clearGen = _clearGen;
       bool moved() => ResetGate.changedSince(resetGen) || _clearGen != clearGen;
       final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      if (_lastSec != 0 && now - _lastSec < kHsBriefMinGapSec && now >= _lastSec) return;
+      if (!force && _lastSec != 0 && now - _lastSec < kHsBriefMinGapSec && now >= _lastSec) return;
       final got = await (read ?? _readStored)(now);
       if (got == null || moved()) return;
       final brief = hsBuildReadinessBrief(
@@ -263,6 +312,7 @@ class HsReadinessBrief {
         hrvMs: got.hrvMs,
         hrvDeltaPct: got.hrvDeltaPct,
         sleepMin: got.sleepMin,
+        sleepDebtMin: got.sleepDebtMin,
         strainToday: got.strainToday,
         strainLo: got.strainLo,
         strainHi: got.strainHi,
@@ -284,6 +334,7 @@ class HsReadinessBrief {
     try {
       _clearGen++;
       _lastSec = 0;
+      _again = _againForce = false;
       final running = _running;
       if (running != null) {
         try {
@@ -310,42 +361,41 @@ class HsReadinessBrief {
           if (r['date'] is String && r['value'] is num) r['date'] as String: (r['value'] as num).toDouble(),
       };
     }
-    double? lo, hi;
+    double? lo, hi, debtMin;
     bool? illness;
     var settled = false;
     final repo = hsRepository;
-    if (repo != null) {
+    // Before the app's repository exists (a cold start) nothing can be judged:
+    // keep whatever brief is already cached rather than replace it with less.
+    if (repo == null) return null;
+    try {
+      final td = await repo.getToday();
+      // Today's own night is served only once it has settled (a partial night
+      // is not this morning's score), and readiness is the pinned morning
+      // headline the Today screen shows.
+      final status = td['status'];
+      settled = status is Map && status['overnight_state'] == 'ready';
+      final daily = td['daily'];
+      final pinned = daily is Map && daily['readiness'] is Map ? (daily['readiness'] as Map)['value'] : null;
+      if (settled && pinned is num) series['readiness']![today] = pinned.toDouble();
+      illness = hsBriefIllness(td['illness'], today: today, yesterday: yesterday, settled: settled);
+      // The rollup behind the target and the debt can be days old.
+      Map? ins;
       try {
-        final td = await repo.getToday();
-        // Today's own night is served only once it has settled (a partial night
-        // is not this morning's score), and readiness is the pinned morning
-        // headline the Today screen shows.
-        final status = td['status'];
-        settled = status is Map && status['overnight_state'] == 'ready';
-        final daily = td['daily'];
-        final pinned = daily is Map && daily['readiness'] is Map ? (daily['readiness'] as Map)['value'] : null;
-        if (settled && pinned is num) series['readiness']![today] = pinned.toDouble();
+        ins = await repo.getInsights();
+      } catch (_) {}
+      if (ins != null && hsBriefCrossDayFresh(ins['built_for_day'], today: today, yesterday: yesterday)) {
         final t = td['coach'];
         final target = t is Map ? t['strain_target'] : null;
         if (target is Map && target['low'] is num && target['high'] is num) {
           lo = (target['low'] as num).toDouble();
           hi = (target['high'] as num).toDouble();
         }
-      } catch (_) {}
-      try {
-        // The overnight watch's own flag for the latest day it has a row for;
-        // no row for either day means unknown, never false.
-        final recent = (await repo.getInsights())['recent'];
-        if (recent is List) {
-          for (final day in [today, yesterday]) {
-            final row = recent.whereType<Map>().where((r) => r['date'] == day).firstOrNull;
-            if (row != null && row['illness'] is bool) {
-              illness = row['illness'] as bool;
-              break;
-            }
-          }
-        }
-      } catch (_) {}
+        debtMin = hsBriefSleepDebtMin(ins['sleep_debt']);
+      }
+    } catch (_) {
+      // Cannot tell what is settled: keep the cached brief rather than guess.
+      return null;
     }
     if (!settled) {
       // Fail closed: an unsettled (or unreadable) night is not served as today's.
@@ -353,6 +403,6 @@ class HsReadinessBrief {
         series[k]!.remove(today);
       }
     }
-    return hsBriefInputsFromSeries(series, today: today, yesterday: yesterday, strainLo: lo, strainHi: hi, illness: illness);
+    return hsBriefInputsFromSeries(series, today: today, yesterday: yesterday, strainLo: lo, strainHi: hi, sleepDebtMin: debtMin, illness: illness);
   }
 }

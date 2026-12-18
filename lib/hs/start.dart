@@ -35,7 +35,7 @@ Future<HsProgressSeries?> _progressSeries() async {
 void hsOnDayComputed() {
   unawaited(HsOverlayHost.instance.value?.collect().catchError((_) {}) ?? Future.value());
   unawaited(HsSleepModel.instance.value?.load() ?? Future.value());
-  HsReadinessBrief.nudge();
+  HsReadinessBrief.nudge(force: true);
 }
 
 /// Called once by main(). Never delays or fails startup.

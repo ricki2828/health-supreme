@@ -298,8 +298,9 @@
              they recorded is not asked about again. Exported on purpose: another
              app has to call it. The callers are checked inside (calling uid,
              package-name prefix, signing-certificate allowlist, fail closed) before
-             the payload is read, and it only appends a validated record to a
-             bounded queue. No permission can be used instead: the sibling apps are
+             the payload is read. It appends a validated record to a bounded queue
+             (sibling_session) and returns the cached readiness brief
+             (readiness_brief) to a verified caller. No permission can be used instead: the sibling apps are
              signed with different keys. See SiblingProvider.kt. -->
         <provider
             android:name=".SiblingProvider"

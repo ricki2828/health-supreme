@@ -109,6 +109,9 @@ void main() {
       expect(hsRunStartUrl(strainCap: double.infinity), isNot(contains('strain_cap')));
       expect(hsRunStartUrl(strainCap: 21), contains('strain_cap=21.0'));
       expect(hsRunStartUrl(strainCap: 0), contains('strain_cap=0.0'));
+      // -0.0 is zero, and must still be a link the receiver accepts.
+      expect(hsRunStartUrl(strainCap: -0.0), contains('strain_cap=0.0'));
+      expect(hsParseRunStart(hsRunStartUrl(strainCap: -0.0))!.strainCap, 0.0);
     });
     test('the receiver rules ignore hostile params one by one', () {
       final r = hsParseRunStart('runsupreme://start?workout=rm&hr_cap=9999&strain_cap=NaN&source=evil')!;
