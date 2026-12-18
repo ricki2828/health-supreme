@@ -3751,7 +3751,7 @@ class LocalRepositoryImpl extends LocalRepository {
             dayLabelOf(DateTime(now.year, now.month, now.day - sinceDays)),
           ) ??
           (nowSec - sinceDays * 86400);
-      final rows = await LocalDb.sessionsInRange(fromTs, nowSec);
+      final rows = await LocalDb.sessionsInRange(fromTs, nowSec, includeSuperseded: true);
       // Where the durable record frontier stands NOW. A finished session whose
       // window sits behind it has all the substrate it is ever going to get.
       // Falls back to the newest decoded row so an import-only install (no
