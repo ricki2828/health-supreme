@@ -59,6 +59,7 @@ class HsSiblingSync {
           _again = false;
           // Inside the loop: a failure in one pass must not drop a rerun queued
           // while it was running.
+          final gen = ResetGate.generation;
           try {
             final db = await LocalDb.instance;
             final got = await hsDrainSiblingSignals(db);
@@ -66,12 +67,21 @@ class HsSiblingSync {
             // A new report is news even when it hid nothing (a typed workout to
             // ask about, a delete with nothing to restore).
             if (got > 0 && !told) hsActivityChanged.value++;
-            if (got > 0) await _importSoon();
-            // Whatever moved, tell Run and Gym what the band measured.
-            if (!ResetGate.active) await HsStrainPush.runDefault();
+            if (got > 0) {
+              try {
+                await _importSoon();
+              } catch (_) {
+                // The import failing must not skip the push below.
+              }
+            }
           } catch (_) {
             // Best effort: the next pass tries again.
           }
+          // Whatever moved, tell Run and Gym what the band measured. Never throws.
+          // The push itself is single-flight (a request meanwhile runs once more)
+          // and keeps per-package state, so an overlap with [afterSignals] is a
+          // no-op, not a double send.
+          await pushStrainIfCurrent(gen);
         } while (_again);
       } finally {
         _running = null;
@@ -83,12 +93,20 @@ class HsSiblingSync {
   /// after-work as [run].
   static Future<void> afterSignals() async {
     if (ResetGate.active) return;
+    final gen = ResetGate.generation;
     try {
       final told = await reconcile();
       if (!told) hsActivityChanged.value++;
       await _importSoon();
-      if (!ResetGate.active) await HsStrainPush.runDefault();
     } catch (_) {}
+    await pushStrainIfCurrent(gen);
+  }
+
+  /// Tells Run and Gym what the band measured, unless a reset or unlink began or
+  /// finished since [gen] was taken (the pass is then from before it).
+  static Future<void> pushStrainIfCurrent(int gen, {Future<void> Function()? push}) async {
+    if (ResetGate.changedSince(gen)) return;
+    await (push ?? HsStrainPush.runDefault)();
   }
 
   static Future<void> _importSoon() async {
