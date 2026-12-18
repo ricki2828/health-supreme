@@ -3200,17 +3200,25 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     // is asked about, never hidden or dropped from the count.
     final askManual = <String>{};
     final hiddenCopies = <({String id, int start})>[];
+    // Its own read: an unreadable server cache must not take the cards with it.
+    var gateRuns = const <HsRecorded>[];
+    try {
+      gateRuns = await ActivityStore.gate?.sessions() ?? const [];
+    } catch (_) {}
     try {
       final db = await LocalDb.instance;
-      final windows = await HsSiblingIndex.all(db,
-          serverRuns: await ActivityStore.gate?.sessions() ?? const []);
+      final spans = HsSiblingIndex.spans(await HsSiblingIndex.all(db, serverRuns: gateRuns));
       for (final w in past) {
         if (manualIds.contains(w.id) &&
             !keptInDb.contains(w.id) &&
-            hsOverlapsSibling(w.startSec, w.endSec, HsSiblingIndex.spans(windows))) {
+            hsOverlapsSibling(w.startSec, w.endSec, spans)) {
           askManual.add(w.id);
         }
       }
+    } catch (_) {
+      // No question is better than no screen.
+    }
+    try {
       final floor = end.subtract(Motion.tick * 86400 * 7).millisecondsSinceEpoch ~/ 1000;
       final acked = await hsDismissedHidden();
       for (final r in await LocalDb.hiddenSessions(floor)) {
@@ -3218,7 +3226,7 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
         hiddenCopies.add((id: r['id'] as String, start: (r['start_ts'] as num).toInt()));
       }
     } catch (_) {
-      // No question is better than no screen.
+      // No card is better than no screen.
     }
 
     // Health Supreme: the Run and Gym sessions that count in weekly load.

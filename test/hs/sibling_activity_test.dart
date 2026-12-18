@@ -70,4 +70,34 @@ void main() {
     await m.load();
     expect(m.sessions.map((s) => s.from), [HsFrom.run]);
   });
+
+  Map<String, dynamic> hcRow() {
+    final s = start.millisecondsSinceEpoch ~/ 1000;
+    return {'uuid': 'u1', 'start_ts': s, 'end_ts': s + 3600, 'kind': 'RUNNING', 'source': 'app.runsupreme'};
+  }
+
+  Future<List<HsSession>> listed(Future<List<HsSession>> Function()? phone) async {
+    final m = HsActivities(
+        host: null, strap: _Rows(const []), watch: () async => [hcRow()], phone: phone, now: () => now);
+    await m.load();
+    return m.sessions;
+  }
+
+  test('Run\'s own Health Connect row is not listed again as a watch workout once the phone answers', () async {
+    expect(await listed(() async => const []), isEmpty, reason: 'deleted report: nothing');
+    final shorter = HsSession(
+        start: start, end: start.add(const Duration(minutes: 20)), kind: 'run', from: HsFrom.run);
+    expect((await listed(() async => [shorter])).map((s) => s.from), [HsFrom.run]);
+  });
+
+  test('if the phone read fails, the Health Connect row still lists', () async {
+    expect((await listed(() async => throw StateError('x'))).map((s) => s.from), [HsFrom.watch]);
+  });
+
+  test('a Gym report and a Run report that overlap are both listed', () async {
+    final gym = HsSession(start: start.add(const Duration(minutes: 39)), end: start.add(const Duration(minutes: 90)), kind: 'gym', from: HsFrom.gym);
+    final m = HsActivities(host: null, strap: _Rows(const []), phone: () async => [phoneRun(), gym], now: () => now);
+    await m.load();
+    expect(m.sessions.map((s) => s.from).toSet(), {HsFrom.run, HsFrom.gym});
+  });
 }

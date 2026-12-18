@@ -67,14 +67,26 @@ Future<HsSiblingResult> hsReconcileSiblings(
     // Lift first, so a workout whose window moved is re-hidden by the right one
     // in this same pass (a second pass then changes nothing).
     final live = {for (final w in windows) w.key: w};
+    final gone = await HsSiblingIndex.tombstones(tx);
     for (final r in await tx.query(
       'sessions',
       columns: ['id', 'start_ts', 'end_ts', 'superseded_by'],
-      where: "superseded_by LIKE 'run:%' OR superseded_by LIKE 'gym:%'",
+      where: "COALESCE(superseded_by, '') != ''",
     )) {
-      final w = live['${r['superseded_by']}'];
+      final key = '${r['superseded_by']}';
+      final w = live[key];
       final start = r['start_ts'] as int, end = (r['end_ts'] as int?) ?? now;
       if (w != null && w.start < end && w.end > start) continue;
+      if (!(key.startsWith('run:') || key.startsWith('gym:'))) {
+        // A hide made for a server or Health Connect copy is not lifted just
+        // because that cache moved on; only when the report was deleted in Run
+        // or Gym. (If another window still covers it, the hide pass below puts it
+        // back under that one.)
+        final app = key.startsWith('srv:run:') ? 'run' : key.startsWith('srv:gym:') ? 'gym' : null;
+        final deleted = w == null &&
+            gone.any((g) => (app == null || g.app == app) && g.start < end && g.end > start);
+        if (!deleted) continue;
+      }
       restored += await tx.update('sessions', {'superseded_by': null},
           where: 'id = ?', whereArgs: [r['id']]);
     }

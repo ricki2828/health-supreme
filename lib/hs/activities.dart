@@ -10,6 +10,7 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 import '../data/db.dart';
 import 'overlay_host.dart';
 import 'run_strain.dart';
+import 'sibling_index.dart';
 import 'timeline.dart';
 
 const int kHsActivityBackDays = 35;
@@ -143,12 +144,26 @@ class HsActivities extends ChangeNotifier {
       problem = 'Could not read the strap sessions.';
       loadFailed = true;
     }
+    // What the phone was told, read first: where it answers, it owns Run's and
+    // Gym's Health Connect rows (deleted and shortened ones included), so they
+    // are not also listed as watch workouts.
+    var phoneSessions = const <HsSession>[];
+    var phoneOk = false;
+    if (phone != null) {
+      try {
+        phoneSessions = await phone!();
+        phoneOk = true;
+      } catch (_) {
+        // No local reports is the normal state.
+      }
+    }
     var imported = <HsSession>[];
     try {
       _watchRows = await watch?.call() ?? const [];
       imported = [
-        for (final s in [for (final r in _watchRows) ?hsWatchSession(r)])
-          if (!s.start.isBefore(from)) s,
+        for (final r in _watchRows)
+          if (!phoneOk || !hsSiblingPackage('${r['source']}'))
+            if (hsWatchSession(r) case final s? when !s.start.isBefore(from)) s,
       ];
     } catch (_) {
       _watchRows = const [];
@@ -167,16 +182,10 @@ class HsActivities extends ChangeNotifier {
     }
     // A report only the phone has (offline, no companion, Gym): listed unless the
     // server already lists that time.
-    try {
-      for (final w in await phone?.call() ?? const <HsSession>[]) {
-        if (w.start.isBefore(from)) continue;
-        // Only another Run/Gym report covers it: a typed or uploaded workout does not.
-        if (!server.any((s) => (s.from == HsFrom.run || s.from == HsFrom.gym) && w.overlaps(s))) {
-          server = [...server, w];
-        }
-      }
-    } catch (_) {
-      // No local reports is the normal state.
+    for (final w in phoneSessions) {
+      if (w.start.isBefore(from)) continue;
+      // Only the same app's report covers it: a typed or uploaded workout does not.
+      if (!server.any((s) => s.from == w.from && w.overlaps(s))) server = [...server, w];
     }
     final merged = hsMergeTimeline(
       server: server,

@@ -77,7 +77,12 @@ Future<bool> hsApplySiblingSignal(DatabaseExecutor db, HsSiblingSignal s) async 
   // An edit that carries no end leaves a running session running.
   final prior = rows.isEmpty ? null : rows.single;
   final keepEnd = s.event == 'edit' || deleted;
-  final end = s.endTs ?? (keepEnd ? (prior?['end_ts'] as int?) : null);
+  var inherited = keepEnd ? (prior?['end_ts'] as int?) : null;
+  // A delete only keeps the span it had if that still makes sense with its start.
+  if (deleted && inherited != null && (inherited <= s.startTs || inherited - s.startTs > kSiblingMaxSessionSec)) {
+    inherited = null;
+  }
+  final end = s.endTs ?? inherited;
   // An edit that moves the start past the end it had must carry its own end.
   if (end != null && !deleted && (end <= s.startTs || end - s.startTs > kSiblingMaxSessionSec)) return false;
   if (prior != null &&

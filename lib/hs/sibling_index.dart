@@ -91,14 +91,22 @@ class HsSiblingIndex {
           ),
       ];
 
-  /// Workouts Health Connect holds that a sibling app wrote.
   /// Reports the person deleted in Run or Gym (a tombstone with an end).
   static Future<List<({String app, int start, int end})>> tombstones(DatabaseExecutor db) async {
     try {
+      final live = await db.query('sibling_session',
+          columns: ['app', 'start_ts', 'end_ts', 'sent_at'], where: 'deleted = 0');
       return [
         for (final r in await db.query('sibling_session',
-            columns: ['app', 'start_ts', 'end_ts'], where: 'deleted = 1 AND end_ts IS NOT NULL'))
-          (app: r['app'] as String, start: r['start_ts'] as int, end: r['end_ts'] as int),
+            columns: ['app', 'start_ts', 'end_ts', 'sent_at'], where: 'deleted = 1 AND end_ts IS NOT NULL'))
+          // A newer, live report over the same time (a corrected re-log) means the
+          // deleted one no longer stands for it.
+          if (!live.any((l) =>
+              l['app'] == r['app'] &&
+              (l['sent_at'] as int) > (r['sent_at'] as int) &&
+              (l['start_ts'] as int) < (r['end_ts'] as int) &&
+              ((l['end_ts'] as int?) ?? (l['start_ts'] as int) + 1) > (r['start_ts'] as int)))
+            (app: r['app'] as String, start: r['start_ts'] as int, end: r['end_ts'] as int),
       ];
     } catch (_) {
       return const [];
@@ -161,9 +169,10 @@ Future<List<HsSession>> hsPhoneSiblingSessions() async {
       end: DateTime.fromMillisecondsSinceEpoch(w.end * 1000),
       kind: w.app,
       from: w.app == 'gym' ? HsFrom.gym : HsFrom.run,
-      estimated: true,
     );
-    if (!out.any(s.overlaps)) out.add(s);
+    // Only the same app's own copy covers it: a Gym session straight after a Run
+    // can overlap it by a second.
+    if (!out.any((o) => o.from == s.from && o.overlaps(s))) out.add(s);
   }
   return out;
 }

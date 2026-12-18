@@ -613,6 +613,57 @@ void main() {
     });
   });
 
+  group('gemini round 3', () {
+    test('a hide made under a Health Connect copy is lifted when the report is deleted', () async {
+      await LocalDb.putImportedWorkouts([
+        {'uuid': 'hc-first', 'start_ts': run.start, 'end_ts': run.end, 'kind': 'x', 'source': 'app.runsupreme'},
+      ]);
+      await accepted('suggestion:w', run);
+      await hsReconcileSiblings(db);
+      expect(await hiddenBy('suggestion:w'), 'hc:hc-first');
+      // The cache moving on is not a delete: still hidden.
+      await db.delete('imported_workout');
+      await hsReconcileSiblings(db);
+      expect(await hiddenBy('suggestion:w'), 'hc:hc-first');
+      // The Run report arrives and is deleted; the copy comes back from Health Connect.
+      await LocalDb.putImportedWorkouts([
+        {'uuid': 'hc-first', 'start_ts': run.start, 'end_ts': run.end, 'kind': 'x', 'source': 'app.runsupreme'},
+      ]);
+      await signal('end', sent: 10);
+      await signal('delete', sent: 20);
+      expect((await hsReconcileSiblings(db)).restored, 1);
+      expect(await hiddenBy('suggestion:w'), isNull);
+      expect((await hsReconcileSiblings(db)).hidden, 0);
+    });
+
+    test('a corrected re-log over a deleted report is not shadowed by the old tombstone', () async {
+      await signal('end', sent: 10);
+      await signal('delete', sent: 20);
+      expect(await HsSiblingIndex.tombstones(db), hasLength(1));
+      await signal('end', id: 'run-0002-abcd', start: run.start + 60, end: run.end - 60, sent: 30);
+      expect(await HsSiblingIndex.tombstones(db), isEmpty);
+    });
+
+    test('a delete cannot keep a span that no longer fits its start', () async {
+      await signal('end', sent: 10);
+      final d = hsParseSiblingSignal({
+        'v': 1, 'app': 'run', 'id': 'run-0001-abcd', 'event': 'delete', 'kind': 'run',
+        'start_ts': run.end + 100, 'sent_at': now - 50,
+      });
+      await hsApplySiblingSignal(db, d!);
+      final r = (await db.query('sibling_session')).single;
+      expect([r['deleted'], r['end_ts']], [1, null]);
+    });
+
+    test('Run and Gym that overlap by a second are both listed; the phone list says nothing is estimated', () async {
+      await signal('end', sent: 10);
+      await signal('end', app: 'gym', id: 'gym-0001-abcd', start: run.end - 1, end: run.end + 1800, sent: 10);
+      final list = await hsPhoneSiblingSessions();
+      expect(list.map((s) => s.from).toSet(), {HsFrom.run, HsFrom.gym});
+      expect(list.any((s) => s.estimated), isFalse);
+    });
+  });
+
   group('review round 5', () {
     const ch = MethodChannel('openstrap/sibling_signals');
     String line() => jsonEncode({
