@@ -3124,7 +3124,13 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
     // one month of sessions would read as a band that stopped measuring.
     try {
       final since = end.subtract(Motion.tick * 86400 * 31);
+      // A Run or Gym copy in the health store that a deleted or re-logged report
+      // replaces must not come back as a plain imported workout.
+      final liveHc = {
+        for (final w in await HsSiblingIndex.imported(await LocalDb.instance)) w.key,
+      };
       for (final r in await LocalDb.importedWorkouts(limit: 200)) {
+        if (hsSiblingPackage('${r['source']}') && !liveHc.contains('hc:${r['uuid']}')) continue;
         final ts = (r['start_ts'] as num?)?.toInt();
         final endTs = (r['end_ts'] as num?)?.toInt();
         final src = (r['source'] as String?)?.trim();
@@ -3261,7 +3267,8 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
           // Older than the list looks back: scoring it would miss the cache and
           // rewrite it on every load.
           if (w.open || w.start < since.millisecondsSinceEpoch ~/ 1000) continue;
-          bool covers(HsRecorded s) => s.start < w.end && s.end > w.start;
+          // Same app only: a Gym session just after a Run can touch it by a second.
+          bool covers(HsRecorded s) => s.app == w.app && s.start < w.end && s.end > w.start;
           if (fromServer.any(covers) || phone.any(covers)) continue;
           phone.add((start: w.start, end: w.end, app: w.app, strain: null, estimated: true));
         }

@@ -11,6 +11,7 @@ import '../data/db.dart';
 import '../health/auto_workout_import.dart';
 import 'activity_changed.dart';
 import 'detection_gate.dart';
+import '../sync/reset_gate.dart';
 import 'sibling_signal.dart';
 
 const MethodChannel _channel = MethodChannel(kSiblingChannelName);
@@ -76,6 +77,7 @@ class HsSiblingSync {
   /// Reports the detection gate drained before this class could: the same
   /// after-work as [run].
   static Future<void> afterSignals() async {
+    if (ResetGate.active) return;
     try {
       final told = await reconcile();
       if (!told) hsActivityChanged.value++;
@@ -84,15 +86,20 @@ class HsSiblingSync {
   }
 
   static Future<void> _importSoon() async {
+    if (ResetGate.active) return;
+    final gen = ResetGate.generation;
     final out = await AutoWorkoutImport.maybeRun(interval: kImportAfterSignal);
-    if (out == AutoImportOutcome.ran) await reconcile();
+    if (out == AutoImportOutcome.ran && !ResetGate.changedSince(gen)) await reconcile();
   }
 
   /// One reconcile pass over everything known now. Tells the Activity pages when
   /// something moved.
   static Future<bool> reconcile() async {
+    if (ResetGate.active) return false;
+    final gen = ResetGate.generation;
     try {
       final r = await ActivityStore(await LocalDb.instance).reconcileSiblings();
+      if (ResetGate.changedSince(gen)) return false;
       if (r.suggestions + r.hidden + r.restored > 0) {
         hsActivityChanged.value++;
         return true;

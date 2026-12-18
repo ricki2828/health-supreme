@@ -179,11 +179,17 @@ List<HsSession> hsMergeTimeline({
   // A watch workout goes only when most of it is already listed: a few minutes
   // the strap picked up by itself must not hide a whole game.
   for (final w in watch) {
-    var covered = Duration.zero;
-    for (final s in out) {
-      if (!s.overlaps(w)) continue;
-      covered += (s.end.isBefore(w.end) ? s.end : w.end).difference(s.start.isAfter(w.start) ? s.start : w.start);
-    }
+    // Overlapping listed entries (a kept double beside its twin) count once.
+    final covered = hsTimeCovered([
+      for (final s in out)
+        if (s.overlaps(w))
+          HsSession(
+            start: s.start.isAfter(w.start) ? s.start : w.start,
+            end: s.end.isBefore(w.end) ? s.end : w.end,
+            kind: s.kind,
+            from: s.from,
+          ),
+    ]);
     if (covered * 2 < w.length) out.add(w);
   }
   out.sort((a, b) => b.start.compareTo(a.start));

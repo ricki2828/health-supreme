@@ -20,7 +20,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import '../hs/sibling_signal.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:openstrap_analytics/onehz.dart' as ana;
@@ -128,6 +127,7 @@ import '../notify/notification_event.dart';
 import '../notify/notification_prefs.dart';
 import '../gestures/gesture_settings.dart';
 import '../health/auto_workout_import.dart';
+import '../hs/sibling_signal.dart';
 import '../hs/sibling_sync.dart';
 import '../health/health_export.dart';
 import '../health/health_permission_status.dart';

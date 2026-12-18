@@ -71,6 +71,14 @@ void main() {
     expect(m.sessions.map((s) => s.from), [HsFrom.run]);
   });
 
+  test('a private typed workout over a report is kept, never hidden', () async {
+    final r = row('manual:p');
+    r['private'] = 1;
+    final m = HsActivities(host: null, strap: _Rows([r]), phone: () async => [phoneRun()], now: () => now);
+    await m.load();
+    expect(m.sessions, hasLength(2));
+  });
+
   Map<String, dynamic> hcRow() {
     final s = start.millisecondsSinceEpoch ~/ 1000;
     return {'uuid': 'u1', 'start_ts': s, 'end_ts': s + 3600, 'kind': 'RUNNING', 'source': 'app.runsupreme'};

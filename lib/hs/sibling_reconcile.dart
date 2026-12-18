@@ -132,4 +132,14 @@ Future<bool> hsKeepSessionBoth(DatabaseExecutor db, String id) async =>
     // marked too, or the next pass would hide or ask again.
     await db.update('sessions', {'superseded_by': ''}, where: 'id = ?', whereArgs: [id]) > 0;
 
+/// Choices made before sessions carried their own flag (`hs_kept_doubles`) move
+/// into `superseded_by = ''`, so the first reconcile after an upgrade does not
+/// hide a copy the person chose to keep. Untouched rows only; safe to repeat.
+Future<void> hsBackfillKeptDoubles(DatabaseExecutor db) async {
+  for (final id in await hsKeptDoubles()) {
+    await db.update('sessions', {'superseded_by': ''},
+        where: 'id = ? AND superseded_by IS NULL', whereArgs: [id]);
+  }
+}
+
 int _rank(String source) => switch (source) { 'signal' => 0, 'server' => 1, _ => 2 };

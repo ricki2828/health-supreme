@@ -575,7 +575,7 @@ void main() {
     test('the gate and the index leave out a Health Connect copy of a deleted report', () async {
       await signal('end', sent: 10);
       await staleHc();
-      expect(await HsSiblingIndex.imported(db), hasLength(1), reason: 'before the delete');
+      expect(await HsSiblingIndex.imported(db), isEmpty, reason: 'the live local report stands for it');
       await signal('delete', sent: 20);
       expect(await HsSiblingIndex.imported(db), isEmpty);
       expect(await HsSiblingIndex.all(db), isEmpty);
@@ -842,6 +842,68 @@ void main() {
       expect(await hiddenBy('suggestion:hid'), 'run:run-0001-abcd');
       expect(await hiddenBy('suggestion:kept'), '');
       File(path).deleteSync();
+    });
+  });
+
+  group('gemini round 4', () {
+    Future<void> hc(String uuid, int a, int b) => LocalDb.putImportedWorkouts([
+          {'uuid': uuid, 'start_ts': a, 'end_ts': b, 'kind': 'x', 'source': 'app.runsupreme'},
+        ]);
+
+    test('a shortened local report supersedes the stale server and Health Connect copies', () async {
+      await signal('end', sent: 10, end: run.end - 600);
+      await hc('hc-long', run.start, run.end);
+      final server = [(start: run.start, end: run.end, app: 'run', strain: null, estimated: false)];
+      final all = await HsSiblingIndex.all(db, serverRuns: server);
+      expect(all.map((w) => w.source), ['signal']);
+      expect(await HsSiblingIndex.withoutDeleted(db, server), isEmpty);
+      // The other app's copy over the same time is not covered by a Run report.
+      final gym = [(start: run.start, end: run.end, app: 'gym', strain: null, estimated: false)];
+      expect(await HsSiblingIndex.withoutDeleted(db, gym), hasLength(1));
+    });
+
+    test('a legacy Keep both choice is backfilled before the first reconcile', () async {
+      await signal('end', sent: 10);
+      await accepted('suggestion:legacy', (start: run.start + 60, end: run.end - 60), source: 'strap');
+      SharedPreferences.setMockInitialValues({kHsKeptPref: ['suggestion:legacy']});
+      await store.reconcileSiblings();
+      expect(await hiddenBy('suggestion:legacy'), '');
+    });
+
+    test('a private typed workout is never hidden', () async {
+      await signal('end', sent: 10);
+      await accepted('manual:priv', (start: run.start + 60, end: run.end - 60));
+      await db.update('sessions', {'private': 1}, where: 'id = ?', whereArgs: ['manual:priv']);
+      await store.reconcileSiblings();
+      expect(await hiddenBy('manual:priv'), isNull);
+    });
+
+    test('the Activity list drops a server row a deleted report replaced', () async {
+      await signal('end', sent: 10);
+      await signal('delete', sent: 20);
+      final row = HsSession(
+        start: DateTime.fromMillisecondsSinceEpoch(run.start * 1000),
+        end: DateTime.fromMillisecondsSinceEpoch(run.end * 1000),
+        kind: 'run',
+        from: HsFrom.run,
+      );
+      expect(await hsDropSiblingCopies([row]), isEmpty);
+    });
+
+    test('an overlapping pair of listed rows counts once toward a watch row', () {
+      final a = DateTime(2026, 12, 18, 9);
+      HsSession s(int m0, int m1, HsFrom f) =>
+          HsSession(start: a.add(Duration(minutes: m0)), end: a.add(Duration(minutes: m1)), kind: 'run', from: f);
+      // Two 40-minute entries over the same 40 minutes of a 100-minute watch row:
+      // 40, not 80, is covered, so the watch row stays.
+      final out = hsMergeTimeline(
+        server: [s(0, 40, HsFrom.run)],
+        pending: const [],
+        strap: const [],
+        kept: [s(0, 40, HsFrom.strap)],
+        watch: [s(0, 100, HsFrom.watch)],
+      );
+      expect(out.any((e) => e.from == HsFrom.watch), isTrue);
     });
   });
 

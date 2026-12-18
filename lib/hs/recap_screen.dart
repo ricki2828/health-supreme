@@ -45,6 +45,7 @@ Future<HsRecapData> hsLoadRecap(BuildContext context) async {
     strap: const HsLocalSessions(),
     watch: hsImportedWorkouts,
     phone: hsPhoneSiblingSessions,
+    serverFilter: hsDropSiblingCopies,
     score: repo?.windowScore,
   );
   try {

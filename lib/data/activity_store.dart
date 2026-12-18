@@ -197,6 +197,9 @@ class ActivityStore {
   /// [hsReconcileSiblings]. Called after a report is drained, after a Health
   /// Connect import, when the server list changes and on start; safe to repeat.
   Future<HsSiblingResult> reconcileSiblings({int? nowTs}) async {
+    try {
+      await hsBackfillKeptDoubles(db);
+    } catch (_) {}
     List<HsRecorded> server = const [];
     try {
       server = await gate?.sessions() ?? const [];

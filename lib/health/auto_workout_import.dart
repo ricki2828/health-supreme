@@ -118,8 +118,7 @@ class AutoWorkoutImport {
         // again (at most once an hour: the throttle above).
         hsImportProblem.value = null;
         // A Run or Gym copy that just came in is a window: hide what it covers.
-        await HsSiblingSync.reconcile();
-        hsActivityChanged.value++;
+        if (!await HsSiblingSync.reconcile()) hsActivityChanged.value++;
       }
       return AutoImportOutcome.ran;
     } catch (_) {

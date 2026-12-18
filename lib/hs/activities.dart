@@ -29,7 +29,7 @@ class HsLocalSessions implements HsSessionSource {
 }
 
 class HsActivities extends ChangeNotifier {
-  HsActivities({required this.host, required this.strap, this.watch, this.phone, this.score, DateTime Function()? now})
+  HsActivities({required this.host, required this.strap, this.watch, this.phone, this.serverFilter, this.score, DateTime Function()? now})
       : now = now ?? DateTime.now;
 
   /// Null before the overlay has started; the strap sessions still show.
@@ -45,6 +45,8 @@ class HsActivities extends ChangeNotifier {
   /// What Run and Gym told this phone (closed windows). A strap copy of one is
   /// hidden, so without these the workout would be missing from the list.
   final Future<List<HsSession>> Function()? phone;
+  /// Drops server rows a deleted or re-logged phone report replaces.
+  final Future<List<HsSession>> Function(List<HsSession>)? serverFilter;
   List<Map<String, dynamic>> _watchRows = const [];
 
   /// The imported row behind a [HsFrom.watch] entry.
@@ -136,7 +138,7 @@ class HsActivities extends ChangeNotifier {
         final one = hsStrapSession(r);
         if (one == null) continue;
         final id = '${r['id']}';
-        final typed = r['source'] == 'manual' && !id.startsWith('suggestion:') && r['private'] != 1;
+        final typed = r['source'] == 'manual' && !id.startsWith('suggestion:');
         (typed || r['superseded_by'] == '' ? kept : local).add(one);
       }
     } catch (_) {
@@ -176,7 +178,7 @@ class HsActivities extends ChangeNotifier {
         problem = 'Could not load from your server.';
         loadFailed = true;
       } else {
-        server = rows;
+        server = serverFilter == null ? rows : await serverFilter!(rows);
       }
     }
     // A report only the phone has (offline, no companion, Gym): listed unless the

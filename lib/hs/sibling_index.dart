@@ -119,14 +119,28 @@ class HsSiblingIndex {
       gone.any((g) => g.app == app && g.start < end && g.end > start);
 
   /// [runs] without the ones a deleted report accounts for.
+  ///
+  /// The one place the phone-first rules live: a copy is dropped when a deleted
+  /// report accounts for it, or when a closed report from the SAME app over the
+  /// same time is held locally (a shortened or re-logged report supersedes a
+  /// stale server or Health Connect copy). Used by the Activity list, the weekly
+  /// count and the Workout page.
   static Future<List<HsRecorded>> withoutDeleted(DatabaseExecutor db, Iterable<HsRecorded> runs) async {
     final gone = await tombstones(db);
-    return [for (final s in runs) if (!_deleted(s.app, s.start, s.end, gone)) s];
+    final locals = await local(db);
+    return [
+      for (final s in runs)
+        if (!_deleted(s.app, s.start, s.end, gone) && !_coveredByLocal(s.app, s.start, s.end, locals)) s
+    ];
   }
+
+  static bool _coveredByLocal(String app, int start, int end, List<HsSiblingWindow> locals) =>
+      locals.any((l) => !l.open && l.app == app && l.start < end && l.end > start);
 
   /// Workouts Health Connect holds that Run or Gym wrote, less deleted ones.
   static Future<List<HsSiblingWindow>> imported(DatabaseExecutor db) async {
     final gone = await tombstones(db);
+    final locals = await local(db);
     final out = <HsSiblingWindow>[];
     try {
       for (final r in await db.query('imported_workout', columns: ['uuid', 'start_ts', 'end_ts', 'source'])) {
@@ -134,7 +148,7 @@ class HsSiblingIndex {
         if (!hsSiblingPackage(src)) continue;
         final app = hsPackageUnder(src, 'app.gymsupreme') ? 'gym' : 'run';
         final start = r['start_ts'] as int, end = r['end_ts'] as int;
-        if (_deleted(app, start, end, gone)) continue;
+        if (_deleted(app, start, end, gone) || _coveredByLocal(app, start, end, locals)) continue;
         out.add((key: 'hc:${r['uuid']}', app: app, start: start, end: end, open: false, source: 'health_connect'));
       }
     } catch (_) {}
@@ -182,3 +196,27 @@ bool hsPackageUnder(String pkg, String prefix) => pkg == prefix || pkg.startsWit
 
 /// Whether a Health Connect source is one of Run's or Gym's packages.
 bool hsSiblingPackage(String pkg) => HsSiblingIndex._packages.any((p) => hsPackageUnder(pkg, p));
+
+/// Server list entries less the ones a deleted or re-logged phone report
+/// replaces (same rules as [HsSiblingIndex.withoutDeleted]). A failed read keeps
+/// the list as is.
+Future<List<HsSession>> hsDropSiblingCopies(List<HsSession> rows) async {
+  try {
+    final db = await LocalDb.instance;
+    final gone = await HsSiblingIndex.tombstones(db);
+    final locals = await HsSiblingIndex.local(db);
+    bool same(HsSession r, String app, int a, int b) =>
+        app == (r.from == HsFrom.gym ? 'gym' : 'run') &&
+        a < r.end.millisecondsSinceEpoch ~/ 1000 &&
+        b > r.start.millisecondsSinceEpoch ~/ 1000;
+    return [
+      for (final r in rows)
+        if (r.from != HsFrom.run && r.from != HsFrom.gym ||
+            !(gone.any((g) => same(r, g.app, g.start, g.end)) ||
+                locals.any((l) => !l.open && same(r, l.app, l.start, l.end))))
+          r
+    ];
+  } catch (_) {
+    return rows;
+  }
+}
