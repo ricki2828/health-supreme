@@ -66,8 +66,8 @@ Future<HsSiblingResult> hsReconcileSiblings(
     for (final r in await tx.query(
       'sessions',
       columns: ['id', 'start_ts', 'end_ts', 'source', 'private', 'superseded_by'],
-      // A row with no source (older installs) is a session like any other.
-      where: "superseded_by IS NULL AND (source IS NULL OR source NOT IN ('whoop', 'scored_import'))",
+      // sessions.source is NOT NULL, so NOT IN cannot skip a row on a NULL.
+      where: "superseded_by IS NULL AND source NOT IN ('whoop', 'scored_import')",
     )) {
       final start = r['start_ts'] as int;
       final end = (r['end_ts'] as int?) ?? now;
