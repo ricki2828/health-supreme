@@ -162,9 +162,8 @@ class HsActivities extends ChangeNotifier {
       _watchRows = await watch?.call() ?? const [];
       imported = [
         for (final r in _watchRows)
-          if (!phoneOk || !hsSiblingPackage('${r['source']}'))
-            if (hsWatchSession(r) case final s? when !s.start.isBefore(from)) s,
-      ];
+          if (!phoneOk || !hsSiblingPackage('${r['source']}')) ?hsWatchSession(r),
+      ].where((s) => !s.start.isBefore(from)).toList();
     } catch (_) {
       _watchRows = const [];
       problem ??= 'Could not read the imported workouts.';
