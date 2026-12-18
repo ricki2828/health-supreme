@@ -1,4 +1,4 @@
-// Year on the x axis, the custom range, and the 30-night average. Synthetic
+// Year on the x axis, the custom range, and the 90-night average. Synthetic
 // nights only; today is pinned to 24 Nov 2026.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderCustomPaint;
@@ -74,13 +74,41 @@ void main() {
     });
   });
 
-  group('30-night average', () {
+  group('90-night average', () {
     test('mean of the nights up to each slot; null under the minimum', () {
       final s = <double?>[for (var i = 0; i < 40; i++) i.toDouble()];
       final a = hsMovingAverage(s);
       expect(a[8], isNull); // 9 nights: under the minimum of 10
       expect(a[9], 4.5); // 0..9
       expect(a[39], closeTo(24.5, 1e-9)); // 10..39
+    });
+
+    test('the window is 90 nights', () {
+      expect(kHsLongAvgNights, 90);
+      final s = <double?>[for (var i = 0; i < 200; i++) i.toDouble()];
+      final a = hsMovingAverage(s);
+      expect(a[99], closeTo(54.5, 1e-9)); // 10..99
+      expect(a[199], closeTo(154.5, 1e-9)); // 110..199, not 170..199
+    });
+
+    test('a short visible range is warmed up from the nights before it', () {
+      atFixtureDay(() {
+        final d = fixtureData('hrv', 300);
+        final all = hsMovingAverage(
+          HsTrendView(HsMeasure.of('hrv'), d, 300).full,
+        );
+        for (final days in [7, 30, 90, 365]) {
+          final v = HsTrendView(HsMeasure.of('hrv'), d, days);
+          // The first visible night already averages 90 nights, most of them
+          // before the range: it equals the average over the whole history.
+          expect(v.avg90.first, isNotNull, reason: '${days}D');
+          expect(v.avg90.first, all[all.length - days], reason: '${days}D');
+        }
+        // A custom range ending before today is warmed the same way.
+        final past = HsTrendView(HsMeasure.of('hrv'), d, 10, endBack: 5);
+        expect(past.avg90.first, isNotNull);
+        expect(past.avg90.first, all[all.length - 5 - 10]);
+      });
     });
 
     test('a missing night is skipped, not zero', () {
@@ -91,7 +119,7 @@ void main() {
     testWidgets('off by default, on from the switch', (t) async {
       await atFixtureDay(() async {
         await open(t, fixtureAll(120));
-        expect(chart(t).avg30, isNull);
+        expect(chart(t).avg90, isNull);
         RenderCustomPaint paintBox() => t.renderObject<RenderCustomPaint>(
           find.descendant(
             of: find.byType(HsTrendChart),
@@ -99,16 +127,16 @@ void main() {
           ),
         );
         final before = paintBox().painter!;
-        await t.tap(find.byKey(const ValueKey('hs-avg30')));
+        await t.tap(find.byKey(const ValueKey('hs-avg90')));
         await t.pump();
         // The switch alone must repaint: nothing else about the chart moves.
         expect((paintBox().painter! as dynamic).shouldRepaint(before), true);
-        final a = chart(t).avg30!;
+        final a = chart(t).avg90!;
         expect(a.length, chart(t).raw.length);
         expect(a.last, isNotNull);
-        await t.tap(find.byKey(const ValueKey('hs-avg30')));
+        await t.tap(find.byKey(const ValueKey('hs-avg90')));
         await t.pump();
-        expect(chart(t).avg30, isNull);
+        expect(chart(t).avg90, isNull);
       });
     });
   });
@@ -122,7 +150,7 @@ void main() {
         expect(past.raw.length, 10);
         expect(past.raw.last, now.full[now.full.length - 1 - 5]);
         expect(past.line.length, 10);
-        expect(past.avg30.length, 10);
+        expect(past.avg90.length, 10);
       });
     });
 

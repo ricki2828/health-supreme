@@ -150,24 +150,61 @@ void main() {
     expect(v.now.side, TrendSide.inside);
   });
 
-  test('the 30-night average runs over imported nights too, each source on '
+  test('the 90-night average runs over imported nights too, each source on '
       'its own', () {
     final d = fixtureSeam(own: 60, imported: 60);
     final v = view(d, 120);
     final imp = hsMovingAverage(only(d, imported: true));
     final own = hsMovingAverage(only(d, imported: false));
-    expect(v.avg30.length, 120);
+    expect(v.avg90.length, 120);
     // The import's stretch (slots 0-59) is drawn: not the null the band's
     // own series gives there.
     for (var i = 0; i < 60; i++) {
-      expect(v.avg30[i], imp[i], reason: 'slot $i');
+      expect(v.avg90[i], imp[i], reason: 'slot $i');
     }
-    expect(v.avg30[59], isNotNull);
-    expect(v.avg30[59]!, closeTo(80, 8));
+    expect(v.avg90[59], isNotNull);
+    expect(v.avg90[59]!, closeTo(80, 8));
     // The band's stretch reads its own nights only, never the import's.
     for (var i = 60; i < 120; i++) {
-      expect(v.avg30[i], own[i], reason: 'slot $i');
+      expect(v.avg90[i], own[i], reason: 'slot $i');
     }
-    expect(v.avg30.last!, lessThan(60));
+    expect(v.avg90.last!, lessThan(60));
+  });
+  test('90 nights of warm-up never cross the seam: a short view over it keeps '
+      'each source on its own nights', () {
+    final d = fixtureSeam(own: 100, imported: 100);
+    final long = atFixtureDay(
+      () => HsTrendView(HsMeasure.of('resting_hr'), d, 200),
+    );
+    final short = view(d, 40); // the last 40 nights: all the band's own
+    final ownAll = atFixtureDay(
+      () => denseDays([
+        for (final p in d.series)
+          if (!d.importedDays.contains(p.t)) p,
+      ], 200),
+    );
+    final want = hsMovingAverage(ownAll);
+    for (var i = 0; i < 40; i++) {
+      expect(short.avg90[i], want[160 + i], reason: 'slot $i');
+      expect(short.avg90[i], long.avg90[160 + i], reason: 'slot $i');
+    }
+    // Over the seam itself (view of 120 reaches back into the import).
+    final across = view(d, 120);
+    final impAll = hsMovingAverage(
+      atFixtureDay(
+        () => denseDays([
+          for (final p in d.series)
+            if (d.importedDays.contains(p.t)) p,
+        ], 200),
+      ),
+    );
+    expect(across.seams, [20]);
+    expect(
+      across.avg90[19],
+      impAll[99],
+    ); // last import night, import nights only
+    expect(across.avg90[20], want[100]); // first own night, own nights only
+    expect(across.avg90[19]!, closeTo(80, 8));
+    expect(across.avg90[20]!, lessThan(60));
   });
 }
