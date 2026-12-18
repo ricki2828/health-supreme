@@ -3231,12 +3231,18 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
       // report would leave nothing in the list. A run is scored from the band's
       // stored heart rate, as a server run is; nothing is invented for Gym.
       final fromServer = await ActivityStore.gate!.sessions();
-      final fromPhone = [
-        for (final w in await HsSiblingIndex.local(await LocalDb.instance))
-          if (!w.open &&
-              !fromServer.any((s) => s.start < w.end && s.end > w.start))
-            (start: w.start, end: w.end, app: w.app, strain: null, estimated: true),
-      ];
+      var fromPhone = const <HsRecorded>[];
+      try {
+        fromPhone = [
+          for (final w in await HsSiblingIndex.local(await LocalDb.instance))
+            if (!w.open &&
+                !fromServer.any((s) => s.start < w.end && s.end > w.start))
+              (start: w.start, end: w.end, app: w.app, strain: null, estimated: true),
+        ];
+      } catch (_) {
+        // No local reports is the normal state; an unreadable table is no reason
+        // to lose the server's sessions.
+      }
       final sessions = await hsMeasuredRecorded([...fromServer, ...fromPhone], repo.windowScore);
       // One of our own scored sessions already stands for its time; a double
       // or an unscored one does not.

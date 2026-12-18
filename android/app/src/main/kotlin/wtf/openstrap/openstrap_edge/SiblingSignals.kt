@@ -66,9 +66,9 @@ object SiblingSignals {
     fun callerAllowed(
         app: String,
         packages: List<String>,
-        certsOf: (String) -> Set<String>?,
         prefixes: Map<String, List<String>> = SiblingAllowlist.PREFIXES,
         certs: Map<String, Set<String>> = SiblingAllowlist.CERTS,
+        certsOf: (String) -> Set<String>?,
     ): Boolean {
         val allowedPrefixes = prefixes[app] ?: return false
         if (packages.isEmpty()) return false
