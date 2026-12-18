@@ -302,4 +302,19 @@ void main() {
       expect(out[2].q, closeTo(.003, 1e-9));
     });
   });
+
+  test('tied values in thin strata do not make a zero-width interval', () {
+    final e = estimateHabitEffect(
+      habit: 'h',
+      outcome: 'rhr',
+      days: [
+        // Big stratum with real spread, plus a tiny tied one.
+        ..._days(10, true, (i) => 56 + _j(i, 30) * 4, weekend: true),
+        ..._days(10, false, (i) => 58 + _j(i, 31) * 4, weekend: true),
+        ..._days(2, true, (i) => 54, weekend: false),
+        ..._days(2, false, (i) => 58, weekend: false),
+      ],
+    );
+    expect(e.ciHigh! - e.ciLow!, greaterThan(1.5));
+  });
 }

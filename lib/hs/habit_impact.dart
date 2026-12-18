@@ -152,7 +152,7 @@ HabitEffect estimateHabitEffect({
     (byStratum[d.stratum] ??= []).add(d);
   }
 
-  // A singleton arm has no spread of its own; borrow the whole-sample variance
+  // A thin arm has no trustworthy spread of its own; borrow the whole-sample variance
   // so a thin stratum widens the interval instead of silently shrinking it.
   final overall = _var([for (final d in days) d.outcome]);
   var wSum = 0.0, wDelta = 0.0, wVar = 0.0, dfDen = 0.0;
@@ -169,8 +169,10 @@ HabitEffect estimateHabitEffect({
     if (a.isEmpty || b.isEmpty) continue;
     final n1 = a.length, n0 = b.length;
     final w = n1 * n0 / (n1 + n0);
-    final v1 = (n1 > 1 ? _var(a) : overall) / n1;
-    final v0 = (n0 > 1 ? _var(b) : overall) / n0;
+    // Fewer than four days is not enough to trust an arm's own spread (two
+    // tied integer readings give zero variance and a fake-tight interval).
+    final v1 = (n1 >= 4 ? _var(a) : overall) / n1;
+    final v0 = (n0 >= 4 ? _var(b) : overall) / n0;
     final sv = v1 + v0;
     // Welch df of this stratum; a singleton arm counts as one degree.
     final dfS = sv <= 0
