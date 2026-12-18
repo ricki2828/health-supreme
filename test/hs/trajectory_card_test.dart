@@ -59,6 +59,28 @@ Future<void> show(
   await t.pump(const Duration(milliseconds: 50));
 }
 
+Future<void> openTrend(WidgetTester t, Map<String, MetricData> data) async {
+  final app = AppState.forTesting();
+  addTearDown(app.dispose);
+  t.view.physicalSize = const Size(412, 2600);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(
+    ChangeNotifierProvider<AppState>.value(
+      value: app,
+      child: ChangeNotifierProvider<ThemeController>.value(
+        value: ThemeController.seed(AppThemeChoice.light, Brightness.light),
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: HsTrendPage(metricKey: 'hrv', data: data),
+        ),
+      ),
+    ),
+  );
+  await t.pump();
+  await t.pump(const Duration(milliseconds: 50));
+}
+
 void main() {
   testWidgets('improving: the headline, the sentence and each pillar', (
     t,
@@ -145,6 +167,35 @@ void main() {
         ),
       );
       expect(find.byKey(const ValueKey('hs-trajectory')), findsNothing);
+    });
+  });
+
+  testWidgets('a live read with no nights shows no card', (t) async {
+    await atFixtureDay(() async {
+      await show(t, HsTrajectoryCard(loader: (_) async => const MetricData()));
+      await t.pump();
+      expect(find.byKey(const ValueKey('hs-trajectory')), findsNothing);
+    });
+  });
+
+  testWidgets('new data handed to the card redraws it', (t) async {
+    await atFixtureDay(() async {
+      final holder = ValueNotifier<Map<String, MetricData>>({
+        'hrv': nights(60, 60),
+        'resting_hr': nights(52, 52),
+        'sleep': nights(420, 420),
+      });
+      await show(
+        t,
+        ValueListenableBuilder(
+          valueListenable: holder,
+          builder: (_, d, _) => HsTrajectoryCard(data: d),
+        ),
+      );
+      expect(find.text('HOLDING STEADY'), findsOneWidget);
+      holder.value = improving();
+      await t.pump();
+      expect(find.text('GETTING BETTER'), findsOneWidget);
     });
   });
 
@@ -278,6 +329,91 @@ void main() {
       await t.pump(const Duration(milliseconds: 50));
       expect(find.text('90-day anchor'), findsOneWidget);
       expect(find.textContaining('above your 90-day anchor'), findsOneWidget);
+    });
+  });
+
+  testWidgets('the anchor line is measured from the median the bar shows', (
+    t,
+  ) async {
+    await atFixtureDay(() async {
+      // Anchor wobbles 58..62 (Q1 59, median 60, Q3 61); last week 70.
+      final data = nights(60, 70);
+      await openTrend(t, {
+        for (final k in const [
+          'hrv',
+          'resting_hr',
+          'sleep',
+          'readiness',
+          'resp_rate',
+        ])
+          k: k == 'hrv' ? data : nights(50, 50),
+      });
+      expect(find.text('90-day anchor'), findsOneWidget);
+      // 70 - ~60 = 10 from the median, not 70 - 61 from the band's edge.
+      expect(find.textContaining('10 ms above your 90-day anchor'), findsOne);
+    });
+  });
+
+  testWidgets('a calculation change inside the window cuts the anchor', (
+    t,
+  ) async {
+    await atFixtureDay(() async {
+      int stamp(int slot) =>
+          DateTime(
+            kFixtureNow.year,
+            kFixtureNow.month,
+            kFixtureNow.day - (419 - slot),
+            12,
+          ).millisecondsSinceEpoch ~/
+          1000;
+      // 150 nights at 60; the calculation changed 25 nights ago.
+      final base = nights(60, 60);
+      final cut = MetricData(
+        series: base.series,
+        daysAvailable: 150,
+        versionBreaks: [stamp(395)],
+        algoBreaks: [stamp(395)],
+      );
+      await openTrend(t, {
+        for (final k in const [
+          'hrv',
+          'resting_hr',
+          'sleep',
+          'readiness',
+          'resp_rate',
+        ])
+          k: cut,
+      });
+      expect(find.text('90-day anchor'), findsNothing);
+    });
+  });
+
+  testWidgets('latest nights an import supplied: no anchor beside them', (
+    t,
+  ) async {
+    await atFixtureDay(() async {
+      // The newest 40 nights are an export's; the band's 100 are older.
+      final seam = fixtureSeam(own: 0, imported: 40);
+      final older = fixtureSeam(own: 140, imported: 0);
+      final merged = MetricData(
+        series: [
+          ...older.series.where((p) => seam.series.every((q) => q.t != p.t)),
+          ...seam.series,
+        ],
+        importedDays: seam.importedDays,
+        daysAvailable: 140,
+      );
+      await openTrend(t, {
+        for (final k in const [
+          'hrv',
+          'resting_hr',
+          'sleep',
+          'readiness',
+          'resp_rate',
+        ])
+          k: merged,
+      });
+      expect(find.text('90-day anchor'), findsNothing);
     });
   });
 

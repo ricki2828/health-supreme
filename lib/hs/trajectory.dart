@@ -176,13 +176,15 @@ TrajectoryVerdict trajectoryVerdict(TrajectoryInput input) {
       );
       continue;
     }
-    final good = trendGood(side, e.key);
+    final delta = d.deltaVsAnchor!;
+    // Moved by the band's edge but not by a whole displayed step from the
+    // median: written as "0 ms higher" it would contradict itself, so steady.
+    final good = delta.abs().round() == 0 ? null : trendGood(side, e.key);
     final dir = good == null
         ? TrajectoryDirection.steady
         : good
         ? TrajectoryDirection.improving
         : TrajectoryDirection.slipping;
-    final delta = d.deltaVsAnchor!;
     signals[e.value.pillar]!.add(
       TrajectorySignal(
         key: e.key,
@@ -354,6 +356,14 @@ TrajectorySignal? _paceSignal(
       anchor.map((s) => s.day).toSet().length < kPaceAnchorMinRuns) {
     return none();
   }
+  // Both sides must have been run at the same effort: pooled around one
+  // centre, a recent block 12 bpm harder than the anchor block would still
+  // sit inside the band, and its speed-up is the effort, not fitness.
+  final hrGap =
+      (_median([for (final s in recent) s.avgHr!]) -
+              _median([for (final s in anchor) s.avgHr!]))
+          .abs();
+  if (hrGap > kPaceHrBand / 2) return none();
   final r = _median([for (final s in recent) pace(s)]);
   final a = _median([for (final s in anchor) pace(s)]);
   final d = r - a; // negative = faster
@@ -391,7 +401,7 @@ String _sentence(TrajectoryDirection overall, List<TrajectoryPillar> pillars) {
     return kTrajectoryNeeds;
   }
   if (moved.isEmpty) {
-    return 'Steady: your last week sits inside your 90-day normal.';
+    return 'Steady: nothing has moved from your 90-day normal.';
   }
   final shown = moved.take(3).toList();
   final parts = [for (final s in shown) '${s.label} ${s.detail}'];

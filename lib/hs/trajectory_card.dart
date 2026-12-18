@@ -35,6 +35,9 @@ class _HsTrajectoryCardState extends State<HsTrajectoryCard>
     with RevisionReload {
   TrajectoryVerdict? _verdict;
 
+  /// Whether the last read held any night at all (live reads only).
+  bool _hasNights = true;
+
   @override
   bool get revisionReloads => widget.data == null;
 
@@ -42,14 +45,29 @@ class _HsTrajectoryCardState extends State<HsTrajectoryCard>
   void initState() {
     super.initState();
     if (widget.data != null) {
-      _verdict = trajectoryVerdict(
-        trajectoryInputFrom(
-          widget.data!,
-          widget.extras ?? TrajectoryExtras.empty,
-        ),
-      );
+      _fromGiven();
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) => reload());
+    }
+  }
+
+  void _fromGiven() {
+    final d = widget.data!;
+    _hasNights = kTrajectoryKeys.any(
+      (k) => d[k] != null && d[k]!.series.isNotEmpty,
+    );
+    _verdict = trajectoryVerdict(
+      trajectoryInputFrom(d, widget.extras ?? TrajectoryExtras.empty),
+    );
+  }
+
+  @override
+  void didUpdateWidget(HsTrajectoryCard old) {
+    super.didUpdateWidget(old);
+    if (widget.data != null &&
+        (!identical(old.data, widget.data) ||
+            !identical(old.extras, widget.extras))) {
+      setState(_fromGiven);
     }
   }
 
@@ -80,9 +98,10 @@ class _HsTrajectoryCardState extends State<HsTrajectoryCard>
             loader: loader == null ? null : (k) => loader(k),
           );
       if (!stillNewest(#trajectory, token) || !mounted) return;
-      setState(
-        () => _verdict = trajectoryVerdict(trajectoryInputFrom(got, extras)),
-      );
+      setState(() {
+        _hasNights = got.values.any((m) => m.series.isNotEmpty);
+        _verdict = trajectoryVerdict(trajectoryInputFrom(got, extras));
+      });
     } catch (_) {
       // A failed read keeps what is on screen; it never paints a guess.
     }
@@ -91,11 +110,7 @@ class _HsTrajectoryCardState extends State<HsTrajectoryCard>
   @override
   Widget build(BuildContext c) {
     final v = _verdict;
-    final d = widget.data;
-    final anyNights =
-        d == null ||
-        kTrajectoryKeys.any((k) => d[k] != null && d[k]!.series.isNotEmpty);
-    if (v == null || !anyNights) return const SizedBox.shrink();
+    if (v == null || !_hasNights) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: S.x3),
       child: HsTrajectoryView(verdict: v),
@@ -143,7 +158,6 @@ class HsTrajectoryView extends StatelessWidget {
           };
     return Semantics(
       container: true,
-      label: 'Trajectory. $headline. ${v.sentence}',
       child: Container(
         key: const ValueKey('hs-trajectory'),
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),

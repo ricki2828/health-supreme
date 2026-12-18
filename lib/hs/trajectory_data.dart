@@ -88,7 +88,9 @@ TrajectoryInput trajectoryInputFrom(
   };
   final breaks = <int>[
     for (final k in const ['resting_hr', 'hrv', 'sleep'])
-      for (final t in data[k]?.algoBreaks ?? const <int>[]) ?_slotOf(t, len),
+      for (final t in data[k]?.versionBreaks ?? const <int>[]) ?_slotOf(t, len),
+    for (final t in extras.hrr?.versionBreaks ?? const <int>[])
+      ?_slotOf(t, len),
   ];
   final hrr = extras.hrr == null || extras.hrr!.ownSeries.isEmpty
       ? const <double?>[]
@@ -144,8 +146,12 @@ Future<TrajectoryExtras> loadTrajectoryExtras(
   try {
     final rows = await LocalDb.withReadExecutor((db) async {
       final h = await db.rawQuery(
-        'SELECT start_ts FROM sessions '
-        "WHERE status = 'done' AND strain >= ? AND start_ts >= ?",
+        // v_sessions: no private sessions, and a score a now flag-off sensor
+        // measured is empty. Not WHOOP's imported workouts: this app did not
+        // track those.
+        'SELECT start_ts FROM v_sessions '
+        "WHERE status = 'done' AND strain >= ? AND start_ts >= ? "
+        "AND source IS NOT 'whoop' AND substr(id, 1, 6) <> 'whoop_'",
         [kHardStrain, sinceSec],
       );
       final s = await db.rawQuery(
@@ -153,7 +159,9 @@ Future<TrajectoryExtras> loadTrajectoryExtras(
         'w.duration_sec AS duration_sec, w.avg_hr AS avg_hr, '
         'w.net_elev_m AS net_elev_m '
         'FROM workout_split w JOIN sessions s ON s.id = w.session_id '
-        "WHERE s.status = 'done' AND LOWER(s.type) LIKE '%run%' "
+        "WHERE s.status = 'done' AND s.private = 0 "
+        "AND s.type IN ('running', 'trail_running', 'cross_country') "
+        "AND s.source IS NOT 'whoop' AND substr(s.id, 1, 6) <> 'whoop_' "
         'AND s.start_ts >= ?',
         [sinceSec],
       );

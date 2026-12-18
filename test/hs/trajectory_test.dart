@@ -239,6 +239,21 @@ void main() {
       expect(f.direction, TrajectoryDirection.insufficient);
     });
 
+    test(
+      'a block run 12 bpm harder is not "faster at the same heart rate"',
+      () {
+        final harder = [
+          for (var d = 30; d < 118; d += 8) ...runs(n - 1 - d, 3, 330, hr: 149),
+          for (var d = 2; d < 28; d += 6) ...runs(n - 1 - d, 3, 300, hr: 161),
+        ];
+        final f = pillar(
+          trajectoryVerdict(TrajectoryInput(slots: n, splits: harder)),
+          TrajectoryPillarId.faster,
+        );
+        expect(f.direction, TrajectoryDirection.insufficient);
+      },
+    );
+
     test('too few runs on a side: insufficient', () {
       final few = [...runs(n - 1 - 60, 3, 330), ...runs(n - 1 - 5, 3, 300)];
       expect(
@@ -249,6 +264,25 @@ void main() {
         TrajectoryDirection.insufficient,
       );
     });
+  });
+
+  group('a sub-step move is never written as "0 ms"', () {
+    test(
+      'past the band edge but under one displayed step: steady, no detail',
+      () {
+        // Anchor nights 59.40..59.48, headline 59.51: outside the 0.08-wide band
+        // by more than its margin, and one whole displayed ms past the edge once
+        // rounded, yet only 0.06 from the median.
+        final s = <double?>[
+          for (var k = 0; k < n; k++)
+            k >= n - 7 ? 59.51 : (k.isEven ? 59.40 : 59.48),
+        ];
+        final v = trajectoryVerdict(TrajectoryInput(nights: {'hrv': s}));
+        final h = pillar(v, TrajectoryPillarId.healthier);
+        expect(h.direction, TrajectoryDirection.steady);
+        expect(v.sentence, isNot(contains('0 ms')));
+      },
+    );
   });
 
   group('recovery speed joins Fitter', () {
