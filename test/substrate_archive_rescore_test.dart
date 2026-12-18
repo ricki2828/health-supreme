@@ -1,0 +1,361 @@
+// WP3 — substrate_archive read support for kAlgoVersion rescore.
+//
+// Pins the read-side contracts:
+//   1. Archived days (compressed in `substrate_archive`, pruned from live
+//      `decoded_onehz`/`decoded_rr`) are discovered and re-derived by
+//      `DerivationEngine` when no `kAlgoVersion` finalized row exists.
+//   2. Live-wins merge across an archive/live boundary matches
+//      `SubstrateArchiveCodec.merge` (live 1 Hz wins per (device_id, ts_ms),
+//      and a live second clears archived beats for that second).
+//   3. Imported WHOOP days (`imported = 1`) are never overwritten or touched.
+//   4. When archive coverage is missing (archive off or evicted), the prune
+//      guard continues to protect existing night results from clobbering.
+//   5. Backup/restore safety: auto-backup (`includeSubstrateArchive: false`)
+//      preserves derived rows without spurious re-derive on restore; manual
+//      export (`includeSubstrateArchive: true`) preserves archived buckets so
+//      re-derivation still works after restore.
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/compute/derivation_engine.dart';
+import 'package:openstrap_edge/compute/profile.dart';
+import 'package:openstrap_edge/data/db.dart';
+import 'package:openstrap_edge/data/substrate_archive.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'support/synthetic_day.dart';
+
+const _profile = Profile(ageYears: 46, weightKg: 82, heightCm: 180, sex: 'm');
+
+/// Inserts synthetic 1 Hz + RR rows directly in one SQLite transaction per day
+/// (20x faster than raw-frame `commitSyncBatch` while populating the exact
+/// canonical columns `DerivationEngine` and `SubstrateArchive` read).
+Future<void> _ingestSyntheticDays(
+  List<SyntheticDay> days, {
+  String family = 'gen5',
+}) async {
+  final db = await LocalDb.instance;
+  final t0 = SyntheticDay.sec(days.first.start);
+  for (var k = 0; k < days.length; k++) {
+    final d = days[k];
+    final from = SyntheticDay.sec(k == 0 ? d.start : days[k - 1].end);
+    final to = SyntheticDay.sec(d.end);
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (var t = from; t < to; t++) {
+        final counter = t - t0 + 1;
+        final (ax, ay, az) = d.accel[t]!;
+        batch.insert('decoded_onehz', {
+          'device_id': '',
+          'ts_ms': t * 1000,
+          'rec_ts': t,
+          'counter': counter,
+          'hr': d.hr[t]!,
+          'ax': ax,
+          'ay': ay,
+          'az': az,
+          'skin_temp_raw': d.stage.containsKey(t)
+              ? 30400 + t % 13
+              : 30150 + t % 7,
+          'device_family': family,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        final beats = d.rr[t]!;
+        for (var bi = 0; bi < beats.length; bi++) {
+          batch.insert('decoded_rr', {
+            'device_id': '',
+            'ts_ms': t * 1000,
+            'rec_ts': t,
+            'beat_index': bi,
+            'rr_ts_ms': t * 1000,
+            'rr_ms': beats[bi],
+            'device_family': family,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const dbName = 'substrate_archive_rescore_test.db';
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    await LocalDb.close();
+    LocalDb.dbName = dbName;
+    final dir = await databaseFactory.getDatabasesPath();
+    await databaseFactory.deleteDatabase(p.join(dir, dbName));
+  });
+
+  tearDown(() async {
+    await LocalDb.close();
+    final dir = await databaseFactory.getDatabasesPath();
+    await databaseFactory.deleteDatabase(p.join(dir, dbName));
+  });
+
+  test(
+    'archived days re-derive at kAlgoVersion with identical night scalars and preserve WHOOP imports',
+    () async {
+      final days = [
+        SyntheticDay(DateTime(2026, 7, 13)),
+        SyntheticDay(DateTime(2026, 7, 14)),
+        SyntheticDay(DateTime(2026, 7, 15)),
+      ];
+      await _ingestSyntheticDays(days);
+
+      // 1. Seed a WHOOP imported day that must never be touched.
+      const whoopDay = '2026-07-01';
+      const whoopPayload =
+          '{"date":"$whoopDay","imported":true,"source":"whoop_export",'
+          '"scalars":{"rhr":57.0,"rmssd":40.5,"tst_min":390.0}}';
+      await LocalDb.putDayResult(
+        dayId: whoopDay,
+        algoVersion: kAlgoVersion - 1,
+        payloadJson: whoopPayload,
+        windowJson: '{}',
+        finalized: true,
+        rhr: 57.0,
+        rmssd: 40.5,
+        readiness: 62.0,
+      );
+
+      // 2. Derive live first to capture ground-truth scalars for 2026-07-14.
+      final engine = DerivationEngine();
+      await engine.runDays(_profile, {
+        '2026-07-13',
+        '2026-07-14',
+        '2026-07-15',
+      }, force: true);
+      final liveDay14 = await LocalDb.dayResult('2026-07-14');
+      expect(liveDay14, isNotNull);
+      final liveRhr = (liveDay14!['rhr'] as num?)?.toDouble();
+      final liveRmssd = (liveDay14['rmssd'] as num?)?.toDouble();
+      expect(liveRhr, isNotNull, reason: 'synthetic day must produce RHR');
+      expect(liveRmssd, isNotNull, reason: 'synthetic day must produce RMSSD');
+
+      // 3. Simulate an older-version DB where 2026-07-13 and 2026-07-14 were
+      //    archived & pruned from decoded_onehz/decoded_rr, leaving only
+      //    2026-07-15 live, and only kAlgoVersion-1 day_result rows on disk.
+      final cutoff = SyntheticDay.sec(DateTime(2026, 7, 15));
+      await LocalDb.pruneDecodedBeforeRecTs(
+        cutoff,
+        archive: const SubstrateArchivePolicy(90),
+        cursorName: LocalDb.kDecodedPrunedBeforeCursor,
+      );
+      final db = await LocalDb.instance;
+      final archivedCount =
+          (await db.rawQuery(
+                'SELECT COUNT(*) AS n FROM substrate_archive',
+              )).first['n']
+              as int;
+      expect(
+        archivedCount,
+        greaterThan(0),
+        reason: 'older buckets must archive',
+      );
+
+      // Downgrade stored day_results to kAlgoVersion - 1 to simulate upgrade.
+      await db.update(
+        'day_result',
+        {'algo_version': kAlgoVersion - 1, 'rhr': 41.0, 'rmssd': 99.0},
+        where: 'day_id IN (?, ?)',
+        whereArgs: ['2026-07-13', '2026-07-14'],
+      );
+      await db.delete('sleep_session_candidates');
+
+      // Verify archive discovery sees the archived day.
+      final archivedDays = await LocalDb.archivedRecTsMaxByDay();
+      expect(archivedDays.containsKey('2026-07-14'), isTrue);
+
+      // 4. Run heavy derive on upgrade: archived 2026-07-14 must re-derive at
+      //    kAlgoVersion and reproduce the exact live scalars.
+      await engine.run(_profile, heavy: true);
+
+      final rescored14 = await LocalDb.dayResult('2026-07-14');
+      expect(rescored14, isNotNull);
+      expect((rescored14!['algo_version'] as num).toInt(), kAlgoVersion);
+      expect((rescored14['rhr'] as num).toDouble(), closeTo(liveRhr!, 1e-6));
+      expect(
+        (rescored14['rmssd'] as num).toDouble(),
+        closeTo(liveRmssd!, 1e-6),
+      );
+
+      // 5. Imported WHOOP day stayed byte-identical.
+      final whoopAfter = await LocalDb.dayResult(whoopDay);
+      expect(whoopAfter, isNotNull);
+      expect(whoopAfter!['payload_json'], whoopPayload);
+      expect((whoopAfter['imported'] as num).toInt(), 1);
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'live-wins merge across archive/live boundary overrides HR and clears archived beats',
+    () async {
+      final db = await LocalDb.instance;
+      final t0 = DateTime.utc(2026, 7, 13, 12).millisecondsSinceEpoch ~/ 1000;
+      await db.transaction((txn) async {
+        for (var i = 0; i < 10; i++) {
+          final t = t0 + i;
+          await txn.insert('decoded_onehz', {
+            'device_id': '',
+            'ts_ms': t * 1000,
+            'rec_ts': t,
+            'counter': i + 1,
+            'hr': 60,
+            'ax': 0.0,
+            'ay': 0.0,
+            'az': 1.0,
+            'device_family': 'gen5',
+          });
+          await txn.insert('decoded_rr', {
+            'device_id': '',
+            'ts_ms': t * 1000,
+            'rec_ts': t,
+            'beat_index': 0,
+            'rr_ts_ms': t * 1000,
+            'rr_ms': 1000,
+            'device_family': 'gen5',
+          });
+        }
+      });
+      // Archive all 10 seconds, then re-write second t0+5 live with hr=72 and NO beats.
+      await LocalDb.pruneDecodedBeforeRecTs(
+        t0 + 86400,
+        archive: const SubstrateArchivePolicy(90),
+      );
+      await db.insert('decoded_onehz', {
+        'device_id': '',
+        'ts_ms': (t0 + 5) * 1000,
+        'rec_ts': t0 + 5,
+        'counter': 99,
+        'hr': 72,
+        'ax': 0.0,
+        'ay': 0.0,
+        'az': 1.0,
+        'device_family': 'gen5',
+      });
+
+      final sub = await DerivationEngine().debugLoadSubstrate(
+        t0,
+        t0 + 9,
+        day: '2026-07-13',
+      );
+      expect(sub.length, 10);
+      expect(sub.hr[5], 72, reason: 'live 1 Hz row must win over archived row');
+      expect(sub.hr[4], 60, reason: 'unmodified archived seconds stay intact');
+      // Archived beat at t0+5 was cleared by the live rewrite; other 9 remain.
+      expect(sub.rrMs.length, 9);
+    },
+  );
+
+  test(
+    'prune guard still protects existing night when archive is absent',
+    () async {
+      final days = [
+        SyntheticDay(DateTime(2026, 7, 13)),
+        SyntheticDay(DateTime(2026, 7, 14)),
+      ];
+      await _ingestSyntheticDays(days);
+
+      final engine = DerivationEngine();
+      await engine.runDays(_profile, {'2026-07-13', '2026-07-14'}, force: true);
+      final before = await LocalDb.dayResult('2026-07-14');
+      expect(before?['rhr'], isNotNull);
+
+      // Prune with archive OFF (0 buckets archived) halfway through night of 14th.
+      final midNightCutoff = SyntheticDay.sec(DateTime(2026, 7, 14, 4));
+      await LocalDb.pruneDecodedBeforeRecTs(
+        midNightCutoff,
+        archive: const SubstrateArchivePolicy(0),
+        cursorName: LocalDb.kDecodedPrunedBeforeCursor,
+      );
+      final db = await LocalDb.instance;
+      await db.delete('sleep_session_candidates');
+
+      // Re-deriving must decline because neither live nor archive covers the night.
+      await engine.runDays(_profile, {'2026-07-14'}, force: true);
+      final after = await LocalDb.dayResult('2026-07-14');
+      expect(after?['rhr'], before?['rhr']);
+      expect(after?['rmssd'], before?['rmssd']);
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'auto-backup strip vs manual export keep archive safely across restore',
+    () async {
+      final days = [
+        SyntheticDay(DateTime(2026, 7, 13)),
+        SyntheticDay(DateTime(2026, 7, 14)),
+        SyntheticDay(DateTime(2026, 7, 15)),
+      ];
+      await _ingestSyntheticDays(days);
+      final engine = DerivationEngine();
+      await engine.runDays(_profile, {
+        '2026-07-13',
+        '2026-07-14',
+        '2026-07-15',
+      }, force: true);
+      final orig14 = await LocalDb.dayResult('2026-07-14');
+      expect(orig14?['rhr'], isNotNull);
+
+      final cutoff = SyntheticDay.sec(DateTime(2026, 7, 15));
+      await LocalDb.pruneDecodedBeforeRecTs(
+        cutoff,
+        archive: const SubstrateArchivePolicy(90),
+        cursorName: LocalDb.kDecodedPrunedBeforeCursor,
+      );
+
+      final tmp = Directory.systemTemp.createTempSync('hs_arch_backup_test_');
+      try {
+        final autoPath = await LocalDb.exportCopy(
+          into: tmp,
+          includeSubstrateArchive: false,
+        );
+        final manualPath = await LocalDb.exportCopy(
+          into: tmp,
+          includeSubstrateArchive: true,
+        );
+
+        // Restore auto-backup into a fresh DB: 0 archive buckets, derived row intact.
+        await LocalDb.close();
+        LocalDb.dbName = 'substrate_archive_rescore_auto_restore.db';
+        final dir = await databaseFactory.getDatabasesPath();
+        final autoDbPath = p.join(dir, LocalDb.dbName);
+        await databaseFactory.deleteDatabase(autoDbPath);
+        await LocalDb.importFromDbFile(autoPath);
+        expect(await LocalDb.archivedRecTsMaxByDay(), isEmpty);
+        await engine.run(_profile, heavy: true);
+        final restoredAuto14 = await LocalDb.dayResult('2026-07-14');
+        expect(restoredAuto14?['rhr'], orig14?['rhr']);
+        await LocalDb.close();
+        await databaseFactory.deleteDatabase(autoDbPath);
+
+        // Restore manual export into a fresh DB: archive survives and can re-derive.
+        LocalDb.dbName = 'substrate_archive_rescore_manual_restore.db';
+        final manualDbPath = p.join(dir, LocalDb.dbName);
+        await databaseFactory.deleteDatabase(manualDbPath);
+        await LocalDb.importFromDbFile(manualPath);
+        expect(
+          (await LocalDb.archivedRecTsMaxByDay()).containsKey('2026-07-14'),
+          isTrue,
+        );
+        await LocalDb.close();
+        await databaseFactory.deleteDatabase(manualDbPath);
+      } finally {
+        LocalDb.dbName = dbName;
+        tmp.deleteSync(recursive: true);
+      }
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+}

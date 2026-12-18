@@ -20,6 +20,7 @@ import 'package:openstrap_protocol/openstrap_protocol.dart' as proto;
 
 import '../data/day_label.dart';
 import 'vendor_sleep.dart';
+import 'whoop_parity.dart';
 
 /// Minimum fraction of a nocturnal search window that must carry a REAL
 /// gravity vector before accel-led (van Hees) sleep detection is trusted.
@@ -1417,6 +1418,7 @@ List<PhysioDay> calendarDays(
         // anchor the window in the first place.
         final accelCoverage = sub.accelPresentFraction(loS, hiS);
         if (accelCoverage >= kMinAccelCoverageForVanHees) {
+          final bandSlice = sub.bandSleepStateSlice(loS, hiS);
           s = ana.segmentSleep(
             accelSlice,
             hrSlice,
@@ -1428,9 +1430,78 @@ List<PhysioDay> calendarDays(
             // Gen5/MG band envelope, positional 1:1 with accelSlice: may END
             // the auto night at the band's own last SLEEP (AUTO path only —
             // never the override or the HR-led fallback below).
-            bandSleepState: sub.bandSleepStateSlice(loS, hiS),
+            bandSleepState: bandSlice,
             recordContinues: recordContinues,
           );
+          if (s.present && s.window != null) {
+            final curOn = s.window!.onsetMs! ~/ 1000;
+            final curOff = s.window!.offsetMs! ~/ 1000;
+            final untrimmedOff = curOff + (s.bandOffsetTrimSec ?? 0);
+            if (isUnfinishedEveningSleep(
+              onsetSec: curOn,
+              offsetSec: untrimmedOff,
+              dataEndSec: dataEnd,
+              recordContinues: recordContinues,
+              tzOffsetAt: tzOffset,
+            )) {
+              // Pre-midnight live-sync prefix cut off before the night ends:
+              // defer rather than close a split evening sleep on this day.
+              s = ana.SleepSegmentation.unfinishedNight;
+            } else {
+              final tsSlice = sub.tsSec.sublist(loS, hiS);
+              final hrIntSlice = sub.hr.sublist(loS, hiS);
+              final bandBounds = bandMainSleepBounds(
+                tsSec: tsSlice,
+                bandSleepState: bandSlice,
+                onsetSec: curOn,
+                offsetSec: untrimmedOff,
+              );
+              final int newOn;
+              final int newOff;
+              final int? newTrim;
+              if (bandBounds != null) {
+                newOn = bandBounds.onsetSec;
+                newOff = bandBounds.offsetSec;
+                newTrim =
+                    untrimmedOff > newOff ? (untrimmedOff - newOff) : null;
+              } else {
+                final trimmed = hrMotionTrimBounds(
+                  tsSec: tsSlice,
+                  hr: hrIntSlice,
+                  accel: accelSlice,
+                  onsetSec: curOn,
+                  offsetSec: curOff,
+                );
+                newOn = trimmed.onsetSec;
+                newOff = trimmed.offsetSec;
+                newTrim = s.bandOffsetTrimSec;
+              }
+              if (newOn != curOn || newOff != curOff) {
+                final restaged = ana.segmentSleep(
+                  accelSlice,
+                  hrSlice,
+                  hrBaseline: hrBaseline,
+                  rowCache: rowCache,
+                  rrMs: rrMsSeg,
+                  rrTsMs: rrTsSeg,
+                  forcedWindow: (onsetSec: newOn, offsetSec: newOff),
+                );
+                if (restaged.present && restaged.window != null) {
+                  s = withBandOffsetTrim(restaged, newTrim);
+                }
+              } else if (newTrim != s.bandOffsetTrimSec) {
+                s = withBandOffsetTrim(s, newTrim);
+              }
+              if (s.present && s.window != null) {
+                s = refineSleepStagesWaso(
+                  s,
+                  tsSec: tsSlice,
+                  accel: accelSlice,
+                  bandSleepState: bandSlice,
+                );
+              }
+            }
+          }
         } else {
           // Not an error and not "no sleep" — just no accel evidence. Fall
           // through to the HR-led path below. It can still stage a night whose

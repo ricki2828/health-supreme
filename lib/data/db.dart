@@ -10127,6 +10127,55 @@ class LocalDb {
     );
   }
 
+  /// Admission predicate matching [derivableSourceSql] for in-memory rows
+  /// decoded out of `substrate_archive`.
+  static bool isDerivableSource(Object? source) =>
+      source == null || (source is String && kDerivableSources.contains(source));
+
+  /// `{localDayLabel -> MAX(rec_ts)}` over archived `substrate_archive`
+  /// buckets (metadata-only; never reads blobs).
+  static Future<Map<String, int>> archivedRecTsMaxByDay() async =>
+      SubstrateArchive.archivedRecTsMaxByDay(await instance);
+
+  /// Fast metadata check for archived buckets overlapping `[fromRecTs, toRecTs]`.
+  static Future<bool> hasArchivedSubstrateInRange({
+    required int fromRecTs,
+    required int toRecTs,
+  }) async =>
+      SubstrateArchive.hasBucketsInRange(await instance, fromRecTs, toRecTs);
+
+  /// Decodes archived `decoded_onehz` and `decoded_rr` rows overlapping
+  /// `[fromRecTs, toRecTs]`, filtered through [isDerivableSource].
+  static Future<
+    ({
+      List<Map<String, dynamic>> onehz,
+      List<Map<String, dynamic>> rr,
+    })
+  >
+  archivedSubstrateInRange({
+    required int fromRecTs,
+    required int toRecTs,
+  }) async => SubstrateArchive.readRange(
+    await instance,
+    fromRecTs: fromRecTs,
+    toRecTs: toRecTs,
+    admitSource: isDerivableSource,
+  );
+
+  /// True when `substrate_archive` continuously covers `[fromSec, toSec)`.
+  static Future<bool> archiveCoversRange(int fromSec, int toSec) async =>
+      SubstrateArchive.coversRange(await instance, fromSec, toSec);
+
+  /// Day labels whose stored `day_result` is marked `imported = 1` (e.g. WHOOP
+  /// export snapshots). Never overwritten by archive-backed re-derivation.
+  static Future<Set<String>> importedDayIds() async {
+    final db = await instance;
+    final rows = await db.rawQuery(
+      'SELECT DISTINCT day_id FROM day_result WHERE imported = 1',
+    );
+    return {for (final r in rows) r['day_id'] as String};
+  }
+
   // ── M5: the resolver's two reads (device_coverage / signal_priority) ───────
 
   /// Devices that declare [signal], highest priority first. ALSO the

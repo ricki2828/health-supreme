@@ -70,16 +70,20 @@ void main() {
     expect(_m(b, 'stress')['rmssd'], isNull);
   });
 
-  test('with a session: rmssd IS the session estimate, and ln_rmssd its log',
+  test('with a session: rmssd IS the nocturnal NREM-median estimate, and ln_rmssd its log',
       () {
     final b = _night(session: true);
     final scalars = _m(b, 'scalars');
+    final nocturnal = _m(_m(b, 'clinical'), 'rmssd_nocturnal');
     final session = _m(_m(b, 'clinical'), 'rmssd_sleep_session');
-    expect(session['value'], isA<num>());
+    expect(nocturnal['value'], isA<num>());
+    expect(nocturnal['headline'], isTrue);
     expect(scalars['rmssd'] as num,
-        closeTo(session['value'] as num, 0.05)); // envelope rounds to 1 dp
+        closeTo(nocturnal['value'] as num, 0.05)); // envelope rounds to 1 dp
     expect(math.exp(scalars['ln_rmssd'] as num),
         closeTo(scalars['rmssd'] as num, 1e-9));
+    // Secondary diagnostic remains populated alongside the headline.
+    expect(session['value'], isA<num>());
     expect(session['windows'] as num, greaterThanOrEqualTo(20));
     expect(session['thin_windows'], isA<int>());
     expect(session['min_diffs_per_window'], 20);
@@ -87,8 +91,15 @@ void main() {
 
   test("Today's HRV confidence is the headline's own, not the whole night's",
       () {
-    // The block shows the session estimate, so it carries that estimate's
-    // confidence. It used to carry `hrv_time`'s, a different estimator.
+    // v143+ bundles mark `rmssd_nocturnal` as headline and carry its confidence.
+    expect(
+        hrvConfidenceForToday({
+          'rmssd_nocturnal': {'value': 42.0, 'confidence': 0.78, 'headline': true},
+          'rmssd_sleep_session': {'value': 61.0, 'confidence': 0.82},
+          'hrv_time': {'confidence': 0.3},
+        }),
+        0.78);
+    // Pre-v143 bundles show the session estimate and carry its confidence.
     expect(
         hrvConfidenceForToday({
           'rmssd_sleep_session': {'value': 61.0, 'confidence': 0.82},

@@ -34,6 +34,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../compute/derivation_engine.dart' show kAlgoVersion;
 
+import 'day_label.dart';
 import 'substrate_archive_codec.dart';
 
 /// How long archived substrate is kept. Stored in `compute_freshness` so a
@@ -1113,4 +1114,258 @@ abstract final class SubstrateArchive {
           .length,
     };
   }
+
+  /// Columns projected by [readRange] for `decoded_onehz`, matching
+  /// `LocalDb.decodedOneHzBatchByRecTsRange` plus `source` for admission checks.
+  static const List<String> _onehzReadCols = [
+    'counter',
+    'rec_ts',
+    'hr',
+    'ax',
+    'ay',
+    'az',
+    'spo2_red_raw',
+    'spo2_ir_raw',
+    'skin_temp_raw',
+    'step_count',
+    'step_cadence',
+    'activity_class',
+    'skin_temp_c',
+    'on_wrist',
+    'hr_valid',
+    'hr_alt',
+    'device_family',
+    'device_id',
+    'ts_ms',
+    'band_sleep_state',
+    'source',
+  ];
+
+  /// Columns projected by [readRange] for `decoded_rr`, matching
+  /// `LocalDb.decodedRrByRecTsRange` plus `ts_ms` and `source` for merge/admission.
+  static const List<String> _rrReadCols = [
+    'rec_ts',
+    'beat_index',
+    'rr_ts_ms',
+    'rr_ms',
+    'beat_ts_ms',
+    'device_id',
+    'ts_ms',
+    'source',
+  ];
+
+  /// `{localDayLabel -> MAX(rec_ts)}` over archived buckets, metadata-only
+  /// (never reads blobs). Uses the same DST-safe local day walk as
+  /// `LocalDb.decodedRecTsMaxByDay`.
+  static Future<Map<String, int>> archivedRecTsMaxByDay(
+    DatabaseExecutor ex,
+  ) async {
+    final List<Map<String, Object?>> rows;
+    try {
+      rows = await ex.rawQuery(
+        'SELECT from_ts, to_ts FROM $table '
+        'WHERE from_ts > 0 AND to_ts >= from_ts AND onehz_rows > 0 '
+        'ORDER BY from_ts ASC',
+      );
+    } on DatabaseException catch (e) {
+      if (e.isNoSuchTableError()) return const {};
+      rethrow;
+    }
+    if (rows.isEmpty) return const {};
+    final out = <String, int>{};
+    for (final r in rows) {
+      final lo = (r['from_ts'] as num?)?.toInt();
+      final hi = (r['to_ts'] as num?)?.toInt();
+      if (lo == null || hi == null || lo <= 0 || hi < lo) continue;
+      var day = dayLabelOf(
+        DateTime.fromMillisecondsSinceEpoch(lo * 1000, isUtc: true).toLocal(),
+      );
+      for (var guard = 0; guard < 16; guard++) {
+        final end = localDayEndSec(day);
+        if (end == null) break;
+        final dayMax = hi < end ? hi : end - 1;
+        final prev = out[day];
+        if (prev == null || dayMax > prev) out[day] = dayMax;
+        if (end > hi) break;
+        day = dayLabelOf(
+          DateTime.fromMillisecondsSinceEpoch(end * 1000, isUtc: true)
+              .toLocal(),
+        );
+      }
+    }
+    return out;
+  }
+
+  /// Fast metadata check: true when any archived bucket overlaps
+  /// `[fromRecTs, toRecTs]`.
+  static Future<bool> hasBucketsInRange(
+    DatabaseExecutor ex,
+    int fromRecTs,
+    int toRecTs,
+  ) async {
+    if (toRecTs < fromRecTs) return false;
+    try {
+      final rows = await ex.rawQuery(
+        'SELECT 1 FROM $table '
+        'WHERE from_ts <= ? AND to_ts >= ? '
+        'AND (onehz_rows > 0 OR rr_rows > 0) LIMIT 1',
+        [toRecTs, fromRecTs],
+      );
+      return rows.isNotEmpty;
+    } on DatabaseException catch (e) {
+      if (e.isNoSuchTableError()) return false;
+      rethrow;
+    }
+  }
+
+  /// True when archived buckets continuously cover every UTC day from
+  /// [fromSec] through `[toSec - 1]` and begin at or before [fromSec].
+  ///
+  /// Used by the prune guard so days whose live rows were archived (not
+  /// discarded or evicted) can still be re-derived on a `kAlgoVersion` bump,
+  /// while evicted or archive-off ranges remain strictly protected.
+  static Future<bool> coversRange(
+    DatabaseExecutor ex,
+    int fromSec,
+    int toSec,
+  ) async {
+    if (toSec <= fromSec) return true;
+    final fromDay = fromSec ~/ 86400;
+    final toDay = (toSec - 1) ~/ 86400;
+    if (toDay - fromDay > 400) return false;
+    final List<Map<String, Object?>> rows;
+    try {
+      rows = await ex.rawQuery(
+        'SELECT utc_day, MIN(from_ts) AS lo, MAX(to_ts) AS hi '
+        'FROM $table '
+        'WHERE utc_day >= ? AND utc_day <= ? AND onehz_rows > 0 '
+        'GROUP BY utc_day',
+        [fromDay, toDay],
+      );
+    } on DatabaseException catch (e) {
+      if (e.isNoSuchTableError()) return false;
+      rethrow;
+    }
+    if (rows.length < (toDay - fromDay + 1)) return false;
+    // If `fromDay` is the very earliest archived UTC day (the start of recorded
+    // history, e.g. putting the strap on in the evening), `earliestLo > fromSec`
+    // is simply pre-history rather than a prune/eviction hole. Otherwise, verify
+    // the earliest bucket in range begins at or before `fromSec`.
+    final minDayRow = await ex.rawQuery(
+      'SELECT MIN(utc_day) AS md FROM $table WHERE onehz_rows > 0',
+    );
+    final minArchivedDay = (minDayRow.first['md'] as num?)?.toInt();
+    if (minArchivedDay != null && fromDay == minArchivedDay) return true;
+    int? earliestLo;
+    for (final r in rows) {
+      final day = (r['utc_day'] as num).toInt();
+      final lo = (r['lo'] as num?)?.toInt();
+      if (day == fromDay && lo != null) {
+        earliestLo = earliestLo == null ? lo : math.min(earliestLo, lo);
+      }
+    }
+    return earliestLo != null && earliestLo <= fromSec;
+  }
+
+  /// Reads archived `decoded_onehz` and `decoded_rr` rows with
+  /// `rec_ts` in `[fromRecTs, toRecTs]`, decoding each bucket off-isolate
+  /// and filtering through [admitSource] (matching `derivableSourceSql`).
+  static Future<
+    ({
+      List<Map<String, dynamic>> onehz,
+      List<Map<String, dynamic>> rr,
+    })
+  >
+  readRange(
+    DatabaseExecutor ex, {
+    required int fromRecTs,
+    required int toRecTs,
+    required bool Function(Object? source) admitSource,
+  }) async {
+    if (toRecTs < fromRecTs) {
+      return (
+        onehz: const <Map<String, dynamic>>[],
+        rr: const <Map<String, dynamic>>[],
+      );
+    }
+    final List<Map<String, Object?>> buckets;
+    try {
+      buckets = await ex.rawQuery(
+        'SELECT device_id, utc_day, codec FROM $table '
+        'WHERE from_ts <= ? AND to_ts >= ? '
+        'AND (onehz_rows > 0 OR rr_rows > 0) '
+        'ORDER BY utc_day ASC, device_id ASC',
+        [toRecTs, fromRecTs],
+      );
+    } on DatabaseException catch (e) {
+      if (e.isNoSuchTableError()) {
+        return (
+          onehz: const <Map<String, dynamic>>[],
+          rr: const <Map<String, dynamic>>[],
+        );
+      }
+      rethrow;
+    }
+    if (buckets.isEmpty) {
+      return (
+        onehz: const <Map<String, dynamic>>[],
+        rr: const <Map<String, dynamic>>[],
+      );
+    }
+    final onehzOut = <Map<String, dynamic>>[];
+    final rrOut = <Map<String, dynamic>>[];
+    for (final b in buckets) {
+      final deviceId = b['device_id'] as String? ?? '';
+      final utcDay = (b['utc_day'] as num).toInt();
+      final codec = (b['codec'] as num?)?.toInt() ?? SubstrateArchiveCodec.codecId;
+      final blob = await readBlob(ex, deviceId, utcDay);
+      if (blob == null) continue;
+      final decoded = await _decodeRangeOffIsolate(
+        blob,
+        codec,
+        fromRecTs,
+        toRecTs,
+      );
+      if (decoded == null) continue;
+      for (final row in decoded.$1) {
+        if (!admitSource(row['source'])) continue;
+        row.remove('source');
+        onehzOut.add(row);
+      }
+      for (final row in decoded.$2) {
+        if (!admitSource(row['source'])) continue;
+        row.remove('source');
+        rrOut.add(row);
+      }
+    }
+    return (onehz: onehzOut, rr: rrOut);
+  }
+
+  static Future<
+    (List<Map<String, dynamic>>, List<Map<String, dynamic>>)?
+  >
+  _decodeRangeOffIsolate(
+    Uint8List blob,
+    int codec,
+    int fromRecTs,
+    int toRecTs,
+  ) => Isolate.run(() {
+    final bucket = SubstrateArchiveCodec.decode(blob, codec: codec);
+    if (bucket == null) return null;
+    final o = bucket.onehz;
+    final onehz = <Map<String, dynamic>>[];
+    for (var i = 0; i < o.rowCount; i++) {
+      final ts = o.valueAt('rec_ts', i);
+      if (ts is! int || ts < fromRecTs || ts > toRecTs) continue;
+      onehz.add(Map<String, dynamic>.from(o.rowAt(i, _onehzReadCols)));
+    }
+    final r = bucket.rr;
+    final rr = <Map<String, dynamic>>[];
+    for (var i = 0; i < r.rowCount; i++) {
+      final ts = r.valueAt('rec_ts', i);
+      if (ts is! int || ts < fromRecTs || ts > toRecTs) continue;
+      rr.add(Map<String, dynamic>.from(r.rowAt(i, _rrReadCols)));
+    }
+    return (onehz, rr);
+  });
 }

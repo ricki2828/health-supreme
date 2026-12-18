@@ -47,6 +47,7 @@ import 'step_cadence.dart' show cadenceSpmForMinutes;
 // and a second copy here would be the exact drift SLP-09's timezone guard is
 // about.
 import 'substrate.dart' show tzOffsetSecondsAt;
+import 'whoop_parity.dart' show swsWeightedNocturnalRhr;
 
 const MetricCfg _skinTempAdcCfg = MetricCfg(
   minVal: 1.0,
@@ -1149,16 +1150,32 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
   }
 
   // ── READINESS (the canonical composite, baseline-dependent) ───────────────
-  final lnToday = (sleepSessionRmssd != null && sleepSessionRmssd > 0)
-      ? math.log(sleepSessionRmssd)
+  // Canonical nightly HRV (v143): Lipponen–Tarvainen cleaned 5-min NREM-masked
+  // median (`nocturnalRmssd`), gated on having a scored sleep session so
+  // daytime/unbounded RR never leaks as nightly HRV. `sleepSessionRmssd`
+  // (unmasked full-night arithmetic mean) remains in `clinical.rmssd_sleep_session`
+  // as a secondary diagnostic.
+  final hasSleepSession =
+      d.sleepOnsetSec > 0 && d.sleepOffsetSec > d.sleepOnsetSec;
+  final nightlyRmssd =
+      (hasSleepSession && robustRmssd.present) ? robustRmssd.value : null;
+  final lnToday = (nightlyRmssd != null && nightlyRmssd > 0)
+      ? math.log(nightlyRmssd)
       : null;
-  // Readiness's RHR input must come from an ACTUAL detected sleep session —
-  // feeding a daytime number into readiness let a handful of minutes of live HR
-  // masquerade as an overnight resting rate, the sole reason a same-day score
-  // of 100 could appear ~10 minutes after first wearing the strap. That gate
-  // used to live HERE, on top of a `rhr` that fell back to daytime; it now
-  // lives in `rhr` itself, so this is the same number the card shows.
-  final rhrToday = rhr.present ? rhr.value!.low30Mean : null;
+  // Canonical nightly RHR (v143): SWS-circadian-weighted asleep HR
+  // (`exp(-2.5 * frac)` over valid non-wake sleep HR), gated on `nocturnalRhr`
+  // presence (3h floor + wall-clock coverage/cadence checks). `low30Mean` nadir
+  // stays published in `clinical.resting_hr`.
+  final swsRhr = (rhr.present && hasSleep)
+      ? swsWeightedNocturnalRhr(
+          sleepTsSec: d.sleepTsSec,
+          sleepHr: d.sleepHr,
+          onsetSec: d.sleepOnsetSec,
+          offsetSec: d.sleepOffsetSec,
+          hypnoStages: d.hypnoStages,
+        )
+      : null;
+  final rhrToday = rhr.present ? (swsRhr ?? rhr.value!.low30Mean) : null;
   final respToday = resp.present ? resp.value!.brpm : null;
   // POLICY EXCEPTION PE-1: a night with no beat-derived HRV of ours takes the
   // admitted wearable's own RMSSD readings (their night mean, gated, ln) as
@@ -1579,9 +1596,16 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
       'thin_windows': sessionDetail?.thinWindows,
       'min_diffs_per_window': sessionDetail?.minDiffsPerWindow,
     },
-    'rmssd_nocturnal': robustRmssd.toJson(),
+    'rmssd_nocturnal': {
+      ...robustRmssd.toJson(),
+      if (nightlyRmssd != null) 'headline': true,
+    },
     'hrv_freq': nightJson(hrvF.toJson((v) => v.toJson())),
-    'resting_hr': rhr.toJson((v) => v.toJson()),
+    'resting_hr': {
+      ...rhr.toJson((v) => v.toJson()),
+      if (swsRhr != null) 'sws_weighted_bpm': _round(swsRhr, 2),
+      if (swsRhr != null) 'method': 'sws_weighted',
+    },
     'hr_dip': dip.toJson((v) => v.toJson()),
     'prsa_dc': nightJson(dc.toJson((v) => v.toJson())),
     'prsa_ac': nightJson(ac.toJson((v) => v.toJson())),
@@ -1732,14 +1756,13 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
   };
 
   // Indexed scalars (also surfaced to metric_series by the engine).
-  // ONE ESTIMATOR. `rmssd` is the sleep-session mean of 5-min-window RMSSDs —
-  // the same number `ln_rmssd` (→ readiness) is the log of — or it is absent.
-  // The NREM median (`clinical.rmssd_nocturnal`) and the whole-night RMSSD
-  // (`scalars.rmssd_whole`, `clinical.hrv_time`) stay published under their
-  // own keys; they are different statistics over differently-cleaned beats and
-  // never stand in for this one (AGENTS §3.3). The fallback used to keep the
-  // chart unbroken by mixing three estimators into one series.
-  final rmssdScalar = sleepSessionRmssd;
+  // ONE ESTIMATOR (v143). `rmssd` is the Lipponen–Tarvainen NREM 5-min median
+  // RMSSD (`clinical.rmssd_nocturnal`) over the detected sleep session — the
+  // same number `ln_rmssd` (→ readiness) is the log of — or it is absent.
+  // The unmasked session mean (`clinical.rmssd_sleep_session`) and whole-night
+  // RMSSD (`scalars.rmssd_whole`, `clinical.hrv_time`) stay published under
+  // their own keys and never stand in for this one (AGENTS §3.3).
+  final rmssdScalar = nightlyRmssd;
   // Whole-window RMSSD kept available as a secondary detail (NOT the headline).
   final rmssdWholeScalar = (hrvT.present && hrvT.value!.rmssd != null)
       ? hrvT.value!.rmssd
