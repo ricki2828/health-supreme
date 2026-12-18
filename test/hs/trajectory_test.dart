@@ -225,6 +225,20 @@ void main() {
       expect(f.direction, TrajectoryDirection.insufficient);
     });
 
+    test('today is the last slot: old runs are not "recent"', () {
+      // Newest run 30 days ago, nothing since. Read as if the newest run were
+      // today, the faster runs 30-57 days back would look recent.
+      final old = [
+        for (var d = 30; d <= 110; d += 5)
+          ...runs(n - 1 - d, 3, d < 60 ? 300 : 330),
+      ];
+      final f = pillar(
+        trajectoryVerdict(TrajectoryInput(slots: n, splits: old)),
+        TrajectoryPillarId.faster,
+      );
+      expect(f.direction, TrajectoryDirection.insufficient);
+    });
+
     test('too few runs on a side: insufficient', () {
       final few = [...runs(n - 1 - 60, 3, 330), ...runs(n - 1 - 5, 3, 300)];
       expect(

@@ -88,7 +88,12 @@ class TrajectoryInput {
     this.splits = const [],
     this.rebound = const ReboundSummary(),
     this.breakSlots = const [],
+    this.slots = 0,
   });
+
+  /// How many calendar-day slots every series spans (today is slot
+  /// `slots - 1`). 0 = take the longest series given.
+  final int slots;
 
   /// `resting_hr`, `hrv`, `sleep` → the band's OWN nights.
   final Map<String, List<double?>> nights;
@@ -232,7 +237,7 @@ TrajectoryVerdict trajectoryVerdict(TrajectoryInput input) {
     );
   }
 
-  final pace = _paceSignal(input.splits, input.nights);
+  final pace = _paceSignal(input.splits, input.nights, input.slots);
   if (pace != null) signals[TrajectoryPillarId.faster]!.add(pace);
 
   final pillars = [
@@ -300,9 +305,10 @@ double _median(List<double> v) {
 TrajectorySignal? _paceSignal(
   List<RunSplit> splits,
   Map<String, List<double?>> nights,
+  int slots,
 ) {
   if (splits.isEmpty) return null;
-  var len = 0;
+  var len = slots;
   for (final v in nights.values) {
     if (v.length > len) len = v.length;
   }

@@ -99,6 +99,7 @@ TrajectoryInput trajectoryInputFrom(
     nights: nights,
     hrr: hrr,
     breakSlots: breaks,
+    slots: len,
     splits: [
       for (final s in extras.splits)
         if (_slotOf(s.startSec, len) case final day?)
