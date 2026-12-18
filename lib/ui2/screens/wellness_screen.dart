@@ -24,6 +24,8 @@ import 'package:provider/provider.dart';
 import 'package:sqflite/sqflite.dart' show Database;
 
 import '../../data/db.dart';
+import '../../hs/habit_impact_view.dart';
+import '../../hs/habit_ledger.dart' show Ledger;
 import '../../hs/simple_parts.dart';
 import '../../hs/today_log_parts.dart';
 import '../../hs_flags.dart';
@@ -2489,7 +2491,12 @@ class JournalFindings extends StatefulWidget {
   final List<Map<String, dynamic>>? rows;
   final Map<String, dynamic>? weekday;
 
-  const JournalFindings({super.key, this.rows, this.weekday});
+  /// Confounder-adjusted habit effects and cliffs. Injected by tests; loaded
+  /// from the repository otherwise. Absent when [rows] is injected alone, so
+  /// older callers render exactly as before.
+  final Ledger? ledger;
+
+  const JournalFindings({super.key, this.rows, this.weekday, this.ledger});
 
   @override
   State<JournalFindings> createState() => _JournalFindingsState();
@@ -2498,6 +2505,7 @@ class JournalFindings extends StatefulWidget {
 class _JournalFindingsState extends State<JournalFindings> {
   List<Map<String, dynamic>> _rows = const [];
   Map<String, dynamic> _weekday = const {};
+  Ledger? _ledger;
   bool _loading = true;
 
   @override
@@ -2506,6 +2514,7 @@ class _JournalFindingsState extends State<JournalFindings> {
     if (widget.rows != null) {
       _rows = widget.rows!;
       _weekday = widget.weekday ?? const {};
+      _ledger = widget.ledger;
       _loading = false;
       return;
     }
@@ -2521,6 +2530,12 @@ class _JournalFindingsState extends State<JournalFindings> {
     try {
       final j = await repo.getJournalInsights(range: '90d');
       final w = await repo.getWeekdayEffect();
+      // The ledger is additive: if it cannot be built the older findings
+      // below still render.
+      Ledger? ledger;
+      try {
+        ledger = await repo.getHabitLedger();
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _rows = [
@@ -2528,6 +2543,7 @@ class _JournalFindingsState extends State<JournalFindings> {
             if (e is Map) e.cast<String, dynamic>(),
         ];
         _weekday = w;
+        _ledger = ledger;
         _loading = false;
       });
     } catch (_) {
@@ -2556,6 +2572,8 @@ class _JournalFindingsState extends State<JournalFindings> {
     ];
     return detailScaffold(c, title, [
       const SizedBox(height: S.x2),
+      if (_ledger != null)
+        Section('Habit impact', HabitImpactSection(ledger: _ledger!)),
       if (_rows.isEmpty)
         StatusCard(
           l?.wellnessNothingSeparatedTitle ?? 'Nothing separated itself yet',

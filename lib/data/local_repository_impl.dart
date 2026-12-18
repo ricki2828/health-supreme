@@ -42,6 +42,8 @@ import 'db.dart';
 import 'whoop_source.dart';
 import 'json_fallback.dart' show crossdayInputFirstDateOf;
 import 'activity_store.dart';
+import '../hs/habit_cliff.dart' show kCliffMinDays;
+import '../hs/habit_ledger.dart';
 import '../hs/run_strain.dart';
 import '../models/activity_suggestion.dart';
 import '../health/health_export.dart';
@@ -4271,6 +4273,91 @@ class LocalRepositoryImpl extends LocalRepository {
       ),
     );
     return {'insights': insights, 'numeric_insights': numericInsights};
+  }
+
+  @override
+  Future<Ledger> getHabitLedger({String range = '180d'}) async {
+    final since = _rangeSinceLabel(range);
+    final journal = await LocalDb.journalRows(sinceDaysEpoch: since);
+    final metricsByDay = await LocalDb.journalMetricsByDay(
+      sinceDaysEpoch: since,
+    );
+    final imported = await LocalDb.importedDates();
+    // Measured days only, as in getJournalInsights: an imported day is another
+    // vendor's number on another scale.
+    Future<Map<String, double>> series(String key) async {
+      final notOurs = await LocalDb.metricNotOursDates(key);
+      return {
+        for (final r in await LocalDb.metricSeries(key))
+          if (r['date'] is String &&
+              r['value'] is num &&
+              !imported.contains(r['date']) &&
+              !notOurs.contains(r['date']))
+            r['date'] as String: (r['value'] as num).toDouble(),
+      };
+    }
+
+    final outcomes = {
+      for (final o in kLedgerOutcomes) o.key: await series(o.key),
+    };
+    final strain = await series('strain');
+    final onset = await series('sleep_onset_sec');
+
+    final habits = <HabitSeries>[];
+    // Tags: a day with a journal row but without the tag is a day it did not
+    // happen; a day with no row stays unknown.
+    final tagsByDate = <String, Set<String>>{};
+    for (final j in journal) {
+      final d = j['date'] as String?;
+      if (d == null) continue;
+      (tagsByDate[d] ??= <String>{}).addAll(_decodeStrList(j['tags_json']));
+    }
+    final allTags = {for (final t in tagsByDate.values) ...t};
+    for (final tag in allTags) {
+      habits.add(
+        HabitSeries(
+          key: 'tag:$tag',
+          label: tag,
+          did: {for (final e in tagsByDate.entries) e.key: e.value.contains(tag)},
+          // A tag is written at bedtime about the daytime: the night that
+          // follows is the one it can have affected.
+          lagDays: 1,
+        ),
+      );
+    }
+    // Numeric fields: 0/1 fields are habits; timed fields also feed cliffs.
+    final customs = (await getJournalFields()).where((f) => f.custom).toList();
+    final fields = {for (final d in metricsByDay.values) ...d.keys};
+    for (final f in fields) {
+      final byDay = {
+        for (final e in metricsByDay.entries)
+          if (e.value[f] != null) e.key: e.value[f]!,
+      };
+      final binary = byDay.values.every((v) => v.value == 0 || v.value == 1);
+      final timed = {
+        for (final e in byDay.entries)
+          if (e.value.atMinuteOfDay != null) e.key: e.value.atMinuteOfDay!,
+      };
+      if (!binary && timed.length < kCliffMinDays) continue;
+      final spec = journalFieldSpec(f, custom: customs);
+      habits.add(
+        HabitSeries(
+          key: 'field:$f',
+          label: spec?.label ?? _kSynthLabels[f] ?? f,
+          did: binary
+              ? {for (final e in byDay.entries) e.key: e.value.value == 1}
+              : const {},
+          lagDays: kJournalFieldLagDays[f] ?? 0,
+          lastAtMin: timed,
+        ),
+      );
+    }
+    return buildLedger(
+      habits: habits,
+      outcomes: outcomes,
+      strainByDay: strain,
+      onsetSecByDay: onset,
+    );
   }
 
   /// Rank correlations between the numeric journal fields and each outcome.

@@ -12,6 +12,7 @@
 // run server-side. The screen DATA layer is therefore a clean, localized seam:
 // nothing above this file references HTTP, JWT, or a backend URL anymore.
 
+import '../hs/habit_ledger.dart' show Ledger;
 import '../hs/suggest_policy.dart' show HsPlaced;
 import '../hs/run_strain.dart';
 import '../models/activity_suggestion.dart';
@@ -309,6 +310,11 @@ abstract class LocalRepository {
   // GPS route for a run/ride/walk (on-device only). Null when none recorded.
   Future<WorkoutRoute?> getWorkoutRoute(String id) =>
       throw UnimplementedError('re-layer: getWorkoutRoute');
+
+  /// Confounder-adjusted habit effects and at-time cliffs over [range]. The
+  /// arithmetic lives in `hs/habit_ledger.dart`; this only gathers the days.
+  Future<Ledger> getHabitLedger({String range = '180d'}) =>
+      throw UnimplementedError('re-layer: getHabitLedger');
 
   // ── journal + correlation engine ──────────────────────────────────────────────
   Future<List<Map<String, dynamic>>> getJournal({String range = '30d'}) =>
