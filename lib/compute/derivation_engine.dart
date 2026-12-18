@@ -7547,6 +7547,9 @@ class DerivationEngine {
       final savedSessions = await LocalDb.sessionsInRange(
         _localDayLabelToSec(day.date),
         localNextMidnightSecForDayLabel(day.date) - 1,
+        // A workout hidden because Run or Gym has it was still done: the
+        // derive's session credit and ceilings read it as before.
+        includeSuperseded: true,
       );
       final ceilingSigs = debugDisableSessionReuse ? const <String, String>{}
           : await _ceilingSignatures(day, savedSessions, sessionRevision);

@@ -100,6 +100,7 @@ const Map<String, (SliceKeep, String?, String)> kSliceTables = {
   'strength_set': (SliceKeep.all, null, 'strength sets'),
   'workout_suggestions': (SliceKeep.all, null, 'detected workouts'),
   'imported_workout': (SliceKeep.all, null, 'workouts from the Health app'),
+  'sibling_session': (SliceKeep.all, null, 'when Run and Gym recorded a session'),
   'activity_suggestions': (SliceKeep.all, null, 'activity review items'),
   'activity_review_days': (SliceKeep.all, null, 'activity review state'),
   'activity_review_meta': (SliceKeep.all, null, 'activity review state'),

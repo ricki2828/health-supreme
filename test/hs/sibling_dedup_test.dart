@@ -1,0 +1,389 @@
+// Run and Gym tell HS what they recorded. A detection that touches it is not
+// asked about, an accepted one is hidden (never deleted), a typed one only asks.
+// Synthetic sessions only. Run with --dart-define=HS_CLOUD_FEATURES=true (CI's
+// mode): the gate is then null until a test sets it.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/data/activity_store.dart';
+import 'package:openstrap_edge/data/db.dart';
+import 'package:openstrap_edge/hs/detection_gate.dart';
+import 'package:openstrap_edge/hs/sibling_index.dart';
+import 'package:openstrap_edge/hs/sibling_reconcile.dart';
+import 'package:openstrap_edge/hs/sibling_signal.dart';
+import 'package:openstrap_edge/hs/overlay_host.dart';
+import 'package:openstrap_edge/models/activity_suggestion.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _NoToken implements HsTokenStore {
+  @override
+  Future<String?> read() async => null;
+  @override
+  Future<void> write(String token) async {}
+  @override
+  Future<void> delete() async {}
+}
+
+void main() {
+  late Database db;
+  late ActivityStore store;
+  final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+  // A run that ended two hours ago, and the bout the band saw around it.
+  final run = (start: now - 9000, end: now - 5400);
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+  Future<void> wipe() async {
+    await LocalDb.close();
+    await databaseFactory.deleteDatabase(p.join(await databaseFactory.getDatabasesPath(), LocalDb.dbName));
+  }
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    LocalDb.dbName = 'hs_sibling_dedup_test.db';
+    await wipe();
+    db = await LocalDb.instance;
+    await db.update('activity_review_meta', {'activated_at': now - 86400});
+    store = ActivityStore(db);
+    ActivityStore.gate = HsStoredGate(tokens: _NoToken());
+  });
+  tearDown(() async {
+    ActivityStore.gate = null;
+    await wipe();
+  });
+
+  Future<void> signal(String event, {String app = 'run', String id = 'run-0001-abcd', int? start, int? end, int? sent}) async {
+    final s = hsParseSiblingSignal({
+      'v': 1,
+      'app': app,
+      'id': id,
+      'event': event,
+      'kind': app,
+      'start_ts': start ?? run.start,
+      if (event != 'start' && (end ?? run.end) > 0) 'end_ts': end ?? run.end,
+      'sent_at': sent ?? now,
+    });
+    expect(s, isNotNull, reason: event);
+    await hsApplySiblingSignal(db, s!);
+  }
+
+  Future<ActivitySuggestion> detect(HsSpan s) async => (await store.reconcile(ActivityKind.workout, [
+        {'start': s.start, 'end': s.end, 'duration_min': (s.end - s.start) ~/ 60, 'sport': 'other'},
+      ]))
+          .single;
+
+  Future<void> accepted(String id, HsSpan s, {String source = 'manual'}) => LocalDb.putSession({
+        'id': id,
+        'start_ts': s.start,
+        'end_ts': s.end,
+        'type': 'running',
+        'status': 'done',
+        'source': source,
+        'created_at': now,
+        'strain': 8.0,
+        'duration_min': (s.end - s.start) ~/ 60,
+      });
+
+  Future<Object?> hiddenBy(String id) async =>
+      (await db.query('sessions', columns: ['superseded_by'], where: 'id = ?', whereArgs: [id])).single['superseded_by'];
+
+  group('the rule', () {
+    test('overlap, or within five minutes either side, touches', () {
+      final w = [(start: 1000, end: 2000)];
+      expect(hsTouchesSibling(1500, 1600, w), isTrue);
+      expect(hsTouchesSibling(2200, 3000, w), isTrue, reason: 'starts 3 min after the end');
+      expect(hsTouchesSibling(100, 800, w), isTrue, reason: 'ends 3 min before the start');
+      expect(hsTouchesSibling(2301, 3000, w), isFalse);
+      expect(hsTouchesSibling(100, 699, w), isFalse);
+      // A short slice of a long bout: the old half-the-bout rule said no.
+      expect(hsTouchesSibling(0, 7200, w), isTrue);
+    });
+    test('saved workouts need a real overlap to be a copy', () {
+      final w = [(start: 1000, end: 2000)];
+      expect(hsOverlapsSibling(2000, 3000, w), isFalse);
+      expect(hsOverlapsSibling(1999, 3000, w), isTrue);
+    });
+  });
+
+  group('the signal contract', () {
+    final fixture = jsonDecode(File('test/fixtures/sibling_signal_v1.json').readAsStringSync()) as Map;
+    for (final c in fixture['cases'] as List) {
+      test('${c['name']}', () {
+        expect(hsParseSiblingSignal((c['extras'] as Map).cast<String, Object?>()) != null, c['valid']);
+      });
+    }
+    test('an id with a slash, an unknown event and a non-number are refused', () {
+      final base = {'v': 1, 'app': 'run', 'id': 'run-0001-abcd', 'event': 'start', 'kind': 'run', 'start_ts': 5, 'sent_at': 5};
+      expect(hsParseSiblingSignal(base), isNotNull);
+      expect(hsParseSiblingSignal({...base, 'id': 'a/../b-0001'}), isNull);
+      expect(hsParseSiblingSignal({...base, 'id': 'short'}), isNull);
+      expect(hsParseSiblingSignal({...base, 'event': 'pause'}), isNull);
+      expect(hsParseSiblingSignal({...base, 'start_ts': '5'}), isNull);
+      expect(hsParseSiblingSignal({...base, 'start': 5, 'start_ts': null}), isNull);
+      // A start never carries an end.
+      expect(hsParseSiblingSignal({...base, 'end_ts': 9}), isNull);
+    });
+  });
+
+  group('the sibling_session table', () {
+    test('start opens, end closes, edit moves, delete is kept as a tombstone', () async {
+      await signal('start', sent: 10);
+      var rows = await db.query('sibling_session');
+      expect(rows.single['open'], 1);
+      expect(rows.single['end_ts'], isNull);
+      await signal('end', sent: 20);
+      rows = await db.query('sibling_session');
+      expect(rows.single['open'], 0);
+      expect(rows.single['end_ts'], run.end);
+      await signal('edit', end: run.end + 60, sent: 30);
+      expect((await db.query('sibling_session')).single['end_ts'], run.end + 60);
+      await signal('delete', sent: 40);
+      rows = await db.query('sibling_session');
+      expect(rows.single['deleted'], 1);
+      // A late end cannot bring it back.
+      await signal('end', sent: 35);
+      expect((await db.query('sibling_session')).single['deleted'], 1);
+    });
+
+    test('a replayed start does not reopen a finished session', () async {
+      await signal('start', sent: 10);
+      await signal('end', sent: 10);
+      await signal('start', sent: 10);
+      expect((await db.query('sibling_session')).single['open'], 0);
+    });
+
+    test('Run and Gym ids do not collide', () async {
+      await signal('start', sent: 10);
+      await signal('start', app: 'gym', sent: 10);
+      expect(await db.query('sibling_session'), hasLength(2));
+    });
+  });
+
+  group('what the gate knows', () {
+    test('a local signal is known with no link, no server and no import', () async {
+      expect(await ActivityStore.gate!.known(db), isNull);
+      await signal('end', sent: 10);
+      expect(await ActivityStore.gate!.known(db), [(start: run.start, end: run.end)]);
+    });
+
+    test('an open session counts up to now, and a deleted one not at all', () async {
+      await db.insert('sibling_session', {
+        'id': 'run-open-0001', 'app': 'run', 'kind': 'run', 'start_ts': now - 600, 'open': 1, 'deleted': 0,
+        'sent_at': now, 'source': 'signal',
+      });
+      final known = (await ActivityStore.gate!.known(db))!.single;
+      expect(known.start, now - 600);
+      expect(known.end, greaterThanOrEqualTo(now));
+      await signal('delete', id: 'run-open-0001', start: now - 600, end: now, sent: now + 1);
+      expect(await ActivityStore.gate!.known(db), isNull);
+    });
+
+    test('an open session older than twelve hours stops suppressing', () async {
+      await db.insert('sibling_session', {
+        'id': 'run-open-0002', 'app': 'run', 'kind': 'run', 'start_ts': now - 13 * 3600, 'open': 1, 'deleted': 0,
+        'sent_at': now, 'source': 'signal',
+      });
+      expect(await ActivityStore.gate!.known(db), isNull);
+    });
+  });
+
+  group('a detection near a sibling session', () {
+    test('overlapping: retired, and a re-detection of the same time stays retired', () async {
+      await signal('end', sent: 10);
+      final bout = await detect((start: run.start + 60, end: run.end - 60));
+      expect(await store.pending(), isEmpty);
+      expect((await store.get(bout.id))!.status, ActivityReviewStatus.superseded);
+      // The band sees the stretch again, grown, and again, twice.
+      for (var i = 0; i < 2; i++) {
+        final again = await store.reconcile(ActivityKind.workout, [
+          {'start': run.start + 60, 'end': run.end + 120 * (i + 1), 'duration_min': 55, 'sport': 'other'},
+        ]);
+        expect(again, isEmpty, reason: 'nothing new to ask about');
+        expect(await store.pending(), isEmpty);
+      }
+      expect(await db.query('activity_suggestions', where: "status = 'pending'"), isEmpty);
+    });
+
+    test('three minutes after the end is still the run (warm-down)', () async {
+      await signal('end', sent: 10);
+      await detect((start: run.end + 180, end: run.end + 1500));
+      expect(await store.pending(), isEmpty);
+    });
+
+    test('a bout that only overlaps the last minutes of a long one is not asked about', () async {
+      await signal('end', sent: 10);
+      await detect((start: run.start - 7000, end: run.start + 240));
+      expect(await store.pending(), isEmpty);
+    });
+
+    test('six minutes after the end is a separate bout', () async {
+      await signal('end', sent: 10);
+      await detect((start: run.end + 360, end: run.end + 2200));
+      expect(await store.pending(), hasLength(1));
+    });
+
+    test('a bout during a session still running is held back', () async {
+      await db.insert('sibling_session', {
+        'id': 'run-open-0003', 'app': 'run', 'kind': 'run', 'start_ts': now - 1800, 'open': 1, 'deleted': 0,
+        'sent_at': now, 'source': 'signal',
+      });
+      await detect((start: now - 1700, end: now - 100));
+      expect(await store.pending(nowTs: now + 7200), isEmpty);
+    });
+
+    test('with no sibling session nothing changes: the bout is asked about', () async {
+      await detect(run);
+      expect(await store.pending(nowTs: now + 7200), hasLength(1));
+    });
+  });
+
+  group('reconcileSiblings', () {
+    test('an accepted detection is hidden, not deleted, and the heart rate stays', () async {
+      await accepted('suggestion:a1', (start: run.start + 30, end: run.end - 30));
+      await db.insert('decoded_onehz', {'device_id': '', 'ts_ms': (run.start + 100) * 1000, 'rec_ts': run.start + 100, 'hr': 150, 'counter': 1});
+      await signal('end', sent: 10);
+      expect((await LocalDb.sessionsInRange(run.start - 99, run.end)), hasLength(1), reason: 'before: both would be counted');
+      final r = await hsReconcileSiblings(db);
+      expect(r.hidden, 1);
+      expect(await hiddenBy('suggestion:a1'), 'run:run-0001-abcd');
+      expect(await LocalDb.sessionsInRange(run.start - 99, run.end), isEmpty);
+      expect(await LocalDb.sessionsInRange(run.start - 99, run.end, includeSuperseded: true), hasLength(1));
+      expect(await LocalDb.finishedSessionCount(), 0);
+      expect(await db.query('v_sessions'), isEmpty);
+      expect(await db.query('decoded_onehz'), hasLength(1));
+      // Again: nothing more to do.
+      expect((await hsReconcileSiblings(db)).hidden, 0);
+    });
+
+    test('a workout the person logged is never hidden, only asked about', () async {
+      await accepted('manual:m1', (start: run.start, end: run.end));
+      await accepted('live-0001', (start: run.start, end: run.end));
+      await signal('end', sent: 10);
+      final r = await hsReconcileSiblings(db);
+      expect(r.hidden, 0);
+      expect(r.askManual, unorderedEquals(['manual:m1', 'live-0001']));
+      expect(await LocalDb.sessionsInRange(run.start - 99, run.end), hasLength(2));
+    });
+
+    test('a workout next to the run but not over it is left alone', () async {
+      await accepted('suggestion:next', (start: run.end + 60, end: run.end + 1800));
+      await signal('end', sent: 10);
+      expect((await hsReconcileSiblings(db)).hidden, 0);
+    });
+
+    test('keep both survives the next pass, and a restore of the row', () async {
+      await accepted('suggestion:a2', run);
+      await signal('end', sent: 10);
+      await hsReconcileSiblings(db);
+      expect(await hiddenBy('suggestion:a2'), isNotNull);
+      expect(await hsKeepSessionBoth(db, 'suggestion:a2'), isTrue);
+      expect(await LocalDb.sessionsInRange(run.start - 99, run.end), hasLength(1));
+      expect((await hsReconcileSiblings(db)).hidden, 0);
+      expect(await hiddenBy('suggestion:a2'), '');
+    });
+
+    test('deleting the run in Run brings the workout back', () async {
+      await accepted('suggestion:a3', run);
+      await signal('end', sent: 10);
+      await hsReconcileSiblings(db);
+      await signal('delete', sent: 20);
+      expect((await hsReconcileSiblings(db)).restored, 1);
+      expect(await LocalDb.sessionsInRange(run.start - 99, run.end), hasLength(1));
+    });
+
+    test('a hide for a server run is not lifted when the cache moves on', () async {
+      await accepted('suggestion:a4', run);
+      final srv = <HsRecorded>[(start: run.start, end: run.end, app: 'run', strain: 5.0, estimated: true)];
+      await hsReconcileSiblings(db, serverRuns: srv);
+      expect(await hiddenBy('suggestion:a4'), 'srv:run:${run.start}');
+      expect((await hsReconcileSiblings(db)).restored, 0);
+      expect(await LocalDb.sessionsInRange(run.start - 99, run.end), isEmpty);
+    });
+
+    test('a pending detection near a Health Connect run is retired', () async {
+      await LocalDb.putImportedWorkouts([
+        {'uuid': 'u1', 'start_ts': run.start, 'end_ts': run.end, 'kind': 'x', 'source': 'app.gymsupreme'},
+      ]);
+      final bout = await detect((start: run.start + 100, end: run.end + 100));
+      // reconcile() does not look at the gate; the pass does.
+      expect((await hsReconcileSiblings(db)).suggestions, 1);
+      expect((await store.get(bout.id))!.status, ActivityReviewStatus.superseded);
+    });
+
+    test('the Health Connect copy of a session the phone already reported is hidden, a lone one is not', () async {
+      await LocalDb.putImportedWorkouts([
+        {'uuid': 'copy', 'start_ts': run.start, 'end_ts': run.end, 'kind': 'x', 'source': 'app.runsupreme'},
+      ]);
+      expect(await HsSiblingIndex.hiddenImports(db), isEmpty, reason: 'it is the only record');
+      await signal('end', sent: 10);
+      expect(await HsSiblingIndex.hiddenImports(db), {'copy'});
+      // Imports replace by uuid: nothing stored on the row to wipe.
+      await LocalDb.putImportedWorkouts([
+        {'uuid': 'copy', 'start_ts': run.start, 'end_ts': run.end, 'kind': 'x', 'source': 'app.runsupreme'},
+      ]);
+      expect(await HsSiblingIndex.hiddenImports(db), {'copy'});
+    });
+  });
+
+  group('the schema', () {
+    test('a version-62 database migrates in place: rows kept, nothing hidden, nothing rebuilt', () async {
+      // A representative old install: accepted and typed sessions, a pending
+      // and a decided suggestion, an import, band heart rate, and a settings row.
+      await accepted('suggestion:old1', run);
+      await accepted('manual:old2', (start: run.start - 90000, end: run.start - 88000));
+      await db.insert('decoded_onehz', {'device_id': '', 'ts_ms': run.start * 1000, 'rec_ts': run.start, 'hr': 140, 'counter': 1});
+      await detect((start: now - 3000, end: now - 1200));
+      await LocalDb.putImportedWorkouts([
+        {'uuid': 'u-old', 'start_ts': run.start, 'end_ts': run.end, 'kind': 'x', 'source': 'app.gymsupreme'},
+      ]);
+      final before = {
+        for (final t in ['sessions', 'activity_suggestions', 'imported_workout', 'decoded_onehz'])
+          t: await db.query(t, orderBy: 'rowid')
+      };
+      // Put it back to what 62 wrote: no window table, no column.
+      await db.execute('DROP TABLE sibling_session');
+      await db.execute('DROP VIEW IF EXISTS v_sessions');
+      await db.execute('ALTER TABLE sessions DROP COLUMN superseded_by');
+      await db.setVersion(62);
+      await LocalDb.close();
+      db = await LocalDb.instance;
+      expect(LocalDb.lastRebuild, isNull, reason: 'migrated, not quarantined');
+      expect(await db.getVersion(), 63);
+      expect(await db.query('sibling_session'), isEmpty);
+      for (final t in before.keys) {
+        final now = await db.query(t, orderBy: 'rowid');
+        if (t == 'sessions') {
+          expect([for (final r in now) {...r}..remove('superseded_by')],
+              [for (final r in before[t]!) {...r}..remove('superseded_by')]);
+          expect(now.every((r) => r['superseded_by'] == null), isTrue);
+        } else {
+          expect(now, before[t], reason: t);
+        }
+      }
+      expect(await LocalDb.sessionsInRange(0, 1 << 40), hasLength(2));
+      expect(await db.query('v_sessions'), hasLength(2));
+      // The pass runs on the migrated file, and a second open changes nothing.
+      // The imported Gym workout is a window: the accepted copy goes, the typed one stays.
+      final r = await hsReconcileSiblings(db);
+      expect(r.hidden, 1);
+      expect(r.askManual, isEmpty);
+      expect(await LocalDb.sessionsInRange(0, 1 << 40), hasLength(1));
+      await LocalDb.close();
+      db = await LocalDb.instance;
+      expect(await db.getVersion(), 63);
+      expect(await hiddenBy('suggestion:old1'), 'hc:u-old', reason: 'the hide survives a reopen');
+    });
+
+    test('a fresh database has the table and the column', () async {
+      expect(LocalDb.schemaVersion, 63);
+      final cols = {for (final c in await db.rawQuery('PRAGMA table_info(sibling_session)')) c['name']};
+      expect(cols, {'id', 'app', 'kind', 'start_ts', 'end_ts', 'open', 'deleted', 'sent_at', 'source'});
+      expect({for (final c in await db.rawQuery('PRAGMA table_info(sessions)')) c['name']}, contains('superseded_by'));
+    });
+  });
+}

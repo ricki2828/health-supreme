@@ -12,6 +12,7 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 import 'activity_changed.dart';
 import 'overlay_host.dart';
 import 'run_strain.dart';
+import 'sibling_index.dart';
 import 'timeline.dart';
 import 'token_store.dart';
 
@@ -158,7 +159,10 @@ class HsStoredGate implements HsDetectionGate {
   @override
   Future<List<HsSpan>?> known(DatabaseExecutor db, {bool wait = false}) async {
     final link = await _link();
+    // Read first and straight from the phone: a signal never waits on the
+    // two-minute server throttle below. An open session counts up to now.
     final imported = <HsSpan>[
+      ...HsSiblingIndex.spans(await HsSiblingIndex.local(db, nowSec: now().millisecondsSinceEpoch ~/ 1000)),
       for (final r in await db.query('imported_workout', columns: ['start_ts', 'end_ts', 'source']))
         if (_packages.any('${r['source']}'.startsWith)) (start: r['start_ts'] as int, end: r['end_ts'] as int),
     ];

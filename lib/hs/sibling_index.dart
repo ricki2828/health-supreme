@@ -1,0 +1,138 @@
+// When Run Supreme and Gym Supreme recorded a session, from every place HS can
+// learn it: the phone's own signal (works offline and while the session is
+// still running), the server's cached runs, and workouts imported from Health
+// Connect. One list of windows, one rule for "this bout touches one".
+library;
+
+import 'dart:math' as math;
+
+import 'package:sqflite/sqflite.dart';
+
+import 'detection_gate.dart';
+
+/// [key] names the window where a hidden workout points at it: `run:<id>` and
+/// `gym:<id>` for a local signal, `srv:<app>:<start>` for the server,
+/// `hc:<uuid>` for Health Connect. [open]: still running, [end] is now.
+typedef HsSiblingWindow = ({
+  String key,
+  String app,
+  int start,
+  int end,
+  bool open,
+  String source,
+});
+
+/// A detected bout that starts or ends this close to a sibling window is part
+/// of it: warm-up, cool-down, a late stop. Applies to every source.
+const int kHsTouchSec = 5 * 60;
+
+/// An open session older than this is a crashed or forgotten one; it stops
+/// suppressing detection (a 12 h cap, so a real ultra still counts).
+const int kHsOpenCapSec = 12 * 3600;
+
+/// Whether [start]..[end] overlaps [known], or starts or ends within
+/// [kHsTouchSec] of one. The D2 rule that replaced "half the bout".
+bool hsTouchesSibling(int start, int end, Iterable<HsSpan> known) {
+  for (final k in known) {
+    if (k.start - kHsTouchSec < end && k.end + kHsTouchSec > start) return true;
+  }
+  return false;
+}
+
+/// Any positive overlap: for a workout already saved, where only the same
+/// stretch of time makes it a copy (a separate one just after is not).
+bool hsOverlapsSibling(int start, int end, Iterable<HsSpan> known) =>
+    known.any((k) => k.start < end && k.end > start);
+
+class HsSiblingIndex {
+  const HsSiblingIndex._();
+
+  static const _packages = ['app.runsolo', 'app.runsupreme', 'app.gymsupreme'];
+
+  /// Local signals (`sibling_session`). Deleted ones are left out here; an open
+  /// one ends now, up to [kHsOpenCapSec].
+  static Future<List<HsSiblingWindow>> local(DatabaseExecutor db, {int? nowSec}) async {
+    final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final out = <HsSiblingWindow>[];
+    try {
+      for (final r in await db.query('sibling_session', where: 'deleted = 0')) {
+        final start = r['start_ts'] as int;
+        final end = r['end_ts'] as int?;
+        final open = (r['open'] as int? ?? 0) == 1 && end == null;
+        if (open && now - start > kHsOpenCapSec) continue;
+        final stop = open ? math.max(now, start + 1) : end;
+        if (stop == null || stop <= start) continue;
+        out.add((
+          key: '${r['app']}:${r['id']}',
+          app: r['app'] as String,
+          start: start,
+          end: stop,
+          open: open,
+          source: 'signal',
+        ));
+      }
+    } catch (_) {
+      // No table (an export copy): no local signals.
+    }
+    return out;
+  }
+
+  static List<HsSiblingWindow> server(Iterable<HsRecorded> runs) => [
+        for (final s in runs)
+          (
+            key: 'srv:${s.app}:${s.start}',
+            app: s.app,
+            start: s.start,
+            end: s.end,
+            open: false,
+            source: 'server',
+          ),
+      ];
+
+  /// Workouts Health Connect holds that a sibling app wrote.
+  static Future<List<HsSiblingWindow>> imported(DatabaseExecutor db) async {
+    final out = <HsSiblingWindow>[];
+    try {
+      for (final r in await db.query('imported_workout', columns: ['uuid', 'start_ts', 'end_ts', 'source'])) {
+        final src = '${r['source']}';
+        if (!_packages.any(src.startsWith)) continue;
+        out.add((
+          key: 'hc:${r['uuid']}',
+          app: src.startsWith('app.gymsupreme') ? 'gym' : 'run',
+          start: r['start_ts'] as int,
+          end: r['end_ts'] as int,
+          open: false,
+          source: 'health_connect',
+        ));
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  static Future<List<HsSiblingWindow>> all(
+    DatabaseExecutor db, {
+    Iterable<HsRecorded> serverRuns = const [],
+    int? nowSec,
+  }) async =>
+      [...await local(db, nowSec: nowSec), ...server(serverRuns), ...await imported(db)];
+
+  static List<HsSpan> spans(Iterable<HsSiblingWindow> w) =>
+      [for (final x in w) (start: x.start, end: x.end)];
+
+  /// Sibling-package Health Connect rows that a local or server window already
+  /// stands for. Derived on every read, never stored: the next import replaces
+  /// the row, and a copy with no other record is the record.
+  static Future<Set<String>> hiddenImports(
+    DatabaseExecutor db, {
+    Iterable<HsRecorded> serverRuns = const [],
+    int? nowSec,
+  }) async {
+    final stands = [...await local(db, nowSec: nowSec), ...server(serverRuns)];
+    if (stands.isEmpty) return const {};
+    final cover = spans(stands);
+    return {
+      for (final w in await imported(db))
+        if (hsOverlapsSibling(w.start, w.end, cover)) w.key.substring(3),
+    };
+  }
+}
