@@ -209,8 +209,9 @@ class ReadinessBriefCache(private val file: File) {
 /** Dart's end of the cache: `write` (a map of the brief's fields) and `clear`. */
 object ReadinessBriefBridge {
     private const val CHANNEL = "openstrap/readiness_brief"
-    private val main = Handler(Looper.getMainLooper())
-    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+    // Lazy: a provider read in a process with no Dart never needs either.
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val io by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
     fun cache(context: Context): ReadinessBriefCache =
         ReadinessBriefCache(File(context.applicationContext.filesDir, "readiness_brief.cache"))

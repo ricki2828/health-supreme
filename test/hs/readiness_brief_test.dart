@@ -117,6 +117,11 @@ void main() {
       )!;
       expect(b.keys.toSet(), {'v', 'as_of', 'derive_version'});
     });
+    test('a value just outside its range is dropped, not rounded into it', () {
+      expect(build(recovery: 100.4)!.containsKey('recovery_pct'), isFalse);
+      expect(build(recovery: -0.4)!.containsKey('recovery_pct'), isFalse);
+      expect(build(recovery: 99.6)!['recovery_pct'], 100);
+    });
     test('recovery is rounded to a whole percent', () {
       expect(build(recovery: 83.6)!['recovery_pct'], 84);
     });
@@ -145,48 +150,97 @@ void main() {
     });
   });
 
-  group('what the rollup may say', () {
+  group('one anchor day', () {
     const today = '2025-12-19', yesterday = '2025-12-18';
-    bool? ill(Object? e, {bool settled = true}) =>
-        hsBriefIllness(e, today: today, yesterday: yesterday, settled: settled);
+
+    test('the anchor is today once settled, yesterday until then', () {
+      expect(hsBriefAnchor(today: today, yesterday: yesterday, settled: true), today);
+      expect(hsBriefAnchor(today: today, yesterday: yesterday, settled: false), yesterday);
+    });
+
+    // settled x which days have a row: every day-scoped figure comes from the
+    // anchor day or is absent, never borrowed from the other day.
+    for (final c in <({bool settled, bool todayRow, bool yesterdayRow, double? recovery, double? hrv, double? rhr})>[
+      (settled: true, todayRow: true, yesterdayRow: true, recovery: 70, hrv: 55, rhr: 50),
+      (settled: true, todayRow: true, yesterdayRow: false, recovery: 70, hrv: 55, rhr: 50),
+      (settled: true, todayRow: false, yesterdayRow: true, recovery: null, hrv: null, rhr: null),
+      (settled: true, todayRow: false, yesterdayRow: false, recovery: null, hrv: null, rhr: null),
+      (settled: false, todayRow: true, yesterdayRow: true, recovery: 60, hrv: 45, rhr: 52),
+      (settled: false, todayRow: true, yesterdayRow: false, recovery: null, hrv: null, rhr: null),
+      (settled: false, todayRow: false, yesterdayRow: true, recovery: 60, hrv: 45, rhr: 52),
+      (settled: false, todayRow: false, yesterdayRow: false, recovery: null, hrv: null, rhr: null),
+    ]) {
+      test('settled=${c.settled} today=${c.todayRow} yesterday=${c.yesterdayRow}', () {
+        final series = <String, Map<String, double>>{
+          'readiness': {if (c.todayRow) today: 70, if (c.yesterdayRow) yesterday: 60},
+          'rmssd': {if (c.todayRow) today: 55, if (c.yesterdayRow) yesterday: 45},
+          'rhr': {if (c.todayRow) today: 50, if (c.yesterdayRow) yesterday: 52},
+        };
+        final i = hsBriefInputsFromSeries(
+          series,
+          today: today,
+          anchor: hsBriefAnchor(today: today, yesterday: yesterday, settled: c.settled),
+        );
+        expect([i.recovery, i.hrvMs, i.restingHr], [c.recovery, c.hrv, c.rhr]);
+      });
+    }
+
+    test('one figure missing on the anchor day is absent, not taken from the other day', () {
+      final i = hsBriefInputsFromSeries(
+        {
+          'readiness': {today: 70, yesterday: 60},
+          'rmssd': {yesterday: 45},
+          'rhr': {today: 50, yesterday: 52},
+        },
+        today: today,
+        anchor: today,
+      );
+      expect([i.recovery, i.restingHr], [70, 50]);
+      expect(i.hrvMs, isNull);
+      expect(i.hrvDeltaPct, isNull);
+    });
+
+    test('strain so far is today\'s live figure whichever day anchors the rest', () {
+      final series = {
+        'strain': {today: 6.5, yesterday: 12.0},
+      };
+      expect(hsBriefInputsFromSeries(series, today: today, anchor: yesterday).strainToday, 6.5);
+      expect(hsBriefInputsFromSeries({'strain': {yesterday: 12.0}}, today: today, anchor: yesterday).strainToday, isNull);
+    });
+
+    test('illness, target and debt belong to the anchor day only', () {
+      bool? ill(Object? e, String anchor) => hsBriefIllness(e, anchor: anchor);
+      final red = {'date': yesterday, 'state': 'red', 'cusum': 4.2};
+      expect(ill(red, yesterday), isTrue);
+      expect(ill(red, today), isNull, reason: 'a settled today does not borrow yesterday\'s verdict');
+      expect(ill({'date': today, 'state': 'green', 'cusum': 0.3}, today), isFalse);
+      expect(ill({'date': today, 'state': 'green', 'cusum': 0.3}, yesterday), isNull);
+      expect(hsBriefCrossDayFresh(today, anchor: today), isTrue);
+      expect(hsBriefCrossDayFresh(yesterday, anchor: today), isFalse, reason: 'today\'s recovery with yesterday\'s target');
+      expect(hsBriefCrossDayFresh(today, anchor: yesterday), isFalse);
+      expect(hsBriefCrossDayFresh(yesterday, anchor: yesterday), isTrue);
+      expect(hsBriefCrossDayFresh(null, anchor: today), isFalse);
+    });
 
     test('red on a scored night is true, a scored non-red night is false', () {
-      expect(ill({'date': today, 'state': 'red', 'cusum': 4.2}), isTrue);
-      expect(ill({'date': yesterday, 'state': 'red', 'cusum': 4.2}), isTrue);
-      expect(ill({'date': today, 'state': 'green', 'cusum': 0.3}), isFalse);
-      expect(ill({'date': today, 'state': 'yellow', 'cusum': 2.0}), isFalse);
+      expect(hsBriefIllness({'date': today, 'state': 'yellow', 'cusum': 2.0}, anchor: today), isFalse);
     });
     test('a detector that abstained is unknown, never "well"', () {
-      // illnessCusum: state green, no cusum, a note, when the baseline is short,
-      // constant or too tight.
+      bool? ill(Object? e) => hsBriefIllness(e, anchor: today);
       expect(ill({'date': today, 'state': 'green', 'note': 'need_baseline:have=3,need=7'}), isNull);
       expect(ill({'date': today, 'state': 'green', 'note': 'degenerate_baseline:scale=0'}), isNull);
-      expect(ill({'date': yesterday, 'state': 'green', 'note': 'baseline_dispersion_below_quantum'}), isNull);
+      expect(ill({'date': today, 'state': 'green', 'note': 'baseline_dispersion_below_quantum'}), isNull);
       expect(ill({'date': today, 'state': 'green'}), isNull, reason: 'no cusum');
       expect(ill({'date': today, 'state': 'green', 'cusum': double.nan}), isNull);
       expect(ill({'date': today, 'state': 'green', 'cusum': 0.1, 'note': 'x'}), isNull);
       expect(ill({'date': today, 'state': 'orange', 'cusum': 1.0}), isNull);
-    });
-    test('unknown stays absent: no entry, unsettled today, an old night, a bad shape', () {
       expect(ill(null), isNull);
       expect(ill('red'), isNull);
       expect(ill({'date': today}), isNull);
-      expect(ill({'date': today, 'state': 'green', 'cusum': 0.3}, settled: false), isNull);
-      expect(ill({'date': '2025-12-10', 'state': 'red', 'cusum': 4.0}), isNull);
-      // Yesterday's alert is not wiped by an unsettled today.
-      expect(ill({'date': yesterday, 'state': 'red', 'cusum': 4.0}, settled: false), isTrue);
     });
-    test('a target or debt is only served from a rollup built for today or yesterday', () {
-      bool f(Object? d, {bool settled = true}) =>
-          hsBriefCrossDayFresh(d, today: today, yesterday: yesterday, settled: settled);
-      expect(f(today), isTrue);
-      expect(f(yesterday), isTrue);
-      expect(f('2025-12-14'), isFalse);
-      expect(f(null), isFalse);
-      // Today's rollup waits for the night to settle; yesterday's does not.
-      expect(f(today, settled: false), isFalse);
-      expect(f(yesterday, settled: false), isTrue);
-    });
+  });
+
+  group('what the rollup may say', () {
     test('today is the app\'s own day when it names one, else the phone\'s', () {
       final late = DateTime(2025, 12, 19, 23, 59);
       expect(hsBriefToday({'today_day': '2025-12-20'}, late), '2025-12-20');
@@ -195,13 +249,32 @@ void main() {
       expect(hsBriefToday(null, late), '2025-12-19');
       expect(hsBriefToday(const {}, late), '2025-12-19');
     });
-    test('sleep debt hours become minutes; junk is absent', () {
-      expect(hsBriefSleepDebtMin({'value': {'debt_hours': 1.5}}), 90.0);
-      expect(hsBriefSleepDebtMin({'value': {'debt_hours': -1}}), isNull);
+    test('sleep debt, in the real stored shape (a descriptive note on every valid one)', () {
+      // What ana.sleepDebt serialises: value without debt_hours when it declined.
+      const note = 'p75 of your unconstrained nights vs your habitual night - a percentile of ad-lib sleep';
+      expect(
+        hsBriefSleepDebtMin({
+          'value': {'osd_hours': 8.5, 'habitual_hours': 7.0, 'debt_hours': 1.5, 'has_free_night': true},
+          'confidence': 0.6,
+          'tier': 'high',
+          'note': note,
+        }),
+        90.0,
+      );
+      // Declined (fewer than three free nights): no debt_hours, so unknown.
+      expect(
+        hsBriefSleepDebtMin({
+          'value': {'habitual_hours': 7.0, 'has_free_night': true},
+          'note': 'need_baseline:have=2,need=3',
+        }),
+        isNull,
+      );
+      expect(hsBriefSleepDebtMin({'value': {'habitual_hours': 7.0, 'has_free_night': false}, 'note': 'no free night yet'}), isNull);
+      // Longer free nights shorter than the usual one: no debt, which is 0.
+      expect(hsBriefSleepDebtMin({'value': {'debt_hours': -0.4}, 'note': note}), 0.0);
       expect(hsBriefSleepDebtMin({'value': {'debt_hours': double.nan}}), isNull);
       expect(hsBriefSleepDebtMin({'value': '—'}), isNull);
       expect(hsBriefSleepDebtMin(null), isNull);
-      expect(hsBriefSleepDebtMin({'note': 'need_baseline', 'value': {'debt_hours': 0}}), isNull);
     });
     test('the strain range is both ends of a real target, or nothing', () {
       expect(hsBriefStrainRange({'value': {'target_min': 13.0, 'target_max': 15.5}}), (lo: 13.0, hi: 15.5));
@@ -212,62 +285,24 @@ void main() {
       expect(hsBriefStrainRange(null), isNull);
     });
     test('zero minutes asleep is not reported as a night', () {
-      final i = hsBriefInputsFromSeries({'tst_min': {today: 0.0}}, today: today, yesterday: yesterday);
-      expect(i.sleepMin, isNull);
-      final j = hsBriefInputsFromSeries({'tst_min': {today: 430.0}}, today: today, yesterday: yesterday);
-      expect(j.sleepMin, 430.0);
+      const today = '2025-12-19';
+      expect(hsBriefInputsFromSeries({'tst_min': {today: 0.0}}, today: today, anchor: today).sleepMin, isNull);
+      expect(hsBriefInputsFromSeries({'tst_min': {today: 430.0}}, today: today, anchor: today).sleepMin, 430.0);
     });
-  });
-
-  group('inputs read from stored series', () {
-    const today = '2025-12-19', yesterday = '2025-12-18';
-    Map<String, Map<String, double>> series(Map<String, Map<String, double>> s) => s;
-
-    test('only today and yesterday count; older rows are not "latest"', () {
-      final i = hsBriefInputsFromSeries(
-        series({
-          'readiness': {'2025-12-10': 80},
-          'rhr': {yesterday: 51.0},
-        }),
-        today: today,
-        yesterday: yesterday,
-      );
-      expect(i.recovery, isNull);
-      expect(i.restingHr, 51.0);
-    });
-    test('today beats yesterday', () {
-      final i = hsBriefInputsFromSeries(
-        series({
-          'readiness': {yesterday: 60, today: 70},
-        }),
-        today: today,
-        yesterday: yesterday,
-      );
-      expect(i.recovery, 70);
-    });
-    test('strain is today only', () {
-      final i = hsBriefInputsFromSeries(
-        series({
-          'strain': {yesterday: 12},
-        }),
-        today: today,
-        yesterday: yesterday,
-      );
-      expect(i.strainToday, isNull);
-    });
-    test('HRV against usual needs a week of earlier nights', () {
+    test('HRV against usual needs a week of earlier nights before the anchor', () {
+      const today = '2025-12-19';
       Map<String, double> nights(int n) => {
             for (var d = 1; d <= n; d++) '2025-12-${(18 - d).toString().padLeft(2, '0')}': 50.0,
             today: 55.0,
           };
-      final few = hsBriefInputsFromSeries(series({'rmssd': nights(6)}), today: today, yesterday: yesterday);
+      final few = hsBriefInputsFromSeries({'rmssd': nights(6)}, today: today, anchor: today);
       expect(few.hrvMs, 55.0);
       expect(few.hrvDeltaPct, isNull);
-      final enough = hsBriefInputsFromSeries(series({'rmssd': nights(7)}), today: today, yesterday: yesterday);
+      final enough = hsBriefInputsFromSeries({'rmssd': nights(7)}, today: today, anchor: today);
       expect(enough.hrvDeltaPct, closeTo(10.0, 1e-9));
     });
     test('nothing stored gives nothing, not zeros', () {
-      final i = hsBriefInputsFromSeries(const {}, today: today, yesterday: yesterday);
+      final i = hsBriefInputsFromSeries(const {}, today: '2025-12-19', anchor: '2025-12-19');
       expect([i.recovery, i.hrvMs, i.restingHr, i.sleepMin, i.strainToday], everyElement(isNull));
     });
   });
@@ -401,6 +436,25 @@ void main() {
       await go().then((_) => go(force: true));
       await Future<void>.delayed(Duration.zero);
       expect(n, 2);
+    });
+    test('a request that arrives mid-refresh sets how the next run goes', () async {
+      final hold = Completer<void>();
+      final nows = <int>[];
+      var first = true;
+      Future<HsBriefInputs?> read(int now) async {
+        nows.add(now);
+        if (first) {
+          first = false;
+          await hold.future;
+        }
+        return inputs();
+      }
+
+      final a = HsReadinessBrief.refresh(nowSec: 1766096400, read: read, send: (m) async {});
+      final b = HsReadinessBrief.refresh(force: true, nowSec: 1766096999, read: read, send: (m) async {});
+      hold.complete();
+      await Future.wait([a, b]);
+      expect(nows, [1766096400, 1766096999]);
     });
     test('nothing to judge (no repository yet) leaves the cached brief alone', () async {
       var sends = 0;
