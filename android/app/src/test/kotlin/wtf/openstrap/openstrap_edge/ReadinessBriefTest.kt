@@ -121,6 +121,14 @@ class ReadinessBriefTest {
         assertEquals(mapOf<String, Any>("ok" to false, "reason" to "none"), ReadinessBrief.reply(true) { throw RuntimeException("io") })
     }
 
+    @Test fun aLinkReplayedFromRecentsIsIgnored() {
+        val fromHistory = 0x00100000 // Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY
+        assertTrue(DeepLinkBridge.fromHistory(fromHistory))
+        assertFalse(DeepLinkBridge.fromHistory(0))
+        assertFalse(DeepLinkBridge.acceptable("android.intent.action.VIEW", "healthsupreme", "healthsupreme://today", fromHistory))
+        assertTrue(DeepLinkBridge.acceptable("android.intent.action.VIEW", "healthsupreme", "healthsupreme://today", 0x10000000))
+    }
+
     @Test fun deepLinksOnlyAcceptOurViewIntents() {
         assertTrue(DeepLinkBridge.acceptable("android.intent.action.VIEW", "healthsupreme", "healthsupreme://today"))
         assertFalse(DeepLinkBridge.acceptable("android.intent.action.MAIN", "healthsupreme", "healthsupreme://today"))

@@ -20,15 +20,20 @@ object DeepLinkBridge {
     private var pending: String? = null
 
     /** Whether a VIEW intent carries one of our links. Pure, for the JVM test. */
-    fun acceptable(action: String?, scheme: String?, uri: String?): Boolean =
-        action == Intent.ACTION_VIEW && scheme == SCHEME && uri != null &&
+    fun acceptable(action: String?, scheme: String?, uri: String?, flags: Int = 0): Boolean =
+        !fromHistory(flags) && action == Intent.ACTION_VIEW && scheme == SCHEME && uri != null &&
             uri.length <= MAX_LENGTH && uri.startsWith("$SCHEME:")
+
+    /** Reopened from Recents: Android re-delivers the task's first intent, and an
+     *  old link must not open its screen again. Pure, for the JVM test. */
+    fun fromHistory(flags: Int): Boolean =
+        (flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
 
     /** Remembers [intent]'s link when it is ours. True when it did. */
     fun offer(intent: Intent?): Boolean {
         val data = intent?.data ?: return false
         val s = data.toString()
-        if (!acceptable(intent.action, data.scheme, s)) return false
+        if (!acceptable(intent.action, data.scheme, s, intent.flags)) return false
         pending = s
         return true
     }

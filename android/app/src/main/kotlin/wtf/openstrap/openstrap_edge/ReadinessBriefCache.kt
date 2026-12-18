@@ -225,14 +225,24 @@ object ReadinessBriefBridge {
                             result.error("brief", "not a readiness brief", null)
                         } else {
                             io.execute {
-                                val ok = cache(app).write(brief)
-                                main.post { if (ok) result.success(null) else result.error("brief", "not written", null) }
+                                // Always answer Dart: an unanswered call would leave its
+                                // refresh waiting for good.
+                                try {
+                                    val ok = cache(app).write(brief)
+                                    main.post { if (ok) result.success(null) else result.error("brief", "not written", null) }
+                                } catch (e: Exception) {
+                                    main.post { result.error("brief", e.message, null) }
+                                }
                             }
                         }
                     }
                     "clear" -> io.execute {
-                        cache(app).clear()
-                        main.post { result.success(null) }
+                        try {
+                            cache(app).clear()
+                            main.post { result.success(null) }
+                        } catch (e: Exception) {
+                            main.post { result.error("brief", e.message, null) }
+                        }
                     }
                     else -> result.notImplemented()
                 }

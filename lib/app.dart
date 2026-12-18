@@ -730,7 +730,7 @@ class _ShellState extends State<AppMainShell> implements GuideShellLink {
     _app?.navRequest.removeListener(_consumeSoon);
     _app?.screenRequest.removeListener(_consumeSoon);
     ActivityRelaunch.stop(_relaunchNavigator);
-    HsDeepLinks.stop();
+    HsDeepLinks.stop(_openDeepLink);
     _selection.dispose();
     super.dispose();
   }

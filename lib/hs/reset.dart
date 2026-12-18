@@ -86,7 +86,7 @@ Future<void> hsForgetOverlay() async {
   hsImportProblem.value = null;
   hsDeleteDaybook();
   hsDeleteRoutes();
-  unawaited(HsReadinessBrief.clear());
+  await HsReadinessBrief.clear();
   HsSleepModel.instance.value?.clear();
   // Synchronous, so it is done before the wipe goes on. The root is known
   // whenever capture has been started.

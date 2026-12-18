@@ -1,10 +1,12 @@
 // The readiness brief HS caches for Run and Gym (readiness_brief_v1). Synthetic
 // values only. The fixture is the contract's own file, copied byte for byte.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/readiness_brief.dart';
+import 'package:openstrap_edge/sync/reset_gate.dart';
 
 void main() {
   final fixture = jsonDecode(File('test/fixtures/readiness_brief_v1.json').readAsStringSync()) as Map;
@@ -197,7 +199,11 @@ void main() {
   });
 
   group('the writer', () {
-    setUp(HsReadinessBrief.resetForTest);
+    setUp(() {
+      HsReadinessBrief.resetForTest();
+      ResetGate.resetForTest();
+    });
+    tearDown(ResetGate.resetForTest);
 
     HsBriefInputs inputs() => const HsBriefInputs(recovery: 77);
 
@@ -237,6 +243,46 @@ void main() {
       final sent = <Map<String, Object>>[];
       await HsReadinessBrief.refresh(nowSec: 1766096400, read: (_) async => const HsBriefInputs(), send: (m) async => sent.add(m));
       expect(sent.single.keys.toSet(), {'v', 'as_of', 'derive_version'});
+    });
+
+    test('"Delete everything" while a refresh is reading: nothing is written back', () async {
+      final hold = Completer<HsBriefInputs?>();
+      final sent = <Map<String, Object>>[];
+      final refresh = HsReadinessBrief.refresh(
+        nowSec: 1766096400,
+        read: (_) => hold.future,
+        send: (m) async => sent.add(m),
+      );
+      final cleared = HsReadinessBrief.clear();
+      hold.complete(inputs());
+      await Future.wait([refresh, cleared]);
+      expect(sent, isEmpty);
+    });
+    test('a reset that started and ended during the read also blocks the write', () async {
+      final hold = Completer<HsBriefInputs?>();
+      final sent = <Map<String, Object>>[];
+      final refresh = HsReadinessBrief.refresh(
+        nowSec: 1766096400,
+        read: (_) => hold.future,
+        send: (m) async => sent.add(m),
+      );
+      ResetGate.enter();
+      ResetGate.leave();
+      hold.complete(inputs());
+      await refresh;
+      expect(sent, isEmpty);
+    });
+    test('nothing is read at all while a reset is running', () async {
+      var reads = 0;
+      ResetGate.enter();
+      await HsReadinessBrief.refresh(nowSec: 1766096400, read: (_) async { reads++; return inputs(); }, send: (m) async {});
+      expect(reads, 0);
+    });
+    test('a refresh after the wipe writes again', () async {
+      await HsReadinessBrief.clear();
+      final sent = <Map<String, Object>>[];
+      await HsReadinessBrief.refresh(nowSec: 1766096400, read: (_) async => inputs(), send: (m) async => sent.add(m));
+      expect(sent, hasLength(1));
     });
   });
 }

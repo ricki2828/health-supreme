@@ -116,6 +116,14 @@ void main() {
       expect(hsParseRunStart('runsupreme://other?workout=easy'), isNull);
       expect(hsParseRunStart('https://start?workout=easy'), isNull);
       expect(hsParseRunStart('runsupreme://start?hr_cap=1e2')!.hrCap, isNull);
+      for (final bad in [
+        'runsupreme://evil@start?workout=easy',
+        'runsupreme://start:99?workout=easy',
+        'runsupreme://start/extra?workout=easy',
+      ]) {
+        expect(hsParseRunStart(bad), isNull, reason: bad);
+      }
+      expect(hsParseRunStart('runsupreme://start/?workout=easy')!.workout, 'easy');
       expect(hsParseRunStart('runsupreme://start?hr_cap=150&hr_cap=160')!.hrCap, isNull);
     });
   });

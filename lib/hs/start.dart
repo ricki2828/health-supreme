@@ -68,11 +68,13 @@ Future<void> _start() async {
     );
     HsOverlayHost.instance.value = host;
     await host.load();
+    HsReadinessBrief.nudge();
     // Back in front, or leaving: send what has been scored since.
     AppLifecycleListener(
       onResume: () {
         unawaited(host.collect());
         unawaited(HsSleepModel.instance.value?.load() ?? Future.value());
+        HsReadinessBrief.nudge();
       },
       onHide: () => unawaited(host.collect()),
     );

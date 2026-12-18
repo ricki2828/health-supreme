@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 import '../compute/derivation_engine.dart' show kAlgoVersion;
 import '../data/day_label.dart';
 import '../data/db.dart';
+import '../sync/reset_gate.dart';
 import 'start.dart' show hsRepository;
 
 /// The derivation version the numbers came from: the app's own constant, read
@@ -215,10 +216,12 @@ class HsReadinessBrief {
   static const MethodChannel _channel = MethodChannel(kHsBriefChannelName);
 
   static int _lastSec = 0;
+  static int _clearGen = 0;
   static Future<void>? _running;
 
   static void resetForTest() {
     _lastSec = 0;
+    _clearGen = 0;
     _running = null;
   }
 
@@ -243,10 +246,16 @@ class HsReadinessBrief {
 
   static Future<void> _once(int? nowSec, HsBriefRead? read, HsBriefSend? send) async {
     try {
+      // A wipe in flight, or one that ran while this was reading or sending,
+      // must not leave deleted figures in the cache.
+      if (ResetGate.active) return;
+      final resetGen = ResetGate.generation;
+      final clearGen = _clearGen;
+      bool moved() => ResetGate.changedSince(resetGen) || _clearGen != clearGen;
       final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
       if (_lastSec != 0 && now - _lastSec < kHsBriefMinGapSec && now >= _lastSec) return;
       final got = await (read ?? _readStored)(now);
-      if (got == null) return;
+      if (got == null || moved()) return;
       final brief = hsBuildReadinessBrief(
         nowSec: now,
         deriveVersion: kHsBriefDeriveVersion,
@@ -260,18 +269,27 @@ class HsReadinessBrief {
         illnessWatch: got.illness,
         restingHr: got.restingHr,
       );
-      if (brief == null) return;
+      if (brief == null || moved()) return;
       await (send ?? _nativeSend)(brief);
-      _lastSec = now;
+      if (!moved()) _lastSec = now;
     } catch (_) {
       // Best effort: the next derive tries again.
     }
   }
 
-  /// "Delete everything": the cached brief goes too. Never throws.
+  /// "Delete everything": the cached brief goes too. Waits for a refresh in
+  /// flight (which will not write: it sees the bumped generation), then clears.
+  /// Never throws.
   static Future<void> clear() async {
     try {
+      _clearGen++;
       _lastSec = 0;
+      final running = _running;
+      if (running != null) {
+        try {
+          await running;
+        } catch (_) {}
+      }
       await _channel.invokeMethod<void>('clear');
     } catch (_) {}
   }
@@ -283,21 +301,31 @@ class HsReadinessBrief {
   static Future<HsBriefInputs?> _readStored(int nowSec) async {
     final now = DateTime.fromMillisecondsSinceEpoch(nowSec * 1000);
     final today = dayLabelOf(now);
-    final yesterday = dayLabelOf(now.subtract(const Duration(days: 1)));
-    final from = dayLabelOf(now.subtract(const Duration(days: 40)));
+    final yesterday = dayLabelBefore(today, 1)!;
+    final from = dayLabelBefore(today, 40)!;
     final series = <String, Map<String, double>>{};
     for (final key in const ['readiness', 'rmssd', 'rhr', 'tst_min', 'strain']) {
       series[key] = {
-        for (final r in await LocalDb.metricSeries(key, from: from))
+        for (final r in await LocalDb.metricSeries(key, from: from, measuredOnly: key == 'rmssd'))
           if (r['date'] is String && r['value'] is num) r['date'] as String: (r['value'] as num).toDouble(),
       };
     }
     double? lo, hi;
     bool? illness;
+    var settled = false;
     final repo = hsRepository;
     if (repo != null) {
       try {
-        final t = (await repo.getToday())['coach'];
+        final td = await repo.getToday();
+        // Today's own night is served only once it has settled (a partial night
+        // is not this morning's score), and readiness is the pinned morning
+        // headline the Today screen shows.
+        final status = td['status'];
+        settled = status is Map && status['overnight_state'] == 'ready';
+        final daily = td['daily'];
+        final pinned = daily is Map && daily['readiness'] is Map ? (daily['readiness'] as Map)['value'] : null;
+        if (settled && pinned is num) series['readiness']![today] = pinned.toDouble();
+        final t = td['coach'];
         final target = t is Map ? t['strain_target'] : null;
         if (target is Map && target['low'] is num && target['high'] is num) {
           lo = (target['low'] as num).toDouble();
@@ -318,6 +346,12 @@ class HsReadinessBrief {
           }
         }
       } catch (_) {}
+    }
+    if (!settled) {
+      // Fail closed: an unsettled (or unreadable) night is not served as today's.
+      for (final k in const ['readiness', 'rmssd', 'rhr', 'tst_min']) {
+        series[k]!.remove(today);
+      }
     }
     return hsBriefInputsFromSeries(series, today: today, yesterday: yesterday, strainLo: lo, strainHi: hi, illness: illness);
   }

@@ -105,6 +105,9 @@ HsRunStart? hsParseRunStart(String raw) {
     if (raw.length > kHsLinkMaxLength) return null;
     final uri = Uri.parse(raw);
     if (uri.scheme != 'runsupreme' || uri.host != 'start') return null;
+    if (uri.userInfo.isNotEmpty || uri.hasPort) return null;
+    final seg = uri.pathSegments;
+    if (seg.isNotEmpty && !(seg.length == 1 && seg.single.isEmpty)) return null;
     String? one(String k) {
       final all = uri.queryParametersAll[k];
       return all != null && all.length == 1 ? all.single : null;
@@ -151,15 +154,17 @@ class HsDeepLinks {
   HsDeepLinks._();
 
   static const MethodChannel _channel = MethodChannel(kHsLinkChannelName);
+  static void Function(HsLink link)? _listener;
 
   /// Calls [onLink] for each link, including one that is already waiting.
   /// [onLink] is not called for [HsLinkKind.none]. Replaces an earlier listener.
   static void listen(void Function(HsLink link) onLink) {
+    _listener = onLink;
     Future<void> take() async {
       try {
         final raw = await _channel.invokeMethod<String>('take');
         final link = hsParseDeepLink(raw);
-        if (link.kind != HsLinkKind.none) onLink(link);
+        if (link.kind != HsLinkKind.none && _listener == onLink) onLink(link);
       } catch (_) {}
     }
 
@@ -169,5 +174,11 @@ class HsDeepLinks {
     unawaited(take());
   }
 
-  static void stop() => _channel.setMethodCallHandler(null);
+  /// Stops listening, unless a newer shell has called [listen] since: a replaced
+  /// shell's dispose runs after its successor's initState.
+  static void stop(void Function(HsLink link) onLink) {
+    if (_listener != onLink) return;
+    _listener = null;
+    _channel.setMethodCallHandler(null);
+  }
 }
