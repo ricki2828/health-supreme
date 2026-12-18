@@ -22,6 +22,7 @@ import '../ui2/screens/sleep_detail.dart' show SleepDetail;
 import '../ui2/loading_cards.dart';
 import '../ui2/theme.dart';
 import 'caps_text.dart';
+import 'dual_horizon.dart';
 import 'today_usual_view.dart' show HsUsualKey;
 import 'trend_chart.dart';
 import 'trend_measure.dart';
@@ -677,6 +678,11 @@ class _HsTrendPageState extends State<HsTrendPage>
   /// This week against the one before and against your usual, as bars.
   Widget _against(P p, HsTrendView v) {
     final m = v.measure, now = v.now;
+    // Not when the latest nights are an import's: the bars would set an
+    // import's week beside the band's own quarter.
+    final anchor = v.endBack == 0 && !v.imported.last
+        ? v.anchorNow
+        : const DualHorizon();
     final rows =
         <({String label, String text, double mid, bool dark, Color fill})>[
           if (now.headline != null)
@@ -702,6 +708,14 @@ class _HsTrendPageState extends State<HsTrendPage>
               mid: (now.usual!.lo + now.usual!.hi) / 2,
               dark: false,
               fill: m.color.withValues(alpha: .13),
+            ),
+          if (anchor.anchorMedian != null)
+            (
+              label: '90-day anchor',
+              text: m.format(anchor.anchorMedian!),
+              mid: anchor.anchorMedian!,
+              dark: false,
+              fill: p.card2,
             ),
         ];
     if (rows.isEmpty) return const SizedBox.shrink();
@@ -761,9 +775,30 @@ class _HsTrendPageState extends State<HsTrendPage>
                 ],
               ),
             ),
+          if (_anchorLine(m, anchor) case final line?)
+            Text(line, style: F.cap.copyWith(color: p.ink2)),
         ],
       ),
     );
+  }
+
+  /// The quarter-over-quarter reading, in words: how the last week sits
+  /// against the 90 nights before it, even when it is inside the 28-night
+  /// usual. Null without an anchor (under [kAnchorMin] nights).
+  static String? _anchorLine(HsMeasure m, DualHorizon a) {
+    final d = a.deltaVsAnchor;
+    final side = a.vsAnchor;
+    if (d == null || side == null) return null;
+    if (side == TrendSide.inside) {
+      return 'Inside your 90-day anchor range.';
+    }
+    // From the median, the figure the bar above shows. A distance that rounds
+    // to nothing is inside, not "0 above".
+    final step = trendStepFor(m.key);
+    final shown = step == 0 ? d.abs() : trendSteps(d.abs(), step) * step;
+    if (shown == 0) return 'Inside your 90-day anchor range.';
+    return '${m.diff(shown)} ${side == TrendSide.above ? 'above' : 'below'} '
+        'your 90-day anchor.';
   }
 
   Widget _facts(BuildContext c, P p, HsTrendView v) {

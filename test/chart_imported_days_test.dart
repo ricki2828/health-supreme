@@ -110,4 +110,48 @@ void main() {
       expect(breaks, [_noon('2026-01-02'), _noon('2026-01-03')]);
     },
   );
+
+  test(
+    'version_breaks ignore an imported day written under another version',
+    () async {
+      await _day('2026-01-01', 51, imported: false);
+      await _day('2026-01-02', 52, imported: false);
+      // An export imported after an app update carries the newer version.
+      await LocalDb.putDayResult(
+        dayId: '2026-01-03',
+        algoVersion: kAlgoVersion + 1,
+        payloadJson: jsonEncode({'date': '2026-01-03', 'imported': true}),
+        windowJson: '{}',
+        finalized: true,
+        source: 'whoop_export',
+        rhr: 70,
+        series: {'rhr': 70},
+      );
+      await _day('2026-01-04', 53, imported: false);
+      final chart = await repo.getChart('rhr');
+      // The chart still marks every change it saw...
+      expect((chart['algo_breaks'] as List), isNotEmpty);
+      // ...but the band's own nights never changed calculation.
+      expect(chart['version_breaks'], isEmpty);
+    },
+  );
+
+  test('version_breaks still name a real calculation change', () async {
+    await _day('2026-01-01', 51, imported: false);
+    await LocalDb.putDayResult(
+      dayId: '2026-01-02',
+      algoVersion: kAlgoVersion + 1,
+      payloadJson: '{"date":"2026-01-02"}',
+      windowJson: '{}',
+      finalized: true,
+      source: 'band',
+      rhr: 52,
+      series: {'rhr': 52},
+    );
+    final chart = await repo.getChart('rhr');
+    final breaks = [
+      for (final b in chart['version_breaks'] as List) (b as Map)['t'],
+    ];
+    expect(breaks, [_noon('2026-01-02')]);
+  });
 }

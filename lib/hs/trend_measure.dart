@@ -8,6 +8,8 @@ import '../l10n/decimal_text.dart' show displayFixed;
 import '../theme/supreme_theme.dart';
 import '../ui2/screens/home_screen.dart' show daysBehind, denseDays, hm;
 import '../ui2/screens/metric_detail.dart' show MetricData;
+import 'dual_horizon.dart';
+import 'trajectory.dart' show cutAtLatestBreak;
 import 'trend_rule.dart';
 
 /// The five, in the order the pills and the list give them.
@@ -187,6 +189,7 @@ List<double?> hsMovingAverage(
 class HsTrendView {
   HsTrendView(this.measure, MetricData d, this.days, {this.endBack = 0})
     : span = hsSpanOf(d.series),
+      _versionBreaks = d.versionBreaks,
       full = denseDays(
         d.series,
         _fullLength(d, days + endBack),
@@ -291,6 +294,23 @@ class HsTrendView {
   late final List<int> seams;
 
   TrendReading get now => readings.last;
+
+  /// The last night's 28-night usual beside the 90-night anchor, read from the
+  /// band's own nights (an import's are another algorithm's output).
+  late final DualHorizon anchorNow = () {
+    // A night from before the latest calculation change is not comparable
+    // with one after it: the anchor reads only the nights since.
+    final slots = cutAtLatestBreak(own, [
+      for (final t in _versionBreaks)
+        if (daysBehind(t) case final b?) own.length - 1 - (b - endBack),
+    ]);
+    return dualHorizonAt(
+      slots,
+      slots.length - 1,
+      step: trendStepFor(measure.key),
+    );
+  }();
+  final List<int> _versionBreaks;
 
   /// Nights with a reading inside the range, and in all of the history.
   int get recorded => raw.where((v) => v != null).length;

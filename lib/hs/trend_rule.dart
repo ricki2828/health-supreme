@@ -171,9 +171,9 @@ TrendBand? _usualAt(List<double?> slots, int i) {
 
 /// The quartile band of [values] (the middle half, interpolated: the same
 /// method as Today's usual), or null under [kTrendUsualMin] of them.
-TrendBand? trendUsualOf(Iterable<double> values) {
+TrendBand? trendUsualOf(Iterable<double> values, {int min = kTrendUsualMin}) {
   final w = values.toList()..sort();
-  if (w.length < kTrendUsualMin) return null;
+  if (w.length < min) return null;
   double q(double f) {
     final x = (w.length - 1) * f;
     final a = x.floor(), b = x.ceil();

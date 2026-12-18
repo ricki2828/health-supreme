@@ -493,6 +493,11 @@ class MetricData {
   /// readiness moved across them: 2026-08-08 went 43.8 → 47.9.
   final List<int> algoBreaks;
 
+  /// [algoBreaks] without the source seams `getChart` merges in (a night an
+  /// export supplied beside one the band measured). A statistic read from the
+  /// band's OWN nights is cut only where the calculation changed.
+  final List<int> versionBreaks;
+
   /// Noon stamps ([series] `t`) of the days another vendor's export supplied.
   /// Empty on every install that never imported, which keeps every chart as it
   /// was.
@@ -559,6 +564,7 @@ class MetricData {
     this.movers = const [],
     this.daysAvailable = 0,
     this.algoBreaks = const [],
+    this.versionBreaks = const [],
     this.importedDays = const {},
     this.stepGoal = kDefaultStepGoal,
     this.coverage = const {},
@@ -622,6 +628,15 @@ class MetricData {
       algoBreaks: [
         for (final b in (chart['algo_breaks'] as List? ?? const []))
           if (b is Map && b['t'] is num) (b['t'] as num).round(),
+      ],
+      versionBreaks: [
+        // The band's own days only, when the repository says so; else the
+        // algo breaks that are not a change of source.
+        for (final b
+            in (chart['version_breaks'] ?? chart['algo_breaks']) as List? ??
+                const [])
+          if (b is Map && b['t'] is num && b['kind'] != 'source')
+            (b['t'] as num).round(),
       ],
       importedDays: {
         for (final t in (chart['imported_days'] as List? ?? const []))
