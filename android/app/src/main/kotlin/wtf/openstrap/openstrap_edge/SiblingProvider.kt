@@ -40,8 +40,9 @@ class SiblingProvider : ContentProvider() {
         // (unparcelled) until some app's prefix and signing cert match this uid.
         val pm = ctx.packageManager
         var packages = pm.getPackagesForUid(uid)?.toList().orEmpty()
-        // Where Android names the calling package, it must be one of the uid's.
-        callingPackage?.let { cp -> packages = if (cp in packages) listOf(cp) else emptyList() }
+        // Where Android names the calling package, it must be one of the uid's (every
+        // package of the uid is still checked below).
+        callingPackage?.let { cp -> if (cp !in packages) packages = emptyList() }
         val allowed = SiblingAllowlist.PREFIXES.keys.filter {
             SiblingSignals.callerAllowed(it, packages) { pkg -> certDigests(pm, pkg) }
         }

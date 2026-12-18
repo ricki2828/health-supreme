@@ -158,6 +158,7 @@ List<HsSession> hsMergeTimeline({
   required List<HsSession> server,
   required List<HsSession> pending,
   required List<HsSession> strap,
+  List<HsSession> kept = const [],
   List<HsSession> watch = const [],
 }) {
   final sent = {for (final s in server) ?s.opId};
@@ -166,6 +167,12 @@ List<HsSession> hsMergeTimeline({
     for (final p in pending)
       if (!sent.contains(p.opId)) p,
   ];
+  // Typed, live and "Keep both" workouts survive a Run or Gym report over them,
+  // but still yield to their own copy on the server, and still cover a watch
+  // workout below.
+  for (final k in kept) {
+    if (!out.any((m) => m.from != HsFrom.run && m.from != HsFrom.gym && m.overlaps(k))) out.add(k);
+  }
   for (final s in strap) {
     if (!out.any(s.overlaps)) out.add(s);
   }

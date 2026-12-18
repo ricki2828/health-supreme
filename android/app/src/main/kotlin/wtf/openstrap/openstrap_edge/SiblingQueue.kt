@@ -53,14 +53,16 @@ class SiblingQueue(
 
     private fun write(entries: List<Entry>) {
         val tmp = File(file.parentFile, file.name + "." + java.util.UUID.randomUUID() + ".tmp")
-        FileOutputStream(tmp).use { out ->
-            out.write(entries.joinToString("") { "${it.seq}\t${it.json}\n" }.toByteArray())
-            out.fd.sync()
-        }
-        // rename(2) replaces the target atomically; never delete the live queue.
-        if (!tmp.renameTo(file)) {
+        try {
+            FileOutputStream(tmp).use { out ->
+                out.write(entries.joinToString("") { "${it.seq}\t${it.json}\n" }.toByteArray())
+                out.fd.sync()
+            }
+            // rename(2) replaces the target atomically; never delete the live queue.
+            if (!tmp.renameTo(file)) throw java.io.IOException("queue rename failed")
+        } catch (t: Throwable) {
             tmp.delete()
-            throw java.io.IOException("queue rename failed")
+            throw t
         }
     }
 

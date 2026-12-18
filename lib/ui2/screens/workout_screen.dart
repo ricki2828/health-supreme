@@ -17,6 +17,7 @@ import 'dart:async' show Timer, unawaited;
 import 'dart:convert' show utf8;
 import 'dart:math' as math;
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:clock/clock.dart' as pc;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -540,6 +541,13 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         const SizedBox(height: S.x3),
         HsHiddenCard(
           key: ValueKey('hs-hidden-${h.id}'),
+          start: DateTime.fromMillisecondsSinceEpoch(h.start * 1000),
+          onDismiss: () async {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setStringList(
+                kHsHiddenAckPref, {...?prefs.getStringList(kHsHiddenAckPref), h.id}.toList());
+            if (mounted) reload();
+          },
           onShow: () async {
             await hsShowHidden(h.id);
             if (mounted) reload();
@@ -3206,7 +3214,9 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
         }
       }
       final floor = end.subtract(Motion.tick * 86400 * 7).millisecondsSinceEpoch ~/ 1000;
+      final acked = {...?(await SharedPreferences.getInstance()).getStringList(kHsHiddenAckPref)};
       for (final r in await LocalDb.hiddenSessions(floor)) {
+        if (acked.contains(r['id'])) continue;
         hiddenCopies.add((id: r['id'] as String, start: (r['start_ts'] as num).toInt()));
       }
     } catch (_) {
@@ -3236,7 +3246,9 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
           ...await HsSiblingIndex.local(await LocalDb.instance),
           ...await HsSiblingIndex.imported(await LocalDb.instance),
         ]) {
-          if (w.open) continue;
+          // Older than the list looks back: scoring it would miss the cache and
+          // rewrite it on every load.
+          if (w.open || w.start < since.millisecondsSinceEpoch ~/ 1000) continue;
           bool covers(HsRecorded s) => s.start < w.end && s.end > w.start;
           if (fromServer.any(covers) || phone.any(covers)) continue;
           phone.add((start: w.start, end: w.end, app: w.app, strain: null, estimated: true));

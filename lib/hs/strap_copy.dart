@@ -68,6 +68,9 @@ class HsDoubleCard extends StatelessWidget {
   }
 }
 
+/// Hidden-copy notices the person has dismissed (ids).
+const String kHsHiddenAckPref = 'hs_hidden_ack';
+
 /// Shows a hidden workout again, and no later pass hides it: the choice is kept
 /// on the session itself ([hsKeepSessionBoth]), so it also survives a restore.
 Future<void> hsShowHidden(String id) async {
@@ -77,20 +80,34 @@ Future<void> hsShowHidden(String id) async {
 
 /// A strap workout hidden because Run or Gym recorded the same time.
 class HsHiddenCard extends StatelessWidget {
-  const HsHiddenCard({super.key, required this.onShow});
+  const HsHiddenCard({super.key, required this.onShow, this.start, this.onDismiss});
   final VoidCallback onShow;
+
+  /// Which workout (shown as day and time), and a way to say "fine, leave it".
+  final DateTime? start;
+  final VoidCallback? onDismiss;
+
+  static String when(DateTime t) {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${days[t.weekday - 1]} ${two(t.hour)}:${two(t.minute)}';
+  }
 
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
     return Surface(
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Hid a duplicate', style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w600)),
+        Text(start == null ? 'Hid a duplicate' : 'Hid a duplicate · ${when(start!)}', style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w600)),
         const SizedBox(height: S.x1),
         Text('Run or Gym recorded this workout, so your strap\'s copy is hidden. Its heart rate is kept.',
             style: F.cap.copyWith(color: p.ink3, height: 1.5)),
         const SizedBox(height: S.x3),
         BigButton('Show it again', soft: true, onTap: onShow),
+        if (onDismiss != null) ...[
+          const SizedBox(height: S.x2),
+          BigButton('Got it', soft: true, onTap: onDismiss!),
+        ],
       ]),
     );
   }
