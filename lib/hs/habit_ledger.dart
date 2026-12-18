@@ -194,8 +194,9 @@ Ledger buildLedger({
         final y = series[shiftLabel(e.key, h.lagDays)];
         // A day runs 06:00 to 06:00: a 00:30 drink belongs after 23:00, not
         // before 10:00.
-        if (y != null)
+        if (y != null) {
           pts.add(CliffPoint(e.value < 360 ? e.value + 1440 : e.value, y));
+        }
       }
       // Several outcomes are scanned per habit; split the alpha between them.
       final r = findCliff(pts, alpha: kCliffAlpha / outcomeDefs.length);
