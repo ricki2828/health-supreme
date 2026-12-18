@@ -33,7 +33,7 @@ typedef HsSiblingSignal = ({
 HsSiblingSignal? hsParseSiblingSignal(Map<Object?, Object?> extras, {int? nowSec}) {
   int? integer(String k) {
     final v = extras[k];
-    return v is int ? v : (v is num && v == v.truncate() ? v.toInt() : null);
+    return v is int ? v : (v is num && v.isFinite && v == v.truncate() ? v.toInt() : null);
   }
 
   if (integer('v') != kSiblingSignalVersion) return null;
@@ -79,7 +79,7 @@ Future<bool> hsApplySiblingSignal(DatabaseExecutor db, HsSiblingSignal s) async 
   final keepEnd = s.event == 'edit' || deleted;
   final end = s.endTs ?? (keepEnd ? (prior?['end_ts'] as int?) : null);
   // An edit that moves the start past the end it had must carry its own end.
-  if (end != null && end <= s.startTs && !deleted) return false;
+  if (end != null && !deleted && (end <= s.startTs || end - s.startTs > kSiblingMaxSessionSec)) return false;
   if (prior != null &&
       prior['start_ts'] == s.startTs &&
       prior['end_ts'] == end &&

@@ -57,7 +57,10 @@ class HsSiblingSync {
           _again = false;
           final db = await LocalDb.instance;
           final got = await hsDrainSiblingSignals(db);
-          await reconcile();
+          final told = await reconcile();
+          // A new report is news even when it hid nothing (a typed workout to ask
+          // about, a delete with nothing to restore).
+          if (got > 0 && !told) hsActivityChanged.value++;
           await HsStrainPush.runDefault();
           if (got > 0) {
             final out = await AutoWorkoutImport.maybeRun(interval: kImportAfterSignal);
@@ -77,10 +80,14 @@ class HsSiblingSync {
 
   /// One reconcile pass over everything known now. Tells the Activity pages when
   /// something moved.
-  static Future<void> reconcile() async {
+  static Future<bool> reconcile() async {
     try {
       final r = await ActivityStore(await LocalDb.instance).reconcileSiblings();
-      if (r.suggestions + r.hidden + r.restored > 0) hsActivityChanged.value++;
+      if (r.suggestions + r.hidden + r.restored > 0) {
+        hsActivityChanged.value++;
+        return true;
+      }
     } catch (_) {}
+    return false;
   }
 }

@@ -170,7 +170,10 @@ class HsActivities extends ChangeNotifier {
     try {
       for (final w in await phone?.call() ?? const <HsSession>[]) {
         if (w.start.isBefore(from)) continue;
-        if (!server.any(w.overlaps)) server = [...server, w];
+        // Only another Run/Gym report covers it: a typed or uploaded workout does not.
+        if (!server.any((s) => (s.from == HsFrom.run || s.from == HsFrom.gym) && w.overlaps(s))) {
+          server = [...server, w];
+        }
       }
     } catch (_) {
       // No local reports is the normal state.
@@ -182,12 +185,9 @@ class HsActivities extends ChangeNotifier {
           for (final b in host!.uploads.pendingActivities) ?hsPendingSession(b),
       ],
       strap: local,
+      kept: kept,
       watch: imported,
     );
-    for (final k in kept) {
-      if (!merged.any((m) => m.from == k.from && m.start == k.start && m.end == k.end)) merged.add(k);
-    }
-    merged.sort((a, b) => b.start.compareTo(a.start));
     sessions = await hsMeasuredTimeline(merged, score);
     if (host?.uploads.refused case final why? when takeRefused) {
       host!.uploads.refused = null;

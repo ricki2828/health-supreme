@@ -41,7 +41,19 @@ Future<HsSiblingResult> hsReconcileSiblings(
   int? nowSec,
 }) async {
   return db.transaction((tx) async {
-    final windows = await HsSiblingIndex.all(tx, serverRuns: serverRuns, nowSec: nowSec);
+    final all = await HsSiblingIndex.all(tx, serverRuns: serverRuns, nowSec: nowSec);
+    // A report the person deleted in Run or Gym outranks the copies it left in
+    // the server cache and the health store: they must not re-hide what the
+    // delete just lifted (under a key that could never be lifted).
+    final gone = [
+      for (final r in await tx.query('sibling_session',
+          columns: ['app', 'start_ts', 'end_ts'], where: 'deleted = 1 AND end_ts IS NOT NULL'))
+        (app: r['app'] as String, start: r['start_ts'] as int, end: r['end_ts'] as int),
+    ];
+    final windows = [
+      for (final w in all)
+        if (w.source == 'signal' || !gone.any((g) => g.app == w.app && g.start < w.end && g.end > w.start)) w,
+    ];
     final spans = HsSiblingIndex.spans(windows);
     var suggestions = 0, hidden = 0, restored = 0;
 
@@ -87,7 +99,12 @@ Future<HsSiblingResult> hsReconcileSiblings(
       final end = (r['end_ts'] as int?) ?? now;
       if (end <= start) continue;
       final hit = windows.where((w) => w.start < end && w.end > start).toList()
-        ..sort((a, b) => a.start != b.start ? a.start.compareTo(b.start) : a.key.compareTo(b.key));
+        ..sort((a, b) {
+          // The phone's own report first: it is the one a delete or edit can lift.
+          final src = _rank(a.source).compareTo(_rank(b.source));
+          if (src != 0) return src;
+          return a.start != b.start ? a.start.compareTo(b.start) : a.key.compareTo(b.key);
+        });
       if (hit.isEmpty) continue;
       final id = r['id'] as String;
       if (id.startsWith(kHsAcceptedPrefix)) {
@@ -112,3 +129,5 @@ Future<bool> hsKeepSessionBoth(DatabaseExecutor db, String id) async =>
     // Any row: a typed or still-visible workout the person chose to keep is
     // marked too, or the next pass would hide or ask again.
     await db.update('sessions', {'superseded_by': ''}, where: 'id = ?', whereArgs: [id]) > 0;
+
+int _rank(String source) => switch (source) { 'signal' => 0, 'server' => 1, _ => 2 };

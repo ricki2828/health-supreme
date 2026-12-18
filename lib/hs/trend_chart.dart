@@ -113,12 +113,12 @@ class HsTrendChart extends StatelessWidget {
     this.height = 210,
     this.imported = const [],
     this.seams = const [],
-    this.avg30,
+    this.avg90,
     this.endsToday = true,
   });
 
   /// The long moving average, drawn over the line when not null.
-  final List<double?>? avg30;
+  final List<double?>? avg90;
 
   /// False when the range ends before today: the last date is then written
   /// out rather than "Today".
@@ -205,7 +205,7 @@ class HsTrendChart extends StatelessWidget {
               bands: bands,
               imported: imported,
               seams: seams,
-              avg30: avg30,
+              avg90: avg90,
               endsToday: endsToday,
               color: color,
               onFlood: onFlood,
@@ -285,7 +285,7 @@ class _TrendPainter extends CustomPainter {
     required this.bands,
     required this.imported,
     required this.seams,
-    required this.avg30,
+    required this.avg90,
     required this.endsToday,
     required this.color,
     required this.onFlood,
@@ -304,7 +304,7 @@ class _TrendPainter extends CustomPainter {
   final List<TrendBand?> bands;
   final List<bool> imported;
   final List<int> seams;
-  final List<double?>? avg30;
+  final List<double?>? avg90;
   final bool endsToday;
   final Color color, labelColor, cardEdge;
   final bool onFlood, compact;
@@ -326,7 +326,7 @@ class _TrendPainter extends CustomPainter {
     // The value range: the line, the band, and the dots when they are drawn.
     final vals = <double>[
       for (final v in line) ?v,
-      for (final v in avg30 ?? const <double?>[]) ?v,
+      for (final v in avg90 ?? const <double?>[]) ?v,
       for (final b in bands) ...?(b == null ? null : [b.lo, b.hi]),
       if (dots)
         for (final v in raw) ?v,
@@ -452,9 +452,9 @@ class _TrendPainter extends CustomPainter {
       }
     }
 
-    // The 30-night average, over everything else: thinner and dashed, so it
+    // The 90-night average, over everything else: thinner and dashed, so it
     // reads as a second line beside the 7-night one, and a gap ends it.
-    final long = avg30;
+    final long = avg90;
     if (long != null && long.length == days) {
       final lp = Paint()
         ..color = onFlood ? SupremeColors.glintLime : color
@@ -562,9 +562,8 @@ class _TrendPainter extends CustomPainter {
     final tp = TextPainter(
       text: TextSpan(
         text: t,
-        style: hsMonoLabel(
-          labelColor,
-        ).copyWith(fontSize: labelSize, letterSpacing: labelSize * .04),
+        style: hsMonoLabel(labelColor)
+            .copyWith(fontSize: labelSize, letterSpacing: labelSize * .04),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -588,7 +587,7 @@ class _TrendPainter extends CustomPainter {
       !identical(o.bands, bands) ||
       !identical(o.imported, imported) ||
       !identical(o.seams, seams) ||
-      !identical(o.avg30, avg30) ||
+      !identical(o.avg90, avg90) ||
       o.endsToday != endsToday ||
       o.selected != selected ||
       o.color != color ||

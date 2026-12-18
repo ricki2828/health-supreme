@@ -13,6 +13,8 @@ import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/hs/detection_gate.dart';
 import 'package:openstrap_edge/hs/sibling_index.dart';
 import 'package:openstrap_edge/hs/strap_copy.dart';
+import 'package:openstrap_edge/hs/sibling_sync.dart';
+import 'package:openstrap_edge/hs/activity_changed.dart';
 import 'package:openstrap_edge/hs/timeline.dart';
 import 'package:openstrap_edge/sync/reset_gate.dart';
 import 'package:openstrap_edge/hs/sibling_reconcile.dart';
@@ -510,6 +512,58 @@ void main() {
       final r = await Future.wait([hsDrainSiblingSignals(db), hsDrainSiblingSignals(db), hsDrainSiblingSignals(db)]);
       expect(r.fold<int>(0, (a, b) => a + b), 1, reason: 'one change, however many callers');
       expect(acks, [1]);
+    });
+  });
+
+  group('full-diff review', () {
+    test('the phone\'s own report is the hide key, even with an earlier Health Connect copy', () async {
+      await signal('end', sent: 10);
+      await LocalDb.putImportedWorkouts([
+        {'uuid': 'hc-first', 'start_ts': run.start - 5, 'end_ts': run.end, 'kind': 'x', 'source': 'app.runsupreme'},
+      ]);
+      await accepted('suggestion:w', run);
+      await hsReconcileSiblings(db);
+      expect(await hiddenBy('suggestion:w'), 'run:run-0001-abcd');
+    });
+
+    test('deleting the report lifts the hide and a lingering Health Connect copy does not re-hide it', () async {
+      await signal('end', sent: 10);
+      await LocalDb.putImportedWorkouts([
+        {'uuid': 'hc-stay', 'start_ts': run.start, 'end_ts': run.end, 'kind': 'x', 'source': 'app.runsupreme'},
+      ]);
+      await accepted('suggestion:w', run);
+      await hsReconcileSiblings(db);
+      await signal('delete', sent: 20);
+      final r = await hsReconcileSiblings(db);
+      expect(await hiddenBy('suggestion:w'), isNull);
+      expect(r.restored, 1);
+      expect((await hsReconcileSiblings(db)).hidden, 0);
+    });
+
+    test('a drained report tells the Activity pages even when it hid nothing', () async {
+      const ch = MethodChannel('openstrap/sibling_signals');
+      final queue = [
+        {'seq': 1, 'json': jsonEncode({'v': 1, 'app': 'gym', 'id': 'gym-0001-abcd', 'event': 'end', 'kind': 'gym', 'start_ts': run.start, 'end_ts': run.end, 'sent_at': now - 100})},
+      ];
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+        if (call.method == 'peek') return [...queue];
+        if (call.method == 'ack') queue.clear();
+        return null;
+      });
+      addTearDown(() => TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null));
+      final before = hsActivityChanged.value;
+      await HsSiblingSync.run();
+      expect(hsActivityChanged.value, greaterThan(before));
+    });
+
+    test('an edit that moves the start more than a day before the end is refused; non-finite numbers are not a crash', () async {
+      await signal('end', sent: 10);
+      final far = hsParseSiblingSignal({
+        'v': 1, 'app': 'run', 'id': 'run-0001-abcd', 'event': 'edit', 'kind': 'run',
+        'start_ts': run.end - 90000, 'sent_at': now - 5,
+      });
+      expect(await hsApplySiblingSignal(db, far!), isFalse);
+      expect(hsParseSiblingSignal({'v': 1, 'app': 'run', 'id': 'run-0001-abcd', 'event': 'start', 'kind': 'run', 'start_ts': double.nan, 'sent_at': 5}), isNull);
     });
   });
 

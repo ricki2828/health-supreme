@@ -158,7 +158,7 @@ int hsDaysBetween(DateTime a, DateTime b) => DateTime.utc(
 
 /// Nights in the long moving average, and how many of them must have a reading
 /// before a point is drawn.
-const int kHsLongAvgNights = 30;
+const int kHsLongAvgNights = 90;
 const int kHsLongAvgMin = 10;
 
 /// The mean of the [window] nights ending at each slot, or null where fewer than
@@ -197,7 +197,7 @@ class HsTrendView {
     if (d.importedDays.isEmpty) {
       // No import: exactly the one rule over every night, as it always was.
       own = full;
-      avg30 = hsMovingAverage(own).sublist(from);
+      avg90 = hsMovingAverage(own).sublist(from);
       readings = trendReadings(full, from: from, step: step);
       imported = List<bool>.filled(days, false);
       seams = const [];
@@ -248,7 +248,7 @@ class HsTrendView {
       // Each source averages its own nights, as the line does: the import's
       // stretch is not left empty, and the two are never blended.
       final ownAvg = hsMovingAverage(own), impAvg = hsMovingAverage(imp);
-      avg30 = [
+      avg90 = [
         for (var i = 0; i < days; i++)
           era[from + i] ? impAvg[from + i] : ownAvg[from + i],
       ];
@@ -270,9 +270,9 @@ class HsTrendView {
   /// Days between the range's last night and today.
   final int endBack;
 
-  /// The 30-night average at each night of the range: the band's own nights
+  /// The 90-night average at each night of the range: the band's own nights
   /// over its stretch, an import's over the import's.
-  late final List<double?> avg30;
+  late final List<double?> avg90;
 
   /// Every night from the first record to today, then the range's slice of it.
   final List<double?> full;

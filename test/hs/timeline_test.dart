@@ -91,4 +91,22 @@ void main() {
       expect(manifest, contains('<package android:name="$p" />'));
     }
   });
+
+  group('kept workouts', () {
+    HsSession at(HsFrom from, {int h = 9, int mins = 60}) => HsSession(
+        start: DateTime(2026, 12, 18, h), end: DateTime(2026, 12, 18, h).add(Duration(minutes: mins)), kind: 'run', from: from);
+
+    test('a live recording yields to its own server copy, and a Run report does not hide it', () {
+      final copy = hsMergeTimeline(server: [at(HsFrom.manual)], pending: const [], strap: const [], kept: [at(HsFrom.strap)]);
+      expect(copy.map((s) => s.from), [HsFrom.manual]);
+      final over = hsMergeTimeline(server: [at(HsFrom.run)], pending: const [], strap: const [], kept: [at(HsFrom.strap)]);
+      expect(over.map((s) => s.from).toSet(), {HsFrom.run, HsFrom.strap});
+    });
+
+    test('a kept workout still covers a watch import of the same time', () {
+      final out = hsMergeTimeline(
+          server: const [], pending: const [], strap: const [], kept: [at(HsFrom.strap)], watch: [at(HsFrom.watch)]);
+      expect(out.map((s) => s.from), [HsFrom.strap]);
+    });
+  });
 }
