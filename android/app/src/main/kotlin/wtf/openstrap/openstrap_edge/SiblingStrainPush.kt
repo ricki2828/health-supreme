@@ -87,15 +87,15 @@ object SiblingStrainPush {
         return b
     }
 
+    /**
+     * Installed means the package really owns its `.hs` provider: an older build
+     * without it, or another app declaring that authority, is not a target.
+     */
     fun installed(context: Context): List<String> =
-        TARGETS.filter { isInstalled(context.packageManager, it) }
+        TARGETS.filter { ownsProvider(context.packageManager, it) }
 
-    private fun isInstalled(pm: PackageManager, pkg: String): Boolean = try {
-        @Suppress("DEPRECATION")
-        pm.getPackageInfo(pkg, 0)
-        true
-    } catch (_: PackageManager.NameNotFoundException) {
-        false
+    private fun ownsProvider(pm: PackageManager, pkg: String): Boolean = try {
+        pm.resolveContentProvider(authority(pkg), 0)?.packageName == pkg
     } catch (_: Exception) {
         false
     }
@@ -104,7 +104,7 @@ object SiblingStrainPush {
     fun push(context: Context, pkg: String, raw: Map<*, *>): String {
         if (pkg !in TARGETS) return Result.ERROR
         val extras = typedExtras(raw) ?: return Result.ERROR
-        if (!isInstalled(context.packageManager, pkg)) return Result.NOT_INSTALLED
+        if (!ownsProvider(context.packageManager, pkg)) return Result.NOT_INSTALLED
         return try {
             val auth = authority(pkg)
             val bundle = bundleOf(extras)
@@ -122,7 +122,8 @@ object SiblingStrainPush {
             Result.NOT_INSTALLED
         } catch (_: SecurityException) {
             Result.NOT_INSTALLED
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
+            // Includes a linkage Error: the channel must always be answered.
             Result.ERROR
         }
     }
@@ -132,14 +133,14 @@ object SiblingStrainPush {
         MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "installed" -> io.execute {
-                    val out = try { installed(app) } catch (_: Exception) { emptyList() }
+                    val out = try { installed(app) } catch (_: Throwable) { emptyList() }
                     main.post { result.success(out) }
                 }
                 "pushStrain" -> {
                     val pkg = call.argument<String>("package") ?: ""
                     val extras = call.argument<Map<*, *>>("extras") ?: emptyMap<String, Any>()
                     io.execute {
-                        val out = try { push(app, pkg, extras) } catch (_: Exception) { Result.ERROR }
+                        val out = try { push(app, pkg, extras) } catch (_: Throwable) { Result.ERROR }
                         main.post { result.success(out) }
                     }
                 }
