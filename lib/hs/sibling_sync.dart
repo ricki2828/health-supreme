@@ -12,6 +12,8 @@ import '../health/auto_workout_import.dart';
 import 'activity_changed.dart';
 import 'detection_gate.dart';
 import '../sync/reset_gate.dart';
+import 'run_strain.dart';
+import 'sibling_strain_push.dart';
 import 'sibling_signal.dart';
 
 const MethodChannel _channel = MethodChannel(kSiblingChannelName);
@@ -29,7 +31,8 @@ class HsSiblingSync {
 
   /// Starts listening for the provider's "something new" poke, and runs once.
   /// Safe to call from every foreground pass.
-  static void start() {
+  static void start({HsWindowScorer? score}) {
+    if (score != null) HsStrainPush.scorer = score;
     if (!_listening) {
       _listening = true;
       _channel.setMethodCallHandler((call) async {
@@ -64,6 +67,8 @@ class HsSiblingSync {
             // ask about, a delete with nothing to restore).
             if (got > 0 && !told) hsActivityChanged.value++;
             if (got > 0) await _importSoon();
+            // Whatever moved, tell Run and Gym what the band measured.
+            if (!ResetGate.active) await HsStrainPush.runDefault();
           } catch (_) {
             // Best effort: the next pass tries again.
           }
@@ -82,6 +87,7 @@ class HsSiblingSync {
       final told = await reconcile();
       if (!told) hsActivityChanged.value++;
       await _importSoon();
+      if (!ResetGate.active) await HsStrainPush.runDefault();
     } catch (_) {}
   }
 

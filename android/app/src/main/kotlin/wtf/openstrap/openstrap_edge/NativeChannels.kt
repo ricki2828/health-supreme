@@ -91,6 +91,8 @@ object NativeChannels {
         HealthConnectHeartRateWriter.register(engine, app)
         HsExerciseRoute.register(engine, app)
         SiblingBridge.register(engine, app)
+        // Band strain for Run's and Gym's sessions, sent to their providers.
+        SiblingStrainPush.register(engine, app)
         // The phone's own step counter. Registered here (from EdgeApplication.ensureEngine,
         // which runs on the process's FIRST engine need — cold launch or headless wake)
         // so the channel exists headless; the sensor listener itself arms on the first
