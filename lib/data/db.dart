@@ -12018,6 +12018,12 @@ class LocalDb {
         where: 'start_ts >= ? AND start_ts < ?',
         whereArgs: [startSec, endSec],
       );
+      // What Run and Gym reported for these days (a hide points at it).
+      await copyRows(
+        'sibling_session',
+        where: 'start_ts >= ? AND start_ts < ?',
+        whereArgs: [startSec, endSec],
+      );
       // The sessions' children, the same set deleteDays removes with them:
       // a restored run without its route, splits or sets is half a record.
       for (final child in const [
@@ -12455,6 +12461,11 @@ class LocalDb {
           whereArgs: [startSec, endSec],
         );
         deleted += await txn.delete(
+          'sibling_session',
+          where: 'start_ts >= ? AND start_ts < ?',
+          whereArgs: [startSec, endSec],
+        );
+        deleted += await txn.delete(
           'imported_measurement',
           where: 'ts >= ? AND ts < ?',
           whereArgs: [startSec, endSec],
@@ -12850,7 +12861,8 @@ class LocalDb {
       return false;
     }
     final candidates = {
-      ..._restoreEditedKeys.keys,
+      // A report from Run or Gym says nothing about whether this phone is new.
+      ..._restoreEditedKeys.keys.where((k) => k != 'sibling_session'),
       'decoded_onehz', 'decoded_rr', 'samples', 'day_result', 'observation',
       'sessions', 'journal', 'substrate_archive', 'raw_archive',
       'imported_workout', 'imported_measurement', 'lab_result', 'food_entry',
@@ -14000,7 +14012,10 @@ class LocalDb {
                     final stamp = edited.$2;
                     final theirs =
                         stamp == null ? null : (row[stamp] as num?)?.toInt();
-                    if (theirs == null || theirs <= mine) continue;
+                    // Equal stamps: a delete outranks a live report (as on a signal).
+                    final deleteWinsTie =
+                        t == 'sibling_session' && theirs == mine && row['deleted'] == 1;
+                    if (theirs == null || (theirs <= mine && !deleteWinsTie)) continue;
                     // The backup's day is newer, and a day's fields are a SET:
                     // patching it row by row would keep a field the backup's
                     // version had already removed.
@@ -16269,7 +16284,20 @@ class LocalDb {
   static Future<void> putSession(Map<String, dynamic> row) async {
     final db = await instance;
     await db.transaction((tx) async {
-      await tx.insert('sessions', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      // A rewrite of the row (edit, retime, rescore) must not forget a hide or a
+      // "keep both" that a sibling pass or the person put on it.
+      final keep = row.containsKey('superseded_by')
+          ? null
+          : await tx.query('sessions',
+              columns: ['superseded_by'], where: 'id = ?', whereArgs: [row['id']], limit: 1);
+      await tx.insert(
+          'sessions',
+          {
+            ...row,
+            if (keep != null && keep.isNotEmpty && keep.single['superseded_by'] != null)
+              'superseded_by': keep.single['superseded_by'],
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace);
       final start = row['start_ts'] as int?;
       if (start != null) {
         await ActivityStore.supersede(tx, ActivityKind.workout, start,

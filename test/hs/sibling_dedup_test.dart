@@ -470,6 +470,75 @@ void main() {
     });
   });
 
+  group('review round 3', () {
+    test('rewriting a session row keeps its hide and its keep-both', () async {
+      await signal('end', sent: 10);
+      await accepted('suggestion:h', run);
+      await accepted('suggestion:k', run);
+      await hsReconcileSiblings(db);
+      await hsKeepSessionBoth(db, 'suggestion:k');
+      for (final id in ['suggestion:h', 'suggestion:k']) {
+        await LocalDb.putSession({
+          'id': id, 'start_ts': run.start, 'end_ts': run.end, 'type': 'running',
+          'status': 'done', 'source': 'manual', 'created_at': now, 'strain': 9.0,
+        });
+      }
+      expect(await hiddenBy('suggestion:h'), 'run:run-0001-abcd');
+      expect(await hiddenBy('suggestion:k'), '');
+    });
+
+    test('a pass is idempotent when a window moved: the lift and the re-hide happen together', () async {
+      await signal('end', sent: 10);
+      await accepted('suggestion:m', run);
+      await hsReconcileSiblings(db);
+      // The run is re-timed to another stretch and a second report covers the session.
+      await signal('edit', start: run.start - 40000, end: run.start - 39000, sent: 20);
+      await signal('end', id: 'run-0002-abcd', sent: 20);
+      await hsReconcileSiblings(db);
+      expect(await hiddenBy('suggestion:m'), 'run:run-0002-abcd');
+      final again = await hsReconcileSiblings(db);
+      expect([again.hidden, again.restored, again.suggestions], [0, 0, 0]);
+    });
+
+    test('same-second edit after an end lands; an edit that inverts the window does not', () async {
+      await signal('end', sent: 10);
+      await signal('edit', end: run.end + 120, sent: 10);
+      expect((await db.query('sibling_session')).single['end_ts'], run.end + 120);
+      final bad = hsParseSiblingSignal({
+        'v': 1, 'app': 'run', 'id': 'run-0001-abcd', 'event': 'edit', 'kind': 'run',
+        'start_ts': run.end + 500, 'sent_at': 30,
+      });
+      expect(await hsApplySiblingSignal(db, bad!), isFalse);
+      expect((await db.query('sibling_session')).single['start_ts'], run.start);
+    });
+
+    test('a day export carries the reports, and deleting the day removes them', () async {
+      await signal('end', sent: 10);
+      final day = DateTime.fromMillisecondsSinceEpoch(run.start * 1000).toUtc();
+      expect(await db.query('sibling_session'), hasLength(1));
+      await LocalDb.deleteDays({
+        '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}',
+        '${DateTime.fromMillisecondsSinceEpoch(run.start * 1000).year}-'
+            '${DateTime.fromMillisecondsSinceEpoch(run.start * 1000).month.toString().padLeft(2, '0')}-'
+            '${DateTime.fromMillisecondsSinceEpoch(run.start * 1000).day.toString().padLeft(2, '0')}',
+      });
+      expect(await db.query('sibling_session'), isEmpty);
+    });
+
+    test('on a restore, a delete beats a live report with the same stamp', () async {
+      await signal('end', sent: 10);
+      final dir = await databaseFactory.getDatabasesPath();
+      final path = p.join(dir, 'hs_sibling_tie.db');
+      if (File(path).existsSync()) File(path).deleteSync();
+      await signal('delete', sent: 10);
+      await db.execute("VACUUM INTO '$path'");
+      await db.update('sibling_session', {'deleted': 0});
+      await LocalDb.importFromDbFile(path);
+      expect((await (await LocalDb.instance).query('sibling_session')).single['deleted'], 1);
+      File(path).deleteSync();
+    });
+  });
+
   group('backup and restore', () {
     test('windows and hides survive a real export and restore; a newer local delete beats an older backup', () async {
       await signal('end', sent: 10);

@@ -56,7 +56,7 @@ HsSiblingSignal? hsParseSiblingSignal(Map<Object?, Object?> extras, {int? nowSec
   return (app: app, id: id, event: event, kind: kind, startTs: start, endTs: end, sentAt: sent);
 }
 
-int _rank(String event) => switch (event) { 'start' => 0, 'edit' => 1, 'end' => 2, _ => 3 };
+int _rank(String event) => switch (event) { 'start' => 0, 'edit' || 'end' => 2, _ => 3 };
 
 /// Writes [s] to `sibling_session`. The newest report for a session wins; a
 /// report of equal time wins only if it is further along (start, edit, end,
@@ -76,6 +76,8 @@ Future<bool> hsApplySiblingSignal(DatabaseExecutor db, HsSiblingSignal s) async 
   final prior = rows.isEmpty ? null : rows.single;
   final keepEnd = s.event == 'edit' || deleted;
   final end = s.endTs ?? (keepEnd ? (prior?['end_ts'] as int?) : null);
+  // An edit that moves the start past the end it had must carry its own end.
+  if (end != null && end <= s.startTs && !deleted) return false;
   if (prior != null &&
       prior['start_ts'] == s.startTs &&
       prior['end_ts'] == end &&

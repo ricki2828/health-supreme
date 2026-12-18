@@ -51,7 +51,7 @@ Future<List<HsRecorded>> hsMeasuredRecorded(List<HsRecorded> sessions, HsWindowS
 Future<List<HsSession>> hsMeasuredTimeline(List<HsSession> sessions, HsWindowScorer? score) async {
   int sec(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
   String key(HsSession s) => '${sec(s.start)}-${sec(s.end)}';
-  bool isRun(HsSession s) => s.from == HsFrom.run;
+  bool isRun(HsSession s) => s.from == HsFrom.run || (s.from == HsFrom.gym && s.strain == null);
   final measured = await _measure([
     for (final s in sessions)
       if (isRun(s)) (start: sec(s.start), end: sec(s.end)),

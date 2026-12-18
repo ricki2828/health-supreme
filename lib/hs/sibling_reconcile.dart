@@ -61,8 +61,22 @@ Future<HsSiblingResult> hsReconcileSiblings(
       }
     }
 
-    final askManual = <String>[];
     final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    // Lift first, so a workout whose window moved is re-hidden by the right one
+    // in this same pass (a second pass then changes nothing).
+    final live = {for (final w in windows) w.key: w};
+    for (final r in await tx.query(
+      'sessions',
+      columns: ['id', 'start_ts', 'end_ts', 'superseded_by'],
+      where: "superseded_by LIKE 'run:%' OR superseded_by LIKE 'gym:%'",
+    )) {
+      final w = live['${r['superseded_by']}'];
+      final start = r['start_ts'] as int, end = (r['end_ts'] as int?) ?? now;
+      if (w != null && w.start < end && w.end > start) continue;
+      restored += await tx.update('sessions', {'superseded_by': null},
+          where: 'id = ?', whereArgs: [r['id']]);
+    }
+    final askManual = <String>[];
     for (final r in await tx.query(
       'sessions',
       columns: ['id', 'start_ts', 'end_ts', 'source', 'private', 'superseded_by'],
@@ -88,19 +102,6 @@ Future<HsSiblingResult> hsReconcileSiblings(
       }
     }
 
-    // Lift a hide whose own local signal is gone.
-    final live = {for (final w in windows) w.key: w};
-    for (final r in await tx.query(
-      'sessions',
-      columns: ['id', 'start_ts', 'end_ts', 'superseded_by'],
-      where: "superseded_by LIKE 'run:%' OR superseded_by LIKE 'gym:%'",
-    )) {
-      final w = live['${r['superseded_by']}'];
-      final start = r['start_ts'] as int, end = (r['end_ts'] as int?) ?? now;
-      if (w != null && w.start < end && w.end > start) continue;
-      restored += await tx.update('sessions', {'superseded_by': null},
-          where: 'id = ?', whereArgs: [r['id']]);
-    }
     return (suggestions: suggestions, hidden: hidden, restored: restored, askManual: askManual);
   });
 }

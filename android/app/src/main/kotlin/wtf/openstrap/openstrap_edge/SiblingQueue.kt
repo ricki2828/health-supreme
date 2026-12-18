@@ -22,7 +22,10 @@ class SiblingQueue(
 
     fun append(json: String): Long = synchronized(LOCK) {
         val all = read()
-        val seq = maxOf((all.lastOrNull()?.seq ?: 0L) + 1, clock())
+        // Never backwards, even across an empty queue or a clock set back: a
+        // stale ack(seq) from Dart must not be able to delete a newer entry.
+        val seq = maxOf((all.lastOrNull()?.seq ?: 0L) + 1, clock(), lastSeq + 1)
+        lastSeq = seq
         write((all + Entry(seq, json)).takeLast(max))
         seq
     }
@@ -51,12 +54,10 @@ class SiblingQueue(
             out.write(entries.joinToString("") { "${it.seq}\t${it.json}\n" }.toByteArray())
             out.fd.sync()
         }
+        // rename(2) replaces the target atomically; never delete the live queue.
         if (!tmp.renameTo(file)) {
-            file.delete()
-            if (!tmp.renameTo(file)) {
-                tmp.delete()
-                throw java.io.IOException("queue rename failed")
-            }
+            tmp.delete()
+            throw java.io.IOException("queue rename failed")
         }
     }
 
@@ -64,5 +65,6 @@ class SiblingQueue(
         /** Process-wide: [SiblingBridge] builds a queue per call, and the provider
          *  (binder threads) and the channel handler share the one file. */
         private val LOCK = Any()
+        @Volatile private var lastSeq = 0L
     }
 }

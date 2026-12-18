@@ -14,6 +14,7 @@ import 'caps_text.dart';
 import 'session_detail.dart';
 import 'session_screen.dart';
 import 'activities.dart';
+import 'sibling_index.dart';
 import 'launch.dart';
 import 'overlay_host.dart';
 import 'recap_screen.dart';
@@ -59,6 +60,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
           host: HsOverlayHost.instance.value,
           strap: const HsLocalSessions(),
           watch: hsImportedWorkouts,
+    phone: hsPhoneSiblingSessions,
           score: context.read<AppState>().repo?.windowScore);
 
   @override

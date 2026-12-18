@@ -52,8 +52,9 @@ object SiblingBridge {
     }
 
     fun poke(context: Context) {
-        val engine = FlutterEngineCache.getInstance().get(EdgeApplication.ENGINE_ID) ?: return
+        // The engine cache and the channel belong to the main thread.
         main.post {
+            val engine = FlutterEngineCache.getInstance().get(EdgeApplication.ENGINE_ID) ?: return@post
             MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL).invokeMethod("poke", null)
         }
     }

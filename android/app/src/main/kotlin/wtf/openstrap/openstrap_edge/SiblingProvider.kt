@@ -63,7 +63,7 @@ class SiblingProvider : ContentProvider() {
             SiblingBridge.poke(ctx)
             Bundle().apply { putBoolean("ok", true) }
         } catch (e: java.io.IOException) {
-            reject("payload")
+            reject("storage")
         }
     }
 

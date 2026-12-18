@@ -14,6 +14,7 @@ import 'package:provider/provider.dart';
 import '../state/app_state.dart';
 import '../ui2/theme.dart';
 import 'activities.dart';
+import 'sibling_index.dart';
 import 'overlay_host.dart';
 import 'progress_inputs.dart';
 import 'recap_view.dart';
@@ -43,6 +44,7 @@ Future<HsRecapData> hsLoadRecap(BuildContext context) async {
     host: HsOverlayHost.instance.value,
     strap: const HsLocalSessions(),
     watch: hsImportedWorkouts,
+    phone: hsPhoneSiblingSessions,
     score: repo?.windowScore,
   );
   try {

@@ -8,7 +8,9 @@ import 'dart:math' as math;
 
 import 'package:sqflite/sqflite.dart';
 
+import '../data/db.dart';
 import 'detection_gate.dart';
+import 'timeline.dart';
 
 /// [key] names the window where a hidden workout points at it: `run:<id>` and
 /// `gym:<id>` for a local signal, `srv:<app>:<start>` for the server,
@@ -118,4 +120,21 @@ class HsSiblingIndex {
 
   static List<HsSpan> spans(Iterable<HsSiblingWindow> w) =>
       [for (final x in w) (start: x.start, end: x.end)];
+}
+
+/// Closed Run and Gym reports as list entries for the Activity page and recap;
+/// the figure comes from the band's heart rate (`hsMeasuredTimeline`).
+Future<List<HsSession>> hsPhoneSiblingSessions() async {
+  final windows = await HsSiblingIndex.local(await LocalDb.instance);
+  return [
+    for (final w in windows)
+      if (!w.open)
+        HsSession(
+          start: DateTime.fromMillisecondsSinceEpoch(w.start * 1000),
+          end: DateTime.fromMillisecondsSinceEpoch(w.end * 1000),
+          kind: w.app,
+          from: w.app == 'gym' ? HsFrom.gym : HsFrom.run,
+          estimated: true,
+        ),
+  ];
 }

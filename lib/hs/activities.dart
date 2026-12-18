@@ -28,7 +28,7 @@ class HsLocalSessions implements HsSessionSource {
 }
 
 class HsActivities extends ChangeNotifier {
-  HsActivities({required this.host, required this.strap, this.watch, this.score, DateTime Function()? now})
+  HsActivities({required this.host, required this.strap, this.watch, this.phone, this.score, DateTime Function()? now})
       : now = now ?? DateTime.now;
 
   /// Null before the overlay has started; the strap sessions still show.
@@ -40,6 +40,10 @@ class HsActivities extends ChangeNotifier {
 
   /// Rows of Edge's `imported_workout`.
   final Future<List<Map<String, dynamic>>> Function()? watch;
+
+  /// What Run and Gym told this phone (closed windows). A strap copy of one is
+  /// hidden, so without these the workout would be missing from the list.
+  final Future<List<HsSession>> Function()? phone;
   List<Map<String, dynamic>> _watchRows = const [];
 
   /// The imported row behind a [HsFrom.watch] entry.
@@ -75,8 +79,9 @@ class HsActivities extends ChangeNotifier {
     var most = s.length.inSeconds ~/ 2;
     for (final r in _rows) {
       final mine = hsStrapSession(r);
-      // The server has no kind for runs and lifts.
-      if (mine == null || !mine.overlaps(s) || !(mine.kind == s.kind || s.kind == 'other')) continue;
+      // The server has no kind for runs and lifts, and a band-detected workout
+      // is typed 'other' until someone names it: either side may be 'other'.
+      if (mine == null || !mine.overlaps(s) || !(mine.kind == s.kind || s.kind == 'other' || mine.kind == 'other')) continue;
       final shared = (mine.end.isBefore(s.end) ? mine.end : s.end)
           .difference(mine.start.isAfter(s.start) ? mine.start : s.start)
           .inSeconds;
@@ -150,6 +155,16 @@ class HsActivities extends ChangeNotifier {
       } else {
         server = rows;
       }
+    }
+    // A report only the phone has (offline, no companion, Gym): listed unless the
+    // server already lists that time.
+    try {
+      for (final w in await phone?.call() ?? const <HsSession>[]) {
+        if (w.start.isBefore(from)) continue;
+        if (!server.any(w.overlaps)) server = [...server, w];
+      }
+    } catch (_) {
+      // No local reports is the normal state.
     }
     final merged = hsMergeTimeline(
       server: server,
