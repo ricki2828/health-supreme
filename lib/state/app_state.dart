@@ -2818,7 +2818,7 @@ class AppState extends ChangeNotifier {
     try {
       // Run's and Gym's reports, whether or not a band is paired: a workout
       // typed or accepted here can double one of theirs.
-      HsSiblingSync.start();
+      HsSiblingSync.start(score: repo?.windowScore);
       if (!hasSource) return;
       await _ensureRemindersScheduled();
       await _maybeNotifyStepGoal();

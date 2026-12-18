@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'detection_gate.dart';
+import 'sibling_strain_push.dart';
 import 'timeline.dart';
 
 /// What stored heart rate says about a window: its strain (null under 80%
@@ -119,6 +120,8 @@ Future<Map<String, _Measured>> _measure(List<HsSpan> runs, HsWindowScorer? score
       final oldest = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 32 * 86400;
       saved.removeWhere((k, _) => (int.tryParse(k.split('-').first) ?? 0) < oldest);
       await prefs.setString(kHsRunStrainPref, jsonEncode(saved));
+      // The band may have synced since: tell Run and Gym what moved.
+      HsStrainPush.nudge(score);
     }
     return {
       for (final e in saved.entries)

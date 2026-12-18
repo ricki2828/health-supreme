@@ -696,6 +696,23 @@ void main() {
       expect(calls, isEmpty);
     });
 
+    test('the strain push skips a pass a reset began or finished during', () async {
+      var pushed = 0;
+      Future<void> push() async => pushed++;
+      var gen = ResetGate.generation;
+      await HsSiblingSync.pushStrainIfCurrent(gen, push: push);
+      expect(pushed, 1);
+      ResetGate.enter();
+      await HsSiblingSync.pushStrainIfCurrent(gen, push: push);
+      expect(pushed, 1, reason: 'a reset is running');
+      ResetGate.leave();
+      await HsSiblingSync.pushStrainIfCurrent(gen, push: push);
+      expect(pushed, 1, reason: 'a reset finished since this pass began');
+      gen = ResetGate.generation;
+      await HsSiblingSync.pushStrainIfCurrent(gen, push: push);
+      expect(pushed, 2);
+    });
+
     test('clearing the queue waits for a drain in flight', () async {
       final peek = Completer<Object?>();
       final order = <String>[];
