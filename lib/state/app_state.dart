@@ -127,6 +127,8 @@ import '../notify/notification_event.dart';
 import '../notify/notification_prefs.dart';
 import '../gestures/gesture_settings.dart';
 import '../health/auto_workout_import.dart';
+import '../hs/sibling_signal.dart';
+import '../hs/sibling_sync.dart';
 import '../health/health_export.dart';
 import '../health/health_permission_status.dart';
 import '../health/phone_pedometer.dart';
@@ -1819,6 +1821,9 @@ class AppState extends ChangeNotifier {
       // hand-written table list, and for the sync_cursor decision). The reset
       // holds the derive latch from before the gate went up, so no pass that
       // read the substrate before the wipe can write its days back after it.
+      // Reports Run and Gym queued but HS has not read yet are data too. Cleared
+      // first, behind any drain in flight; the gate is up, so no new drain writes.
+      await hsClearSiblingQueue();
       await LocalDb.wipeAll();
       // The rows are gone; the cached fit is not. Without this a walk banked
       // after a data reset would still be corrected by the pre-reset gain.
@@ -2811,6 +2816,9 @@ class AppState extends ChangeNotifier {
   /// any prefs change), then run the data-driven foreground nudges.
   Future<void> runCadenceChecks() async {
     try {
+      // Run's and Gym's reports, whether or not a band is paired: a workout
+      // typed or accepted here can double one of theirs.
+      HsSiblingSync.start();
       if (!hasSource) return;
       await _ensureRemindersScheduled();
       await _maybeNotifyStepGoal();

@@ -364,6 +364,8 @@ class LocalDb {
     // their ledger so local decisions can guard incoming records before an
     // imported confirmation becomes local too.
     'sessions',
+    // What Run and Gym reported: a hidden copy's `superseded_by` points at it.
+    'sibling_session',
     'session_sensor',
     'activity_suggestions',
     'activity_review_meta',
@@ -742,7 +744,7 @@ class LocalDb {
   /// pass it: sqflite throws `ArgumentError('onCreate must be null if no
   /// version is specified')` BEFORE opening anything when `onCreate` is given
   /// without `version` (sqflite_common database_mixin.dart).
-  static const int schemaVersion = 62;
+  static const int schemaVersion = 63;
 
   /// In-memory cache identity, advanced after open, wipe or committed import.
   /// It is local to this isolate; no cache survives a process restart.
@@ -1625,6 +1627,12 @@ class LocalDb {
         if (oldV < 62) {
           await _createStoreIdentity(db);
           await _createDayCheckpoint(db);
+        }
+        if (oldV < 63) {
+          // Run/Gym sibling windows, and the one column that hides a workout a
+          // sibling already recorded. Additive: no backfill, no scan.
+          await _addColumnIfMissing(db, 'sessions', 'superseded_by', 'TEXT');
+          await _createSiblingSession(db);
         }
       },
       onOpen: (db) async {
@@ -6160,6 +6168,7 @@ class LocalDb {
     await createHyroxTables(db);
     // Triathlon sessions and their segments, same reasoning.
     await createTriathlonTables(db);
+    await _createSiblingSession(db);
     // cycle_log — menstrual cycle markers; `kind` is 'start' (cycle start) etc.
     await db.execute('''
       CREATE TABLE IF NOT EXISTS cycle_log (
@@ -6339,7 +6348,33 @@ class LocalDb {
     await _addColumnIfMissing(db, 'sessions', 'trace_samples', 'INTEGER');
   }
 
+  /// Windows Run Supreme and Gym Supreme report on this phone (a caller-checked
+  /// provider, see SiblingProvider.kt). One row per `(app, id)`; an open
+  /// session has no end. A deleted one stays as a tombstone so a late or
+  /// replayed event cannot bring it back.
+  static Future<void> _createSiblingSession(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sibling_session (
+        id TEXT NOT NULL,
+        app TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        start_ts INTEGER NOT NULL,
+        end_ts INTEGER,
+        open INTEGER NOT NULL DEFAULT 0,
+        deleted INTEGER NOT NULL DEFAULT 0,
+        sent_at INTEGER NOT NULL,
+        source TEXT NOT NULL DEFAULT 'signal',
+        PRIMARY KEY (app, id)
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_sibling_session_start '
+        'ON sibling_session(start_ts)');
+  }
+
   static Future<void> _ensureSessionSchema(Database db) async {
+    // NULL: untouched. A sibling key (`run:<id>`): hidden because that session
+    // already records this workout. '': the person chose to keep both.
+    await _addColumnIfMissing(db, 'sessions', 'superseded_by', 'TEXT');
     await _addColumnIfMissing(db, 'sessions', 'steps', 'INTEGER');
     await _addColumnIfMissing(db, 'sessions', 'hrr_bpm', 'REAL');
     // Mean HR over the session window. Stored rather than recomputed because
@@ -6668,7 +6703,7 @@ class LocalDb {
                AS zone_min_json
       FROM sessions
       LEFT JOIN session_score_mask m ON m.session_id = sessions.id
-      WHERE private = 0
+      WHERE private = 0 AND COALESCE(superseded_by, '') = ''
     ''');
     // Rolling personal baselines (json_extract; missing paths return NULL safely).
     await db.execute('''
@@ -11254,6 +11289,8 @@ class LocalDb {
       'sessions',
       'SELECT * FROM sessions WHERE start_ts BETWEEN ? AND ? ORDER BY id',
       [fromSec - 2 * 86400, toSec + 86400],
+      // Hiding a workout a sibling recorded changes no derive input.
+      const {'superseded_by'},
     );
     for (final t in const [
       'session_sensor',
@@ -11746,7 +11783,7 @@ class LocalDb {
     final sessionRows = await db.rawQuery(
       "SELECT strftime('%Y-%m-%d', start_ts, 'unixepoch', 'localtime') AS day_id, "
       'COUNT(*) AS session_count '
-      'FROM sessions GROUP BY day_id',
+      'FROM sessions WHERE $visibleSessionSql GROUP BY day_id',
     );
     final byDay = <String, Map<String, dynamic>>{};
     Map<String, dynamic> ensure(String dayId) => byDay.putIfAbsent(
@@ -11978,6 +12015,12 @@ class LocalDb {
       );
       await copyRows(
         'sessions',
+        where: 'start_ts >= ? AND start_ts < ?',
+        whereArgs: [startSec, endSec],
+      );
+      // What Run and Gym reported for these days (a hide points at it).
+      await copyRows(
+        'sibling_session',
         where: 'start_ts >= ? AND start_ts < ?',
         whereArgs: [startSec, endSec],
       );
@@ -12418,6 +12461,11 @@ class LocalDb {
           whereArgs: [startSec, endSec],
         );
         deleted += await txn.delete(
+          'sibling_session',
+          where: 'start_ts >= ? AND start_ts < ?',
+          whereArgs: [startSec, endSec],
+        );
+        deleted += await txn.delete(
           'imported_measurement',
           where: 'ts >= ? AND ts < ?',
           whereArgs: [startSec, endSec],
@@ -12813,7 +12861,8 @@ class LocalDb {
       return false;
     }
     final candidates = {
-      ..._restoreEditedKeys.keys,
+      // A report from Run or Gym says nothing about whether this phone is new.
+      ..._restoreEditedKeys.keys.where((k) => k != 'sibling_session'),
       'decoded_onehz', 'decoded_rr', 'samples', 'day_result', 'observation',
       'sessions', 'journal', 'substrate_archive', 'raw_archive',
       'imported_workout', 'imported_measurement', 'lab_result', 'food_entry',
@@ -12914,6 +12963,7 @@ class LocalDb {
       'workout_suggestions',
       // Keep the decision merge after both kinds of accepted activity.
       'sessions',
+      'sibling_session',
       'session_sensor',
       // The recorded round boundaries and their plans cannot be rebuilt.
       'hyrox_session',
@@ -13014,6 +13064,9 @@ class LocalDb {
     'step_calibration': (['device_family', 'wearing'], 'updated_ts'),
     'cycle_log': (['date'], null),
     'sessions': (['id'], null),
+    // A report is replaced by a newer one for the same session, never by an
+    // older backup's (a delete must stay a delete).
+    'sibling_session': (['app', 'id'], 'sent_at'),
     'strength_set': (['session_id'], null),
   };
 
@@ -13959,7 +14012,10 @@ class LocalDb {
                     final stamp = edited.$2;
                     final theirs =
                         stamp == null ? null : (row[stamp] as num?)?.toInt();
-                    if (theirs == null || theirs <= mine) continue;
+                    // Equal stamps: a delete outranks a live report (as on a signal).
+                    final deleteWinsTie =
+                        t == 'sibling_session' && theirs == mine && row['deleted'] == 1;
+                    if (theirs == null || (theirs <= mine && !deleteWinsTie)) continue;
                     // The backup's day is newer, and a day's fields are a SET:
                     // patching it row by row would keep a field the backup's
                     // version had already removed.
@@ -16228,7 +16284,20 @@ class LocalDb {
   static Future<void> putSession(Map<String, dynamic> row) async {
     final db = await instance;
     await db.transaction((tx) async {
-      await tx.insert('sessions', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      // A rewrite of the row (edit, retime, rescore) must not forget a hide or a
+      // "keep both" that a sibling pass or the person put on it.
+      final keep = row.containsKey('superseded_by')
+          ? null
+          : await tx.query('sessions',
+              columns: ['superseded_by'], where: 'id = ?', whereArgs: [row['id']], limit: 1);
+      await tx.insert(
+          'sessions',
+          {
+            ...row,
+            if (keep != null && keep.isNotEmpty && keep.single['superseded_by'] != null)
+              'superseded_by': keep.single['superseded_by'],
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace);
       final start = row['start_ts'] as int?;
       if (start != null) {
         await ActivityStore.supersede(tx, ActivityKind.workout, start,
@@ -16390,7 +16459,8 @@ class LocalDb {
     final r = await db.rawQuery(
       // Imported WHOOP workouts are not ones this app tracked.
       "SELECT COUNT(*) c FROM sessions WHERE status IS NOT 'live' "
-      "AND source IS NOT 'whoop' AND substr(id, 1, 6) <> 'whoop_'",
+      "AND source IS NOT 'whoop' AND substr(id, 1, 6) <> 'whoop_' "
+      'AND $visibleSessionSql',
     );
     return (r.first['c'] as num?)?.toInt() ?? 0;
   }
@@ -16438,18 +16508,42 @@ class LocalDb {
     return rows.isEmpty ? null : rows.first['device_family'] as String?;
   }
 
+  /// SQL for a session the person sees and the totals add up: not hidden
+  /// because Run or Gym recorded it (`superseded_by` holds a sibling key), and
+  /// not otherwise left out. '' (kept both) is visible.
+  static const String visibleSessionSql = "COALESCE(superseded_by, '') = ''";
+
+  /// [includeSuperseded]: for a guard that asks what happened in that window
+  /// (a derive, an overlap check), not for a list or a sum. A hidden workout
+  /// still happened, and the band still measured it.
   static Future<List<Map<String, dynamic>>> sessionsInRange(
     int fromTs,
     int toTs, {
     DatabaseExecutor? executor,
+    bool includeSuperseded = false,
   }) async {
     final db = executor ?? await instance;
     return withoutFlagOffScores(await db.query(
       'sessions',
-      where: 'start_ts >= ? AND start_ts <= ?',
+      where: 'start_ts >= ? AND start_ts <= ?'
+          '${includeSuperseded ? '' : ' AND $visibleSessionSql'}',
       whereArgs: [fromTs, toTs],
       orderBy: 'start_ts DESC',
     ), executor: db);
+  }
+
+  /// Workouts hidden because Run or Gym recorded the same time, newest first,
+  /// for the "show it again" notes. `superseded_by` names the window.
+  static Future<List<Map<String, dynamic>>> hiddenSessions(int fromTs, {int limit = 20}) async {
+    final db = await instance;
+    return db.query(
+      'sessions',
+      columns: ['id', 'start_ts', 'end_ts', 'type', 'superseded_by'],
+      where: "COALESCE(superseded_by, '') <> '' AND start_ts >= ?",
+      whereArgs: [fromTs],
+      orderBy: 'start_ts DESC',
+      limit: limit,
+    );
   }
 
   /// The most-used finished sessions' activity keys, most-used first — rows

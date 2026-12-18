@@ -289,6 +289,85 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
 
+    testWidgets('a strap copy hidden for a Health Connect run keeps its load: scored from the band', (t) async {
+      final db = await LocalDb.instance;
+      addTearDown(() => db.delete('imported_workout'));
+      await t.runAsync(() => LocalDb.putImportedWorkouts([
+            {'uuid': 'hc2', 'start_ts': week, 'end_ts': week + 1800, 'kind': 'RUNNING', 'source': 'app.runsupreme'},
+          ]));
+      await history(t, const [], repo: _Repo([], measured: 6.0), cache: '[]', height: 2600);
+      expect(find.text('6'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a run in both the phone report table and Health Connect counts once', (t) async {
+      final db = await LocalDb.instance;
+      addTearDown(() async {
+        await db.delete('imported_workout');
+        await db.delete('sibling_session');
+      });
+      await t.runAsync(() async {
+        await LocalDb.putImportedWorkouts([
+          {'uuid': 'hc3', 'start_ts': week + 30, 'end_ts': week + 1830, 'kind': 'RUNNING', 'source': 'app.runsupreme'},
+        ]);
+        await db.insert('sibling_session', {
+          'id': 'run-0001-abcd', 'app': 'run', 'kind': 'run', 'start_ts': week, 'end_ts': week + 1800,
+          'open': 0, 'deleted': 0, 'sent_at': week, 'source': 'signal',
+        });
+      });
+      await history(t, const [], repo: _Repo([], measured: 6.0), cache: '[]', height: 2600);
+      expect(find.text('6'), findsOneWidget);
+      expect(find.text('12'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a deleted report and its stale Health Connect copy add nothing', (t) async {
+      final db = await LocalDb.instance;
+      addTearDown(() async {
+        await db.delete('imported_workout');
+        await db.delete('sibling_session');
+      });
+      await t.runAsync(() async {
+        await LocalDb.putImportedWorkouts([
+          {'uuid': 'hc4', 'start_ts': week, 'end_ts': week + 1800, 'kind': 'RUNNING', 'source': 'app.runsupreme'},
+        ]);
+        await db.insert('sibling_session', {
+          'id': 'run-0001-abcd', 'app': 'run', 'kind': 'run', 'start_ts': week, 'end_ts': week + 1800,
+          'open': 0, 'deleted': 1, 'sent_at': week, 'source': 'signal',
+        });
+      });
+      await history(t, const [], repo: _Repo([], measured: 6.0), cache: '[]', height: 2600);
+      expect(find.text('6'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('with no gate at all, a report the phone has is still listed and counted', (t) async {
+      final db = await LocalDb.instance;
+      addTearDown(() => db.delete('sibling_session'));
+      await t.runAsync(() => db.insert('sibling_session', {
+            'id': 'gym-0009-abcd', 'app': 'gym', 'kind': 'gym', 'start_ts': week, 'end_ts': week + 1800,
+            'open': 0, 'deleted': 0, 'sent_at': week, 'source': 'signal',
+          }));
+      await history(t, const [], repo: _Repo([], measured: 6.0), cache: '[]', height: 2600);
+      ActivityStore.gate = null;
+      await t.pumpWidget(const SizedBox());
+      await history(t, const [], repo: _Repo([], measured: 6.0), cache: '[]', height: 2600);
+      expect(find.text('6'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a Gym report only the phone has is scored from the band', (t) async {
+      final db = await LocalDb.instance;
+      addTearDown(() => db.delete('sibling_session'));
+      await t.runAsync(() => db.insert('sibling_session', {
+            'id': 'gym-0001-abcd', 'app': 'gym', 'kind': 'gym', 'start_ts': week, 'end_ts': week + 1800,
+            'open': 0, 'deleted': 0, 'sent_at': week, 'source': 'signal',
+          }));
+      await history(t, const [], repo: _Repo([], measured: 6.0), cache: '[]', height: 2600);
+      expect(find.text('6'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
     testWidgets('an old cache with no strain adds nothing, and is not called an import', (t) async {
       await history(t, const [], cache: '[[$week,${week + 1800},"run"]]', height: 2600);
       expect(find.textContaining('Run Supreme'), findsOneWidget);

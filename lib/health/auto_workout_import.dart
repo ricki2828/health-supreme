@@ -24,6 +24,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../hs/activity_changed.dart';
+import '../hs/sibling_sync.dart';
 import 'health_import_state.dart';
 import 'health_workout_import.dart';
 
@@ -79,6 +80,7 @@ class AutoWorkoutImport {
   static Future<AutoImportOutcome> maybeRun({
     HealthWorkoutImporter? importer,
     DateTime Function()? nowFn,
+    Duration interval = kAutoWorkoutImportInterval,
   }) async {
     try {
       final now = (nowFn ?? DateTime.now)();
@@ -101,6 +103,7 @@ class AutoWorkoutImport {
             ? null
             : DateTime.fromMillisecondsSinceEpoch(lastMs),
         now: now,
+        interval: interval,
       );
       if (throttled) return AutoImportOutcome.throttled;
       await prefs.setInt(
@@ -114,7 +117,8 @@ class AutoWorkoutImport {
         // It works now, so an earlier refusal is answered; open pages read
         // again (at most once an hour: the throttle above).
         hsImportProblem.value = null;
-        hsActivityChanged.value++;
+        // A Run or Gym copy that just came in is a window: hide what it covers.
+        if (!await HsSiblingSync.reconcile()) hsActivityChanged.value++;
       }
       return AutoImportOutcome.ran;
     } catch (_) {

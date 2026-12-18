@@ -2534,6 +2534,8 @@ class LocalRepositoryImpl extends LocalRepository {
       // schema, so a row that predates the column reads false, which is what it
       // has always meant.
       'private': (r['private'] as num?)?.toInt() == 1,
+      // '' = "keep both" was chosen; hidden rows never get this far.
+      'superseded_by': r['superseded_by'],
     };
   }
 
@@ -3163,7 +3165,7 @@ class LocalRepositoryImpl extends LocalRepository {
         prior != null && (prior['start_ts'] as num?)?.toInt() != startTs;
     if (moved) {
       prior = null;
-      for (final r in await LocalDb.sessionsInRange(startTs, startTs)) {
+      for (final r in await LocalDb.sessionsInRange(startTs, startTs, includeSuperseded: true)) {
         if ((r['id'] as String?)?.startsWith('$id:') ?? false) {
           prior = r;
           break;
@@ -3758,7 +3760,7 @@ class LocalRepositoryImpl extends LocalRepository {
             dayLabelOf(DateTime(now.year, now.month, now.day - sinceDays)),
           ) ??
           (nowSec - sinceDays * 86400);
-      final rows = await LocalDb.sessionsInRange(fromTs, nowSec);
+      final rows = await LocalDb.sessionsInRange(fromTs, nowSec, includeSuperseded: true);
       // Where the durable record frontier stands NOW. A finished session whose
       // window sits behind it has all the substrate it is ever going to get.
       // Falls back to the newest decoded row so an import-only install (no

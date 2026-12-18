@@ -282,6 +282,19 @@
                 android:resource="@xml/widget_band_battery_info" />
         </receiver>
 
+        <!-- Run Supreme and Gym Supreme report their sessions here, so a workout
+             they recorded is not asked about again. Exported on purpose: another
+             app has to call it. The callers are checked inside (calling uid,
+             package-name prefix, signing-certificate allowlist, fail closed) before
+             the payload is read, and it only appends a validated record to a
+             bounded queue. No permission can be used instead: the sibling apps are
+             signed with different keys. See SiblingProvider.kt. -->
+        <provider
+            android:name=".SiblingProvider"
+            android:authorities="xyz.taiaroa.healthsupreme.siblings"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

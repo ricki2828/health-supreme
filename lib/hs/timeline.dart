@@ -158,6 +158,7 @@ List<HsSession> hsMergeTimeline({
   required List<HsSession> server,
   required List<HsSession> pending,
   required List<HsSession> strap,
+  List<HsSession> kept = const [],
   List<HsSession> watch = const [],
 }) {
   final sent = {for (final s in server) ?s.opId};
@@ -166,17 +167,29 @@ List<HsSession> hsMergeTimeline({
     for (final p in pending)
       if (!sent.contains(p.opId)) p,
   ];
+  // Typed, live and "Keep both" workouts survive a Run or Gym report over them,
+  // but still yield to their own copy on the server, and still cover a watch
+  // workout below.
+  for (final k in kept) {
+    if (!out.any((m) => m.from != HsFrom.run && m.from != HsFrom.gym && m.overlaps(k))) out.add(k);
+  }
   for (final s in strap) {
     if (!out.any(s.overlaps)) out.add(s);
   }
   // A watch workout goes only when most of it is already listed: a few minutes
   // the strap picked up by itself must not hide a whole game.
   for (final w in watch) {
-    var covered = Duration.zero;
-    for (final s in out) {
-      if (!s.overlaps(w)) continue;
-      covered += (s.end.isBefore(w.end) ? s.end : w.end).difference(s.start.isAfter(w.start) ? s.start : w.start);
-    }
+    // Overlapping listed entries (a kept double beside its twin) count once.
+    final covered = hsTimeCovered([
+      for (final s in out)
+        if (s.overlaps(w))
+          HsSession(
+            start: s.start.isAfter(w.start) ? s.start : w.start,
+            end: s.end.isBefore(w.end) ? s.end : w.end,
+            kind: s.kind,
+            from: s.from,
+          ),
+    ]);
     if (covered * 2 < w.length) out.add(w);
   }
   out.sort((a, b) => b.start.compareTo(a.start));

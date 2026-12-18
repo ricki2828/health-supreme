@@ -114,6 +114,11 @@ void main() {
       ]);
     });
 
+    test('a window the phone was only told about (no figure) is scored, so hiding its strap copy keeps the load', () async {
+      final told = (start: run.start, end: run.end, app: 'gym', strain: null, estimated: true);
+      expect((await hsMeasuredRecorded([told], nine)).single.strain, 9.0);
+    });
+
     test('no figure: the estimate stands', () async {
       expect(await hsMeasuredRecorded([run], none), [run]);
     });

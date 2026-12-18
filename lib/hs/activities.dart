@@ -10,6 +10,7 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 import '../data/db.dart';
 import 'overlay_host.dart';
 import 'run_strain.dart';
+import 'sibling_index.dart';
 import 'timeline.dart';
 
 const int kHsActivityBackDays = 35;
@@ -28,7 +29,7 @@ class HsLocalSessions implements HsSessionSource {
 }
 
 class HsActivities extends ChangeNotifier {
-  HsActivities({required this.host, required this.strap, this.watch, this.score, DateTime Function()? now})
+  HsActivities({required this.host, required this.strap, this.watch, this.phone, this.serverFilter, this.score, DateTime Function()? now})
       : now = now ?? DateTime.now;
 
   /// Null before the overlay has started; the strap sessions still show.
@@ -40,6 +41,12 @@ class HsActivities extends ChangeNotifier {
 
   /// Rows of Edge's `imported_workout`.
   final Future<List<Map<String, dynamic>>> Function()? watch;
+
+  /// What Run and Gym told this phone (closed windows). A strap copy of one is
+  /// hidden, so without these the workout would be missing from the list.
+  final Future<List<HsSession>> Function()? phone;
+  /// Drops server rows a deleted or re-logged phone report replaces.
+  final Future<List<HsSession>> Function(List<HsSession>)? serverFilter;
   List<Map<String, dynamic>> _watchRows = const [];
 
   /// The imported row behind a [HsFrom.watch] entry.
@@ -75,8 +82,9 @@ class HsActivities extends ChangeNotifier {
     var most = s.length.inSeconds ~/ 2;
     for (final r in _rows) {
       final mine = hsStrapSession(r);
-      // The server has no kind for runs and lifts.
-      if (mine == null || !mine.overlaps(s) || !(mine.kind == s.kind || s.kind == 'other')) continue;
+      // The server has no kind for runs and lifts, and a band-detected workout
+      // is typed 'other' until someone names it: either side may be 'other'.
+      if (mine == null || !mine.overlaps(s) || !(mine.kind == s.kind || s.kind == 'other' || mine.kind == 'other')) continue;
       final shared = (mine.end.isBefore(s.end) ? mine.end : s.end)
           .difference(mine.start.isAfter(s.start) ? mine.start : s.start)
           .inSeconds;
@@ -120,22 +128,44 @@ class HsActivities extends ChangeNotifier {
     loadFailed = false;
     final from = daysAgo(kHsActivityBackDays - 1);
     var local = <HsSession>[];
+    // Typed by the person, or kept with "Keep both": never dropped for overlapping
+    // a report, whichever source it came from.
+    var kept = <HsSession>[];
     try {
       final rows = await strap.since(from);
       _rows = rows;
-      local = [for (final r in rows) ?hsStrapSession(r)];
+      for (final r in rows) {
+        final one = hsStrapSession(r);
+        if (one == null) continue;
+        final id = '${r['id']}';
+        final typed = r['source'] == 'manual' && !id.startsWith('suggestion:');
+        (typed || r['superseded_by'] == '' ? kept : local).add(one);
+      }
     } catch (_) {
       _rows = const [];
       problem = 'Could not read the strap sessions.';
       loadFailed = true;
     }
+    // What the phone was told, read first: where it answers, it owns Run's and
+    // Gym's Health Connect rows (deleted and shortened ones included), so they
+    // are not also listed as watch workouts.
+    var phoneSessions = const <HsSession>[];
+    var phoneOk = false;
+    if (phone != null) {
+      try {
+        phoneSessions = await phone!();
+        phoneOk = true;
+      } catch (_) {
+        // No local reports is the normal state.
+      }
+    }
     var imported = <HsSession>[];
     try {
       _watchRows = await watch?.call() ?? const [];
       imported = [
-        for (final s in [for (final r in _watchRows) ?hsWatchSession(r)])
-          if (!s.start.isBefore(from)) s,
-      ];
+        for (final r in _watchRows)
+          if (!phoneOk || !hsSiblingPackage('${r['source']}')) ?hsWatchSession(r),
+      ].where((s) => !s.start.isBefore(from)).toList();
     } catch (_) {
       _watchRows = const [];
       problem ??= 'Could not read the imported workouts.';
@@ -148,8 +178,15 @@ class HsActivities extends ChangeNotifier {
         problem = 'Could not load from your server.';
         loadFailed = true;
       } else {
-        server = rows;
+        server = serverFilter == null ? rows : await serverFilter!(rows);
       }
+    }
+    // A report only the phone has (offline, no companion, Gym): listed unless the
+    // server already lists that time.
+    for (final w in phoneSessions) {
+      if (w.start.isBefore(from)) continue;
+      // Only the same app's report covers it: a typed or uploaded workout does not.
+      if (!server.any((s) => s.from == w.from && w.overlaps(s))) server = [...server, w];
     }
     final merged = hsMergeTimeline(
       server: server,
@@ -158,6 +195,7 @@ class HsActivities extends ChangeNotifier {
           for (final b in host!.uploads.pendingActivities) ?hsPendingSession(b),
       ],
       strap: local,
+      kept: kept,
       watch: imported,
     );
     sessions = await hsMeasuredTimeline(merged, score);

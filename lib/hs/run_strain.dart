@@ -25,13 +25,17 @@ const double _kWhole = 0.98;
 const double _kUnmarked = 0.95;
 
 Future<List<HsRecorded>> hsMeasuredRecorded(List<HsRecorded> sessions, HsWindowScorer? score) async {
+  // A Run is scored from the band. So is a window the phone was only TOLD about
+  // (no figure of its own, e.g. Gym): hiding the strap's copy of it must not take
+  // its load away. A Gym row that carries its own figure keeps it.
+  bool scored(HsRecorded s) => s.app == 'run' || s.strain == null;
   final measured = await _measure([
     for (final s in sessions)
-      if (s.app == 'run') (start: s.start, end: s.end),
+      if (scored(s)) (start: s.start, end: s.end),
   ], score);
   return [
     for (final s in sessions)
-      if (s.app == 'run' && measured['${s.start}-${s.end}'] != null)
+      if (scored(s) && measured['${s.start}-${s.end}'] != null)
         (
           start: s.start,
           end: s.end,
@@ -47,7 +51,7 @@ Future<List<HsRecorded>> hsMeasuredRecorded(List<HsRecorded> sessions, HsWindowS
 Future<List<HsSession>> hsMeasuredTimeline(List<HsSession> sessions, HsWindowScorer? score) async {
   int sec(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
   String key(HsSession s) => '${sec(s.start)}-${sec(s.end)}';
-  bool isRun(HsSession s) => s.from == HsFrom.run;
+  bool isRun(HsSession s) => s.from == HsFrom.run || (s.from == HsFrom.gym && s.strain == null);
   final measured = await _measure([
     for (final s in sessions)
       if (isRun(s)) (start: sec(s.start), end: sec(s.end)),

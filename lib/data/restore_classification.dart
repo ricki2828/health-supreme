@@ -51,6 +51,9 @@ const kRestoreClassification = <String, RestoreClass>{
   'strength_set': RestoreClass.merge,
   'workout_suggestions': RestoreClass.merge,
   'imported_workout': RestoreClass.merge,
+  // Windows Run/Gym reported. Facts about the past, newest report wins; a
+  // restore must bring them with `sessions.superseded_by` or hide nothing.
+  'sibling_session': RestoreClass.merge,
   'activity_suggestions': RestoreClass.merge,
   'activity_review_days': RestoreClass.merge,
   'activity_review_meta': RestoreClass.merge,

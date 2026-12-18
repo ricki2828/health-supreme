@@ -10,6 +10,7 @@ import 'activities.dart';
 import 'collector.dart';
 import 'daybook.dart';
 import 'overlay_host.dart';
+import 'sibling_sync.dart';
 import 'overnight_hook.dart';
 import 'overnight_nights.dart';
 import 'overnight_service.dart';
@@ -39,6 +40,9 @@ void hsOnDayComputed() {
 void startHsOverlay() => unawaited(_start());
 
 Future<void> _start() async {
+  // Reports Run and Gym queued while HS was closed are read at launch, not at the
+  // first resume.
+  HsSiblingSync.start();
   try {
     final support = await getApplicationSupportDirectory();
     hsDaybookRoot = Directory('${support.path}/hs_daybook');
