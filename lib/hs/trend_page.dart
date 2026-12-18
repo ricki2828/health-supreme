@@ -85,9 +85,9 @@ class _HsTrendPageState extends State<HsTrendPage>
   /// chart as the presets.
   DateTimeRange? _custom;
 
-  /// Draw the 30-night average over the line. Off: just the nights and the
+  /// Draw the 90-night average over the line. Off: just the nights and the
   /// 7-night line, as before.
-  bool _avg30 = false;
+  bool _avg90 = false;
   int? _pick;
   String? _msg;
 
@@ -509,21 +509,21 @@ class _HsTrendPageState extends State<HsTrendPage>
 
   Widget _avgToggle(P p) => MergeSemantics(
     child: InkWell(
-      onTap: () => setState(() => _avg30 = !_avg30),
+      onTap: () => setState(() => _avg90 = !_avg90),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(4, 0, 0, S.x3),
         child: Row(
           children: [
             Expanded(
               child: Text(
-                '30-night average line',
+                '90-night average line',
                 style: F.cap.copyWith(color: p.ink2),
               ),
             ),
             Switch(
-              key: const ValueKey('hs-avg30'),
-              value: _avg30,
-              onChanged: (v) => setState(() => _avg30 = v),
+              key: const ValueKey('hs-avg90'),
+              value: _avg90,
+              onChanged: (v) => setState(() => _avg90 = v),
             ),
           ],
         ),
@@ -641,7 +641,7 @@ class _HsTrendPageState extends State<HsTrendPage>
             selected: _pick == null ? null : sel,
             onTick: widget.onTick,
             yLabel: m.axis,
-            avg30: _avg30 ? v.avg30 : null,
+            avg90: _avg90 ? v.avg90 : null,
             endsToday: v.endBack == 0,
             xLabel: (i) =>
                 _dateOf(c, v.days - 1 - i + v.endBack, year: _yearIn(v)),
