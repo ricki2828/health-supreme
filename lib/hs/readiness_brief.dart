@@ -200,7 +200,8 @@ HsBriefInputs hsBriefInputsFromSeries(
     recovery: latest('readiness'),
     hrvMs: hrv,
     hrvDeltaPct: usualDelta(hrv),
-    sleepMin: latest('tst_min'),
+    // 0 minutes asleep is how an unscored night can be stored: not a claim.
+    sleepMin: (latest('tst_min') ?? 0) > 0 ? latest('tst_min') : null,
     sleepDebtMin: sleepDebtMin,
     strainToday: series['strain']?[today],
     strainLo: strainLo,
@@ -213,12 +214,15 @@ HsBriefInputs hsBriefInputsFromSeries(
 /// The illness watch's verdict as the brief states it: true only when the
 /// latest SCORED night (the rollup's own `illness` entry, which skips unsettled
 /// nights and nights with no resting heart rate) is red; false only when that
-/// night is scored and not red; null (unknown) for no entry, an unsettled
+/// night was really evaluated (not an abstention) and is not red; null (unknown) for no entry, an unsettled
 /// today, or any night older than yesterday.
 bool? hsBriefIllness(Object? entry, {required String today, required String yesterday, required bool settled}) {
   if (entry is! Map) return null;
   final day = entry['date'], state = entry['state'];
-  if (state is! String) return null;
+  if (state != 'green' && state != 'yellow' && state != 'red') return null;
+  // The detector abstains (a baseline under 7 nights, constant or too tight)
+  // with state 'green', no cusum and a note. Abstained is unknown, not "well".
+  if (entry['note'] != null || entry['cusum'] is! num || !(entry['cusum'] as num).isFinite) return null;
   if (day == today && settled || day == yesterday) return state == 'red';
   return null;
 }
@@ -248,10 +252,22 @@ String hsBriefToday(Object? status, DateTime now) {
 /// Sleep debt in minutes from the rollup's `sleep_debt` envelope
 /// (`value.debt_hours`), or null.
 double? hsBriefSleepDebtMin(Object? envelope) {
+  // A note means the estimate abstained (e.g. not enough nights).
+  if (envelope is Map && envelope['note'] != null) return null;
   final v = envelope is Map ? envelope['value'] : null;
   final h = v is Map ? v['debt_hours'] : null;
   if (h is! num || !h.isFinite || h < 0) return null;
   return h * 60.0;
+}
+
+/// The strain target range from the rollup's `strain_coach` metric
+/// (`value.target_min` / `target_max`), or null when it abstained or is not a
+/// proper range. Both ends or neither.
+({double lo, double hi})? hsBriefStrainRange(Object? strainCoach) {
+  final v = strainCoach is Map ? strainCoach['value'] : null;
+  final lo = v is Map ? v['target_min'] : null, hi = v is Map ? v['target_max'] : null;
+  if (lo is! num || hi is! num || !lo.isFinite || !hi.isFinite || lo < 0 || hi > 21 || lo > hi) return null;
+  return (lo: lo.toDouble(), hi: hi.toDouble());
 }
 
 typedef HsBriefRead = Future<HsBriefInputs?> Function(int nowSec);
@@ -290,23 +306,34 @@ class HsReadinessBrief {
       if (force) _againForce = true;
       return running;
     }
-    final f = _run(force, nowSec, read, send);
-    _running = f;
-    // Cleared after the assignment above, even when _run finished at once.
-    unawaited(f.whenComplete(() {
+    Future<void>? f;
+    // Cleared in the same turn the loop ends, so a request arriving after that
+    // starts its own run and one arriving before it is picked up by the loop.
+    f = _run(force, nowSec, read, send, () {
       if (identical(_running, f)) _running = null;
-    }));
+    });
+    _running = f;
     return f;
   }
 
-  static Future<void> _run(bool force, int? nowSec, HsBriefRead? read, HsBriefSend? send) async {
-    var f = force;
-    do {
-      _again = false;
-      _againForce = false;
-      await _once(f, nowSec, read, send);
-      f = _againForce;
-    } while (_again);
+  static Future<void> _run(
+    bool force,
+    int? nowSec,
+    HsBriefRead? read,
+    HsBriefSend? send,
+    void Function() clearRunning,
+  ) async {
+    try {
+      var f = force;
+      do {
+        _again = false;
+        _againForce = false;
+        await _once(f, nowSec, read, send);
+        f = _againForce;
+      } while (_again);
+    } finally {
+      clearRunning();
+    }
   }
 
   static Future<void> _once(bool force, int? nowSec, HsBriefRead? read, HsBriefSend? send) async {
@@ -400,20 +427,22 @@ class HsReadinessBrief {
       final daily = td['daily'];
       final pinned = daily is Map && daily['readiness'] is Map ? (daily['readiness'] as Map)['value'] : null;
       if (settled && pinned is num) series['readiness']![today] = pinned.toDouble();
-      illness = hsBriefIllness(td['illness'], today: today, yesterday: yesterday, settled: settled);
-      // The rollup behind the target and the debt can be days old.
+      // Everything cross-day comes from ONE read of the rollup, so its day, its
+      // target, its debt and its illness verdict cannot belong to different builds.
       Map? ins;
       try {
         ins = await repo.getInsights();
       } catch (_) {}
-      if (ins != null && hsBriefCrossDayFresh(ins['built_for_day'], today: today, yesterday: yesterday, settled: settled)) {
-        final t = td['coach'];
-        final target = t is Map ? t['strain_target'] : null;
-        if (target is Map && target['low'] is num && target['high'] is num) {
-          lo = (target['low'] as num).toDouble();
-          hi = (target['high'] as num).toDouble();
+      if (ins != null) {
+        illness = hsBriefIllness(ins['illness'], today: today, yesterday: yesterday, settled: settled);
+        if (hsBriefCrossDayFresh(ins['built_for_day'], today: today, yesterday: yesterday, settled: settled)) {
+          final r = hsBriefStrainRange(ins['strain_coach']);
+          if (r != null) {
+            lo = r.lo;
+            hi = r.hi;
+          }
+          debtMin = hsBriefSleepDebtMin(ins['sleep_debt']);
         }
-        debtMin = hsBriefSleepDebtMin(ins['sleep_debt']);
       }
     } catch (_) {
       // Cannot tell what is settled: keep the cached brief rather than guess.

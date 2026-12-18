@@ -151,18 +151,30 @@ void main() {
         hsBriefIllness(e, today: today, yesterday: yesterday, settled: settled);
 
     test('red on a scored night is true, a scored non-red night is false', () {
-      expect(ill({'date': today, 'state': 'red'}), isTrue);
-      expect(ill({'date': yesterday, 'state': 'red'}), isTrue);
-      expect(ill({'date': today, 'state': 'green'}), isFalse);
+      expect(ill({'date': today, 'state': 'red', 'cusum': 4.2}), isTrue);
+      expect(ill({'date': yesterday, 'state': 'red', 'cusum': 4.2}), isTrue);
+      expect(ill({'date': today, 'state': 'green', 'cusum': 0.3}), isFalse);
+      expect(ill({'date': today, 'state': 'yellow', 'cusum': 2.0}), isFalse);
+    });
+    test('a detector that abstained is unknown, never "well"', () {
+      // illnessCusum: state green, no cusum, a note, when the baseline is short,
+      // constant or too tight.
+      expect(ill({'date': today, 'state': 'green', 'note': 'need_baseline:have=3,need=7'}), isNull);
+      expect(ill({'date': today, 'state': 'green', 'note': 'degenerate_baseline:scale=0'}), isNull);
+      expect(ill({'date': yesterday, 'state': 'green', 'note': 'baseline_dispersion_below_quantum'}), isNull);
+      expect(ill({'date': today, 'state': 'green'}), isNull, reason: 'no cusum');
+      expect(ill({'date': today, 'state': 'green', 'cusum': double.nan}), isNull);
+      expect(ill({'date': today, 'state': 'green', 'cusum': 0.1, 'note': 'x'}), isNull);
+      expect(ill({'date': today, 'state': 'orange', 'cusum': 1.0}), isNull);
     });
     test('unknown stays absent: no entry, unsettled today, an old night, a bad shape', () {
       expect(ill(null), isNull);
       expect(ill('red'), isNull);
       expect(ill({'date': today}), isNull);
-      expect(ill({'date': today, 'state': 'green'}, settled: false), isNull);
-      expect(ill({'date': '2025-12-10', 'state': 'red'}), isNull);
+      expect(ill({'date': today, 'state': 'green', 'cusum': 0.3}, settled: false), isNull);
+      expect(ill({'date': '2025-12-10', 'state': 'red', 'cusum': 4.0}), isNull);
       // Yesterday's alert is not wiped by an unsettled today.
-      expect(ill({'date': yesterday, 'state': 'red'}, settled: false), isTrue);
+      expect(ill({'date': yesterday, 'state': 'red', 'cusum': 4.0}, settled: false), isTrue);
     });
     test('a target or debt is only served from a rollup built for today or yesterday', () {
       bool f(Object? d, {bool settled = true}) =>
@@ -189,6 +201,21 @@ void main() {
       expect(hsBriefSleepDebtMin({'value': {'debt_hours': double.nan}}), isNull);
       expect(hsBriefSleepDebtMin({'value': '—'}), isNull);
       expect(hsBriefSleepDebtMin(null), isNull);
+      expect(hsBriefSleepDebtMin({'note': 'need_baseline', 'value': {'debt_hours': 0}}), isNull);
+    });
+    test('the strain range is both ends of a real target, or nothing', () {
+      expect(hsBriefStrainRange({'value': {'target_min': 13.0, 'target_max': 15.5}}), (lo: 13.0, hi: 15.5));
+      expect(hsBriefStrainRange({'value': {'target_min': 13.0}}), isNull);
+      expect(hsBriefStrainRange({'value': {'target_min': 15.5, 'target_max': 13.0}}), isNull);
+      expect(hsBriefStrainRange({'value': {'target_min': 1, 'target_max': 40}}), isNull);
+      expect(hsBriefStrainRange({'value': '—'}), isNull);
+      expect(hsBriefStrainRange(null), isNull);
+    });
+    test('zero minutes asleep is not reported as a night', () {
+      final i = hsBriefInputsFromSeries({'tst_min': {today: 0.0}}, today: today, yesterday: yesterday);
+      expect(i.sleepMin, isNull);
+      final j = hsBriefInputsFromSeries({'tst_min': {today: 430.0}}, today: today, yesterday: yesterday);
+      expect(j.sleepMin, 430.0);
     });
   });
 
@@ -362,6 +389,18 @@ void main() {
       hold.complete();
       await Future.wait([first, second]);
       expect(sent, [10, 20]);
+    });
+    test('a forced refresh asked for the moment the last one ends still runs', () async {
+      var n = 0;
+      Future<void> go({bool force = false}) => HsReadinessBrief.refresh(
+            force: force,
+            nowSec: 1766096400,
+            read: (_) async => inputs(),
+            send: (m) async => n++,
+          );
+      await go().then((_) => go(force: true));
+      await Future<void>.delayed(Duration.zero);
+      expect(n, 2);
     });
     test('nothing to judge (no repository yet) leaves the cached brief alone', () async {
       var sends = 0;

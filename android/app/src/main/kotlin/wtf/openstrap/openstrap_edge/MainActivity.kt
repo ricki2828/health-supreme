@@ -74,7 +74,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // A link while the Activity is up (singleTop).
+        // A link while the Activity is up (singleTask routes it here).
         if (DeepLinkBridge.offer(intent)) {
             EdgeApplication.ensureEngine(applicationContext).let { DeepLinkBridge.poke(it) }
         }
