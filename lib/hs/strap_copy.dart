@@ -2,6 +2,7 @@
 // remove the workout and the one health-store record written for it.
 library;
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 
 import '../data/db.dart';
@@ -70,6 +71,14 @@ class HsDoubleCard extends StatelessWidget {
 
 /// Hidden-copy notices the person has dismissed (ids).
 const String kHsHiddenAckPref = 'hs_hidden_ack';
+
+Future<Set<String>> hsDismissedHidden() async =>
+    {...?(await SharedPreferences.getInstance()).getStringList(kHsHiddenAckPref)};
+
+Future<void> hsDismissHidden(String id) async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setStringList(kHsHiddenAckPref, {...?prefs.getStringList(kHsHiddenAckPref), id}.toList());
+}
 
 /// Shows a hidden workout again, and no later pass hides it: the choice is kept
 /// on the session itself ([hsKeepSessionBoth]), so it also survives a restore.

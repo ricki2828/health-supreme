@@ -16,6 +16,7 @@ const Map<String, String> kPrefsNotBackedUp = {
   'hs_known_at': 'when that cache was last asked for',
   'hs_held_bouts': 'detections waiting to be announced on this install',
   'hs_run_strain': 'strain of Run sessions worked out from this phone\'s strap data',
+  'hs_hidden_ack': 'which "hid a duplicate" notices were dismissed on this install',
   'hs_kept_doubles': 'accepted copies kept beside a recorded session; asked again after a restore',
   'hs_suggestion_routines': 'times of day this phone was told were not workouts; learned again',
   'install_device_id': 'identifies this install; a restore must not clone it',

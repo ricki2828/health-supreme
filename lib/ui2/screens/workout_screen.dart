@@ -17,7 +17,6 @@ import 'dart:async' show Timer, unawaited;
 import 'dart:convert' show utf8;
 import 'dart:math' as math;
 
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:clock/clock.dart' as pc;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -543,9 +542,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           key: ValueKey('hs-hidden-${h.id}'),
           start: DateTime.fromMillisecondsSinceEpoch(h.start * 1000),
           onDismiss: () async {
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setStringList(
-                kHsHiddenAckPref, {...?prefs.getStringList(kHsHiddenAckPref), h.id}.toList());
+            await hsDismissHidden(h.id);
             if (mounted) reload();
           },
           onShow: () async {
@@ -3214,7 +3211,7 @@ Future<_WorkoutData> _loadWorkoutData(AppState app) async {
         }
       }
       final floor = end.subtract(Motion.tick * 86400 * 7).millisecondsSinceEpoch ~/ 1000;
-      final acked = {...?(await SharedPreferences.getInstance()).getStringList(kHsHiddenAckPref)};
+      final acked = await hsDismissedHidden();
       for (final r in await LocalDb.hiddenSessions(floor)) {
         if (acked.contains(r['id'])) continue;
         hiddenCopies.add((id: r['id'] as String, start: (r['start_ts'] as num).toInt()));
