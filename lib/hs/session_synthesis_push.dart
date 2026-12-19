@@ -267,7 +267,7 @@ class HsSynthesisPush {
             strainCover != null;
         if (!strainSent || st['f'] == true) continue;
         final cutoff = hsSynthesisCutoffPassed(now: now, end: end);
-        final strainFinal = strain?['f'] == true;
+        final strainFinal = strain['f'] == true;
         // Partial sent and the final not yet possible: nothing to read for.
         if (st['p'] == true && !strainFinal && !cutoff) continue;
 
@@ -315,7 +315,7 @@ class HsSynthesisPush {
           start: start,
           end: end,
           strain: strainValue,
-          covered: strainCover!,
+          covered: strainCover,
           isFinal: isFinal,
           scoredAt: now,
           now: now,

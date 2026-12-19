@@ -472,11 +472,11 @@ void main() {
       await session('run', 'run-0001-abcd');
       await pass(partialFig);
       expect(calls, hasLength(1));
-      await db.update('sibling_session', {'end_ts': end - 600}, where: "id = 'run-0001-abcd'");
+      await db.update('sibling_session', {'end_ts': end - 100}, where: "id = 'run-0001-abcd'");
       // Scored again for the new window (a different figure, so the strain push sends it).
       await pass(() => (strain: 12.5, covered: 0.9, after: false), at: now + 10);
       expect(calls, hasLength(2));
-      expect(calls.last.extras['end_ts'], end - 600);
+      expect(calls.last.extras['end_ts'], end - 100);
       expect(calls.last.extras['strain'], 12.5);
       expect(calls.last.extras['final'], false);
       await pass(() => (strain: 12.5, covered: 0.9, after: false), at: now + 20);
