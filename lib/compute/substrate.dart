@@ -1170,6 +1170,11 @@ class PhysioDay {
   ///   'none'          — no sleep at all
   final String sleepSource;
 
+  /// Seconds trimmed off the START of an auto night by boundary refinement
+  /// (`band_onset_trim_sec` in sleep_json). Nap detection excludes the
+  /// UNTRIMMED onset so trimmed wind-down (reading in bed) is never a nap.
+  final int? bandOnsetTrimSec;
+
   const PhysioDay({
     required this.date,
     required this.startSec,
@@ -1180,6 +1185,7 @@ class PhysioDay {
     required this.confidence,
     required this.flags,
     this.sleepSource = 'auto',
+    this.bandOnsetTrimSec,
   });
 
   bool get hasSleep => sleep.present;
@@ -1340,6 +1346,9 @@ List<PhysioDay> calendarDays(
     var seg = ana.SleepSegmentation.absent;
     var sleepLo = 0, sleepHi = 0;
     var sleepSource = 'none';
+    // Seconds the HR/band onset refinement cut off the START of the auto
+    // night (wind-down). Not part of the night, but must not become a nap.
+    int? autoOnsetTrimSec;
     final vendorIgnored = <String>[];
     // Does the user have an override (manual / confirmed) for THIS day?
     final ov =
@@ -1493,6 +1502,7 @@ List<PhysioDay> calendarDays(
                 );
                 if (restaged.present && restaged.window != null) {
                   s = withBandOffsetTrim(restaged, newTrim);
+                  if (newOn > curOn) autoOnsetTrimSec = newOn - curOn;
                 }
               } else if (newTrim != s.bandOffsetTrimSec) {
                 s = withBandOffsetTrim(s, newTrim);
@@ -1676,6 +1686,9 @@ List<PhysioDay> calendarDays(
       sleepHiIdx: sleepHi,
       confidence: seg.present ? seg.confidence : 0.0,
       sleepSource: sleepSource,
+      bandOnsetTrimSec: (sleepSource == 'auto' && seg.present)
+          ? autoOnsetTrimSec
+          : null,
       flags: [
         ...(seg.present
             ? (sleepSource == 'auto_fallback'

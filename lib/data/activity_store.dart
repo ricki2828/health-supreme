@@ -540,6 +540,39 @@ class ActivityStore {
     return ns != null && ne != null && s * 1000 < ne && e * 1000 > ns;
   }
 
+  /// Retires PENDING nap suggestions that overlap a derived main-sleep span
+  /// [startSec, endSec) — detections raised in the evening, before the night
+  /// existed, that never get re-detected once it does. Only `pending` rows
+  /// move: confirmed, discarded and already-superseded rows, and user-logged
+  /// naps (`sleep_nap`), are never touched. Returns how many were retired.
+  Future<int> retirePendingNapsOverlapping(int startSec, int endSec) async {
+    if (endSec <= startSec) return 0;
+    await migrateLegacy();
+    return db.transaction((tx) async {
+      final rows = await tx.query(
+        'activity_suggestions',
+        columns: ['id', 'day_id'],
+        where: "kind = 'nap' AND status = 'pending' "
+            'AND start_ts < ? AND end_ts > ?',
+        whereArgs: [endSec, startSec],
+      );
+      if (rows.isEmpty) return 0;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      for (final r in rows) {
+        await tx.update(
+          'activity_suggestions',
+          {'status': 'superseded', 'updated_at': now},
+          where: "id = ? AND status = 'pending'",
+          whereArgs: [r['id']],
+        );
+      }
+      for (final day in {for (final r in rows) r['day_id'] as String}) {
+        await _changed(tx, day);
+      }
+      return rows.length;
+    });
+  }
+
   static Future<void> supersede(
     DatabaseExecutor tx,
     ActivityKind kind,

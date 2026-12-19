@@ -489,7 +489,11 @@ PreparedDerivationPayload prepareDerivationPayload(
         endSec: day.endSec,
         confidence: day.confidence,
         flags: List<String>.from(day.flags),
-        sleepJson: day.sleep.toJson(),
+        sleepJson: {
+          ...day.sleep.toJson(),
+          if (day.bandOnsetTrimSec != null)
+            'band_onset_trim_sec': day.bandOnsetTrimSec,
+        },
         hypnoStages: hypno,
         sleepOnsetSec: onsetSec,
         sleepOffsetSec: offsetSec,
