@@ -10,6 +10,7 @@
 //   not paired → Pairing (LOCAL device pref)
 //   else       → main Shell (auto-connect saved band, drain, go live)
 
+import '../hs/live_bus.dart';
 import '../hs/overnight_radio.dart';
 import '../hs/reset.dart';
 import '../hs/sleep_corrections.dart';
@@ -355,6 +356,8 @@ class AppState extends ChangeNotifier {
     activeWorkoutType: () => activeWorkout?.type,
     breathing: () => breathingActive || breathingWindowOpen,
     reconcileLiveStreams: () => engine.reconcileLiveStreams(),
+    // Run holds a live-HR lease (HR only; the bus is the single source of truth).
+    siblingRun: () => HsLiveBus.instance.leaseActive,
   );
 
   late final WorkoutController _workoutController = WorkoutController(
@@ -2364,6 +2367,7 @@ class AppState extends ChangeNotifier {
     // no radio — `HrsLink.reading` is a plain notifier whose identity survives
     // arm/disarm, which is why one listener for the life of this object works.
     HrsLink.instance.reading.addListener(_onHrsReading);
+    _wireLiveBus();
     // Same wiring, second notify-class sensor: PMD readings otherwise never
     // reach liveHr/the live trace at all (arm/disarm alone don't feed it).
     PolarPmdLink.instance.reading.addListener(_onPmdReading);
@@ -2493,8 +2497,19 @@ class AppState extends ChangeNotifier {
     super.notifyListeners();
   }
 
+  /// Run's live-HR lease: its start and end nudge the stream reconciler, and a lease
+  /// taken while no Dart ran is found now. The bus is the source of truth.
+  void _wireLiveBus() {
+    HsLiveBus.instance.onChanged = _liveStreamController.nudge;
+    unawaited(HsLiveBus.instance.attach());
+  }
+
   @override
   void dispose() {
+    // Only if a newer AppState has not taken the bus over since.
+    if (HsLiveBus.instance.onChanged == _liveStreamController.nudge) {
+      HsLiveBus.instance.onChanged = null;
+    }
     unawaited(_scaleWatcher?.stop());
     _deriveCoordinator.cancelActivityReviewRetry();
     if (IosShortcutSync.foregroundSync == syncForShortcut) {

@@ -2156,6 +2156,9 @@ class LiveStreamOwners {
   /// decision in #287 was taken in gen5 terms.
   final bool foreground;
 
+  /// A verified Run Supreme poller holds a live-HR lease (HR only).
+  final bool siblingRun;
+
   const LiveStreamOwners({
     this.visibleLiveHrView = false,
     this.activeWorkout = false,
@@ -2164,6 +2167,7 @@ class LiveStreamOwners {
     this.movementSampling = false,
     this.passiveStrapSteps = false,
     this.foreground = false,
+    this.siblingRun = false,
   });
 
   static const none = LiveStreamOwners();
@@ -2173,12 +2177,13 @@ class LiveStreamOwners {
       'hrView: $visibleLiveHrView, workout: $activeWorkout, '
       'fgGait: $foregroundGaitWorkout, breathing: $breathing, '
       'movement: $movementSampling, '
-      'passiveSteps: $passiveStrapSteps, foreground: $foreground)';
+      'passiveSteps: $passiveStrapSteps, foreground: $foreground, '
+      'siblingRun: $siblingRun)';
 }
 
 /// The streams the current owners call for.
 ///
-///   wantHr  = visibleLiveHrView || activeWorkout || breathing
+///   wantHr  = visibleLiveHrView || activeWorkout || breathing || siblingRun
 ///   wantImu = foregroundGaitWorkout || movementSampling || passiveStrapSteps
 ///
 /// plus, on gen4 only, `foreground` as an owner of both (see
@@ -2197,6 +2202,7 @@ LiveStreamIntent desiredLiveStreams(
   final hr = o.visibleLiveHrView ||
       o.activeWorkout ||
       o.breathing ||
+      o.siblingRun ||
       legacy;
   final imu = (o.foregroundGaitWorkout ||
           o.movementSampling ||

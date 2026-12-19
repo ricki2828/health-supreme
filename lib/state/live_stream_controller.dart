@@ -9,7 +9,9 @@ class LiveStreamController {
     required String? Function() activeWorkoutType,
     required bool Function() breathing,
     required Future<void> Function() reconcileLiveStreams,
-  })  : _background = background,
+    bool Function()? siblingRun,
+  })  : _siblingRun = siblingRun ?? (() => false),
+         _background = background,
         _activeWorkoutType = activeWorkoutType,
         _breathing = breathing,
         _reconcileLiveStreams = reconcileLiveStreams;
@@ -17,6 +19,7 @@ class LiveStreamController {
   final bool Function() _background;
   final String? Function() _activeWorkoutType;
   final bool Function() _breathing;
+  final bool Function() _siblingRun;
   final Future<void> Function() _reconcileLiveStreams;
 
   // ── live HR / IMU ownership (#287) ──────────────────────────────────────────
@@ -99,6 +102,7 @@ class LiveStreamController {
       movementSampling: _movementSampling,
       passiveStrapSteps: _passiveStrapSteps,
       foreground: !_background(),
+      siblingRun: _siblingRun(),
     );
   }
 

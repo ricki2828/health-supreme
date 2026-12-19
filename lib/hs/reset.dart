@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'activity_changed.dart';
 import 'daybook.dart';
 import 'deep_link.dart';
+import 'live_bus.dart';
 import 'detection_gate.dart';
 import 'suggest_review.dart' show kHsSugRoutinesPref;
 import 'watch_route.dart';
@@ -86,6 +87,9 @@ Future<void> hsForgetOverlay() async {
   hsDeleteDaybook();
   hsDeleteRoutes();
   await HsReadinessBrief.clear();
+  // Run's live-HR lease ends with the wipe; its next poll starts a new one.
+  // Not awaited: the owner is off at once; the native release is posted behind it.
+  HsLiveBus.instance.release().ignore();
   await HsDeepLinks.clear();
   HsSleepModel.instance.value?.clear();
   // Synchronous, so it is done before the wipe goes on. The root is known

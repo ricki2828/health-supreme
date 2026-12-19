@@ -44,6 +44,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:openstrap_protocol/openstrap_protocol.dart';
 
 import '../data/db.dart';
+import '../hs/live_bus.dart';
 import '../data/models.dart';
 import '../platform/tasker_bridge.dart';
 import '../sync/paired_device.dart' show cleanDeviceLabel;
@@ -2684,6 +2685,11 @@ class BleEngine {
   void _setPhase(BleConnState p) {
     _phase = p;
     state.connection = connStringFor(p);
+    if (liveOwners != null) {
+      HsLiveBus.instance.noteLink(p == BleConnState.listening
+          ? 'connected'
+          : (p == BleConnState.idle || p == BleConnState.error ? 'off' : 'searching'));
+    }
     // Removal is only heard over a live link, so off one the pack reading is
     // no longer known to be true. The next 109 brings it back.
     if (p != BleConnState.listening) {
@@ -6301,6 +6307,8 @@ class BleEngine {
         state.liveHr = hr;
         state.liveHrAt = DateTime.now().millisecondsSinceEpoch;
         state.wristOn = (f['wearing'] as bool?) ?? state.wristOn;
+        // Run's live-HR lease (only the app's primary engine has owners).
+        if (liveOwners != null) HsLiveBus.instance.pushSample(hr: hr, wristOn: state.wristOn, batteryPct: state.batteryPct);
         onState(state);
       }
     }
@@ -9463,6 +9471,8 @@ class BleEngine {
     // off. Cleared in `finally` — a throwing subscription cancel must not
     // leave the latch stuck and every later connection silent.
     _liveShutdown = true;
+    // A lease Run holds ends with the link; its next poll starts a new one.
+    if (liveOwners != null) unawaited(HsLiveBus.instance.release());
     try {
       if (_session?.connected == true) {
         await _reconcileLive(); // a real barrier: awaits the in-flight pass

@@ -95,6 +95,8 @@ object NativeChannels {
         SiblingStrainPush.register(engine, app)
         // The readiness brief Run and Gym may read (SiblingProvider serves it).
         ReadinessBriefBridge.register(engine, app)
+        // The live heart rate Run may poll (SiblingProvider serves it).
+        LiveHrBridge.register(engine, app)
         // healthsupreme:// links, handed to Dart as a bare URL.
         DeepLinkBridge.register(engine)
         // The phone's own step counter. Registered here (from EdgeApplication.ensureEngine,
