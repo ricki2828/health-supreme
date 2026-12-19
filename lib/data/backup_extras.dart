@@ -17,6 +17,7 @@ const Map<String, String> kPrefsNotBackedUp = {
   'hs_held_bouts': 'detections waiting to be announced on this install',
   'hs_run_strain': 'strain of Run sessions worked out from this phone\'s strap data',
   'hs_strain_push': 'which strain figures this phone already sent to Run and Gym; sent again if needed',
+  'hs_synthesis_push': 'which post-run pictures this phone already sent to Run; sent again if needed',
   'hs_hidden_ack': 'which "hid a duplicate" notices were dismissed on this install',
   'hs_kept_doubles': 'accepted copies kept beside a recorded session; asked again after a restore',
   'hs_suggestion_routines': 'times of day this phone was told were not workouts; learned again',
