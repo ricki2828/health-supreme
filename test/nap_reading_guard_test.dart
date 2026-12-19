@@ -224,6 +224,7 @@ void main() {
         300,
       );
       expect(DerivationEngine.storedOnsetTrimSec('{}'), 0);
+      expect(DerivationEngine.storedOnsetTrimSec('{"band_onset_trim_sec":"900"}'), 0);
       expect(DerivationEngine.storedOnsetTrimSec('not json'), 0);
       expect(DerivationEngine.storedOnsetTrimSec(null), 0);
     });

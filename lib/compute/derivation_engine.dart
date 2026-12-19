@@ -5642,7 +5642,8 @@ class DerivationEngine {
       if (d is! Map) return 0;
       final env = d['value'];
       final v = env is Map ? env : d;
-      final t = (v['band_onset_trim_sec'] as num?)?.toInt() ?? 0;
+      final raw = v['band_onset_trim_sec'];
+      final t = raw is num ? raw.toInt() : 0;
       return t > 0 ? t : 0;
     } on FormatException {
       return 0;
