@@ -12587,12 +12587,14 @@ class DerivationEngine {
   static bool napBandStateCorroborates(Substrate s, int startSec, int endSec) {
     final st = s.bandSleepState;
     if (st.length != s.length || endSec <= startSec) return true;
-    var total = 0, known = 0, sleep = 0;
+    // Wall-clock bout length, not recorded rows: unrecorded seconds are
+    // unreported state too.
+    final total = endSec - startSec;
+    var known = 0, sleep = 0;
     for (var i = 0; i < s.length; i++) {
       final t = s.tsSec[i];
       if (t < startSec) continue;
       if (t >= endSec) break;
-      total++;
       final v = st[i];
       if (v >= 0) {
         known++;

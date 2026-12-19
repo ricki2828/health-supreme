@@ -129,6 +129,23 @@ void main() {
       expect(_naps(withShare(0.40)), hasLength(1));
     });
 
+    test('unrecorded seconds count as unreported, not as absent from the bout',
+        () {
+      // 2400 s bout, only 1440 s recorded (60%) and all of them "awake":
+      // coverage is 60% of the bout, so corroboration abstains.
+      final s = _day(lengthSec: 1440, still: const [], state: (_) => 1);
+      expect(
+        DerivationEngine.napBandStateCorroborates(s, _t0, _t0 + 2400),
+        isTrue,
+      );
+      // Fully recorded, same states: rejected.
+      final full = _day(lengthSec: 2400, still: const [], state: (_) => 1);
+      expect(
+        DerivationEngine.napBandStateCorroborates(full, _t0, _t0 + 2400),
+        isFalse,
+      );
+    });
+
     test('napBandStateCorroborates: absent state never objects', () {
       final s = _day(lengthSec: 600, still: const []);
       expect(
@@ -252,9 +269,8 @@ void main() {
     Future<String> status(String id) async => (await db.query(
           'activity_suggestions',
           columns: ['status'],
-          // A retired row's id is suffixed to free the original.
-          where: "id = ? OR id LIKE ? || '~retired%'",
-          whereArgs: [id, id],
+          where: 'id = ?',
+          whereArgs: [id],
         ))
             .single['status'] as String;
 
@@ -288,14 +304,16 @@ void main() {
       await store.retirePendingNapsOverlapping(10000, 40000);
       final retired = await db.query('activity_suggestions');
       expect(retired.single['status'], 'superseded');
-      expect(retired.single['id'], isNot('nap:12000'),
-          reason: 'the id is freed so a re-detection can insert it');
+      expect(retired.single['id'], 'nap:12000');
       // The night later moves (user correction): the nap is detected again.
       final created = await store.reconcile(ActivityKind.nap, [
         {'start': 12000, 'end': 14000, 'duration_min': 30},
       ]);
       expect(created, hasLength(1));
       expect(created.single.status, ActivityReviewStatus.pending);
+      expect(created.single.id, isNot('nap:12000'),
+          reason: 'a fresh id, so an old review cannot act on the new row');
+      expect(await db.query('activity_suggestions'), hasLength(2));
     });
 
     test('an empty or inverted span retires nothing', () async {

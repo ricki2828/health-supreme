@@ -366,9 +366,22 @@ class ActivityStore {
         }
         if (matches.isEmpty && start < cutoff) continue;
         final now = DateTime.now().millisecondsSinceEpoch;
-        final id = matches.isEmpty
+        var id = matches.isEmpty
             ? (c['id'] as String? ?? '${kind.name}:$start')
             : matches.first['id'] as String;
+        if (matches.isEmpty) {
+          // An id is never reused: a retired or merged row (linked_id set) is
+          // invisible to [matches] but still owns its primary key, and a fresh
+          // proposal under an old id would also pass an old review's
+          // id+revision check. Suffix until the key is free.
+          final base = id;
+          var n = 0;
+          while ((await tx.query('activity_suggestions',
+                  columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1))
+              .isNotEmpty) {
+            id = '$base~${now}_${++n}';
+          }
+        }
         final details = jsonEncode(c);
         if (matches.isEmpty) {
           final row = <String, dynamic>{
@@ -559,17 +572,14 @@ class ActivityStore {
       if (rows.isEmpty) return 0;
       final now = DateTime.now().millisecondsSinceEpoch;
       for (final r in rows) {
-        // The id is freed (suffixed) as well as the row retired: a re-detection
-        // of the same interval derives the same `nap:<start>` id, and the row
-        // is a retirement, not a decision about the interval. A linked_id makes
-        // [reconcile] ignore it, so the interval can be proposed again if the
-        // night later moves (a user correction).
+        // A retirement is not a decision about the interval: the linked_id
+        // makes [reconcile] ignore the row, so the same time can be proposed
+        // again (under a fresh id) if the night later moves.
         await tx.rawUpdate(
           "UPDATE activity_suggestions SET status = 'superseded', "
-          "linked_id = 'night-overlap', id = id || '~retired' || ?, "
-          'updated_at = ? '
+          "linked_id = 'night-overlap', updated_at = ? "
           "WHERE id = ? AND status = 'pending'",
-          [now, now, r['id']],
+          [now, r['id']],
         );
       }
       for (final day in {for (final r in rows) r['day_id'] as String}) {
