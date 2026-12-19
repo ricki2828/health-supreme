@@ -41,11 +41,18 @@ class RepositoryException implements Exception {
   String toString() => 'Repository error $status: $body';
 }
 
-/// Whether a stored `rmssd` came from the sleep-session estimator: its
-/// envelope ([sessionEnvelope] = `clinical.rmssd_sleep_session`) holds a value.
-/// A bundle derived before `rmssd` became that single estimator can hold an
-/// earlier fallback (NREM median or whole-night) beside an absent envelope.
-/// The one rule Today's confidence and Investigate's label both read.
+/// Whether a stored `rmssd` came from the v143+ canonical nocturnal NREM 5-min
+/// median estimator (`clinical.rmssd_nocturnal` tagged `'headline': true`).
+/// Centralized resolver shared by Today's confidence and Investigate's label.
+bool rmssdFromNocturnalEstimator(Object? nocturnalEnvelope) =>
+    nocturnalEnvelope is Map &&
+    nocturnalEnvelope['headline'] == true &&
+    nocturnalEnvelope['value'] is num;
+
+/// Whether a stored `rmssd` came from the pre-v143 sleep-session estimator:
+/// its envelope ([sessionEnvelope] = `clinical.rmssd_sleep_session`) holds a
+/// value. A bundle derived before `rmssd` became a single estimator can hold
+/// an earlier fallback beside an absent envelope.
 bool rmssdFromSessionEstimator(Object? sessionEnvelope) =>
     sessionEnvelope is Map && sessionEnvelope['value'] is num;
 

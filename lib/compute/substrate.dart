@@ -1385,6 +1385,9 @@ List<PhysioDay> calendarDays(
       // ending in this day but the band recorded too little of that window to
       // stage it. Kept so the day can say why instead of a bare "no sleep".
       ana.SleepSegmentation? fallbackUnobserved;
+      // Untrimmed auto-detection endpoint preserved for calendar-day ownership
+      // before either band or HR-motion boundary refinement runs (P0.5).
+      int? autoOwnerSec;
       if (ov != null && ov.source == 'rejected') {
         // The user's word again, the other direction: this was NOT sleep at
         // all. Skip detection/staging entirely rather than force a window —
@@ -1437,6 +1440,7 @@ List<PhysioDay> calendarDays(
             final curOn = s.window!.onsetMs! ~/ 1000;
             final curOff = s.window!.offsetMs! ~/ 1000;
             final untrimmedOff = curOff + (s.bandOffsetTrimSec ?? 0);
+            autoOwnerSec = untrimmedOff;
             if (isUnfinishedEveningSleep(
               onsetSec: curOn,
               offsetSec: untrimmedOff,
@@ -1525,6 +1529,15 @@ List<PhysioDay> calendarDays(
                   recordContinues: recordContinues,
                   tzOffsetResolver: tzOffset);
           if (cand != null &&
+              isUnfinishedEveningSleep(
+                onsetSec: cand.onsetSec,
+                offsetSec: cand.offsetSec,
+                dataEndSec: dataEnd,
+                recordContinues: recordContinues,
+                tzOffsetAt: tzOffset,
+              )) {
+            s = ana.SleepSegmentation.unfinishedNight;
+          } else if (cand != null &&
               fallbackNightAcceptable(cand.onsetSec, cand.offsetSec,
                   tzOffsetSec: tzOffset(cand.onsetSec),
                   habitualMidsleepSec: habitualMidsleepSec)) {
@@ -1586,11 +1599,12 @@ List<PhysioDay> calendarDays(
 
       if (s.present && s.window != null) {
         final offSec = s.window!.offsetMs! ~/ 1000;
-        // Which day owns the night is decided on the UNTRIMMED end, so the band
-        // rule moves the wake time but never the night's day (each day searches a
-        // slice clipped at its own midnight and would otherwise see two different
-        // tails — a night could be claimed by both days or by neither).
-        final ownerSec = offSec + (s.bandOffsetTrimSec ?? 0);
+        // Which day owns the night is decided on the UNTRIMMED auto end
+        // (captured before either band or HR-motion boundary refinement), so
+        // trimming moves the wake time but never shifts calendar-day ownership.
+        final ownerSec = (src == 'auto' && autoOwnerSec != null)
+            ? autoOwnerSec
+            : offSec + (s.bandOffsetTrimSec ?? 0);
         // Auto/fallback: attribute only if the wake lands in this calendar day.
         // Manual/confirmed: trust the user — attribute to the day they set it on.
         final userSet = ov != null;

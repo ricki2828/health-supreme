@@ -297,5 +297,80 @@ void main() {
       expect(r!, greaterThan(56.0));
       expect(r, lessThan(59.0));
     });
+
+    test(
+      'abstains (returns null) when staged sleep contains only wake/unobserved HR (P1.1)',
+      () {
+        const t0 = 1780000000;
+        const n = 3600;
+        final ts = List<int>.generate(n, (i) => t0 + i);
+        final hr = List<int>.filled(n, 72);
+        final stages = List<String>.filled(n, 'wake');
+        expect(
+          swsWeightedNocturnalRhr(
+            sleepTsSec: ts,
+            sleepHr: hr,
+            onsetSec: t0,
+            offsetSec: t0 + n,
+            hypnoStages: stages,
+          ),
+          isNull,
+        );
+      },
+    );
+  });
+
+  group('refineSleepStagesWaso qualification guard (P1.8)', () {
+    test(
+      'returns absent instead of reverting when movement refines all sleep to wake',
+      () {
+        final t0 = _utc(2026, 12, 16, 0, 0);
+        const n = 4 * 3600;
+        final ts = List<int>.generate(n, (i) => t0 + i);
+        // Continuous >10-deg movement every 10s throughout the 4h window
+        final accel = <ana.AccelSample>[];
+        for (var i = 0; i < n; i++) {
+          final deg = ((i ~/ 10) % 2 == 0) ? 90.0 : 70.0;
+          final rad = deg * math.pi / 180.0;
+          accel.add(
+            ana.AccelSample(
+              (t0 + i) * 1000.0,
+              math.cos(rad),
+              0.0,
+              math.sin(rad),
+              valid: true,
+            ),
+          );
+        }
+        final baseSeg = ana.SleepSegmentation(
+          window: ana.SleepWindow(
+            onsetIdx: 0,
+            offsetIdx: n,
+            onsetMs: t0 * 1000.0,
+            offsetMs: (t0 + n) * 1000.0,
+            immobile: List<bool>.filled(n, true),
+            zAngleDeg: List<double>.filled(n, 90.0),
+            sptSec: n,
+          ),
+          stages: List<ana.SleepStage>.filled(n, ana.SleepStage.nrem),
+          stages4: List<String>.filled(n, 'light'),
+          tstSec: n,
+          wasoSec: 0,
+          inBedSec: n,
+          unobservedSec: 0,
+          efficiencyPct: 100.0,
+          nremSec: n,
+          lightSec: n,
+          deepSec: 0,
+          remSec: 0,
+          wakeSec: 0,
+          sustainedAwakenings: 0,
+          longestSleepRunSec: n,
+          confidence: 0.6,
+        );
+        final refined = refineSleepStagesWaso(baseSeg, tsSec: ts, accel: accel);
+        expect(refined.present, isFalse);
+      },
+    );
   });
 }

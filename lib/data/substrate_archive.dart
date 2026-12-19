@@ -1218,18 +1218,37 @@ abstract final class SubstrateArchive {
     }
   }
 
-  /// True when archived buckets continuously cover every UTC day from
-  /// [fromSec] through `[toSec - 1]` and begin at or before [fromSec].
+  /// Latest archived `rec_ts` across all non-empty buckets, or `null` when
+  /// the archive is empty. Used so archive-only restores still compute a
+  /// valid `dataNowSec` edge.
+  static Future<int?> lastArchivedRecTs(DatabaseExecutor ex) async {
+    try {
+      final rows = await ex.rawQuery(
+        'SELECT MAX(to_ts) AS mx FROM $table '
+        'WHERE to_ts > 0 AND onehz_rows > 0',
+      );
+      if (rows.isEmpty) return null;
+      return (rows.first['mx'] as num?)?.toInt();
+    } on DatabaseException catch (e) {
+      if (e.isNoSuchTableError()) return null;
+      rethrow;
+    }
+  }
+
+  /// True when archived buckets continuously cover `[fromSec, toSec)` across
+  /// every intersecting UTC day (checking both start and end bounds per day,
+  /// with a 10-minute recording-edge tolerance).
   ///
   /// Used by the prune guard so days whose live rows were archived (not
   /// discarded or evicted) can still be re-derived on a `kAlgoVersion` bump,
-  /// while evicted or archive-off ranges remain strictly protected.
+  /// while partial, truncated, evicted, or archive-off ranges stay protected.
   static Future<bool> coversRange(
     DatabaseExecutor ex,
     int fromSec,
     int toSec,
   ) async {
     if (toSec <= fromSec) return true;
+    const edgeTolSec = 600;
     final fromDay = fromSec ~/ 86400;
     final toDay = (toSec - 1) ~/ 86400;
     if (toDay - fromDay > 400) return false;
@@ -1247,33 +1266,53 @@ abstract final class SubstrateArchive {
       rethrow;
     }
     if (rows.length < (toDay - fromDay + 1)) return false;
-    // If `fromDay` is the very earliest archived UTC day (the start of recorded
-    // history, e.g. putting the strap on in the evening), `earliestLo > fromSec`
-    // is simply pre-history rather than a prune/eviction hole. Otherwise, verify
-    // the earliest bucket in range begins at or before `fromSec`.
+
+    final byDay = <int, ({int lo, int hi})>{};
+    for (final r in rows) {
+      final d = (r['utc_day'] as num).toInt();
+      final lo = (r['lo'] as num?)?.toInt();
+      final hi = (r['hi'] as num?)?.toInt();
+      if (lo == null || hi == null || hi < lo) return false;
+      byDay[d] = (lo: lo, hi: hi);
+    }
+
     final minDayRow = await ex.rawQuery(
       'SELECT MIN(utc_day) AS md FROM $table WHERE onehz_rows > 0',
     );
     final minArchivedDay = (minDayRow.first['md'] as num?)?.toInt();
-    if (minArchivedDay != null && fromDay == minArchivedDay) return true;
-    int? earliestLo;
-    for (final r in rows) {
-      final day = (r['utc_day'] as num).toInt();
-      final lo = (r['lo'] as num?)?.toInt();
-      if (day == fromDay && lo != null) {
-        earliestLo = earliestLo == null ? lo : math.min(earliestLo, lo);
+
+    for (var d = fromDay; d <= toDay; d++) {
+      final span = byDay[d];
+      if (span == null) return false;
+      final dayReqStart = math.max(fromSec, d * 86400);
+      final dayReqEnd = math.min(toSec - 1, (d + 1) * 86400 - 1);
+      // Every UTC day must reach its required upper edge (prevents truncated
+      // tails from disabling the prune guard).
+      if (span.hi < dayReqEnd - edgeTolSec) return false;
+      // Start edge: allow pre-history start ONLY on the very earliest archived
+      // UTC day (when the user first put on the strap mid-day), still requiring
+      // the upper edge check above.
+      final isEarliestHistoryDay =
+          d == fromDay && minArchivedDay != null && d == minArchivedDay;
+      if (!isEarliestHistoryDay && span.lo > dayReqStart + edgeTolSec) {
+        return false;
       }
     }
-    return earliestLo != null && earliestLo <= fromSec;
+    return true;
   }
 
   /// Reads archived `decoded_onehz` and `decoded_rr` rows with
   /// `rec_ts` in `[fromRecTs, toRecTs]`, decoding each bucket off-isolate
   /// and filtering through [admitSource] (matching `derivableSourceSql`).
+  ///
+  /// Sets [hadDecodeFailure] to `true` if any overlapping bucket had a missing
+  /// or undecodable blob so callers can fail closed rather than silently
+  /// deriving over truncated data.
   static Future<
     ({
       List<Map<String, dynamic>> onehz,
       List<Map<String, dynamic>> rr,
+      bool hadDecodeFailure,
     })
   >
   readRange(
@@ -1286,6 +1325,7 @@ abstract final class SubstrateArchive {
       return (
         onehz: const <Map<String, dynamic>>[],
         rr: const <Map<String, dynamic>>[],
+        hadDecodeFailure: false,
       );
     }
     final List<Map<String, Object?>> buckets;
@@ -1302,6 +1342,7 @@ abstract final class SubstrateArchive {
         return (
           onehz: const <Map<String, dynamic>>[],
           rr: const <Map<String, dynamic>>[],
+          hadDecodeFailure: false,
         );
       }
       rethrow;
@@ -1310,23 +1351,31 @@ abstract final class SubstrateArchive {
       return (
         onehz: const <Map<String, dynamic>>[],
         rr: const <Map<String, dynamic>>[],
+        hadDecodeFailure: false,
       );
     }
     final onehzOut = <Map<String, dynamic>>[];
     final rrOut = <Map<String, dynamic>>[];
+    var hadFailure = false;
     for (final b in buckets) {
       final deviceId = b['device_id'] as String? ?? '';
       final utcDay = (b['utc_day'] as num).toInt();
       final codec = (b['codec'] as num?)?.toInt() ?? SubstrateArchiveCodec.codecId;
       final blob = await readBlob(ex, deviceId, utcDay);
-      if (blob == null) continue;
+      if (blob == null) {
+        hadFailure = true;
+        continue;
+      }
       final decoded = await _decodeRangeOffIsolate(
         blob,
         codec,
         fromRecTs,
         toRecTs,
       );
-      if (decoded == null) continue;
+      if (decoded == null) {
+        hadFailure = true;
+        continue;
+      }
       for (final row in decoded.$1) {
         if (!admitSource(row['source'])) continue;
         row.remove('source');
@@ -1338,7 +1387,7 @@ abstract final class SubstrateArchive {
         rrOut.add(row);
       }
     }
-    return (onehz: onehzOut, rr: rrOut);
+    return (onehz: onehzOut, rr: rrOut, hadDecodeFailure: hadFailure);
   }
 
   static Future<

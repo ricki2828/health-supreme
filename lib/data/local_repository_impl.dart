@@ -5190,15 +5190,17 @@ Map<String, dynamic>? coachToday(Map<String, dynamic>? crossDay) {
 /// keeps the confidence it was always served with, `hrv_time`'s. A bundle
 /// derived since never reaches that branch: its `rmssd` is null whenever the
 /// session is absent, so no HRV block is built at all.
+/// Confidence for Today's HRV card, matching the active headline estimator:
+///   - v143+ bundles: `clinical.rmssd_nocturnal` (`headline: true`).
+///   - Pre-v143 single-estimator bundles: `clinical.rmssd_sleep_session`.
+///   - Legacy fallback bundles: `clinical.hrv_time`.
 num hrvConfidenceForToday(Map<String, dynamic> clinical) {
   final nocturnal = clinical['rmssd_nocturnal'];
   final session = clinical['rmssd_sleep_session'];
   final whole = clinical['hrv_time'];
   final wholeConf = whole is Map ? whole['confidence'] as num? : null;
-  if (nocturnal is Map &&
-      nocturnal['headline'] == true &&
-      nocturnal['value'] is num) {
-    return (nocturnal['confidence'] as num?) ?? wholeConf ?? 0.5;
+  if (rmssdFromNocturnalEstimator(nocturnal)) {
+    return ((nocturnal as Map)['confidence'] as num?) ?? wholeConf ?? 0.5;
   }
   if (rmssdFromSessionEstimator(session)) {
     return ((session as Map)['confidence'] as num?) ?? wholeConf ?? 0.5;

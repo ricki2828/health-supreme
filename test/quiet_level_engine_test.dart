@@ -61,6 +61,7 @@ Future<void> _clear() async {
   final db = await LocalDb.instance;
   for (final t in const [
     'decoded_onehz',
+    'substrate_archive',
     'day_result',
     'metric_series',
     'metric_series_version',

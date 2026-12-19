@@ -433,8 +433,13 @@ ana.SleepSegmentation refineSleepStagesWaso(
     }
   }
 
-  // Guard against degenerate synthetic inputs that would wipe out all sleep.
-  if (tstSec == 0) return seg;
+  // Re-validate automatic sleep qualification after wake refinement (P1.8):
+  // if wake evidence eliminates sleep (or leaves under 30 min of sleep on a
+  // qualifying >=3 h window), return absent rather than reverting to
+  // contradictory unrefined sleep.
+  if (tstSec == 0 || (n >= kMinRefinedSleepSpanSec && tstSec < 1800)) {
+    return ana.SleepSegmentation.absent;
+  }
 
   var wasoSec = 0;
   var sustainedAwakenings = 0;
@@ -494,13 +499,13 @@ ana.SleepSegmentation refineSleepStagesWaso(
 ///
 /// Weights each valid HR sample (`hr > 0`) at normalized sleep progress
 /// `frac = (ts - onsetSec) / span` by `exp(-decayK * frac)`, matching human
-/// Slow-Wave Sleep concentration in the early sleep cycles. Excludes `'wake'`
-/// and `'unobserved'` seconds when [hypnoStages] is provided (falling back to
-/// all valid HR samples in the window if stages are empty or yield no valid
-/// asleep HR).
+/// Slow-Wave Sleep concentration in the early sleep cycles. When [hypnoStages]
+/// is non-empty, strictly requires samples to fall inside `[0, hypnoStages.length)`
+/// with an asleep stage (`!= 'wake'` and `!= 'unobserved'`) — never falling
+/// back to awake or unobserved heart rate.
 ///
 /// Exact identity on constant HR (zero hardcoded offset). Returns `null` if no
-/// valid HR samples exist.
+/// valid asleep HR samples exist.
 double? swsWeightedNocturnalRhr({
   required List<int> sleepTsSec,
   required List<int> sleepHr,
@@ -514,31 +519,24 @@ double? swsWeightedNocturnalRhr({
   final len = math.min(sleepTsSec.length, sleepHr.length);
   final hasStages = hypnoStages.isNotEmpty;
 
-  double? weighted({required bool filterStages}) {
-    var numSum = 0.0;
-    var denSum = 0.0;
-    for (var i = 0; i < len; i++) {
-      final h = sleepHr[i];
-      if (h <= 0) continue;
-      final off = sleepTsSec[i] - onsetSec;
-      if (off < 0 || off >= span) continue;
-      if (filterStages && off < hypnoStages.length) {
-        final st = hypnoStages[off];
-        if (st == 'wake' || st == 'unobserved') continue;
-      }
-      final frac = off / span;
-      final w = decayK == 0.0 ? 1.0 : math.exp(-decayK * frac);
-      numSum += h * w;
-      denSum += w;
+  var numSum = 0.0;
+  var denSum = 0.0;
+  for (var i = 0; i < len; i++) {
+    final h = sleepHr[i];
+    if (h <= 0) continue;
+    final off = sleepTsSec[i] - onsetSec;
+    if (off < 0 || off >= span) continue;
+    if (hasStages) {
+      if (off >= hypnoStages.length) continue;
+      final st = hypnoStages[off];
+      if (st == 'wake' || st == 'unobserved') continue;
     }
-    return denSum > 0 ? numSum / denSum : null;
+    final frac = off / span;
+    final w = decayK == 0.0 ? 1.0 : math.exp(-decayK * frac);
+    numSum += h * w;
+    denSum += w;
   }
-
-  if (hasStages) {
-    final asleepOnly = weighted(filterStages: true);
-    if (asleepOnly != null) return asleepOnly;
-  }
-  return weighted(filterStages: false);
+  return denSum > 0 ? numSum / denSum : null;
 }
 
 List<double> _rollingMedian5(List<double> xs) {

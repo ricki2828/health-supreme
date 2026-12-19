@@ -10144,12 +10144,18 @@ class LocalDb {
   }) async =>
       SubstrateArchive.hasBucketsInRange(await instance, fromRecTs, toRecTs);
 
+  /// Latest archived `rec_ts` across non-empty `substrate_archive` buckets,
+  /// or `null` when the archive is empty.
+  static Future<int?> lastArchivedRecTs() async =>
+      SubstrateArchive.lastArchivedRecTs(await instance);
+
   /// Decodes archived `decoded_onehz` and `decoded_rr` rows overlapping
   /// `[fromRecTs, toRecTs]`, filtered through [isDerivableSource].
   static Future<
     ({
       List<Map<String, dynamic>> onehz,
       List<Map<String, dynamic>> rr,
+      bool hadDecodeFailure,
     })
   >
   archivedSubstrateInRange({
@@ -10167,7 +10173,8 @@ class LocalDb {
       SubstrateArchive.coversRange(await instance, fromSec, toSec);
 
   /// Day labels whose stored `day_result` is marked `imported = 1` (e.g. WHOOP
-  /// export snapshots). Never overwritten by archive-backed re-derivation.
+  /// export snapshots) with no band-derived replacement row. Never overwritten
+  /// by archive-backed re-derivation or baseline rescans.
   static Future<Set<String>> importedDayIds() async {
     final db = await instance;
     final rows = await db.rawQuery(

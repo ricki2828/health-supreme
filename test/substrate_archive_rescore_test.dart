@@ -16,6 +16,7 @@
 //      re-derivation still works after restore.
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/compute/derivation_engine.dart';
@@ -357,5 +358,72 @@ void main() {
       }
     },
     timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'corrupt archive blob fails closed and same-date imported WHOOP row is never overwritten (P0.3, P0.4, P1.2)',
+    () async {
+      final db = await LocalDb.instance;
+      // 1. Seed a day with BOTH an imported=1 WHOOP row AND live decoded rows
+      //    on the same date — neither run() nor rescanRecent() may overwrite it.
+      final day = SyntheticDay(DateTime(2026, 7, 14));
+      await _ingestSyntheticDays([day]);
+      const whoopPayload =
+          '{"date":"2026-07-14","imported":true,"source":"whoop_export",'
+          '"scalars":{"rhr":57.5,"rmssd":41.0,"tst_min":395.0}}';
+      await LocalDb.putDayResult(
+        dayId: '2026-07-14',
+        algoVersion: kAlgoVersion - 1,
+        payloadJson: whoopPayload,
+        windowJson: '{}',
+        finalized: true,
+        rhr: 57.5,
+        rmssd: 41.0,
+        readiness: 64.0,
+      );
+      await db.update(
+        'day_result',
+        {'imported': 1},
+        where: 'day_id = ?',
+        whereArgs: ['2026-07-14'],
+      );
+      final engine = DerivationEngine();
+      await engine.run(_profile, heavy: true);
+      await engine.rescanRecent(_profile);
+      final afterImport = await LocalDb.dayResult('2026-07-14');
+      expect(afterImport?['imported'], 1);
+      expect(afterImport?['payload_json'], whoopPayload);
+
+      // 2. Corrupt archive blob sets hadDecodeFailure=true so caller fails closed (P0.3).
+      final dayStart = SyntheticDay.sec(day.start);
+      final utcDay = dayStart ~/ 86400;
+      await db.insert(SubstrateArchive.table, {
+        'device_id': '',
+        'utc_day': utcDay,
+        'codec': 1,
+        'from_ts': dayStart,
+        'to_ts': dayStart + 3600,
+        'onehz_rows': 3600,
+        'rr_rows': 0,
+        'raw_bytes': 4,
+        'fingerprint': 0,
+        'tz_offset_min': 0,
+        'blob': Uint8List.fromList(const [1, 2, 3, 4]), // corrupt payload
+        'created_at': dayStart + 7200,
+        'updated_at': dayStart + 7200,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      final read = await LocalDb.archivedSubstrateInRange(
+        fromRecTs: dayStart,
+        toRecTs: dayStart + 3600,
+      );
+      expect(read.hadDecodeFailure, isTrue);
+
+      // 3. Archive-only database still reports lastArchivedRecTs > 0 for dataNowSec (P1.2).
+      await db.delete('decoded_onehz');
+      await db.delete('decoded_rr');
+      expect(await LocalDb.lastDecodedRecTs(), isNull);
+      expect(await LocalDb.lastArchivedRecTs(), dayStart + 3600);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
   );
 }

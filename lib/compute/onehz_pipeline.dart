@@ -864,11 +864,10 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
 
   // ── CLINICAL (sleep-windowed) ──────────────────────────────────────────────
   // Whole-window time-domain HRV is kept for SDNN / detail rows only. The
-  // nightly headline HRV is the mean of 5-min cleaned-window RMSSDs across the
-  // detected sleep session, not one RMSSD over the whole night's NN stream.
+  // canonical nightly headline HRV (v143) is the Lipponen–Tarvainen cleaned
+  // 5-min NREM-masked median (`nocturnalRmssd`), gated on the sleep-session
+  // quality floor (`sleepSessionRmssdDetail`).
   final hrvT = hrvTime(nn, nnTimesMs: nnTimes, coverage: rrCov);
-  // Keep the robust estimator as a secondary detail only; the canonical nightly
-  // RMSSD follows the sleep-session windowed formulation.
   final nremMask = _nremMaskAlignedToNn(d, nnTimes, d.sleepRrTsMs);
   final robustRmssd = nocturnalRmssd(nn, nnTimes,
       stageMaskPerSec: nremMask, coverage: rrCov);
@@ -1151,22 +1150,32 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
 
   // ── READINESS (the canonical composite, baseline-dependent) ───────────────
   // Canonical nightly HRV (v143): Lipponen–Tarvainen cleaned 5-min NREM-masked
-  // median (`nocturnalRmssd`), gated on having a scored sleep session so
-  // daytime/unbounded RR never leaks as nightly HRV. `sleepSessionRmssd`
-  // (unmasked full-night arithmetic mean) remains in `clinical.rmssd_sleep_session`
-  // as a secondary diagnostic.
+  // median (`nocturnalRmssd`), gated on both a scored sleep session AND the
+  // session-window clean-difference quality floor (`sleepSessionRmssdMetric`)
+  // so thin/noisy RR nights abstain rather than publishing uncorroborated
+  // variability. `sleepSessionRmssd` (unmasked full-night arithmetic mean)
+  // remains in `clinical.rmssd_sleep_session` as a secondary diagnostic.
   final hasSleepSession =
       d.sleepOnsetSec > 0 && d.sleepOffsetSec > d.sleepOnsetSec;
   final nightlyRmssd =
-      (hasSleepSession && robustRmssd.present) ? robustRmssd.value : null;
+      (hasSleepSession &&
+              sleepSessionRmssdMetric.present &&
+              robustRmssd.present)
+          ? robustRmssd.value
+          : null;
   final lnToday = (nightlyRmssd != null && nightlyRmssd > 0)
       ? math.log(nightlyRmssd)
       : null;
-  // Canonical nightly RHR (v143): SWS-circadian-weighted asleep HR
-  // (`exp(-2.5 * frac)` over valid non-wake sleep HR), gated on `nocturnalRhr`
-  // presence (3h floor + wall-clock coverage/cadence checks). `low30Mean` nadir
-  // stays published in `clinical.resting_hr`.
-  final swsRhr = (rhr.present && hasSleep)
+  // Canonical nightly RHR (v143): for 1 Hz straps (`!isWearableFamily`), use
+  // SWS-circadian-weighted asleep HR (`exp(-2.5 * frac)` over valid non-wake
+  // sleep HR), gated on `nocturnalRhr` presence (3 h floor + wall-clock
+  // coverage/cadence). Sparse low-res wearables (1–5 min cadence watches/rings)
+  // keep `nocturnalRhr.low30Mean` calibrated to their cadence class. When
+  // staged sleep is present on a 1 Hz strap and contains zero valid asleep HR,
+  // abstain rather than falling back to awake HR (P1.1). `low30Mean` stays
+  // published in `clinical.resting_hr`.
+  final isBandHr = !isWearableFamily(d.deviceFamily);
+  final swsRhr = (isBandHr && rhr.present && hasSleep)
       ? swsWeightedNocturnalRhr(
           sleepTsSec: d.sleepTsSec,
           sleepHr: d.sleepHr,
@@ -1175,7 +1184,11 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
           hypnoStages: d.hypnoStages,
         )
       : null;
-  final rhrToday = rhr.present ? (swsRhr ?? rhr.value!.low30Mean) : null;
+  final rhrToday = !rhr.present
+      ? null
+      : isBandHr
+          ? (d.hypnoStages.isNotEmpty ? swsRhr : (swsRhr ?? rhr.value!.low30Mean))
+          : rhr.value!.low30Mean;
   final respToday = resp.present ? resp.value!.brpm : null;
   // POLICY EXCEPTION PE-1: a night with no beat-derived HRV of ours takes the
   // admitted wearable's own RMSSD readings (their night mean, gated, ln) as
@@ -1570,9 +1583,8 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
     'irregular_24h': irregular24h.toJson((v) => v.toJson()),
     // Breathing-rate variability trend (within-user only).
     'brv': brv.toJson((v) => v.toJson()),
-    // Canonical nightly HRV, matching the sleep-session windowed RMSSD
-    // aggregation over the chosen sleep session. The robust estimator is
-    // retained alongside it as a secondary detail for comparison/debugging.
+    // Secondary diagnostic: unmasked sleep-session mean of 5-min RMSSDs.
+    // Canonical nightly headline (v143+) is `rmssd_nocturnal` below.
     'rmssd_sleep_session': {
       'value': sleepSessionRmssd == null ? '—' : _round(sleepSessionRmssd, 1),
       'confidence': sleepSessionRmssdMetric.present
