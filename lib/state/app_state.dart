@@ -128,6 +128,7 @@ import '../notify/notification_event.dart';
 import '../notify/notification_prefs.dart';
 import '../gestures/gesture_settings.dart';
 import '../health/auto_workout_import.dart';
+import '../hs/session_synthesis_push.dart';
 import '../hs/sibling_signal.dart';
 import '../hs/sibling_sync.dart';
 import '../health/health_export.dart';
@@ -2357,6 +2358,8 @@ class AppState extends ChangeNotifier {
       onActivitiesChanged: refreshActivityReviews,
     );
     hsRepository = repo;
+    // Zone seconds in Run's post-run picture use the same profile the zones do.
+    HsSynthesisPush.profile = () => user;
     // iOS BGProcessing/BGAppRefresh wakes while the FOREGROUND app owns the band
     // skip the headless BLE path (it would fight FBP for the peripheral) — route
     // them to a catch-up pull over the existing live connection instead.

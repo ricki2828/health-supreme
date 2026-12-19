@@ -11,6 +11,7 @@ import 'collector.dart';
 import 'daybook.dart';
 import 'overlay_host.dart';
 import 'readiness_brief.dart';
+import 'session_synthesis_push.dart';
 import 'sibling_sync.dart';
 import 'overnight_hook.dart';
 import 'overnight_nights.dart';
@@ -36,6 +37,9 @@ void hsOnDayComputed() {
   unawaited(HsOverlayHost.instance.value?.collect().catchError((_) {}) ?? Future.value());
   unawaited(HsSleepModel.instance.value?.load() ?? Future.value());
   HsReadinessBrief.nudge(force: true);
+  // A band sync that completes a Run's window ends in a derive: its post-run
+  // picture may now be final. Throttled inside.
+  HsSynthesisPush.onDayComputed();
 }
 
 /// Called once by main(). Never delays or fails startup.

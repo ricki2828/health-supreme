@@ -19,6 +19,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../data/db.dart';
 import 'run_strain.dart';
+import 'session_synthesis_push.dart';
 
 /// What the native call came to. Only [sent] is remembered as done.
 enum HsStrainResult { sent, notInstalled, rejectedCaller, rejectedPayload, error }
@@ -163,12 +164,16 @@ class HsStrainPush {
   /// One pass with the app's own scorer, database and channel.
   static Future<void> runDefault() async {
     try {
-      final score = scorer;
-      if (score == null) return;
       // Nothing to do (and no database to open) without a sibling.
       final here = await _nativeInstalled();
       if (here.isEmpty) return;
-      await run(db: await LocalDb.instance, score: score, installed: () async => here);
+      final score = scorer;
+      if (score != null) {
+        await run(db: await LocalDb.instance, score: score, installed: () async => here);
+      }
+      // Run's post-run picture builds on the figure just sent above, so it
+      // goes after it. It needs no scorer: it reads what the strain push saved.
+      await HsSynthesisPush.runDefault(installed: here);
     } catch (_) {}
   }
 
