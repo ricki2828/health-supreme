@@ -2156,6 +2156,9 @@ class LiveStreamOwners {
   /// decision in #287 was taken in gen5 terms.
   final bool foreground;
 
+  /// A verified Run Supreme poller holds a live-HR lease (HR only).
+  final bool siblingRun;
+
   const LiveStreamOwners({
     this.visibleLiveHrView = false,
     this.activeWorkout = false,
@@ -2164,6 +2167,7 @@ class LiveStreamOwners {
     this.movementSampling = false,
     this.passiveStrapSteps = false,
     this.foreground = false,
+    this.siblingRun = false,
   });
 
   static const none = LiveStreamOwners();
