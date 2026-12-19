@@ -99,6 +99,20 @@ void main() {
 
   HsWindowScorer scorer(({double? strain, double covered, bool after}) Function() v) => (a, b) async => v();
 
+  Future<void> synth({int? at}) => HsSynthesisPush.run(
+        db: db,
+        nowSec: at ?? now,
+        transport: transport,
+        installed: () async => installed,
+        rows: (a, b) async {
+          rowReads++;
+          await duringRead?.call();
+          return storedRows(a, b, lastTs: rowsLast);
+        },
+        lastRec: () async => lastRecTs,
+        zones: () async => (zones: hasZones ? zones : null, age: 30),
+      );
+
   /// The strain push, then the post-run picture, as one derive-time pass runs them.
   Future<void> pass(
     ({double? strain, double covered, bool after}) Function() v, {
@@ -114,20 +128,6 @@ void main() {
     );
     await synth(at: synthesisAt ?? at);
   }
-
-  Future<void> synth({int? at}) => HsSynthesisPush.run(
-        db: db,
-        nowSec: at ?? now,
-        transport: transport,
-        installed: () async => installed,
-        rows: (a, b) async {
-          rowReads++;
-          await duringRead?.call();
-          return storedRows(a, b, lastTs: rowsLast);
-        },
-        lastRec: () async => lastRecTs,
-        zones: () async => (zones: hasZones ? zones : null, age: 30),
-      );
 
   ({double? strain, double covered, bool after}) partialFig() => (strain: 11.37, covered: 0.86, after: false);
   ({double? strain, double covered, bool after}) finalFig() => (strain: 11.42, covered: 0.99, after: true);
