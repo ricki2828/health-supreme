@@ -57,7 +57,7 @@ class HsLiveBus {
 
   bool _active = false;
   bool _disposed = false;
-  String _strap = 'searching';
+  String _strap = 'off';
   Timer? _verify;
 
   /// Whether a Run lease is live AND no reset is in flight. This is what the stream
@@ -68,7 +68,13 @@ class HsLiveBus {
   /// be taken while no Dart ran). Never throws; no native side means no lease.
   Future<void> attach() async {
     if (_disposed) return;
-    _channel.setMethodCallHandler(_fromNative);
+    try {
+      _channel.setMethodCallHandler(_fromNative);
+    } catch (_) {
+      // No binding (a bare unit test): there is no native side to ask.
+      _set(false);
+      return;
+    }
     await _verifyNow();
   }
 

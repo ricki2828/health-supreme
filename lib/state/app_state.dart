@@ -2507,7 +2507,10 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
-    HsLiveBus.instance.onChanged = null;
+    // Only if a newer AppState has not taken the bus over since.
+    if (HsLiveBus.instance.onChanged == _liveStreamController.nudge) {
+      HsLiveBus.instance.onChanged = null;
+    }
     unawaited(_scaleWatcher?.stop());
     _deriveCoordinator.cancelActivityReviewRetry();
     if (IosShortcutSync.foregroundSync == syncForShortcut) {

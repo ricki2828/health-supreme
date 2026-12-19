@@ -84,6 +84,12 @@ class LiveHrBusTest {
         assertEquals(0, sched.pending())
     }
 
+    @Test fun startChecksTheCallerBeforeReadingAnyExtra() {
+        assertEquals("caller", reason(bus.handle("live_start", emptyMap(), emptySet())))
+        assertEquals("caller", reason(bus.handle("live_start", emptyMap(), setOf("gym"))))
+        assertFalse(bus.isActive())
+    }
+
     @Test fun aGymCallerCannotReadRenewOrStopARunLease() {
         start()
         val gym = setOf("gym")
@@ -116,7 +122,7 @@ class LiveHrBusTest {
         assertEquals(true, r["ok"]); assertEquals(1, r["v"])
         assertFalse(r.containsKey("hr_bpm")); assertFalse(r.containsKey("age_ms")); assertFalse(r.containsKey("contact"))
         assertEquals(0L, r["seq"])
-        assertEquals("searching", r["strap"])
+        assertEquals("off", r["strap"])
     }
 
     @Test fun engineDownReportsStrapOff() {
@@ -127,6 +133,7 @@ class LiveHrBusTest {
 
     @Test fun aSampleIsServedWithTrueAgeAndNeverRefreshed() {
         start()
+        bus.setLink("searching")
         assertTrue(bus.putSample(142, true, 63))
         now += 180
         val a = hr()
@@ -184,9 +191,11 @@ class LiveHrBusTest {
 
     @Test fun linkOffIsReportedWhenNoFreshSample() {
         start()
-        bus.setLink("off"); assertEquals("off", hr()["strap"])
+        assertEquals("off until Dart says otherwise", "off", hr()["strap"])
         bus.setLink("searching"); assertEquals("searching", hr()["strap"])
         bus.setLink("bogus"); assertEquals("an unknown value changes nothing", "searching", hr()["strap"])
+        bus.setLink("off"); assertEquals("off", hr()["strap"])
+        bus.setLink("searching")
         bus.putSample(120, true, null); assertEquals("connected", hr()["strap"])
     }
 
@@ -229,6 +238,7 @@ class LiveHrBusTest {
         sched.tasks.forEach { it.cancelled = false }
         sched.fire()
         assertTrue(bus.isActive())
+        assertEquals("the stale task re-armed nothing: only the renewed one is pending", 1, sched.pending())
     }
 
     @Test fun replacementLeaseLastWinsAndOldIdIsGone() {

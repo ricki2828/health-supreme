@@ -69,6 +69,8 @@ class LiveHrBus(
     private var leaseId: String? = null
     private var renewedAt = 0L
     private var watchdog: Any? = null
+    // Bumped on every renew, re-arm and release: a watchdog from an older generation exits.
+    private var watchdogGen = 0L
 
     private var sampleHr = 0
     private var sampleAt = 0L
@@ -78,7 +80,7 @@ class LiveHrBus(
     private var seq = -1L
 
     /** Dart's last word on the BLE link; only decides "searching" vs "off". */
-    private var link = "searching"
+    private var link = "off"
 
     /** Whether a lease is live right now (expires it first if it is due). */
     fun isActive(): Boolean {
@@ -124,6 +126,7 @@ class LiveHrBus(
 
     private fun start(extras: Map<String, Any?>, callerApps: Set<String>): Map<String, Any?> {
         expireLocked()
+        if (callerApps.none { it in LIVE_APPS }) return reject("caller")
         val app = extras["app"] as? String ?: return reject("payload")
         // The claim must be an app this caller is verified as AND one allowed live HR.
         if (app !in callerApps || app !in LIVE_APPS) return reject("caller")
@@ -224,17 +227,21 @@ class LiveHrBus(
     private fun renewLocked() {
         renewedAt = clock()
         watchdog?.let { scheduler.cancel(it) }
-        watchdog = scheduler.postDelayed(TTL_MS, Runnable { onWatchdog() })
+        val gen = ++watchdogGen
+        watchdog = scheduler.postDelayed(TTL_MS, Runnable { onWatchdog(gen) })
     }
 
-    private fun onWatchdog() {
+    private fun onWatchdog(gen: Long) {
         val changed: Boolean
         synchronized(lock) {
+            // A renew or release already replaced this task (its cancel came too late).
+            if (gen != watchdogGen) return
             changed = expireLocked()
             // Fired early (a renew landed as it ran): wait out what is left.
             if (leaseId != null) {
                 val left = TTL_MS - (clock() - renewedAt)
-                watchdog = scheduler.postDelayed(if (left < 1) 1 else left, Runnable { onWatchdog() })
+                val next = ++watchdogGen
+                watchdog = scheduler.postDelayed(if (left < 1) 1 else left, Runnable { onWatchdog(next) })
             }
         }
         if (changed) onLeaseChanged()
@@ -249,6 +256,7 @@ class LiveHrBus(
 
     private fun releaseLocked() {
         leaseId = null
+        watchdogGen++
         watchdog?.let { scheduler.cancel(it) }
         watchdog = null
         hasSample = false

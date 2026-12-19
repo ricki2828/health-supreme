@@ -238,6 +238,12 @@ void main() {
       expect(of('link').length, 2, reason: 'an unknown value is not forwarded');
     });
 
+    test('the link defaults to off until the engine says otherwise', () async {
+      await nativeSays(true);
+      await eventually(() => of('link').isNotEmpty);
+      expect(of('link').first.arguments, {'strap': 'off'});
+    });
+
     test('release (teardown, reset, wipe) ends the lease natively and here, and nudges', () async {
       await nativeSays(true);
       await bus.release();
