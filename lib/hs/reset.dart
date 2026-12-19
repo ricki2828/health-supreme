@@ -88,7 +88,8 @@ Future<void> hsForgetOverlay() async {
   hsDeleteRoutes();
   await HsReadinessBrief.clear();
   // Run's live-HR lease ends with the wipe; its next poll starts a new one.
-  await HsLiveBus.instance.release();
+  // Not awaited: the owner is off at once; the native release is posted behind it.
+  HsLiveBus.instance.release().ignore();
   await HsDeepLinks.clear();
   HsSleepModel.instance.value?.clear();
   // Synchronous, so it is done before the wipe goes on. The root is known
