@@ -1420,6 +1420,7 @@ List<PhysioDay> calendarDays(
         // reaches it. The only honest move at this layer is not to let it
         // anchor the window in the first place.
         final accelCoverage = sub.accelPresentFraction(loS, hiS);
+        var wasoRejected = false;
         if (accelCoverage >= kMinAccelCoverageForVanHees) {
           final bandSlice = sub.bandSleepStateSlice(loS, hiS);
           s = ana.segmentSleep(
@@ -1497,12 +1498,14 @@ List<PhysioDay> calendarDays(
                 s = withBandOffsetTrim(s, newTrim);
               }
               if (s.present && s.window != null) {
-                s = refineSleepStagesWaso(
+                final refined = refineSleepStagesWaso(
                   s,
                   tsSec: tsSlice,
                   accel: accelSlice,
                   bandSleepState: bandSlice,
                 );
+                if (!refined.present) wasoRejected = true;
+                s = refined;
               }
             }
           }
@@ -1516,9 +1519,10 @@ List<PhysioDay> calendarDays(
           s = ana.SleepSegmentation.absent;
         }
         src = 'auto';
-        // A deferred night is not a miss: the fallback would propose the same
-        // cut-off stretch.
-        if (!s.present && !s.unfinished) {
+        // A deferred night or wake-dominated WASO rejection is not a miss:
+        // the HR-led fallback must not re-admit a window rejected by wake
+        // evidence (P1.4).
+        if (!s.present && !s.unfinished && !wasoRejected) {
           // Approach 2: accel-led detection found nothing → HR-led fallback.
           // Propose the longest sustained nocturnal HR dip, then STAGE it via the
           // forced-window path. Marked low-confidence for a "is this right?" prompt.

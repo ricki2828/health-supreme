@@ -84,7 +84,8 @@
           "beat_times"
         ],
         "note": "robust nocturnal RMSSD = MEDIAN of 47 consecutive 5-min-window RMSSDs (REM/arousal-robust). PRV not ECG-HRV; RMSSD is quantization-sensitive at 1 Hz.",
-        "headline": true
+        "headline": true,
+        "nrem_masked": true
       },
       "hrv_freq": {
         "value": {

@@ -8,11 +8,12 @@
 // This table is that something: every row the prune removes, lossless, at
 // roughly a tenth of its live size (see substrate_archive_codec.dart).
 //
-// WRITE SIDE ONLY, FOR NOW. Nothing re-derives from the archive yet — the
-// derive reads, `decodedRecTsMaxByDay` and `rescanDayIds` still see only the
-// live tables, so a bump still heals only live days. Re-deriving archived
-// history is the follow-up this table exists for; it can only ever cover the
-// days archived before it lands, which is why the archive starts first.
+// READ + WRITE LIFECYCLE. The retention prune archives pruned 1 Hz/RR rows
+// here; `DerivationEngine` (`_deriveScope`, `rescanRecent`, `runDays`,
+// `_quietLevelRepass`, and `_streamMergedArchiveAndLive`) reads archived
+// buckets off-isolate and merges them with live rows (live-wins) so a
+// `kAlgoVersion` bump retroactively heals archived band history while keeping
+// `imported = 1` vendor snapshots untouched.
 //
 // ONE BUCKET PER (device_id, utc_day), `utc_day = rec_ts ~/ 86400`. That is a
 // storage partition of ABSOLUTE time, not a day label: a bucket is a pure
@@ -1235,18 +1236,21 @@ abstract final class SubstrateArchive {
     }
   }
 
-  /// True when archived buckets continuously cover `[fromSec, toSec)` across
-  /// every intersecting UTC day (checking both start and end bounds per day,
-  /// with a 10-minute recording-edge tolerance).
+  /// True when AT LEAST ONE single `device_id` has archived buckets continuously
+  /// covering `[fromSec, toSec)` across every intersecting UTC day (checking
+  /// both start and end bounds per UTC day with a 10-minute recording-edge
+  /// tolerance, never combining disjoint partial buckets across devices).
   ///
-  /// Used by the prune guard so days whose live rows were archived (not
-  /// discarded or evicted) can still be re-derived on a `kAlgoVersion` bump,
-  /// while partial, truncated, evicted, or archive-off ranges stay protected.
+  /// When [allowPreHistoryStart] is true (ONLY when the caller has verified no
+  /// earlier non-imported `day_result` exists, i.e. the user's very first band
+  /// night ever), the start-edge check on `fromDay` is relaxed while still
+  /// strictly requiring the upper edge of `fromDay` and all later UTC days.
   static Future<bool> coversRange(
     DatabaseExecutor ex,
     int fromSec,
-    int toSec,
-  ) async {
+    int toSec, {
+    bool allowPreHistoryStart = false,
+  }) async {
     if (toSec <= fromSec) return true;
     const edgeTolSec = 600;
     final fromDay = fromSec ~/ 86400;
@@ -1255,55 +1259,56 @@ abstract final class SubstrateArchive {
     final List<Map<String, Object?>> rows;
     try {
       rows = await ex.rawQuery(
-        'SELECT utc_day, MIN(from_ts) AS lo, MAX(to_ts) AS hi '
+        'SELECT device_id, utc_day, from_ts, to_ts '
         'FROM $table '
-        'WHERE utc_day >= ? AND utc_day <= ? AND onehz_rows > 0 '
-        'GROUP BY utc_day',
+        'WHERE utc_day >= ? AND utc_day <= ? AND onehz_rows > 0',
         [fromDay, toDay],
       );
     } on DatabaseException catch (e) {
       if (e.isNoSuchTableError()) return false;
       rethrow;
     }
-    if (rows.length < (toDay - fromDay + 1)) return false;
+    if (rows.isEmpty) return false;
 
-    final byDay = <int, ({int lo, int hi})>{};
+    final byDev = <String, Map<int, ({int lo, int hi})>>{};
     for (final r in rows) {
+      final dev = r['device_id'] as String? ?? '';
       final d = (r['utc_day'] as num).toInt();
-      final lo = (r['lo'] as num?)?.toInt();
-      final hi = (r['hi'] as num?)?.toInt();
-      if (lo == null || hi == null || hi < lo) return false;
-      byDay[d] = (lo: lo, hi: hi);
+      final lo = (r['from_ts'] as num?)?.toInt();
+      final hi = (r['to_ts'] as num?)?.toInt();
+      if (lo == null || hi == null || hi < lo) continue;
+      (byDev[dev] ??= {})[d] = (lo: lo, hi: hi);
     }
 
-    final minDayRow = await ex.rawQuery(
-      'SELECT MIN(utc_day) AS md FROM $table WHERE onehz_rows > 0',
-    );
-    final minArchivedDay = (minDayRow.first['md'] as num?)?.toInt();
-
-    for (var d = fromDay; d <= toDay; d++) {
-      final span = byDay[d];
-      if (span == null) return false;
-      final dayReqStart = math.max(fromSec, d * 86400);
-      final dayReqEnd = math.min(toSec - 1, (d + 1) * 86400 - 1);
-      // Every UTC day must reach its required upper edge (prevents truncated
-      // tails from disabling the prune guard).
-      if (span.hi < dayReqEnd - edgeTolSec) return false;
-      // Start edge: allow pre-history start ONLY on the very earliest archived
-      // UTC day (when the user first put on the strap mid-day), still requiring
-      // the upper edge check above.
-      final isEarliestHistoryDay =
-          d == fromDay && minArchivedDay != null && d == minArchivedDay;
-      if (!isEarliestHistoryDay && span.lo > dayReqStart + edgeTolSec) {
-        return false;
+    for (final dayMap in byDev.values) {
+      if (dayMap.length < (toDay - fromDay + 1)) continue;
+      var ok = true;
+      for (var d = fromDay; d <= toDay; d++) {
+        final span = dayMap[d];
+        if (span == null) {
+          ok = false;
+          break;
+        }
+        final dayReqStart = math.max(fromSec, d * 86400);
+        final dayReqEnd = math.min(toSec - 1, (d + 1) * 86400 - 1);
+        if (span.hi < dayReqEnd - edgeTolSec) {
+          ok = false;
+          break;
+        }
+        final relaxStart = allowPreHistoryStart && d == fromDay;
+        if (!relaxStart && span.lo > dayReqStart + edgeTolSec) {
+          ok = false;
+          break;
+        }
       }
+      if (ok) return true;
     }
-    return true;
+    return false;
   }
 
   /// Reads archived `decoded_onehz` and `decoded_rr` rows with
-  /// `rec_ts` in `[fromRecTs, toRecTs]`, decoding each bucket off-isolate
-  /// and filtering through [admitSource] (matching `derivableSourceSql`).
+  /// `rec_ts` in `[fromRecTs, toRecTs]`, decoding and filtering through
+  /// [allowedSources] off-isolate (matching `derivableSourceSql`).
   ///
   /// Sets [hadDecodeFailure] to `true` if any overlapping bucket had a missing
   /// or undecodable blob so callers can fail closed rather than silently
@@ -1319,7 +1324,7 @@ abstract final class SubstrateArchive {
     DatabaseExecutor ex, {
     required int fromRecTs,
     required int toRecTs,
-    required bool Function(Object? source) admitSource,
+    required Set<String> allowedSources,
   }) async {
     if (toRecTs < fromRecTs) {
       return (
@@ -1356,6 +1361,7 @@ abstract final class SubstrateArchive {
     }
     final onehzOut = <Map<String, dynamic>>[];
     final rrOut = <Map<String, dynamic>>[];
+    final allowed = allowedSources.toSet();
     var hadFailure = false;
     for (final b in buckets) {
       final deviceId = b['device_id'] as String? ?? '';
@@ -1371,21 +1377,14 @@ abstract final class SubstrateArchive {
         codec,
         fromRecTs,
         toRecTs,
+        allowed,
       );
       if (decoded == null) {
         hadFailure = true;
         continue;
       }
-      for (final row in decoded.$1) {
-        if (!admitSource(row['source'])) continue;
-        row.remove('source');
-        onehzOut.add(row);
-      }
-      for (final row in decoded.$2) {
-        if (!admitSource(row['source'])) continue;
-        row.remove('source');
-        rrOut.add(row);
-      }
+      onehzOut.addAll(decoded.$1);
+      rrOut.addAll(decoded.$2);
     }
     return (onehz: onehzOut, rr: rrOut, hadDecodeFailure: hadFailure);
   }
@@ -1398,22 +1397,31 @@ abstract final class SubstrateArchive {
     int codec,
     int fromRecTs,
     int toRecTs,
+    Set<String> allowedSources,
   ) => Isolate.run(() {
     final bucket = SubstrateArchiveCodec.decode(blob, codec: codec);
     if (bucket == null) return null;
+    bool admit(Object? src) =>
+        src == null || (src is String && allowedSources.contains(src));
     final o = bucket.onehz;
     final onehz = <Map<String, dynamic>>[];
     for (var i = 0; i < o.rowCount; i++) {
       final ts = o.valueAt('rec_ts', i);
       if (ts is! int || ts < fromRecTs || ts > toRecTs) continue;
-      onehz.add(Map<String, dynamic>.from(o.rowAt(i, _onehzReadCols)));
+      if (!admit(o.valueAt('source', i))) continue;
+      final row = Map<String, dynamic>.from(o.rowAt(i, _onehzReadCols));
+      row.remove('source');
+      onehz.add(row);
     }
     final r = bucket.rr;
     final rr = <Map<String, dynamic>>[];
     for (var i = 0; i < r.rowCount; i++) {
       final ts = r.valueAt('rec_ts', i);
       if (ts is! int || ts < fromRecTs || ts > toRecTs) continue;
-      rr.add(Map<String, dynamic>.from(r.rowAt(i, _rrReadCols)));
+      if (!admit(r.valueAt('source', i))) continue;
+      final row = Map<String, dynamic>.from(r.rowAt(i, _rrReadCols));
+      row.remove('source');
+      rr.add(row);
     }
     return (onehz, rr);
   });

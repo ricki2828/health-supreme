@@ -10119,7 +10119,7 @@ class LocalDb {
       // one record happened at the same millisecond. Both are returned because
       // `beat_ts_ms` is NULL on every row banked before the column existed and
       // on every source that carries no sub-second — the reader coalesces.
-      'SELECT rec_ts, beat_index, rr_ts_ms, rr_ms, beat_ts_ms, device_id '
+      'SELECT rec_ts, beat_index, rr_ts_ms, rr_ms, beat_ts_ms, device_id, ts_ms '
       'FROM decoded_rr '
       'WHERE rec_ts >= ? AND rec_ts <= ? AND ${derivableSourceSql()} '
       'ORDER BY rec_ts ASC, beat_index ASC',
@@ -10150,7 +10150,7 @@ class LocalDb {
       SubstrateArchive.lastArchivedRecTs(await instance);
 
   /// Decodes archived `decoded_onehz` and `decoded_rr` rows overlapping
-  /// `[fromRecTs, toRecTs]`, filtered through [isDerivableSource].
+  /// `[fromRecTs, toRecTs]`, filtered off-isolate through [kDerivableSources].
   static Future<
     ({
       List<Map<String, dynamic>> onehz,
@@ -10165,16 +10165,38 @@ class LocalDb {
     await instance,
     fromRecTs: fromRecTs,
     toRecTs: toRecTs,
-    admitSource: isDerivableSource,
+    allowedSources: kDerivableSources,
   );
 
-  /// True when `substrate_archive` continuously covers `[fromSec, toSec)`.
-  static Future<bool> archiveCoversRange(int fromSec, int toSec) async =>
-      SubstrateArchive.coversRange(await instance, fromSec, toSec);
+  /// True when a single device's `substrate_archive` buckets continuously cover
+  /// `[fromSec, toSec)`.
+  static Future<bool> archiveCoversRange(
+    int fromSec,
+    int toSec, {
+    bool allowPreHistoryStart = false,
+  }) async => SubstrateArchive.coversRange(
+    await instance,
+    fromSec,
+    toSec,
+    allowPreHistoryStart: allowPreHistoryStart,
+  );
 
-  /// Day labels whose stored `day_result` is marked `imported = 1` (e.g. WHOOP
-  /// export snapshots) with no band-derived replacement row. Never overwritten
-  /// by archive-backed re-derivation or baseline rescans.
+  /// True when any non-imported `day_result` row exists strictly before [dayId].
+  /// Used to distinguish the user's very first band night ever from a
+  /// mid-history prune/archive-off gap.
+  static Future<bool> hasNonImportedDayResultBefore(String dayId) async {
+    final db = await instance;
+    final rows = await db.rawQuery(
+      'SELECT 1 FROM day_result '
+      'WHERE COALESCE(imported, 0) = 0 AND day_id < ? LIMIT 1',
+      [dayId],
+    );
+    return rows.isNotEmpty;
+  }
+
+  /// Day labels that have any `day_result` row marked `imported = 1`
+  /// (e.g. WHOOP export snapshots). Excluded from archive-backed re-derivation,
+  /// baseline rescans, and selected-day reanalysis.
   static Future<Set<String>> importedDayIds() async {
     final db = await instance;
     final rows = await db.rawQuery(

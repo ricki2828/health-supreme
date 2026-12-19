@@ -478,7 +478,9 @@ class _InvestigateState extends State<Investigate> {
         // the unmasked 5-min-window mean; older bundles may hold a fallback.
         (
           rmssdFromNocturnalEstimator(d.hrv['rmssd_nocturnal'])
-              ? 'RMSSD, nightly (NREM 5-min median)'
+              ? (((d.hrv['rmssd_nocturnal'] as Map)['nrem_masked'] == true)
+                  ? 'RMSSD, nightly (NREM 5-min median)'
+                  : 'RMSSD, nightly (5-min median)')
               : rmssdFromSessionEstimator(d.hrv['rmssd_sleep_session'])
                   ? (l?.investigateRmssdNightly ??
                       'RMSSD, nightly (mean of 5-min windows)')

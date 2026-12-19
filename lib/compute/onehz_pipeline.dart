@@ -1166,16 +1166,14 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
   final lnToday = (nightlyRmssd != null && nightlyRmssd > 0)
       ? math.log(nightlyRmssd)
       : null;
-  // Canonical nightly RHR (v143): for 1 Hz straps (`!isWearableFamily`), use
-  // SWS-circadian-weighted asleep HR (`exp(-2.5 * frac)` over valid non-wake
-  // sleep HR), gated on `nocturnalRhr` presence (3 h floor + wall-clock
-  // coverage/cadence). Sparse low-res wearables (1–5 min cadence watches/rings)
-  // keep `nocturnalRhr.low30Mean` calibrated to their cadence class. When
-  // staged sleep is present on a 1 Hz strap and contains zero valid asleep HR,
-  // abstain rather than falling back to awake HR (P1.1). `low30Mean` stays
-  // published in `clinical.resting_hr`.
-  final isBandHr = !isWearableFamily(d.deviceFamily);
-  final swsRhr = (isBandHr && rhr.present && hasSleep)
+  // Canonical nightly RHR (v143): SWS-circadian-weighted asleep HR
+  // (`exp(-2.5 * frac)` over valid non-wake sleep HR), gated on `nocturnalRhr`
+  // presence (3 h floor + wall-clock coverage/cadence). Applied uniformly across
+  // 1 Hz straps and 1–5 min wearables so low-resolution devices measure the
+  // same physiological quantity as the 1 Hz reference. When staged sleep is
+  // present and contains zero valid asleep HR, abstain rather than falling back
+  // to awake HR (P1.1). `low30Mean` stays published in `clinical.resting_hr`.
+  final swsRhr = (rhr.present && hasSleep)
       ? swsWeightedNocturnalRhr(
           sleepTsSec: d.sleepTsSec,
           sleepHr: d.sleepHr,
@@ -1186,9 +1184,9 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
       : null;
   final rhrToday = !rhr.present
       ? null
-      : isBandHr
-          ? (d.hypnoStages.isNotEmpty ? swsRhr : (swsRhr ?? rhr.value!.low30Mean))
-          : rhr.value!.low30Mean;
+      : d.hypnoStages.isNotEmpty
+          ? swsRhr
+          : (swsRhr ?? rhr.value!.low30Mean);
   final respToday = resp.present ? resp.value!.brpm : null;
   // POLICY EXCEPTION PE-1: a night with no beat-derived HRV of ours takes the
   // admitted wearable's own RMSSD readings (their night mean, gated, ln) as
@@ -1611,6 +1609,7 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
     'rmssd_nocturnal': {
       ...robustRmssd.toJson(),
       if (nightlyRmssd != null) 'headline': true,
+      if (nightlyRmssd != null) 'nrem_masked': nremMask != null,
     },
     'hrv_freq': nightJson(hrvF.toJson((v) => v.toJson())),
     'resting_hr': {

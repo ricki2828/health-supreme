@@ -42,8 +42,8 @@ final Map<String, num> kMethodBand = {
     // the ring stored no calories, and no low-resolution profile has such a
     // day, so its error is unmeasured and shows no band.
     if (family != 'colmi') '$family/calories/$hr': hr == 'hr_1min' ? 10 : 5,
-    // 0.42 / 2.27 points.
-    '$family/readiness/rhr_only_partial': hr == 'hr_1min' ? 1 : 3,
+    // 1.44 / 2.27 points (v143 SWS-circadian-weighted RHR).
+    '$family/readiness/rhr_only_partial': hr == 'hr_1min' ? 2 : 3,
     // No sleep-debt band: the debt is a p75 of at least three weekend nights,
     // and the validation subjects are four days long (two weekend nights), so
     // nothing behind a band would be measured. The 0.03 / 0.06 h it used to

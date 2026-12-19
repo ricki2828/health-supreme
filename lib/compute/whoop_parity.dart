@@ -435,10 +435,10 @@ ana.SleepSegmentation refineSleepStagesWaso(
 
   // Re-validate automatic sleep qualification after wake refinement (P1.8):
   // if wake evidence eliminates sleep (or leaves under 30 min of sleep on a
-  // qualifying >=3 h window), return absent rather than reverting to
-  // contradictory unrefined sleep.
+  // qualifying >=3 h window), return an explicit absent result with reason
+  // rather than reverting to contradictory unrefined sleep.
   if (tstSec == 0 || (n >= kMinRefinedSleepSpanSec && tstSec < 1800)) {
-    return ana.SleepSegmentation.absent;
+    return ana.SleepSegmentation.unobservedWindow('wake_dominated_window');
   }
 
   var wasoSec = 0;

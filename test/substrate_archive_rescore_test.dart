@@ -390,12 +390,28 @@ void main() {
       final engine = DerivationEngine();
       await engine.run(_profile, heavy: true);
       await engine.rescanRecent(_profile);
+      await engine.runDays(_profile, {'2026-07-14'}, force: true);
       final afterImport = await LocalDb.dayResult('2026-07-14');
       expect(afterImport?['imported'], 1);
       expect(afterImport?['payload_json'], whoopPayload);
 
-      // 2. Corrupt archive blob sets hadDecodeFailure=true so caller fails closed (P0.3).
-      final dayStart = SyntheticDay.sec(day.start);
+      // 2. Corrupt archive blob fails closed end-to-end: preserves existing
+      //    non-imported day_result + metric_series instead of writing empty (P0.3/P1.4).
+      const protectedDay = '2026-07-15';
+      const origPayload =
+          '{"date":"$protectedDay","scalars":{"rhr":54.0,"rmssd":44.0}}';
+      await LocalDb.putDayResult(
+        dayId: protectedDay,
+        algoVersion: kAlgoVersion - 1,
+        payloadJson: origPayload,
+        windowJson: '{}',
+        finalized: true,
+        rhr: 54.0,
+        rmssd: 44.0,
+        series: {'rhr': 54.0, 'rmssd': 44.0},
+      );
+      final day15 = SyntheticDay(DateTime(2026, 7, 15));
+      final dayStart = SyntheticDay.sec(day15.start);
       final utcDay = dayStart ~/ 86400;
       await db.insert(SubstrateArchive.table, {
         'device_id': '',
@@ -418,9 +434,25 @@ void main() {
       );
       expect(read.hadDecodeFailure, isTrue);
 
-      // 3. Archive-only database still reports lastArchivedRecTs > 0 for dataNowSec (P1.2).
+      // Truncated first bucket MUST fail coversRange when allowPreHistoryStart=false (P0.2).
+      expect(
+        await LocalDb.archiveCoversRange(
+          dayStart - 7200,
+          dayStart + 3600,
+          allowPreHistoryStart: false,
+        ),
+        isFalse,
+      );
+
+      // Engine-level runDays against corrupt archive fails closed and keeps stored row.
       await db.delete('decoded_onehz');
       await db.delete('decoded_rr');
+      await engine.runDays(_profile, {protectedDay}, force: true);
+      final survived = await LocalDb.dayResult(protectedDay);
+      expect(survived?['payload_json'], origPayload);
+      expect(survived?['rhr'], 54.0);
+
+      // 3. Archive-only database still reports lastArchivedRecTs > 0 for dataNowSec (P1.2).
       expect(await LocalDb.lastDecodedRecTs(), isNull);
       expect(await LocalDb.lastArchivedRecTs(), dayStart + 3600);
     },

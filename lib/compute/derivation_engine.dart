@@ -2010,8 +2010,8 @@ import 'vendor_sleep.dart';
 // whose raw is pruned keep their stored zones; sessions rebin on open and in
 // `rescoreRecentSessions`, except frozen-trace splits. Strain, TRIMP and
 // calories still use the Tanaka estimate and do not move. Edge-only.
-// 142 → 143 (no analytics change): principled physiological sleep/RHR/HRV
-// alignment + substrate_archive rescore read path.
+// 142 → 143 (edge sleep/RHR/HRV + substrate_archive rescore; analytics pin
+// unchanged): principled physiological sleep/RHR/HRV alignment + archive read path.
 //   - Sleep auto boundaries (`whoop_parity.dart`): symmetric onset+offset trim
 //     using the band's main `band_sleep_state == 2` block (45-min awakening
 //     bridge, drops disconnected evening couch dozes and pre-bed/post-wake
@@ -4088,12 +4088,8 @@ class DerivationEngine {
       _diag
         ..['scope_days'] = scope.targetDays.length
         ..['scope_reason'] = scope.reason;
-      final latestDecoded = await LocalDb.lastDecodedRecTs();
-      final latestArchived = await LocalDb.lastArchivedRecTs();
-      final latestBandEdge = (latestDecoded != null && latestArchived != null)
-          ? math.max(latestDecoded, latestArchived)
-          : (latestDecoded ?? latestArchived);
-      final dataNowSec = await _withWearableEdge(latestBandEdge) ?? 0;
+      final dataNowSec =
+          await _withWearableEdge(await _latestBandEdgeSec()) ?? 0;
       if (dataNowSec <= 0) {
         _log('derive: no decoded data');
         // A restored backup can hold every day and no decoded data. The
@@ -4532,13 +4528,23 @@ class DerivationEngine {
       ..['last_error'] = null;
     try {
       await refreshSessionSensorSources(); // as [run] does
-      final scope = _scopeForDays(days.toList(), reason: 'selected-days');
+      // Exclude imported vendor snapshots (e.g. WHOOP CSV days) so selected-day
+      // or forced reanalysis never overwrites an imported day (P0.1).
+      final imported = await LocalDb.importedDayIds();
+      final eligibleDays = [
+        for (final d in days)
+          if (!imported.contains(d)) d,
+      ];
+      if (eligibleDays.isEmpty) {
+        _log('derive selected: requested days are imported — skipped');
+        return 0;
+      }
+      final scope = _scopeForDays(eligibleDays, reason: 'selected-days');
       // No band data at all: a device's banked nights are still days to
       // derive (the active wearable's), so their edge stands in as "now, in
-      // data time".
+      // data time". Archive-only restores also carry a valid band edge (P1.5).
       final dataNowSec = await _withWearableEdge(
-              await LocalDb.lastDecodedRecTs() ??
-                  await enabledVendorSleepEndTs()) ??
+              await _latestBandEdgeSec() ?? await enabledVendorSleepEndTs()) ??
           0;
       if (dataNowSec <= 0) {
         _log('derive selected: no decoded data');
@@ -6130,6 +6136,7 @@ class DerivationEngine {
     var rangeRows = initialRangeRows;
     var rangePages = initialRangePages;
     var carry = const <Map<String, dynamic>>[];
+    var rrCarry = const <Map<String, dynamic>>[];
 
     for (var utcDay = firstUtcDay; utcDay <= lastUtcDay; utcDay++) {
       final chunkLo = math.max(fromRecTs, utcDay * 86400);
@@ -6194,7 +6201,8 @@ class DerivationEngine {
         primaryDeviceId: LocalDb.kPrimaryDeviceId,
       );
       final mergedOnehz = merged.$1;
-      final mergedRr = merged.$2;
+      final mergedRr = rrCarry.isEmpty ? merged.$2 : [...rrCarry, ...merged.$2];
+      rrCarry = const <Map<String, dynamic>>[];
       final isFinalChunk = utcDay == lastUtcDay;
 
       var rrIdx = 0;
@@ -6261,25 +6269,43 @@ class DerivationEngine {
         carry = const <Map<String, dynamic>>[];
       }
       if (rrIdx < mergedRr.length) {
-        final tailRr = [
-          for (var i = rrIdx; i < mergedRr.length; i++)
-            if (owned(rrOwnedSpans, mergedRr[i])) mergedRr[i],
-        ];
-        if (tailRr.isNotEmpty) {
-          worker.send({
-            'type': 'page',
-            'frames': const <Map<String, dynamic>>[],
-            'rr': tailRr,
-          });
+        if (!isFinalChunk && carry.isNotEmpty) {
+          // Hold back RR belonging to carried frames so beats are never
+          // dispatched ahead of their corresponding 1 Hz frames (P1.8).
+          final carryFirstTs = (carry.first['rec_ts'] as num).toInt();
+          final beforeCarry = <Map<String, dynamic>>[];
+          final held = <Map<String, dynamic>>[];
+          for (var i = rrIdx; i < mergedRr.length; i++) {
+            final r = mergedRr[i];
+            final rTs = (r['rec_ts'] as num?)?.toInt() ?? 0;
+            if (rTs >= carryFirstTs) {
+              held.add(r);
+            } else if (owned(rrOwnedSpans, r)) {
+              beforeCarry.add(r);
+            }
+          }
+          if (beforeCarry.isNotEmpty) {
+            worker.send({
+              'type': 'page',
+              'frames': const <Map<String, dynamic>>[],
+              'rr': beforeCarry,
+            });
+          }
+          rrCarry = held;
+        } else {
+          final tailRr = [
+            for (var i = rrIdx; i < mergedRr.length; i++)
+              if (owned(rrOwnedSpans, mergedRr[i])) mergedRr[i],
+          ];
+          if (tailRr.isNotEmpty) {
+            worker.send({
+              'type': 'page',
+              'frames': const <Map<String, dynamic>>[],
+              'rr': tailRr,
+            });
+          }
         }
       }
-    }
-    if (carry.isNotEmpty) {
-      worker.send({
-        'type': 'page',
-        'frames': composeOneHzFrames(carry, ownership),
-        'rr': const <Map<String, dynamic>>[],
-      });
     }
   }
 
@@ -6293,8 +6319,13 @@ class DerivationEngine {
     required List<Map<String, dynamic>> liveRr,
     required String primaryDeviceId,
   }) => Isolate.run(() {
+    String normDev(Object? raw) {
+      final s = raw as String?;
+      return (s == null || s.isEmpty) ? primaryDeviceId : s;
+    }
+
     String rowKey(Map<String, dynamic> r) {
-      final dev = r['device_id'] as String? ?? primaryDeviceId;
+      final dev = normDev(r['device_id']);
       final tsMs = (r['ts_ms'] as num?)?.toInt() ??
           ((r['rec_ts'] as num?)?.toInt() ?? 0) * 1000;
       return '$dev|$tsMs';
@@ -6635,7 +6666,7 @@ class DerivationEngine {
     if (!quietBlocked(bundle)) return false;
     final finalized = await LocalDb.finalizedDayIds(kAlgoVersion);
     // Band AND active-wearable days: a wearable-only day is substrate too.
-    final rawDays = await substrateDays();
+    final rawDays = await _allDerivableSubstrateDays();
     if (rawDays.any((d) => d.compareTo(date) < 0 && !finalized.contains(d))) {
       return true;
     }
@@ -6667,7 +6698,7 @@ class DerivationEngine {
         .length;
     if (valid >= ana.quietHrrMinDays) return false;
     final pending = [
-      for (final d in await substrateDays())
+      for (final d in await _allDerivableSubstrateDays())
         if (d.compareTo(date) < 0 && !derived.contains(d)) d,
     ].length;
     return valid + pending < ana.quietHrrMinDays;
@@ -6739,7 +6770,7 @@ class DerivationEngine {
       }
       final prunedBeforeSec = await LocalDb.getCursorInt(_prunedBeforeCursor);
       final withRaw = <String>{};
-      for (final d in rawDays ?? await substrateDays()) {
+      for (final d in rawDays ?? await _allDerivableSubstrateDays()) {
         final eff = await _effectivePrunedBeforeForDay(d, prunedBeforeSec);
         if (!windowTruncatedByPrune(d, eff)) withRaw.add(d);
       }
@@ -6840,12 +6871,8 @@ class DerivationEngine {
         _log('rescan: no decoded data');
         return 0;
       }
-      final latestDecoded = await LocalDb.lastDecodedRecTs();
-      final latestArchived = await LocalDb.lastArchivedRecTs();
-      final latestBandEdge = (latestDecoded != null && latestArchived != null)
-          ? math.max(latestDecoded, latestArchived)
-          : (latestDecoded ?? latestArchived);
-      final dataNowSec = await _withWearableEdge(latestBandEdge) ?? 0;
+      final dataNowSec =
+          await _withWearableEdge(await _latestBandEdgeSec()) ?? 0;
       if (dataNowSec <= 0) {
         _log('rescan: no data edge');
         return 0;
@@ -7129,12 +7156,40 @@ class DerivationEngine {
         forcedOnset ?? (_localDayLabelToSec(dayId) - kNocturnalSearchLookbackSec);
     // Intersect the pruned interval with THIS day's actual derive window so
     // unrelated missing buckets weeks later never disqualify a complete
-    // historical archived night (P1.3).
+    // historical archived night (P1.3). Allow a mid-day start ONLY when no
+    // earlier non-imported day_result exists (the user's very first band night
+    // ever), never after an archive-off/prune gap (P0.2).
     final needTo = math.min(prunedBeforeSec, _localNextDayLabelToSec(dayId));
-    if (await LocalDb.archiveCoversRange(needFrom, needTo)) {
+    final isFirstBandDay = !(await LocalDb.hasNonImportedDayResultBefore(dayId));
+    if (await LocalDb.archiveCoversRange(
+      needFrom,
+      needTo,
+      allowPreHistoryStart: isFirstBandDay,
+    )) {
       return null;
     }
     return prunedBeforeSec;
+  }
+
+  /// Latest band `rec_ts` across live `decoded_onehz` and `substrate_archive`,
+  /// shared across `run()`, `runDays()`, and `rescanRecent()` (P1.5).
+  static Future<int?> _latestBandEdgeSec() async {
+    final live = await LocalDb.lastDecodedRecTs();
+    final arch = await LocalDb.lastArchivedRecTs();
+    if (live != null && arch != null) return math.max(live, arch);
+    return live ?? arch;
+  }
+
+  /// All derivable substrate days (live + active wearable + archived band days
+  /// excluding imported vendor snapshots) for quiet-level reachability/repass.
+  static Future<Set<String>> _allDerivableSubstrateDays() async {
+    final base = await substrateDays();
+    final arch = await LocalDb.archivedRecTsMaxByDay();
+    final imported = await LocalDb.importedDayIds();
+    return {
+      ...base,
+      ...arch.keys,
+    }..removeAll(imported);
   }
 
   /// Whether a re-derive of [dayId] with its night from [sleepSource] (and
