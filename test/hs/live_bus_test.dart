@@ -281,6 +281,35 @@ void main() {
       expect(bus.leaseActive, isTrue);
     });
 
+    test('a verify answered AFTER a release is out of date and does not turn it back on', () async {
+      await nativeSays(true);
+      leaseGate = Completer<bool>();
+      await eventually(() => leaseAsked > 0);
+      await bus.release();
+      leaseGate!.complete(true); // the reply to the question asked before the release
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(bus.leaseActive, isFalse);
+      expect(changes, 2);
+    });
+
+    test('a verify answered AFTER a native notify does not override the notify', () async {
+      await nativeSays(true);
+      leaseGate = Completer<bool>();
+      await eventually(() => leaseAsked > 0);
+      await nativeSays(false);
+      leaseGate!.complete(true);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(bus.leaseActive, isFalse);
+    });
+
+    test('AppState.forTesting keeps its no-plugin contract: it never wires the live bus', () {
+      final src = File('lib/state/app_state.dart').readAsStringSync();
+      final i = src.indexOf('AppState.forTesting(');
+      final body = src.substring(i, src.indexOf('/// A Siri/Shortcuts App Intent', i));
+      expect(body, isNot(contains('_wireLiveBus')));
+      expect(body, isNot(contains('HsLiveBus')));
+    });
+
     test('the link defaults to off until the engine says otherwise', () async {
       calls.clear();
       await nativeSays(true);
