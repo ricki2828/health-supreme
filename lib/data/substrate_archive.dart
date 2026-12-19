@@ -1236,7 +1236,8 @@ abstract final class SubstrateArchive {
     }
   }
 
-  /// True when AT LEAST ONE single `device_id` has archived buckets continuously
+  /// True when AT LEAST ONE eligible `device_id` (restricted to
+  /// [allowedDeviceIds] when non-null) has archived buckets continuously
   /// covering `[fromSec, toSec)` across every intersecting UTC day (checking
   /// both start and end bounds per UTC day with a 10-minute recording-edge
   /// tolerance, never combining disjoint partial buckets across devices).
@@ -1250,8 +1251,10 @@ abstract final class SubstrateArchive {
     int fromSec,
     int toSec, {
     bool allowPreHistoryStart = false,
+    Set<String>? allowedDeviceIds,
   }) async {
     if (toSec <= fromSec) return true;
+    if (allowedDeviceIds != null && allowedDeviceIds.isEmpty) return false;
     const edgeTolSec = 600;
     final fromDay = fromSec ~/ 86400;
     final toDay = (toSec - 1) ~/ 86400;
@@ -1273,6 +1276,7 @@ abstract final class SubstrateArchive {
     final byDev = <String, Map<int, ({int lo, int hi})>>{};
     for (final r in rows) {
       final dev = r['device_id'] as String? ?? '';
+      if (allowedDeviceIds != null && !allowedDeviceIds.contains(dev)) continue;
       final d = (r['utc_day'] as num).toInt();
       final lo = (r['from_ts'] as num?)?.toInt();
       final hi = (r['to_ts'] as num?)?.toInt();

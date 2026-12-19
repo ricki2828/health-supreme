@@ -10127,11 +10127,6 @@ class LocalDb {
     );
   }
 
-  /// Admission predicate matching [derivableSourceSql] for in-memory rows
-  /// decoded out of `substrate_archive`.
-  static bool isDerivableSource(Object? source) =>
-      source == null || (source is String && kDerivableSources.contains(source));
-
   /// `{localDayLabel -> MAX(rec_ts)}` over archived `substrate_archive`
   /// buckets (metadata-only; never reads blobs).
   static Future<Map<String, int>> archivedRecTsMaxByDay() async =>
@@ -10168,17 +10163,19 @@ class LocalDb {
     allowedSources: kDerivableSources,
   );
 
-  /// True when a single device's `substrate_archive` buckets continuously cover
-  /// `[fromSec, toSec)`.
+  /// True when an eligible device's `substrate_archive` buckets continuously
+  /// cover `[fromSec, toSec)`.
   static Future<bool> archiveCoversRange(
     int fromSec,
     int toSec, {
     bool allowPreHistoryStart = false,
+    Set<String>? allowedDeviceIds,
   }) async => SubstrateArchive.coversRange(
     await instance,
     fromSec,
     toSec,
     allowPreHistoryStart: allowPreHistoryStart,
+    allowedDeviceIds: allowedDeviceIds,
   );
 
   /// True when any non-imported `day_result` row exists strictly before [dayId].

@@ -20,12 +20,13 @@
 //        (>=20:00 local, onset >=18:00 local, span <5 h, !recordContinues) is
 //        an in-progress overnight sleep truncated by a pre-midnight BLE sync,
 //        not a completed main sleep for the evening calendar day.
-//   3. Universal 5-s median van Hees 5° z-angle WASO refinement:
+//   3. Universal 5-s median 5° z-angle WASO refinement:
 //      - `cardioStager`'s motion threshold + Webster rescoring has 29–52% wake
 //        specificity and erases genuine nocturnal awakenings. Refining 30-s
 //        observed epochs with 5-s median-filtered wrist z-angle changes >=5°
-//        (van Hees et al. 2015, PLoS ONE) — plus band awake/up (`0`/`3`) when
-//        present — restores physiological WASO & efficiency while preserving
+//        (adapting the 5° arm-angle criterion of van Hees et al. 2015, PLoS
+//        ONE to 30-s epochs) — plus band awake/up (`0`/`3`) when present —
+//        restores physiological WASO & efficiency while preserving
 //        single-source accounting and unobserved gaps.
 //   4. SWS-circadian-weighted nocturnal RHR:
 //      - Replaces the lowest-30-min nadir (`low30Mean`, an extreme-order
@@ -39,10 +40,22 @@ import 'dart:math' as math;
 
 import 'package:openstrap_analytics/onehz.dart' as ana;
 
-/// Maximum non-SLEEP gap (seconds) bridged between `band_sleep_state == 2`
-/// runs when assembling the main overnight sleep block. Keeps genuine mid-night
-/// awakenings (<=45 min) while dropping disconnected evening couch dozes.
+/// Maximum non-SLEEP gap (seconds) bridged between any `band_sleep_state == 2`
+/// runs when assembling a contiguous sleep cluster (suppresses short
+/// disconnected evening couch dozes separated by >45 min).
 const int kBandSleepMaxBridgeSec = 45 * 60;
+
+/// Minimum cumulative `band_sleep_state == 2` seconds for a secondary sleep
+/// cluster to be considered a substantial sleep block (e.g. first or second
+/// half of a night split by a long 45–120 min awakening) rather than a short
+/// evening doze or morning snooze.
+const int kBandSleepSubstantialGroupSec = 60 * 60;
+
+/// Maximum awakening gap (seconds) bridged between two substantial
+/// (`>= kBandSleepSubstantialGroupSec`) overnight sleep clusters so long
+/// mid-night awakenings (insomnia, infant waking, bathroom breaks) never drop
+/// half the night's sleep.
+const int kBandSleepBiphasicBridgeSec = 120 * 60;
 
 /// Minimum continuous `band_sleep_state == 2` run (seconds) counted toward a
 /// sleep block (suppresses brief transient glitches).
@@ -164,13 +177,47 @@ bool isUnfinishedEveningSleep({
       groups[groups.length - 1] = (prev.$1, r.$2, prev.$3 + (r.$2 - r.$1));
     }
   }
-  groups.sort((a, b) => b.$3.compareTo(a.$3));
-  final best = groups.first;
-  if (best.$2 - best.$1 < kMinRefinedSleepSpanSec ||
-      best.$3 < kMinRefinedBandSleepSec) {
+  // Find the anchor group with the largest cumulative sleep, then expand
+  // outward to retain any adjacent substantial sleep block (>=60 min sleep)
+  // separated by a long mid-night awakening (<=120 min). Disconnected small
+  // fragments (<60 min sleep separated by >45 min, such as an evening couch
+  // doze or post-wake snooze) stay dropped.
+  var bestIdx = 0;
+  for (var i = 1; i < groups.length; i++) {
+    if (groups[i].$3 > groups[bestIdx].$3) bestIdx = i;
+  }
+  var loIdx = bestIdx;
+  var hiIdx = bestIdx;
+  var totalSleepSec = groups[bestIdx].$3;
+  while (loIdx > 0) {
+    final prev = groups[loIdx - 1];
+    final cur = groups[loIdx];
+    if (prev.$3 >= kBandSleepSubstantialGroupSec &&
+        cur.$1 - prev.$2 <= kBandSleepBiphasicBridgeSec) {
+      loIdx--;
+      totalSleepSec += prev.$3;
+    } else {
+      break;
+    }
+  }
+  while (hiIdx + 1 < groups.length) {
+    final cur = groups[hiIdx];
+    final next = groups[hiIdx + 1];
+    if (next.$3 >= kBandSleepSubstantialGroupSec &&
+        next.$1 - cur.$2 <= kBandSleepBiphasicBridgeSec) {
+      hiIdx++;
+      totalSleepSec += next.$3;
+    } else {
+      break;
+    }
+  }
+  final mergedStart = groups[loIdx].$1;
+  final mergedEnd = groups[hiIdx].$2;
+  if (mergedEnd - mergedStart < kMinRefinedSleepSpanSec ||
+      totalSleepSec < kMinRefinedBandSleepSec) {
     return null;
   }
-  return (onsetSec: best.$1, offsetSec: best.$2);
+  return (onsetSec: mergedStart, offsetSec: mergedEnd);
 }
 
 /// Universal (gen4 + gen5) HR + 5-s median wrist-angle boundary trimmer used

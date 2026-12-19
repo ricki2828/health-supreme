@@ -119,7 +119,7 @@ void main() {
         final date = '2026-09-$d';
         await db.insert('metric_series', {'date': date, 'key': 'rhr', 'value': 75.0});
         await db.insert('metric_series_version',
-            {'date': date, 'algo_version': 109, 'device_family': 'gen4'});
+            {'date': date, 'algo_version': kAlgoVersion, 'device_family': 'gen4'});
       }
       onWearableDaysChanged = (days) async => moved.add(days);
     });

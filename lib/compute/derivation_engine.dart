@@ -2927,27 +2927,49 @@ class _BaselineHistoryCache {
   /// than blanket: a family seam that only makes a number noisier (RHR, RMSSD)
   /// stays in the window. Empty for a user who has never changed generation,
   /// which is why it moves no number today.
+  /// Minimum `metric_series_version.algo_version` required for a stamped
+  /// historical row to enter a rolling baseline ("one estimator per series"):
+  /// v143 changed canonical `rhr` (SWS-weighted) and `rmssd`/`ln_rmssd`
+  /// (NREM 5-min median), so un-re-derived pre-143 days must not mix into
+  /// v143 z-score baselines. Unstamped synthetic seeds remain admissible.
+  static const Map<String, int> _kMinEstimatorVersion = {
+    'rhr': 143,
+    'rmssd': 143,
+    'ln_rmssd': 143,
+    'readiness_z': 143,
+  };
+
   static Future<_BaselineHistoryCache> load() async {
     final imported = await LocalDb.importedDates();
     final foreignFamily =
         await LocalDb.foreignFamilyDates(ignore: kWearableFamilies);
+    final versions = await LocalDb.metricSeriesVersions();
+    final dayVersion = <String, int>{
+      for (final r in versions)
+        if (r['date'] case final String d)
+          if (r['algo_version'] case final num v) d: v.toInt(),
+    };
     Future<List<_DatedValue>> hist(String key) async {
       final rows = await LocalDb.metricSeries(key);
       final seam =
           LocalDb.familySeamKeys.contains(key) ? foreignFamily : const <String>{};
+      final minVer = _kMinEstimatorVersion[key];
       final out = <_DatedValue>[];
       for (final row in rows) {
         final date = row['date'];
         final value = row['value'];
         if (date is! String || date.isEmpty || value is! num) continue;
         if (imported.contains(date) || seam.contains(date)) continue;
+        if (minVer != null) {
+          final ver = dayVersion[date];
+          if (ver != null && ver < minVer) continue;
+        }
         out.add((date: date, value: value.toDouble()));
       }
       return out;
     }
 
     final loaded = await Future.wait([for (final k in keys) hist(k)]);
-    final versions = await LocalDb.metricSeriesVersions();
     // Each value's method family (see [_families]).
     final dayFamily = <String, String>{
       for (final r in versions)
@@ -5950,9 +5972,6 @@ class DerivationEngine {
           stats: stats,
           ownership: ownership,
           rrOwnedSpans: rrOwnedSpans,
-          owned: owned,
-          retain: effectiveRetain,
-          rawRowsByBucket: rawRowsByBucket,
           initialRangeRows: rangeRows,
           initialRangePages: rangePages,
         );
@@ -6120,9 +6139,6 @@ class DerivationEngine {
     required _PrepareStats? stats,
     required Map<InputSignal, List<OwnedSpan>> ownership,
     required List<OwnedSpan> rrOwnedSpans,
-    required bool Function(List<OwnedSpan>, Map<String, dynamic>) owned,
-    required bool retain,
-    required Map<int, int> rawRowsByBucket,
     required int initialRangeRows,
     required int initialRangePages,
   }) async {
@@ -6193,131 +6209,78 @@ class DerivationEngine {
         toRecTs: chunkHi,
       );
 
-      final merged = await _mergeArchiveAndLiveChunkOffIsolate(
+      final isFinalChunk = utcDay == lastUtcDay;
+      final composed = await _mergeAndComposeArchiveChunkOffIsolate(
         archivedOnehz: archived.onehz,
         archivedRr: archived.rr,
         liveOnehz: liveOnehz,
         liveRr: liveRr,
+        carry: carry,
+        rrCarry: rrCarry,
+        ownership: ownership,
+        rrOwnedSpans: rrOwnedSpans,
         primaryDeviceId: LocalDb.kPrimaryDeviceId,
+        batchSize: _rawDecodeBatchSize,
+        isFinalChunk: isFinalChunk,
       );
-      final mergedOnehz = merged.$1;
-      final mergedRr = rrCarry.isEmpty ? merged.$2 : [...rrCarry, ...merged.$2];
-      rrCarry = const <Map<String, dynamic>>[];
-      final isFinalChunk = utcDay == lastUtcDay;
+      carry = composed.nextCarry;
+      rrCarry = composed.nextRrCarry;
 
-      var rrIdx = 0;
-      for (var off = 0; off < mergedOnehz.length; off += _rawDecodeBatchSize) {
-        final end = math.min(off + _rawDecodeBatchSize, mergedOnehz.length);
-        final page = mergedOnehz.sublist(off, end);
-        _trackPrepareBatch(page.length);
-        if (retain) {
-          for (final r in page) {
-            final bucket = (r['rec_ts'] as num).toInt() ~/ 900;
-            rawRowsByBucket[bucket] = (rawRowsByBucket[bucket] ?? 0) + 1;
+      for (final p in composed.pages) {
+        if (p.rawCount > 0) {
+          _trackPrepareBatch(p.rawCount);
+          rangePages += 1;
+          rangeRows += p.rawCount;
+          if (stats != null) {
+            stats.pages += 1;
+            stats.rows += p.rawCount;
           }
-        }
-        rangePages += 1;
-        rangeRows += page.length;
-        if (stats != null) {
-          stats.pages += 1;
-          stats.rows += page.length;
-        }
-        _enforcePrepareBudget(
-          dayId: dayId,
-          fromRecTs: fromRecTs,
-          toRecTs: toRecTs,
-          rangePages: rangePages,
-          rangeRows: rangeRows,
-        );
-        final isFinalPage = isFinalChunk && end >= mergedOnehz.length;
-        final combined = carry.isEmpty ? page : [...carry, ...page];
-        final splitIdx = trailingRecTsGroupStart(combined);
-        final toSend = (isFinalPage || splitIdx == 0)
-            ? combined
-            : combined.sublist(0, splitIdx);
-        carry = (isFinalPage || splitIdx == 0)
-            ? const <Map<String, dynamic>>[]
-            : combined.sublist(splitIdx);
-        if (toSend.isNotEmpty) {
-          final lastRecTs = (toSend.last['rec_ts'] as num).toInt();
-          final rrPage = <Map<String, dynamic>>[];
-          while (rrIdx < mergedRr.length &&
-              ((mergedRr[rrIdx]['rec_ts'] as num?)?.toInt() ?? 0) <= lastRecTs) {
-            final r = mergedRr[rrIdx++];
-            if (owned(rrOwnedSpans, r)) rrPage.add(r);
-          }
-          worker.send({
-            'type': 'page',
-            'frames': composeOneHzFrames(toSend, ownership),
-            'rr': rrPage,
-          });
-        }
-      }
-      if (isFinalChunk && carry.isNotEmpty) {
-        final lastRecTs = (carry.last['rec_ts'] as num).toInt();
-        final rrPage = <Map<String, dynamic>>[];
-        while (rrIdx < mergedRr.length &&
-            ((mergedRr[rrIdx]['rec_ts'] as num?)?.toInt() ?? 0) <= lastRecTs) {
-          final r = mergedRr[rrIdx++];
-          if (owned(rrOwnedSpans, r)) rrPage.add(r);
+          _enforcePrepareBudget(
+            dayId: dayId,
+            fromRecTs: fromRecTs,
+            toRecTs: toRecTs,
+            rangePages: rangePages,
+            rangeRows: rangeRows,
+          );
         }
         worker.send({
           'type': 'page',
-          'frames': composeOneHzFrames(carry, ownership),
-          'rr': rrPage,
+          'frames': p.frames,
+          'rr': p.rr,
         });
-        carry = const <Map<String, dynamic>>[];
-      }
-      if (rrIdx < mergedRr.length) {
-        if (!isFinalChunk && carry.isNotEmpty) {
-          // Hold back RR belonging to carried frames so beats are never
-          // dispatched ahead of their corresponding 1 Hz frames (P1.8).
-          final carryFirstTs = (carry.first['rec_ts'] as num).toInt();
-          final beforeCarry = <Map<String, dynamic>>[];
-          final held = <Map<String, dynamic>>[];
-          for (var i = rrIdx; i < mergedRr.length; i++) {
-            final r = mergedRr[i];
-            final rTs = (r['rec_ts'] as num?)?.toInt() ?? 0;
-            if (rTs >= carryFirstTs) {
-              held.add(r);
-            } else if (owned(rrOwnedSpans, r)) {
-              beforeCarry.add(r);
-            }
-          }
-          if (beforeCarry.isNotEmpty) {
-            worker.send({
-              'type': 'page',
-              'frames': const <Map<String, dynamic>>[],
-              'rr': beforeCarry,
-            });
-          }
-          rrCarry = held;
-        } else {
-          final tailRr = [
-            for (var i = rrIdx; i < mergedRr.length; i++)
-              if (owned(rrOwnedSpans, mergedRr[i])) mergedRr[i],
-          ];
-          if (tailRr.isNotEmpty) {
-            worker.send({
-              'type': 'page',
-              'frames': const <Map<String, dynamic>>[],
-              'rr': tailRr,
-            });
-          }
-        }
       }
     }
   }
 
-  /// Off-isolate live-wins merge and deterministic sort for one UTC-day chunk,
-  /// matching `SubstrateArchiveCodec.merge` without stalling the caller isolate.
-  static Future<(List<Map<String, dynamic>>, List<Map<String, dynamic>>)>
-  _mergeArchiveAndLiveChunkOffIsolate({
+  /// Off-isolate live-wins merge, deterministic sort, frame composition, and
+  /// RR ownership filtering for one UTC-day chunk — keeps all per-row work off
+  /// the caller isolate while matching `SubstrateArchiveCodec.merge`.
+  static Future<
+    ({
+      List<
+        ({
+          List<Map<String, dynamic>> frames,
+          List<Map<String, dynamic>> rr,
+          int rawCount,
+        })
+      >
+      pages,
+      List<Map<String, dynamic>> nextCarry,
+      List<Map<String, dynamic>> nextRrCarry,
+    })
+  >
+  _mergeAndComposeArchiveChunkOffIsolate({
     required List<Map<String, dynamic>> archivedOnehz,
     required List<Map<String, dynamic>> archivedRr,
     required List<Map<String, dynamic>> liveOnehz,
     required List<Map<String, dynamic>> liveRr,
+    required List<Map<String, dynamic>> carry,
+    required List<Map<String, dynamic>> rrCarry,
+    required Map<InputSignal, List<OwnedSpan>> ownership,
+    required List<OwnedSpan> rrOwnedSpans,
     required String primaryDeviceId,
+    required int batchSize,
+    required bool isFinalChunk,
   }) => Isolate.run(() {
     String normDev(Object? raw) {
       final s = raw as String?;
@@ -6361,7 +6324,7 @@ class DerivationEngine {
         return cmpInt(a['ts_ms'], b['ts_ms']);
       });
 
-    final mergedRr = <Map<String, dynamic>>[
+    final chunkRr = <Map<String, dynamic>>[
       for (final r in archivedRr)
         if (!liveKeys.contains(rowKey(r))) r,
       ...liveRr,
@@ -6373,7 +6336,115 @@ class DerivationEngine {
         return cmpStr(a['device_id'], b['device_id']);
       });
 
-    return (mergedOnehz, mergedRr);
+    final mergedRr = rrCarry.isEmpty ? chunkRr : [...rrCarry, ...chunkRr];
+    bool rrOwned(Map<String, dynamic> r) {
+      if (rrOwnedSpans.isEmpty) return true;
+      final owner = spanAt(rrOwnedSpans, (r['rec_ts'] as num).toInt())?.deviceId;
+      if (owner == null) return true;
+      return owner == normDev(r['device_id']);
+    }
+
+    final pages = <({
+      List<Map<String, dynamic>> frames,
+      List<Map<String, dynamic>> rr,
+      int rawCount,
+    })>[];
+    var curCarry = carry;
+    var nextRrCarry = const <Map<String, dynamic>>[];
+    var rrIdx = 0;
+
+    for (var off = 0; off < mergedOnehz.length; off += batchSize) {
+      final end = math.min(off + batchSize, mergedOnehz.length);
+      final page = mergedOnehz.sublist(off, end);
+      final isFinalPage = isFinalChunk && end >= mergedOnehz.length;
+      final combined = curCarry.isEmpty ? page : [...curCarry, ...page];
+      final splitIdx = trailingRecTsGroupStart(combined);
+      final toSend = (isFinalPage || splitIdx == 0)
+          ? combined
+          : combined.sublist(0, splitIdx);
+      curCarry = (isFinalPage || splitIdx == 0)
+          ? const <Map<String, dynamic>>[]
+          : combined.sublist(splitIdx);
+      if (toSend.isNotEmpty) {
+        final lastRecTs = (toSend.last['rec_ts'] as num).toInt();
+        final rrPage = <Map<String, dynamic>>[];
+        while (rrIdx < mergedRr.length &&
+            ((mergedRr[rrIdx]['rec_ts'] as num?)?.toInt() ?? 0) <= lastRecTs) {
+          final r = mergedRr[rrIdx++];
+          if (rrOwned(r)) rrPage.add(r);
+        }
+        pages.add((
+          frames: composeOneHzFrames(toSend, ownership),
+          rr: rrPage,
+          rawCount: page.length,
+        ));
+      } else {
+        pages.add((
+          frames: const <Map<String, dynamic>>[],
+          rr: const <Map<String, dynamic>>[],
+          rawCount: page.length,
+        ));
+      }
+    }
+
+    if (isFinalChunk && curCarry.isNotEmpty) {
+      final lastRecTs = (curCarry.last['rec_ts'] as num).toInt();
+      final rrPage = <Map<String, dynamic>>[];
+      while (rrIdx < mergedRr.length &&
+          ((mergedRr[rrIdx]['rec_ts'] as num?)?.toInt() ?? 0) <= lastRecTs) {
+        final r = mergedRr[rrIdx++];
+        if (rrOwned(r)) rrPage.add(r);
+      }
+      pages.add((
+        frames: composeOneHzFrames(curCarry, ownership),
+        rr: rrPage,
+        rawCount: 0,
+      ));
+      curCarry = const <Map<String, dynamic>>[];
+    }
+
+    if (rrIdx < mergedRr.length) {
+      if (!isFinalChunk && curCarry.isNotEmpty) {
+        final carryFirstTs = (curCarry.first['rec_ts'] as num).toInt();
+        final beforeCarry = <Map<String, dynamic>>[];
+        final held = <Map<String, dynamic>>[];
+        for (var i = rrIdx; i < mergedRr.length; i++) {
+          final r = mergedRr[i];
+          final rTs = (r['rec_ts'] as num?)?.toInt() ?? 0;
+          if (rTs >= carryFirstTs) {
+            held.add(r);
+          } else if (rrOwned(r)) {
+            beforeCarry.add(r);
+          }
+        }
+        if (beforeCarry.isNotEmpty) {
+          pages.add((
+            frames: const <Map<String, dynamic>>[],
+            rr: beforeCarry,
+            rawCount: 0,
+          ));
+        }
+        nextRrCarry = held;
+      } else {
+        final tailRr = [
+          for (var i = rrIdx; i < mergedRr.length; i++)
+            if (rrOwned(mergedRr[i])) mergedRr[i],
+        ];
+        if (tailRr.isNotEmpty) {
+          pages.add((
+            frames: const <Map<String, dynamic>>[],
+            rr: tailRr,
+            rawCount: 0,
+          ));
+        }
+      }
+    }
+
+    return (
+      pages: pages,
+      nextCarry: curCarry,
+      nextRrCarry: nextRrCarry,
+    );
   });
 
   // Cumulative across the WHOLE run — safe under concurrent per-day
@@ -7161,10 +7232,46 @@ class DerivationEngine {
     // ever), never after an archive-off/prune gap (P0.2).
     final needTo = math.min(prunedBeforeSec, _localNextDayLabelToSec(dayId));
     final isFirstBandDay = !(await LocalDb.hasNonImportedDayResultBefore(dayId));
+    // Restrict archive coverage strictly to eligible, owning hr1Hz devices so
+    // an unranked or flag-off secondary device's complete archive can never
+    // authorize rescoring a truncated primary-device night (Codex P0).
+    final rawPriority = await LocalDb.signalPriority(InputSignal.hr1Hz);
+    final coverage = await LocalDb.coverageIntervals(
+      InputSignal.hr1Hz,
+      needFrom,
+      needTo,
+    );
+    var resolved = rawPriority.isEmpty
+        ? const <String>[LocalDb.kPrimaryDeviceId]
+        : [
+            ...rawPriority,
+            ...{for (final iv in coverage) iv.deviceId}
+                .difference(rawPriority.toSet())
+                .toList()
+              ..sort(),
+          ];
+    if (rawPriority.isNotEmpty) {
+      final kept = await flagOnOrPrimary(resolved, bandDay: true);
+      resolved = kept.isEmpty ? const [LocalDb.kPrimaryDeviceId] : kept;
+    }
+    final ownedSpans = resolveOwnership(
+      coverage: coverage,
+      priority: resolved,
+      from: needFrom,
+      to: needTo,
+      signal: InputSignal.hr1Hz,
+    );
+    final spanOwners = {
+      for (final s in ownedSpans)
+        if (s.deviceId != null) s.deviceId!,
+    };
+    final allowedDeviceIds =
+        spanOwners.isNotEmpty ? spanOwners : resolved.toSet();
     if (await LocalDb.archiveCoversRange(
       needFrom,
       needTo,
       allowPreHistoryStart: isFirstBandDay,
+      allowedDeviceIds: allowedDeviceIds,
     )) {
       return null;
     }
@@ -7180,16 +7287,28 @@ class DerivationEngine {
     return live ?? arch;
   }
 
-  /// All derivable substrate days (live + active wearable + archived band days
-  /// excluding imported vendor snapshots) for quiet-level reachability/repass.
+  /// All derivable substrate days (live + active wearable + archive-only band
+  /// days whose derive window is actually covered, excluding imported vendor
+  /// snapshots) for quiet-level reachability/repass. Clipped/un-derivable
+  /// archived days are excluded so they never permanently stall quiet-level
+  /// readiness checks (Claude P1 #2).
   static Future<Set<String>> _allDerivableSubstrateDays() async {
     final base = await substrateDays();
     final arch = await LocalDb.archivedRecTsMaxByDay();
     final imported = await LocalDb.importedDayIds();
-    return {
-      ...base,
-      ...arch.keys,
-    }..removeAll(imported);
+    final out = {...base}..removeAll(imported);
+    final prunedBefore = await LocalDb.getCursorInt(_prunedBeforeCursor);
+    for (final day in arch.keys) {
+      if (imported.contains(day) || out.contains(day)) continue;
+      final effPruned = await _effectivePrunedBeforeForDay(
+        day,
+        prunedBefore,
+      );
+      if (!windowTruncatedByPrune(day, effPruned)) {
+        out.add(day);
+      }
+    }
+    return out;
   }
 
   /// Whether a re-derive of [dayId] with its night from [sleepSource] (and

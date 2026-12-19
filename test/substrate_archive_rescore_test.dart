@@ -15,6 +15,7 @@
 //      export (`includeSubstrateArchive: true`) preserves archived buckets so
 //      re-derivation still works after restore.
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -455,6 +456,107 @@ void main() {
       // 3. Archive-only database still reports lastArchivedRecTs > 0 for dataNowSec (P1.2).
       expect(await LocalDb.lastDecodedRecTs(), isNull);
       expect(await LocalDb.lastArchivedRecTs(), dayStart + 3600);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    'non-eligible secondary device archive cannot satisfy coversRange, and '
+    'pre-v143 stamped rhr/rmssd rows do not mix into v143 baselines',
+    () async {
+      final db = await LocalDb.instance;
+      final engine = DerivationEngine();
+      final day13 = SyntheticDay(DateTime(2026, 7, 13));
+      final day14 = SyntheticDay(DateTime(2026, 7, 14));
+      final day15 = SyntheticDay(DateTime(2026, 7, 15));
+      await _ingestSyntheticDays([day13, day14, day15]);
+
+      // 1. Complete archive belonging ONLY to an unranked secondary device_id
+      //    must NOT satisfy coversRange when restricted to primary ('').
+      final s14 = SyntheticDay.sec(day14.start);
+      final e14 = SyntheticDay.sec(day14.end);
+      final utc14 = s14 ~/ 86400;
+      final utc14Lo = utc14 * 86400;
+      final utc14Hi = (utc14 + 1) * 86400;
+      await db.insert(SubstrateArchive.table, {
+        'device_id': 'unranked-secondary',
+        'utc_day': utc14,
+        'codec': 1,
+        'from_ts': utc14Lo,
+        'to_ts': utc14Hi - 1,
+        'onehz_rows': 86400,
+        'rr_rows': 0,
+        'raw_bytes': 10,
+        'fingerprint': 0,
+        'tz_offset_min': 0,
+        'blob': Uint8List.fromList(const [0]),
+        'created_at': e14,
+        'updated_at': e14,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      expect(
+        await LocalDb.archiveCoversRange(
+          utc14Lo,
+          utc14Hi,
+          allowedDeviceIds: {LocalDb.kPrimaryDeviceId},
+        ),
+        isFalse,
+      );
+      expect(
+        await LocalDb.archiveCoversRange(
+          utc14Lo,
+          utc14Hi,
+          allowedDeviceIds: {'unranked-secondary'},
+        ),
+        isTrue,
+      );
+      await db.delete(SubstrateArchive.table);
+
+      // 2. Fourteen seeded pre-v143 (algo_version=142) rhr/ln_rmssd baseline
+      //    rows must NOT enter a v143 night's rolling readiness baseline.
+      for (var i = 1; i <= 14; i++) {
+        final date = DateTime(2026, 7, 13 - i).toIso8601String().substring(0, 10);
+        await LocalDb.putMetricSeriesValue(date, 'rhr', 45.0 + (i % 3));
+        await LocalDb.putMetricSeriesValue(date, 'rmssd', 80.0 + (i % 5));
+        await LocalDb.putMetricSeriesValue(
+          date,
+          'ln_rmssd',
+          4.38 + (i % 3) * 0.02,
+        );
+        await db.insert('metric_series_version', {
+          'date': date,
+          'algo_version': 142,
+          'device_family': 'gen4',
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+
+      // Verify all 14 pre-v143 stamped rows are excluded from rolling windows,
+      // while a v143-derived night enters the subsequent day's baseline cleanly.
+      expect(
+        (await debugSweepBaselineWindows('rhr', ['2026-07-13'])).single,
+        isEmpty,
+      );
+      expect(
+        (await debugSweepBaselineWindows('ln_rmssd', ['2026-07-13'])).single,
+        isEmpty,
+      );
+      await engine.runDays(_profile, {'2026-07-13'}, force: true);
+      final res13 = await LocalDb.dayResult('2026-07-13');
+      expect(res13, isNotNull);
+      final payload13 = jsonDecode(res13!['payload_json'] as String) as Map;
+      final clinical13 = payload13['clinical'] as Map;
+      final readiness13 = clinical13['readiness_composite'] as Map;
+      expect(readiness13['value'], '—',
+          reason: 'pre-v143 baselines excluded, so readiness abstains');
+      expect(
+        (await debugSweepBaselineWindows('rhr', ['2026-07-14'])).single.length,
+        1,
+      );
+      expect(
+        (await debugSweepBaselineWindows('ln_rmssd', ['2026-07-14']))
+            .single
+            .length,
+        1,
+      );
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );
