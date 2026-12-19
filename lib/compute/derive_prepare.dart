@@ -43,6 +43,12 @@ class PreparedDerivationDay {
   final int tonightSleepOnsetSec;
   final int tonightSleepOffsetSec;
 
+  /// TONIGHT's sleep span from its UNTRIMMED onset (wind-down the onset
+  /// refinement cut off included), for NAP exclusion only. The trimmed pair
+  /// above drives waking-metric exclusion and must not widen. 0 = none.
+  final int tonightNapOnsetSec;
+  final int tonightNapOffsetSec;
+
   /// The next day is being derived in this same pass and has no stored
   /// window yet, so tonight's sleep is unknown only for now. Such a day is not
   /// finalized this pass: the next pass reads the window and locks it then.
@@ -84,6 +90,8 @@ class PreparedDerivationDay {
     this.useHmmStages = false,
     this.tonightSleepOnsetSec = 0,
     this.tonightSleepOffsetSec = 0,
+    this.tonightNapOnsetSec = 0,
+    this.tonightNapOffsetSec = 0,
     this.tonightPending = false,
     this.ownership = const {},
     this.priority = const {},
@@ -105,6 +113,8 @@ class PreparedDerivationDay {
     'nap_sub': napSub.toJson(),
     'tonight_sleep_onset_sec': tonightSleepOnsetSec,
     'tonight_sleep_offset_sec': tonightSleepOffsetSec,
+    'tonight_nap_onset_sec': tonightNapOnsetSec,
+    'tonight_nap_offset_sec': tonightNapOffsetSec,
     'tonight_pending': tonightPending,
     // ponytail: `ownership` is NOT round-tripped here. Grepped for real
     // callers of PreparedDerivationDay.toJson()/fromJson() outside this file
@@ -135,6 +145,8 @@ class PreparedDerivationDay {
           (m['tonight_sleep_onset_sec'] as num?)?.toInt() ?? 0,
       tonightSleepOffsetSec:
           (m['tonight_sleep_offset_sec'] as num?)?.toInt() ?? 0,
+      tonightNapOnsetSec: (m['tonight_nap_onset_sec'] as num?)?.toInt() ?? 0,
+      tonightNapOffsetSec: (m['tonight_nap_offset_sec'] as num?)?.toInt() ?? 0,
       tonightPending: m['tonight_pending'] == true,
       daySub: daySub,
       sleepSub: Substrate.fromJson(
@@ -276,6 +288,8 @@ class SleepSessionCandidate {
     Substrate? napSub,
     int tonightSleepOnsetSec = 0,
     int tonightSleepOffsetSec = 0,
+    int tonightNapOnsetSec = 0,
+    int tonightNapOffsetSec = 0,
     bool tonightPending = false,
     bool useHmmStages = false,
     Map<InputSignal, List<OwnedSpan>> ownership = const {},
@@ -305,6 +319,8 @@ class SleepSessionCandidate {
     sleepSub: sleepSub,
     tonightSleepOnsetSec: tonightSleepOnsetSec,
     tonightSleepOffsetSec: tonightSleepOffsetSec,
+    tonightNapOnsetSec: tonightNapOnsetSec,
+    tonightNapOffsetSec: tonightNapOffsetSec,
     tonightPending: tonightPending,
     ownership: ownership,
     priority: priority,

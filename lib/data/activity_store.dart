@@ -559,18 +559,17 @@ class ActivityStore {
       if (rows.isEmpty) return 0;
       final now = DateTime.now().millisecondsSinceEpoch;
       for (final r in rows) {
-        await tx.update(
-          'activity_suggestions',
-          {
-            'status': 'superseded',
-            // A linked_id makes [reconcile] ignore this row, so the same time
-            // can still be proposed again if the night later moves (a user
-            // correction): a retirement is not a decision about the interval.
-            'linked_id': 'night-overlap',
-            'updated_at': now,
-          },
-          where: "id = ? AND status = 'pending'",
-          whereArgs: [r['id']],
+        // The id is freed (suffixed) as well as the row retired: a re-detection
+        // of the same interval derives the same `nap:<start>` id, and the row
+        // is a retirement, not a decision about the interval. A linked_id makes
+        // [reconcile] ignore it, so the interval can be proposed again if the
+        // night later moves (a user correction).
+        await tx.rawUpdate(
+          "UPDATE activity_suggestions SET status = 'superseded', "
+          "linked_id = 'night-overlap', id = id || '~retired' || ?, "
+          'updated_at = ? '
+          "WHERE id = ? AND status = 'pending'",
+          [now, now, r['id']],
         );
       }
       for (final day in {for (final r in rows) r['day_id'] as String}) {

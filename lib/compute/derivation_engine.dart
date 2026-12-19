@@ -4793,21 +4793,35 @@ class DerivationEngine {
     final nextDayId = localDateLabel(dayEnd);
     final nextWindowJson = await LocalDb.sleepWindowJsonFor(nextDayId);
     final nextSpan = storedWindowSpan(nextWindowJson);
-    final nextOnsetTrim = storedOnsetTrimSec(nextWindowJson);
     final tonight = tonightSleep(
       nextSpan,
       dayStartSec: dayStart,
       dayEndSec: dayEnd,
       sleepOffsetSec: candidate.present ? candidate.sleepOffsetSec : 0,
     );
+    // Same night from its UNTRIMMED onset, for nap exclusion: a refinement
+    // that moves the onset past midnight must not hide the wind-down before it.
+    final nextOnsetTrim = storedOnsetTrimSec(nextWindowJson);
+    final tonightNap = nextSpan == null || nextOnsetTrim <= 0
+        ? tonight
+        : tonightSleep(
+            (
+              startSec: nextSpan.startSec - nextOnsetTrim,
+              endSec: nextSpan.endSec,
+            ),
+            dayStartSec: dayStart,
+            dayEndSec: dayEnd,
+            sleepOffsetSec: candidate.present ? candidate.sleepOffsetSec : 0,
+          );
     final prepared = candidate.toPreparedDay(
       useHmmStages: useHmmStages,
       daySub: daySub,
       napSub: napSub,
       sleepSub: sleepSub,
-      tonightSleepOnsetSec:
-          tonight == null ? 0 : tonight.startSec - nextOnsetTrim,
+      tonightSleepOnsetSec: tonight?.startSec ?? 0,
       tonightSleepOffsetSec: tonight?.endSec ?? 0,
+      tonightNapOnsetSec: tonightNap?.startSec ?? 0,
+      tonightNapOffsetSec: tonightNap?.endSec ?? 0,
       // No span, not just no row: a stored '{}' is no window either. Not
       // `tonight == null`: a next night that starts after midnight has a
       // window but no tonight, and holding on it would hold every such day.
@@ -7620,6 +7634,21 @@ class DerivationEngine {
       dayEndSec: _localNextDayLabelToSec(day.date),
       sleepOffsetSec: offsetSec,
     );
+    // Untrimmed-onset span for nap exclusion (see the stored-window path).
+    final nextTrim = next?.bandOnsetTrimSec ?? 0;
+    final tonightNap = nextWin?.onsetMs == null ||
+            nextWin?.offsetMs == null ||
+            nextTrim <= 0
+        ? tonight
+        : tonightSleep(
+            (
+              startSec: (nextWin!.onsetMs! / 1000).round() - nextTrim,
+              endSec: (nextWin.offsetMs! / 1000).round(),
+            ),
+            dayStartSec: _localDayLabelToSec(day.date),
+            dayEndSec: _localNextDayLabelToSec(day.date),
+            sleepOffsetSec: offsetSec,
+          );
     await _derivePreparedDay(
       PreparedDerivationDay(
         useHmmStages: await _hmmStagesOn(),
@@ -7638,10 +7667,10 @@ class DerivationEngine {
         daySub: daySub,
         napSub: napSub,
         sleepSub: sleepSub,
-        tonightSleepOnsetSec: tonight == null
-            ? 0
-            : tonight.startSec - (next?.bandOnsetTrimSec ?? 0),
+        tonightSleepOnsetSec: tonight?.startSec ?? 0,
         tonightSleepOffsetSec: tonight?.endSec ?? 0,
+        tonightNapOnsetSec: tonightNap?.startSec ?? 0,
+        tonightNapOffsetSec: tonightNap?.endSec ?? 0,
       ),
       profile,
       dataNowSec,
@@ -8301,6 +8330,8 @@ class DerivationEngine {
         dataNowSec: dataNowSec,
         tonightSleepOnsetSec: day.tonightSleepOnsetSec,
         tonightSleepOffsetSec: day.tonightSleepOffsetSec,
+        tonightNapOnsetSec: day.tonightNapOnsetSec,
+        tonightNapOffsetSec: day.tonightNapOffsetSec,
         rejectedSleepSpans: await _rejectedSleepSpans(day.date),
       );
       await debugSecondHalfHook?.call(day.date);
@@ -12597,6 +12628,8 @@ class DerivationEngine {
     int? napExcludeStartSec,
     int tonightSleepOnsetSec = 0,
     int tonightSleepOffsetSec = 0,
+    int tonightNapOnsetSec = 0,
+    int tonightNapOffsetSec = 0,
     List<List<int>> rejectedSleep = const [],
   }) {
     try {
@@ -12681,9 +12714,13 @@ class DerivationEngine {
         // Tonight's sleep, begun before midnight, is TOMORROW's main sleep.
         // A night that ends inside the buffer (up at 02:00) is not deferred as
         // unfinished, so without this it was booked here as a nap too.
-        if (tonightSleepOffsetSec > tonightSleepOnsetSec &&
-            t0 + nap.startSec < tonightSleepOffsetSec &&
-            t0 + nap.endSec > tonightSleepOnsetSec) {
+        final tonightOn =
+            tonightNapOnsetSec > 0 ? tonightNapOnsetSec : tonightSleepOnsetSec;
+        final tonightOff =
+            tonightNapOffsetSec > 0 ? tonightNapOffsetSec : tonightSleepOffsetSec;
+        if (tonightOff > tonightOn &&
+            t0 + nap.startSec < tonightOff &&
+            t0 + nap.endSec > tonightOn) {
           return false;
         }
         // A night the user marked 'Not sleep' leaves no main window behind,
@@ -13020,6 +13057,8 @@ class DerivationEngine {
       napExcludeStartSec: inp.napExcludeStartSec,
       tonightSleepOnsetSec: inp.tonightSleepOnsetSec,
       tonightSleepOffsetSec: inp.tonightSleepOffsetSec,
+      tonightNapOnsetSec: inp.tonightNapOnsetSec,
+      tonightNapOffsetSec: inp.tonightNapOffsetSec,
       rejectedSleep: inp.rejectedSleepSpans,
     );
     bundlePatch['sleep_periods'] = _sleepPeriods(
@@ -13663,6 +13702,8 @@ class DerivationEngine {
     int? napExcludeStartSec,
     int tonightSleepOnsetSec = 0,
     int tonightSleepOffsetSec = 0,
+    int tonightNapOnsetSec = 0,
+    int tonightNapOffsetSec = 0,
     List<List<int>> rejectedSleep = const [],
   }) =>
       _attachNaps(
@@ -13681,6 +13722,8 @@ class DerivationEngine {
         napExcludeStartSec: napExcludeStartSec,
         tonightSleepOnsetSec: tonightSleepOnsetSec,
         tonightSleepOffsetSec: tonightSleepOffsetSec,
+        tonightNapOnsetSec: tonightNapOnsetSec,
+        tonightNapOffsetSec: tonightNapOffsetSec,
         rejectedSleep: rejectedSleep,
       );
 
@@ -13819,6 +13862,10 @@ class _DayBlocksInput {
   final int tonightSleepOnsetSec;
   final int tonightSleepOffsetSec;
 
+  /// Untrimmed-onset tonight span for nap exclusion only. 0 = use the pair above.
+  final int tonightNapOnsetSec;
+  final int tonightNapOffsetSec;
+
   /// Windows the user marked 'Not sleep' (this night and tonight's), as
   /// `[startSec, endSec]`. Nap suggestions overlapping one are dropped.
   final List<List<int>> rejectedSleepSpans;
@@ -13857,6 +13904,8 @@ class _DayBlocksInput {
     required this.dataNowSec,
     this.tonightSleepOnsetSec = 0,
     this.tonightSleepOffsetSec = 0,
+    this.tonightNapOnsetSec = 0,
+    this.tonightNapOffsetSec = 0,
   });
 }
 

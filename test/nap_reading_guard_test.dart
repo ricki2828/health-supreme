@@ -168,6 +168,30 @@ void main() {
     });
   });
 
+  group('previous evening: untrimmed tonight span', () {
+    // Still reading bout 20000-22000; the refined night starts at 22400.
+    final day = _day(
+        lengthSec: 30000, still: const [(20000, 22000)], stillHr: 56);
+    test('tonight pair alone (trimmed onset) leaves the reading a nap', () {
+      final c = <Map<String, dynamic>>[];
+      DerivationEngine.debugAttachNaps({}, {}, day, 0, 0,
+          candidates: c,
+          tonightSleepOnsetSec: _t0 + 22400,
+          tonightSleepOffsetSec: _t0 + 29000);
+      expect(c, hasLength(1));
+    });
+    test('untrimmed nap span excludes it, independent of the trimmed pair', () {
+      final c = <Map<String, dynamic>>[];
+      DerivationEngine.debugAttachNaps({}, {}, day, 0, 0,
+          candidates: c,
+          tonightSleepOnsetSec: 0, // trimmed night crossed midnight: none
+          tonightSleepOffsetSec: 0,
+          tonightNapOnsetSec: _t0 + 19900,
+          tonightNapOffsetSec: _t0 + 29000);
+      expect(c, isEmpty);
+    });
+  });
+
   group('stored onset trim', () {
     test('read from the window json, tolerant of junk', () {
       expect(
@@ -228,8 +252,9 @@ void main() {
     Future<String> status(String id) async => (await db.query(
           'activity_suggestions',
           columns: ['status'],
-          where: 'id = ?',
-          whereArgs: [id],
+          // A retired row's id is suffixed to free the original.
+          where: "id = ? OR id LIKE ? || '~retired%'",
+          whereArgs: [id, id],
         ))
             .single['status'] as String;
 
@@ -258,14 +283,19 @@ void main() {
 
     test('a retired row does not block the same nap being proposed again',
         () async {
-      await row('r', 12000, 14000, 'pending');
+      // The id reconcile itself derives for this interval.
+      await row('nap:12000', 12000, 14000, 'pending');
       await store.retirePendingNapsOverlapping(10000, 40000);
-      expect(await status('r'), 'superseded');
+      final retired = await db.query('activity_suggestions');
+      expect(retired.single['status'], 'superseded');
+      expect(retired.single['id'], isNot('nap:12000'),
+          reason: 'the id is freed so a re-detection can insert it');
       // The night later moves (user correction): the nap is detected again.
       final created = await store.reconcile(ActivityKind.nap, [
         {'start': 12000, 'end': 14000, 'duration_min': 30},
       ]);
       expect(created, hasLength(1));
+      expect(created.single.status, ActivityReviewStatus.pending);
     });
 
     test('an empty or inverted span retires nothing', () async {
