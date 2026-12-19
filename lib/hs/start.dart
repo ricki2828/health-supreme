@@ -10,6 +10,7 @@ import 'activities.dart';
 import 'collector.dart';
 import 'daybook.dart';
 import 'overlay_host.dart';
+import 'readiness_brief.dart';
 import 'sibling_sync.dart';
 import 'overnight_hook.dart';
 import 'overnight_nights.dart';
@@ -34,6 +35,7 @@ Future<HsProgressSeries?> _progressSeries() async {
 void hsOnDayComputed() {
   unawaited(HsOverlayHost.instance.value?.collect().catchError((_) {}) ?? Future.value());
   unawaited(HsSleepModel.instance.value?.load() ?? Future.value());
+  HsReadinessBrief.nudge(force: true);
 }
 
 /// Called once by main(). Never delays or fails startup.
@@ -66,11 +68,13 @@ Future<void> _start() async {
     );
     HsOverlayHost.instance.value = host;
     await host.load();
+    HsReadinessBrief.nudge();
     // Back in front, or leaving: send what has been scored since.
     AppLifecycleListener(
       onResume: () {
         unawaited(host.collect());
         unawaited(HsSleepModel.instance.value?.load() ?? Future.value());
+        HsReadinessBrief.nudge();
       },
       onHide: () => unawaited(host.collect()),
     );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
 import 'package:openstrap_edge/hs/reset.dart';
@@ -24,8 +25,16 @@ class _Server extends FakeServer {
 }
 
 void main() {
-  // The reset also clears prefs; without a mock the call never answers here.
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  // The reset also clears prefs and the readiness brief's native cache; without
+  // a mock those calls never answer here.
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('openstrap/readiness_brief'), (_) async => null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('openstrap/deep_link'), (_) async => null);
+  });
 
   /// Presses a button that runs the server-delete step; returns its answer.
   Future<({List<bool> answers, MemoryTokens tokens, HsOverlayHost host})> start(

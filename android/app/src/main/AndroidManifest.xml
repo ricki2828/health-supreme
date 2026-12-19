@@ -139,7 +139,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
@@ -157,6 +157,18 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- healthsupreme:// links (deep_links_v1): open a screen, nothing else.
+                 Flutter's own link routing is off (below): MainActivity hands the
+                 URL to lib/hs/deep_link.dart, which validates every part. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="healthsupreme"/>
+            </intent-filter>
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"/>
             <!-- Health Connect: permission-rationale entry point (required). -->
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
@@ -286,8 +298,9 @@
              they recorded is not asked about again. Exported on purpose: another
              app has to call it. The callers are checked inside (calling uid,
              package-name prefix, signing-certificate allowlist, fail closed) before
-             the payload is read, and it only appends a validated record to a
-             bounded queue. No permission can be used instead: the sibling apps are
+             the payload is read. It appends a validated record to a bounded queue
+             (sibling_session) and returns the cached readiness brief
+             (readiness_brief) to a verified caller. No permission can be used instead: the sibling apps are
              signed with different keys. See SiblingProvider.kt. -->
         <provider
             android:name=".SiblingProvider"

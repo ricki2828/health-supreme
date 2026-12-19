@@ -7,10 +7,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'activity_changed.dart';
 import 'daybook.dart';
+import 'deep_link.dart';
 import 'detection_gate.dart';
 import 'suggest_review.dart' show kHsSugRoutinesPref;
 import 'watch_route.dart';
 import 'overlay_host.dart';
+import 'readiness_brief.dart';
 import 'overnight_service.dart';
 import 'sleep_corrections.dart';
 import 'sleep_model.dart';
@@ -83,6 +85,8 @@ Future<void> hsForgetOverlay() async {
   hsImportProblem.value = null;
   hsDeleteDaybook();
   hsDeleteRoutes();
+  await HsReadinessBrief.clear();
+  await HsDeepLinks.clear();
   HsSleepModel.instance.value?.clear();
   // Synchronous, so it is done before the wipe goes on. The root is known
   // whenever capture has been started.
