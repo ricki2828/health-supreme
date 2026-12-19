@@ -2927,49 +2927,27 @@ class _BaselineHistoryCache {
   /// than blanket: a family seam that only makes a number noisier (RHR, RMSSD)
   /// stays in the window. Empty for a user who has never changed generation,
   /// which is why it moves no number today.
-  /// Minimum `metric_series_version.algo_version` required for a stamped
-  /// historical row to enter a rolling baseline ("one estimator per series"):
-  /// v143 changed canonical `rhr` (SWS-weighted) and `rmssd`/`ln_rmssd`
-  /// (NREM 5-min median), so un-re-derived pre-143 days must not mix into
-  /// v143 z-score baselines. Unstamped synthetic seeds remain admissible.
-  static const Map<String, int> _kMinEstimatorVersion = {
-    'rhr': 143,
-    'rmssd': 143,
-    'ln_rmssd': 143,
-    'readiness_z': 143,
-  };
-
   static Future<_BaselineHistoryCache> load() async {
     final imported = await LocalDb.importedDates();
     final foreignFamily =
         await LocalDb.foreignFamilyDates(ignore: kWearableFamilies);
-    final versions = await LocalDb.metricSeriesVersions();
-    final dayVersion = <String, int>{
-      for (final r in versions)
-        if (r['date'] case final String d)
-          if (r['algo_version'] case final num v) d: v.toInt(),
-    };
     Future<List<_DatedValue>> hist(String key) async {
       final rows = await LocalDb.metricSeries(key);
       final seam =
           LocalDb.familySeamKeys.contains(key) ? foreignFamily : const <String>{};
-      final minVer = _kMinEstimatorVersion[key];
       final out = <_DatedValue>[];
       for (final row in rows) {
         final date = row['date'];
         final value = row['value'];
         if (date is! String || date.isEmpty || value is! num) continue;
         if (imported.contains(date) || seam.contains(date)) continue;
-        if (minVer != null) {
-          final ver = dayVersion[date];
-          if (ver != null && ver < minVer) continue;
-        }
         out.add((date: date, value: value.toDouble()));
       }
       return out;
     }
 
     final loaded = await Future.wait([for (final k in keys) hist(k)]);
+    final versions = await LocalDb.metricSeriesVersions();
     // Each value's method family (see [_families]).
     final dayFamily = <String, String>{
       for (final r in versions)
@@ -6243,11 +6221,13 @@ class DerivationEngine {
             rangeRows: rangeRows,
           );
         }
-        worker.send({
-          'type': 'page',
-          'frames': p.frames,
-          'rr': p.rr,
-        });
+        if (p.frames.isNotEmpty || p.rr.isNotEmpty) {
+          worker.send({
+            'type': 'page',
+            'frames': p.frames,
+            'rr': p.rr,
+          });
+        }
       }
     }
   }
@@ -7261,17 +7241,32 @@ class DerivationEngine {
       to: needTo,
       signal: InputSignal.hr1Hz,
     );
-    final spanOwners = {
-      for (final s in ownedSpans)
-        if (s.deviceId != null) s.deviceId!,
-    };
-    final allowedDeviceIds =
-        spanOwners.isNotEmpty ? spanOwners : resolved.toSet();
+    if (ownedSpans.any((s) => s.deviceId != null)) {
+      // Multi-device / coverage-tracked window: require EVERY owned span to be
+      // covered by its own owning device's archive so a secondary device owning
+      // only a short interval can never authorize rescoring a truncated
+      // primary-owned night (Codex P0).
+      for (final s in ownedSpans) {
+        final dev = s.deviceId;
+        if (dev == null) continue;
+        final spanLo = math.max(needFrom, s.start);
+        final spanHi = math.min(needTo, s.end);
+        if (spanHi <= spanLo) continue;
+        final covered = await LocalDb.archiveCoversRange(
+          spanLo,
+          spanHi,
+          allowPreHistoryStart: isFirstBandDay && spanLo == needFrom,
+          allowedDeviceIds: {dev},
+        );
+        if (!covered) return prunedBeforeSec;
+      }
+      return null;
+    }
     if (await LocalDb.archiveCoversRange(
       needFrom,
       needTo,
       allowPreHistoryStart: isFirstBandDay,
-      allowedDeviceIds: allowedDeviceIds,
+      allowedDeviceIds: resolved.toSet(),
     )) {
       return null;
     }

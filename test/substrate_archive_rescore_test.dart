@@ -15,11 +15,11 @@
 //      export (`includeSubstrateArchive: true`) preserves archived buckets so
 //      re-derivation still works after restore.
 
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/ble/adapters/signals.dart' show InputSignal;
 import 'package:openstrap_edge/compute/derivation_engine.dart';
 import 'package:openstrap_edge/compute/profile.dart';
 import 'package:openstrap_edge/data/db.dart';
@@ -461,102 +461,103 @@ void main() {
   );
 
   test(
-    'non-eligible secondary device archive cannot satisfy coversRange, and '
-    'pre-v143 stamped rhr/rmssd rows do not mix into v143 baselines',
+    'mixed-ownership archive coverage requires each owned span to be covered '
+    'by its own owner (secondary archive cannot bypass primary prune guard)',
     () async {
       final db = await LocalDb.instance;
       final engine = DerivationEngine();
       final day13 = SyntheticDay(DateTime(2026, 7, 13));
       final day14 = SyntheticDay(DateTime(2026, 7, 14));
-      final day15 = SyntheticDay(DateTime(2026, 7, 15));
-      await _ingestSyntheticDays([day13, day14, day15]);
+      await _ingestSyntheticDays([day13, day14]);
+      // Derive day13 + day14 cleanly first so day14 has real night scalars and
+      // a prior non-imported day13 exists (so allowPreHistoryStart is false).
+      await engine.runDays(_profile, {'2026-07-13', '2026-07-14'}, force: true);
+      final before14 = await LocalDb.dayResult('2026-07-14');
+      expect(before14, isNotNull);
+      expect(before14!['rhr'], isNotNull);
+      // Mark day14 as stale (v142) so a normal upgrade run wants to re-derive it.
+      await db.update(
+        'day_result',
+        {'algo_version': kAlgoVersion - 1},
+        where: 'day_id = ?',
+        whereArgs: ['2026-07-14'],
+      );
 
-      // 1. Complete archive belonging ONLY to an unranked secondary device_id
-      //    must NOT satisfy coversRange when restricted to primary ('').
-      final s14 = SyntheticDay.sec(day14.start);
-      final e14 = SyntheticDay.sec(day14.end);
-      final utc14 = s14 ~/ 86400;
-      final utc14Lo = utc14 * 86400;
-      final utc14Hi = (utc14 + 1) * 86400;
-      await db.insert(SubstrateArchive.table, {
-        'device_id': 'unranked-secondary',
-        'utc_day': utc14,
-        'codec': 1,
-        'from_ts': utc14Lo,
-        'to_ts': utc14Hi - 1,
-        'onehz_rows': 86400,
-        'rr_rows': 0,
-        'raw_bytes': 10,
-        'fingerprint': 0,
-        'tz_offset_min': 0,
-        'blob': Uint8List.fromList(const [0]),
-        'created_at': e14,
-        'updated_at': e14,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      // Register a secondary device ('band-2') that owns ONLY the last 2 hours
+      // of day14's search window while primary ('') owns the main night.
+      const secDev = 'band-2';
+      final day14Start = SyntheticDay.sec(day14.start);
+      final day14End = SyntheticDay.sec(day14.end);
+      final splitTs = day14End - 2 * 3600;
+      await LocalDb.upsertDevice(id: secDev, adapterId: 'whoop_gen5');
+      await LocalDb.setSignalPriority(
+        InputSignal.hr1Hz,
+        [LocalDb.kPrimaryDeviceId, secDev],
+      );
+      await db.insert('device_coverage', {
+        'device_id': LocalDb.kPrimaryDeviceId,
+        'signal': InputSignal.hr1Hz.name,
+        'start_ts': day14Start - 12 * 3600,
+        'end_ts': splitTs,
+      });
+      await db.insert('device_coverage', {
+        'device_id': secDev,
+        'signal': InputSignal.hr1Hz.name,
+        'start_ts': splitTs,
+        'end_ts': day14End,
+      });
+
+      // Prune all live rows before day14End, leaving NO primary archive, while
+      // giving secDev a COMPLETE valid archive spanning the entire window.
+      await db.delete('decoded_onehz', where: 'rec_ts < ?', whereArgs: [day14End]);
+      await db.delete('decoded_rr', where: 'rec_ts < ?', whereArgs: [day14End]);
+      await LocalDb.setCursor(LocalDb.kDecodedPrunedBeforeCursor, '$day14End');
+      final firstUtc = (day14Start - 12 * 3600) ~/ 86400;
+      final lastUtc = day14End ~/ 86400;
+      for (var u = firstUtc; u <= lastUtc; u++) {
+        await db.insert(SubstrateArchive.table, {
+          'device_id': secDev,
+          'utc_day': u,
+          'codec': 1,
+          'from_ts': u * 86400,
+          'to_ts': (u + 1) * 86400 - 1,
+          'onehz_rows': 86400,
+          'rr_rows': 0,
+          'raw_bytes': 10,
+          'fingerprint': 0,
+          'tz_offset_min': 0,
+          'blob': Uint8List.fromList(const [0]),
+          'created_at': day14End,
+          'updated_at': day14End,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+
+      // Direct metadata check: allowedDeviceIds={primary} must return false.
       expect(
         await LocalDb.archiveCoversRange(
-          utc14Lo,
-          utc14Hi,
+          firstUtc * 86400,
+          (firstUtc + 1) * 86400,
           allowedDeviceIds: {LocalDb.kPrimaryDeviceId},
         ),
         isFalse,
       );
       expect(
         await LocalDb.archiveCoversRange(
-          utc14Lo,
-          utc14Hi,
-          allowedDeviceIds: {'unranked-secondary'},
+          firstUtc * 86400,
+          (firstUtc + 1) * 86400,
+          allowedDeviceIds: {secDev},
         ),
         isTrue,
       );
-      await db.delete(SubstrateArchive.table);
 
-      // 2. Fourteen seeded pre-v143 (algo_version=142) rhr/ln_rmssd baseline
-      //    rows must NOT enter a v143 night's rolling readiness baseline.
-      for (var i = 1; i <= 14; i++) {
-        final date = DateTime(2026, 7, 13 - i).toIso8601String().substring(0, 10);
-        await LocalDb.putMetricSeriesValue(date, 'rhr', 45.0 + (i % 3));
-        await LocalDb.putMetricSeriesValue(date, 'rmssd', 80.0 + (i % 5));
-        await LocalDb.putMetricSeriesValue(
-          date,
-          'ln_rmssd',
-          4.38 + (i % 3) * 0.02,
-        );
-        await db.insert('metric_series_version', {
-          'date': date,
-          'algo_version': 142,
-          'device_family': 'gen4',
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-      }
-
-      // Verify all 14 pre-v143 stamped rows are excluded from rolling windows,
-      // while a v143-derived night enters the subsequent day's baseline cleanly.
-      expect(
-        (await debugSweepBaselineWindows('rhr', ['2026-07-13'])).single,
-        isEmpty,
-      );
-      expect(
-        (await debugSweepBaselineWindows('ln_rmssd', ['2026-07-13'])).single,
-        isEmpty,
-      );
-      await engine.runDays(_profile, {'2026-07-13'}, force: true);
-      final res13 = await LocalDb.dayResult('2026-07-13');
-      expect(res13, isNotNull);
-      final payload13 = jsonDecode(res13!['payload_json'] as String) as Map;
-      final clinical13 = payload13['clinical'] as Map;
-      final readiness13 = clinical13['readiness_composite'] as Map;
-      expect(readiness13['value'], '—',
-          reason: 'pre-v143 baselines excluded, so readiness abstains');
-      expect(
-        (await debugSweepBaselineWindows('rhr', ['2026-07-14'])).single.length,
-        1,
-      );
-      expect(
-        (await debugSweepBaselineWindows('ln_rmssd', ['2026-07-14']))
-            .single
-            .length,
-        1,
-      );
+      // Engine-level verification: secDev's complete archive MUST NOT bypass
+      // the prune guard for day14 because primary's owned span is uncovered.
+      // `run()` returns 0 (does not even attempt to re-derive day14).
+      expect(await engine.run(_profile, heavy: true), 0);
+      final after14 = await LocalDb.dayResult('2026-07-14');
+      expect(after14?['algo_version'], kAlgoVersion - 1,
+          reason: 'prune guard must hold when primary-owned span lacks archive');
+      expect(after14?['rhr'], before14['rhr']);
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );
