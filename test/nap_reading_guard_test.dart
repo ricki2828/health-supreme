@@ -15,6 +15,7 @@ import 'package:openstrap_edge/compute/derivation_engine.dart';
 import 'package:openstrap_edge/compute/substrate.dart';
 import 'package:openstrap_edge/data/activity_store.dart';
 import 'package:openstrap_edge/data/db.dart';
+import 'package:openstrap_edge/models/activity_suggestion.dart';
 
 const _t0 = 1800000000;
 
@@ -167,6 +168,24 @@ void main() {
     });
   });
 
+  group('stored onset trim', () {
+    test('read from the window json, tolerant of junk', () {
+      expect(
+        DerivationEngine.storedOnsetTrimSec(
+            '{"onset_ms":1,"offset_ms":2,"band_onset_trim_sec":900}'),
+        900,
+      );
+      expect(
+        DerivationEngine.storedOnsetTrimSec(
+            '{"value":{"band_onset_trim_sec":300}}'),
+        300,
+      );
+      expect(DerivationEngine.storedOnsetTrimSec('{}'), 0);
+      expect(DerivationEngine.storedOnsetTrimSec('not json'), 0);
+      expect(DerivationEngine.storedOnsetTrimSec(null), 0);
+    });
+  });
+
   group('stale pending nap retirement', () {
     late Database db;
     late ActivityStore store;
@@ -235,6 +254,18 @@ void main() {
       expect(await status('confirmed'), 'confirmed');
       expect(await status('discarded'), 'discarded');
       expect(await status('workout'), 'pending');
+    });
+
+    test('a retired row does not block the same nap being proposed again',
+        () async {
+      await row('r', 12000, 14000, 'pending');
+      await store.retirePendingNapsOverlapping(10000, 40000);
+      expect(await status('r'), 'superseded');
+      // The night later moves (user correction): the nap is detected again.
+      final created = await store.reconcile(ActivityKind.nap, [
+        {'start': 12000, 'end': 14000, 'duration_min': 30},
+      ]);
+      expect(created, hasLength(1));
     });
 
     test('an empty or inverted span retires nothing', () async {

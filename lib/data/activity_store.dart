@@ -561,7 +561,14 @@ class ActivityStore {
       for (final r in rows) {
         await tx.update(
           'activity_suggestions',
-          {'status': 'superseded', 'updated_at': now},
+          {
+            'status': 'superseded',
+            // A linked_id makes [reconcile] ignore this row, so the same time
+            // can still be proposed again if the night later moves (a user
+            // correction): a retirement is not a decision about the interval.
+            'linked_id': 'night-overlap',
+            'updated_at': now,
+          },
           where: "id = ? AND status = 'pending'",
           whereArgs: [r['id']],
         );

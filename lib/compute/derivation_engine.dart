@@ -4791,8 +4791,9 @@ class DerivationEngine {
     // ([PreparedDerivationDay.tonightPending]), or which of the two finished
     // first would decide its stored result for good.
     final nextDayId = localDateLabel(dayEnd);
-    final nextSpan =
-        storedWindowSpan(await LocalDb.sleepWindowJsonFor(nextDayId));
+    final nextWindowJson = await LocalDb.sleepWindowJsonFor(nextDayId);
+    final nextSpan = storedWindowSpan(nextWindowJson);
+    final nextOnsetTrim = storedOnsetTrimSec(nextWindowJson);
     final tonight = tonightSleep(
       nextSpan,
       dayStartSec: dayStart,
@@ -4804,7 +4805,8 @@ class DerivationEngine {
       daySub: daySub,
       napSub: napSub,
       sleepSub: sleepSub,
-      tonightSleepOnsetSec: tonight?.startSec ?? 0,
+      tonightSleepOnsetSec:
+          tonight == null ? 0 : tonight.startSec - nextOnsetTrim,
       tonightSleepOffsetSec: tonight?.endSec ?? 0,
       // No span, not just no row: a stored '{}' is no window either. Not
       // `tonight == null`: a next night that starts after midnight has a
@@ -5623,6 +5625,22 @@ class DerivationEngine {
   /// so the midsleep prior never had history. Envelope still accepted (its
   /// `value` is the string '—' on a night with no sleep).
   @visibleForTesting
+  /// Seconds the onset refinement trimmed off a stored night's start (0 = none
+  /// or unknown), from the same raw window JSON [storedWindowSpan] reads.
+  static int storedOnsetTrimSec(Object? raw) {
+    if (raw is! String || raw.isEmpty) return 0;
+    try {
+      final d = jsonDecode(raw);
+      if (d is! Map) return 0;
+      final env = d['value'];
+      final v = env is Map ? env : d;
+      final t = (v['band_onset_trim_sec'] as num?)?.toInt() ?? 0;
+      return t > 0 ? t : 0;
+    } on FormatException {
+      return 0;
+    }
+  }
+
   static ({int startSec, int endSec})? storedWindowSpan(Object? raw) {
     if (raw is! String || raw.isEmpty) return null;
     final Object? decoded;
@@ -7620,7 +7638,9 @@ class DerivationEngine {
         daySub: daySub,
         napSub: napSub,
         sleepSub: sleepSub,
-        tonightSleepOnsetSec: tonight?.startSec ?? 0,
+        tonightSleepOnsetSec: tonight == null
+            ? 0
+            : tonight.startSec - (next?.bandOnsetTrimSec ?? 0),
         tonightSleepOffsetSec: tonight?.endSec ?? 0,
       ),
       profile,
@@ -8617,9 +8637,12 @@ class DerivationEngine {
         // ([importReachesFurther]). Only deriveImportedDays force-finalizes.
         if (forceFinalize && suppliedSubstrate) 'import_snapshot': true,
       }),
-      windowJson: jsonEncode(
-        ((day.sleepJson['window'] as Map?) ?? const {}).cast<String, dynamic>(),
-      ),
+      windowJson: jsonEncode({
+        ...((day.sleepJson['window'] as Map?) ?? const {}).cast<String, dynamic>(),
+        // Read by the PREVIOUS evening's nap pass, whose "tonight" filter must
+        // reach the untrimmed onset (trimmed wind-down is not a nap).
+        'band_onset_trim_sec': ?(day.sleepJson['band_onset_trim_sec'] as num?),
+      }),
       finalized: effectiveFinalized,
       partial: effectivePartial,
       rhr: sc('rhr'),
