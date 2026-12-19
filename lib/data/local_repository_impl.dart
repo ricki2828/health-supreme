@@ -1048,6 +1048,7 @@ class LocalRepositoryImpl extends LocalRepository {
       // envelope holds a value; on a bundle derived before `rmssd` became that
       // single estimator, an earlier fallback stands beside an absent one.
       'rmssd_sleep_session': _sub(b, 'clinical.rmssd_sleep_session'),
+      'rmssd_nocturnal': _sub(b, 'clinical.rmssd_nocturnal'),
       'hrv_time': _sub(b, 'clinical.hrv_time'),
       'hrv_freq': _sub(b, 'clinical.hrv_freq'),
       'prsa_dc': _sub(b, 'clinical.prsa_dc'),
@@ -5175,24 +5176,19 @@ Map<String, dynamic>? coachToday(Map<String, dynamic>? crossDay) {
   };
 }
 
-/// The confidence of the /today HRV block: the sleep-session headline's own,
-/// because that is the estimate whose value the block shows — not the
-/// whole-night `hrv_time` envelope's, a different estimator. Pure + public so
-/// the Today seam is unit-testable.
-///
-/// LEGACY BUNDLES. A day_result derived before `rmssd` became that single
-/// estimator can hold a FALLBACK `rmssd` (the NREM median or the whole-night
-/// value) beside an absent session envelope (`value: '—'`, confidence 0). The
-/// session's confidence does not describe that number, and 0 would make every
-/// consumer that honours confidence (Health's HRV row: `Metric.isEmpty`) blank
-/// a value the widget, the trends and the baselines still show. Such a bundle
-/// keeps the confidence it was always served with, `hrv_time`'s. A bundle
-/// derived since never reaches that branch: its `rmssd` is null whenever the
-/// session is absent, so no HRV block is built at all.
+/// Confidence for Today's HRV card, matching the active headline estimator:
+///   - v143+ bundles: `clinical.rmssd_nocturnal` (`headline: true`).
+///   - Pre-v143 single-estimator bundles: `clinical.rmssd_sleep_session`.
+///   - Legacy fallback bundles: `clinical.hrv_time`.
+/// Pure + public so the Today seam is unit-testable.
 num hrvConfidenceForToday(Map<String, dynamic> clinical) {
+  final nocturnal = clinical['rmssd_nocturnal'];
   final session = clinical['rmssd_sleep_session'];
   final whole = clinical['hrv_time'];
   final wholeConf = whole is Map ? whole['confidence'] as num? : null;
+  if (rmssdFromNocturnalEstimator(nocturnal)) {
+    return ((nocturnal as Map)['confidence'] as num?) ?? wholeConf ?? 0.5;
+  }
   if (rmssdFromSessionEstimator(session)) {
     return ((session as Map)['confidence'] as num?) ?? wholeConf ?? 0.5;
   }

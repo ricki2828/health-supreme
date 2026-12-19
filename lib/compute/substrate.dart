@@ -20,6 +20,7 @@ import 'package:openstrap_protocol/openstrap_protocol.dart' as proto;
 
 import '../data/day_label.dart';
 import 'vendor_sleep.dart';
+import 'whoop_parity.dart';
 
 /// Minimum fraction of a nocturnal search window that must carry a REAL
 /// gravity vector before accel-led (van Hees) sleep detection is trusted.
@@ -1384,6 +1385,9 @@ List<PhysioDay> calendarDays(
       // ending in this day but the band recorded too little of that window to
       // stage it. Kept so the day can say why instead of a bare "no sleep".
       ana.SleepSegmentation? fallbackUnobserved;
+      // Untrimmed auto-detection endpoint preserved for calendar-day ownership
+      // before either band or HR-motion boundary refinement runs (P0.5).
+      int? autoOwnerSec;
       if (ov != null && ov.source == 'rejected') {
         // The user's word again, the other direction: this was NOT sleep at
         // all. Skip detection/staging entirely rather than force a window —
@@ -1416,7 +1420,9 @@ List<PhysioDay> calendarDays(
         // reaches it. The only honest move at this layer is not to let it
         // anchor the window in the first place.
         final accelCoverage = sub.accelPresentFraction(loS, hiS);
+        var wasoRejected = false;
         if (accelCoverage >= kMinAccelCoverageForVanHees) {
+          final bandSlice = sub.bandSleepStateSlice(loS, hiS);
           s = ana.segmentSleep(
             accelSlice,
             hrSlice,
@@ -1428,9 +1434,81 @@ List<PhysioDay> calendarDays(
             // Gen5/MG band envelope, positional 1:1 with accelSlice: may END
             // the auto night at the band's own last SLEEP (AUTO path only —
             // never the override or the HR-led fallback below).
-            bandSleepState: sub.bandSleepStateSlice(loS, hiS),
+            bandSleepState: bandSlice,
             recordContinues: recordContinues,
           );
+          if (s.present && s.window != null) {
+            final curOn = s.window!.onsetMs! ~/ 1000;
+            final curOff = s.window!.offsetMs! ~/ 1000;
+            final untrimmedOff = curOff + (s.bandOffsetTrimSec ?? 0);
+            autoOwnerSec = untrimmedOff;
+            if (isUnfinishedEveningSleep(
+              onsetSec: curOn,
+              offsetSec: untrimmedOff,
+              dataEndSec: dataEnd,
+              recordContinues: recordContinues,
+              tzOffsetAt: tzOffset,
+            )) {
+              // Pre-midnight live-sync prefix cut off before the night ends:
+              // defer rather than close a split evening sleep on this day.
+              s = ana.SleepSegmentation.unfinishedNight;
+            } else {
+              final tsSlice = sub.tsSec.sublist(loS, hiS);
+              final hrIntSlice = sub.hr.sublist(loS, hiS);
+              final bandBounds = bandMainSleepBounds(
+                tsSec: tsSlice,
+                bandSleepState: bandSlice,
+                onsetSec: curOn,
+                offsetSec: untrimmedOff,
+              );
+              final int newOn;
+              final int newOff;
+              final int? newTrim;
+              if (bandBounds != null) {
+                newOn = bandBounds.onsetSec;
+                newOff = bandBounds.offsetSec;
+                newTrim =
+                    untrimmedOff > newOff ? (untrimmedOff - newOff) : null;
+              } else {
+                final trimmed = hrMotionTrimBounds(
+                  tsSec: tsSlice,
+                  hr: hrIntSlice,
+                  accel: accelSlice,
+                  onsetSec: curOn,
+                  offsetSec: curOff,
+                );
+                newOn = trimmed.onsetSec;
+                newOff = trimmed.offsetSec;
+                newTrim = s.bandOffsetTrimSec;
+              }
+              if (newOn != curOn || newOff != curOff) {
+                final restaged = ana.segmentSleep(
+                  accelSlice,
+                  hrSlice,
+                  hrBaseline: hrBaseline,
+                  rowCache: rowCache,
+                  rrMs: rrMsSeg,
+                  rrTsMs: rrTsSeg,
+                  forcedWindow: (onsetSec: newOn, offsetSec: newOff),
+                );
+                if (restaged.present && restaged.window != null) {
+                  s = withBandOffsetTrim(restaged, newTrim);
+                }
+              } else if (newTrim != s.bandOffsetTrimSec) {
+                s = withBandOffsetTrim(s, newTrim);
+              }
+              if (s.present && s.window != null) {
+                final refined = refineSleepStagesWaso(
+                  s,
+                  tsSec: tsSlice,
+                  accel: accelSlice,
+                  bandSleepState: bandSlice,
+                );
+                if (!refined.present) wasoRejected = true;
+                s = refined;
+              }
+            }
+          }
         } else {
           // Not an error and not "no sleep" — just no accel evidence. Fall
           // through to the HR-led path below. It can still stage a night whose
@@ -1441,9 +1519,10 @@ List<PhysioDay> calendarDays(
           s = ana.SleepSegmentation.absent;
         }
         src = 'auto';
-        // A deferred night is not a miss: the fallback would propose the same
-        // cut-off stretch.
-        if (!s.present && !s.unfinished) {
+        // A deferred night or wake-dominated WASO rejection is not a miss:
+        // the HR-led fallback must not re-admit a window rejected by wake
+        // evidence (P1.4).
+        if (!s.present && !s.unfinished && !wasoRejected) {
           // Approach 2: accel-led detection found nothing → HR-led fallback.
           // Propose the longest sustained nocturnal HR dip, then STAGE it via the
           // forced-window path. Marked low-confidence for a "is this right?" prompt.
@@ -1454,6 +1533,15 @@ List<PhysioDay> calendarDays(
                   recordContinues: recordContinues,
                   tzOffsetResolver: tzOffset);
           if (cand != null &&
+              isUnfinishedEveningSleep(
+                onsetSec: cand.onsetSec,
+                offsetSec: cand.offsetSec,
+                dataEndSec: dataEnd,
+                recordContinues: recordContinues,
+                tzOffsetAt: tzOffset,
+              )) {
+            s = ana.SleepSegmentation.unfinishedNight;
+          } else if (cand != null &&
               fallbackNightAcceptable(cand.onsetSec, cand.offsetSec,
                   tzOffsetSec: tzOffset(cand.onsetSec),
                   habitualMidsleepSec: habitualMidsleepSec)) {
@@ -1515,11 +1603,12 @@ List<PhysioDay> calendarDays(
 
       if (s.present && s.window != null) {
         final offSec = s.window!.offsetMs! ~/ 1000;
-        // Which day owns the night is decided on the UNTRIMMED end, so the band
-        // rule moves the wake time but never the night's day (each day searches a
-        // slice clipped at its own midnight and would otherwise see two different
-        // tails — a night could be claimed by both days or by neither).
-        final ownerSec = offSec + (s.bandOffsetTrimSec ?? 0);
+        // Which day owns the night is decided on the UNTRIMMED auto end
+        // (captured before either band or HR-motion boundary refinement), so
+        // trimming moves the wake time but never shifts calendar-day ownership.
+        final ownerSec = (src == 'auto' && autoOwnerSec != null)
+            ? autoOwnerSec
+            : offSec + (s.bandOffsetTrimSec ?? 0);
         // Auto/fallback: attribute only if the wake lands in this calendar day.
         // Manual/confirmed: trust the user — attribute to the day they set it on.
         final userSet = ov != null;

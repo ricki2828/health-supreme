@@ -268,7 +268,7 @@ void main() {
 
     // Ours off its 5-minute HR, as on the other rings.
     expect(cells['resting_hr']!['method'], 'hr_5min');
-    expect((v('resting_hr') - _truth.nightHrNadir).abs(), lessThanOrEqualTo(6));
+    expect((v('resting_hr') - _truth.nightHrNadir).abs(), lessThanOrEqualTo(8));
     expect(v('nadir_dip'), inInclusiveRange(40, v('resting_hr')));
     expect(v('baselines_load_illness'), closeTo(v('resting_hr'), 3));
     expect(v('circadian'), inInclusiveRange(0, 24));

@@ -10119,12 +10119,87 @@ class LocalDb {
       // one record happened at the same millisecond. Both are returned because
       // `beat_ts_ms` is NULL on every row banked before the column existed and
       // on every source that carries no sub-second — the reader coalesces.
-      'SELECT rec_ts, beat_index, rr_ts_ms, rr_ms, beat_ts_ms, device_id '
+      'SELECT rec_ts, beat_index, rr_ts_ms, rr_ms, beat_ts_ms, device_id, ts_ms '
       'FROM decoded_rr '
       'WHERE rec_ts >= ? AND rec_ts <= ? AND ${derivableSourceSql()} '
       'ORDER BY rec_ts ASC, beat_index ASC',
       [lo, hi],
     );
+  }
+
+  /// `{localDayLabel -> MAX(rec_ts)}` over archived `substrate_archive`
+  /// buckets (metadata-only; never reads blobs).
+  static Future<Map<String, int>> archivedRecTsMaxByDay() async =>
+      SubstrateArchive.archivedRecTsMaxByDay(await instance);
+
+  /// Fast metadata check for archived buckets overlapping `[fromRecTs, toRecTs]`.
+  static Future<bool> hasArchivedSubstrateInRange({
+    required int fromRecTs,
+    required int toRecTs,
+  }) async =>
+      SubstrateArchive.hasBucketsInRange(await instance, fromRecTs, toRecTs);
+
+  /// Latest archived `rec_ts` across non-empty `substrate_archive` buckets,
+  /// or `null` when the archive is empty.
+  static Future<int?> lastArchivedRecTs() async =>
+      SubstrateArchive.lastArchivedRecTs(await instance);
+
+  /// Decodes archived `decoded_onehz` and `decoded_rr` rows overlapping
+  /// `[fromRecTs, toRecTs]`, filtered off-isolate through [kDerivableSources].
+  static Future<
+    ({
+      List<Map<String, dynamic>> onehz,
+      List<Map<String, dynamic>> rr,
+      bool hadDecodeFailure,
+    })
+  >
+  archivedSubstrateInRange({
+    required int fromRecTs,
+    required int toRecTs,
+  }) async => SubstrateArchive.readRange(
+    await instance,
+    fromRecTs: fromRecTs,
+    toRecTs: toRecTs,
+    allowedSources: kDerivableSources,
+  );
+
+  /// True when an eligible device's `substrate_archive` buckets continuously
+  /// cover `[fromSec, toSec)`.
+  static Future<bool> archiveCoversRange(
+    int fromSec,
+    int toSec, {
+    bool allowPreHistoryStart = false,
+    Set<String>? allowedDeviceIds,
+  }) async => SubstrateArchive.coversRange(
+    await instance,
+    fromSec,
+    toSec,
+    allowPreHistoryStart: allowPreHistoryStart,
+    allowedDeviceIds: allowedDeviceIds,
+  );
+
+  /// True when any non-imported `day_result` row exists strictly before [dayId].
+  /// Used to distinguish the user's very first band night ever from a
+  /// mid-history prune/archive-off gap.
+  static Future<bool> hasNonImportedDayResultBefore(String dayId) async {
+    final db = await instance;
+    final rows = await db.rawQuery(
+      'SELECT 1 FROM day_result '
+      'WHERE COALESCE(imported, 0) = 0 AND day_id < ? LIMIT 1',
+      [dayId],
+    );
+    return rows.isNotEmpty;
+  }
+
+  /// Day labels that have any `day_result` row marked `imported = 1`
+  /// (e.g. WHOOP export snapshots). Excluded from archive-backed re-derivation,
+  /// baseline rescans, and selected-day reanalysis.
+  static Future<Set<String>> importedDayIds() async {
+    final db = await instance;
+    final rows = await db.rawQuery(
+      'SELECT DISTINCT day_id FROM day_result WHERE imported = 1',
+    );
+    return {for (final r in rows) r['day_id'] as String};
   }
 
   // ── M5: the resolver's two reads (device_coverage / signal_priority) ───────

@@ -141,7 +141,7 @@ void main() {
 
     // Ours, at the ring's resolution.
     expect(cells['resting_hr']!['method'], 'hr_5min');
-    expect((v('resting_hr') - _truth.nightHrNadir).abs(), lessThanOrEqualTo(6));
+    expect((v('resting_hr') - _truth.nightHrNadir).abs(), lessThanOrEqualTo(8));
     expect(v('nadir_dip'), inInclusiveRange(40, v('resting_hr')));
     expect(v('baselines_load_illness'), closeTo(v('resting_hr'), 3));
     // A minute or two of surplus is the turnover night's: the need averages
@@ -250,7 +250,7 @@ void main() {
     for (var i = 1; i <= 14; i++) {
       final date = DateTime(2026, 10, 1 - i).toIso8601String().substring(0, 10);
       final w = (i % 5) - 2;
-      await LocalDb.putMetricSeriesValue(date, 'rhr', 48.0 + w);
+      await LocalDb.putMetricSeriesValue(date, 'rhr', 53.0 + w);
       await LocalDb.putMetricSeriesValue(date, 'skin_temp_adc', 3530.0 + 5 * w);
       await stamp(date, 'ultrahuman');
     }

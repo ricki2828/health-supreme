@@ -241,7 +241,7 @@ void main() {
       markTestSkipped('committed golden is UTC; run this test with TZ=UTC');
       return;
     }
-    expect(kAlgoVersion, 142, reason: 'ED-2b repins analytics; transfer remains exact');
+    expect(kAlgoVersion, 143, reason: 'WP2/WP3 parity + archive rescore');
     final fixture = _fixture();
     final baseline = substrateFromDecodedPage(fixture.frames, fixture.rr);
     final transferred = Substrate.fromTransfer(baseline.toJson());

@@ -123,7 +123,7 @@ void main() {
 
     // Ours, at the watch's resolution.
     expect(cells['resting_hr']!['method'], 'hr_1min');
-    expect((v('resting_hr') - _truth.nightHrNadir).abs(), lessThanOrEqualTo(6));
+    expect((v('resting_hr') - _truth.nightHrNadir).abs(), lessThanOrEqualTo(8));
     expect(cells['resting_hr']!['device_value'], SyntheticDay.garminRestingHr,
         reason: "the watch's own value rides beside ours");
     expect(v('nadir_dip'), inInclusiveRange(40, v('resting_hr')));

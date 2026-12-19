@@ -109,7 +109,7 @@ void main() {
         reason: 'a 40-minute run at 150 bpm, as on the watch');
     expect(cls('resting_hr'), 'ours');
     expect(cells['resting_hr']!['method'], 'hr_1min');
-    expect((v('resting_hr') - _truth.nightHrNadir).abs(), lessThanOrEqualTo(6));
+    expect((v('resting_hr') - _truth.nightHrNadir).abs(), lessThanOrEqualTo(8));
     expect(cls('readiness'), 'estimated');
     expect(cells['readiness']!['method'], 'rhr_only_partial');
     expect(cls('sleep_window'), 'ours');

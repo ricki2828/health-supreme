@@ -194,7 +194,7 @@ void main() {
       expect(cells[row]!['method'], 'hr_5min', reason: row);
     }
     expect((cells['resting_hr']!['value'] as num) - _days.last.nightHrNadir,
-        inInclusiveRange(-6, 6));
+        inInclusiveRange(-8, 8));
     expect(cls('strain'), 'estimated');
     expect(cls('calories'), 'device');
     for (final row in kColmiNightRows) {

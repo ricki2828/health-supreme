@@ -83,7 +83,9 @@
           "rr_cleaned",
           "beat_times"
         ],
-        "note": "robust nocturnal RMSSD = MEDIAN of 47 consecutive 5-min-window RMSSDs (REM/arousal-robust). PRV not ECG-HRV; RMSSD is quantization-sensitive at 1 Hz."
+        "note": "robust nocturnal RMSSD = MEDIAN of 47 consecutive 5-min-window RMSSDs (REM/arousal-robust). PRV not ECG-HRV; RMSSD is quantization-sensitive at 1 Hz.",
+        "headline": true,
+        "nrem_masked": true
       },
       "hrv_freq": {
         "value": {
@@ -120,7 +122,9 @@
         "inputs_used": [
           "hr_1hz"
         ],
-        "note": "lowest-30-min mean + 1st-percentile; HR=0 excluded as off-skin"
+        "note": "lowest-30-min mean + 1st-percentile; HR=0 excluded as off-skin",
+        "sws_weighted_bpm": 63.0,
+        "method": "sws_weighted"
       },
       "hr_dip": {
         "value": {
@@ -208,7 +212,7 @@
         "n_valid": 0,
         "nights_since_update": 0,
         "status": "calibrating",
-        "value": 62.998333333333335,
+        "value": 62.99930555557233,
         "z": null,
         "delta": null,
         "ratio": null,
@@ -223,7 +227,7 @@
         "n_valid": 0,
         "nights_since_update": 0,
         "status": "calibrating",
-        "value": 19.899932209964643,
+        "value": 20.0,
         "z": null,
         "delta": null,
         "ratio": null,
@@ -1465,7 +1469,7 @@
       "si": 1026.64,
       "level": "high",
       "lf_hf": 0.003,
-      "rmssd": 19.9,
+      "rmssd": 20.0,
       "confidence": 0.7,
       "tier": "ESTIMATE",
       "inputs_used": [
@@ -4373,15 +4377,15 @@
       "note": "need_baseline:have=0,need=14"
     },
     "scalars": {
-      "rhr": 62.998333333333335,
-      "rhr_nocturnal": 62.998333333333335,
-      "rmssd": 19.899932209964643,
+      "rhr": 62.99930555557233,
+      "rhr_nocturnal": 62.99930555557233,
+      "rmssd": 20.0,
       "rmssd_whole": 19.99843722189908,
       "readiness": null,
       "readiness_z": null,
       "strain": null,
       "max_hr_used": null,
-      "ln_rmssd": 2.9907163251902045,
+      "ln_rmssd": 2.995732273553991,
       "resp_rate": 12.265550239234448,
       "skin_temp_z": null,
       "skin_temp_adc": 30005.0,
