@@ -5633,12 +5633,6 @@ class DerivationEngine {
     return out;
   }
 
-  /// One `day_result.window_json` as epoch seconds, or null when it holds no
-  /// window. Every writer (this engine and both importers) stores a BARE
-  /// `SleepWindow.toJson()`; only reading a `value` envelope skipped every row,
-  /// so the midsleep prior never had history. Envelope still accepted (its
-  /// `value` is the string '—' on a night with no sleep).
-  @visibleForTesting
   /// Seconds the onset refinement trimmed off a stored night's start (0 = none
   /// or unknown), from the same raw window JSON [storedWindowSpan] reads.
   static int storedOnsetTrimSec(Object? raw) {
@@ -5655,6 +5649,12 @@ class DerivationEngine {
     }
   }
 
+  /// One `day_result.window_json` as epoch seconds, or null when it holds no
+  /// window. Every writer (this engine and both importers) stores a BARE
+  /// `SleepWindow.toJson()`; only reading a `value` envelope skipped every row,
+  /// so the midsleep prior never had history. Envelope still accepted (its
+  /// `value` is the string '—' on a night with no sleep).
+  @visibleForTesting
   static ({int startSec, int endSec})? storedWindowSpan(Object? raw) {
     if (raw is! String || raw.isEmpty) return null;
     final Object? decoded;

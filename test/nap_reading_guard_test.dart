@@ -345,6 +345,37 @@ void main() {
       expect(await db.query('activity_suggestions'), isEmpty);
     });
 
+    test('an untrimmed-night rejection leaves a pending row outside it alone',
+        () async {
+      const base = 1800003600;
+      final onsetMs = (base + 45 * 60) * 1000;
+      final dayLabel =
+          dayLabelOf(DateTime.fromMillisecondsSinceEpoch((base + 8 * 3600) * 1000));
+      await LocalDb.putDayResult(
+        dayId: dayLabel,
+        algoVersion: kAlgoVersion,
+        windowJson: '{}',
+        finalized: true,
+        payloadJson: jsonEncode({
+          'sleep': {
+            'window': {
+              'value': {'onset_ms': onsetMs, 'offset_ms': onsetMs + 7 * 3600 * 1000},
+            },
+            'band_onset_trim_sec': 45 * 60,
+          },
+        }),
+      );
+      // Pending nap wholly before the untrimmed onset (base).
+      await row('nap:early', base - 1800, base - 300, 'pending');
+      // A stale pass proposes a longer bout reaching into the wind-down.
+      await store.reconcile(ActivityKind.nap, [
+        {'start': base - 1800, 'end': base + 900, 'duration_min': 45},
+      ]);
+      expect(await status('nap:early'), 'pending');
+      final r = (await db.query('activity_suggestions')).single;
+      expect(r['end_ts'], base - 300, reason: 'not widened');
+    });
+
     test('an empty or inverted span retires nothing', () async {
       await row('a', 100, 200, 'pending');
       expect(await store.retirePendingNapsOverlapping(300, 300), 0);

@@ -348,9 +348,17 @@ class ActivityStore {
         // A decided interval wins over every re-detection, including a merger
         // that now covers both a decided and a still-pending fragment.
         final decided = matches.where((m) => m['status'] != 'pending').toList();
-        final saved = await _overlapsSleep(tx, start, end) ||
-            (kind == ActivityKind.nap &&
-                await _overlapsUntrimmedNight(tx, start, end));
+        final saved = await _overlapsSleep(tx, start, end);
+        // Detection-side only, and it touches NO existing row: a candidate
+        // inside a stored night's trimmed-off wind-down is simply not proposed.
+        // (Pending rows that really overlap the night are retired separately;
+        // folding this into the `saved` branch below would supersede, and
+        // widen, a pending row that lies outside the night.)
+        if (!saved &&
+            kind == ActivityKind.nap &&
+            await _overlapsUntrimmedNight(tx, start, end)) {
+          continue;
+        }
         if (decided.isNotEmpty || saved) {
           for (final m in matches) {
             await tx.update(
