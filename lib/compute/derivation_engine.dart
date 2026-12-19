@@ -7248,7 +7248,6 @@ class DerivationEngine {
       // primary-owned night (Codex P0).
       for (final s in ownedSpans) {
         final dev = s.deviceId;
-        if (dev == null) continue;
         final spanLo = math.max(needFrom, s.start);
         final spanHi = math.min(needTo, s.end);
         if (spanHi <= spanLo) continue;
@@ -7256,7 +7255,7 @@ class DerivationEngine {
           spanLo,
           spanHi,
           allowPreHistoryStart: isFirstBandDay && spanLo == needFrom,
-          allowedDeviceIds: {dev},
+          allowedDeviceIds: dev == null ? resolved.toSet() : {dev},
         );
         if (!covered) return prunedBeforeSec;
       }

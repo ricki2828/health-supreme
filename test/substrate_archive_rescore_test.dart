@@ -21,6 +21,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/ble/adapters/signals.dart' show InputSignal;
 import 'package:openstrap_edge/compute/derivation_engine.dart';
+import 'package:openstrap_edge/compute/inputs/canonical.dart'
+    show flagOnOrPrimary;
 import 'package:openstrap_edge/compute/profile.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/substrate_archive.dart';
@@ -483,13 +485,22 @@ void main() {
         whereArgs: ['2026-07-14'],
       );
 
-      // Register a secondary device ('band-2') that owns ONLY the last 2 hours
-      // of day14's search window while primary ('') owns the main night.
+      // Register a secondary gen5 band ('band-2') that survives flagOnOrPrimary
+      // and owns ONLY the last 2 hours of day14's search window while primary
+      // ('') owns the main night.
       const secDev = 'band-2';
       final day14Start = SyntheticDay.sec(day14.start);
       final day14End = SyntheticDay.sec(day14.end);
       final splitTs = day14End - 2 * 3600;
-      await LocalDb.upsertDevice(id: secDev, adapterId: 'whoop_gen5');
+      await LocalDb.upsertDevice(id: secDev, adapterId: 'gen5');
+      expect(
+        await flagOnOrPrimary(
+          [LocalDb.kPrimaryDeviceId, secDev],
+          bandDay: true,
+        ),
+        [LocalDb.kPrimaryDeviceId, secDev],
+        reason: 'both primary and secondary gen5 band must survive resolution',
+      );
       await LocalDb.setSignalPriority(
         InputSignal.hr1Hz,
         [LocalDb.kPrimaryDeviceId, secDev],
@@ -507,57 +518,79 @@ void main() {
         'end_ts': day14End,
       });
 
-      // Prune all live rows before day14End, leaving NO primary archive, while
-      // giving secDev a COMPLETE valid archive spanning the entire window.
-      await db.delete('decoded_onehz', where: 'rec_ts < ?', whereArgs: [day14End]);
-      await db.delete('decoded_rr', where: 'rec_ts < ?', whereArgs: [day14End]);
-      await LocalDb.setCursor(LocalDb.kDecodedPrunedBeforeCursor, '$day14End');
-      final firstUtc = (day14Start - 12 * 3600) ~/ 86400;
-      final lastUtc = day14End ~/ 86400;
-      for (var u = firstUtc; u <= lastUtc; u++) {
-        await db.insert(SubstrateArchive.table, {
-          'device_id': secDev,
-          'utc_day': u,
-          'codec': 1,
-          'from_ts': u * 86400,
-          'to_ts': (u + 1) * 86400 - 1,
-          'onehz_rows': 86400,
-          'rr_rows': 0,
-          'raw_bytes': 10,
-          'fingerprint': 0,
-          'tz_offset_min': 0,
-          'blob': Uint8List.fromList(const [0]),
-          'created_at': day14End,
-          'updated_at': day14End,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-      }
+      // Duplicate real live rows onto secDev, archive+prune all live rows
+      // before day14End through the real SubstrateArchive pipeline, then
+      // delete ONLY primary's archive buckets — leaving secDev with a real,
+      // valid, decodable archive spanning the full window while primary is gone.
+      await db.execute(
+        'INSERT OR REPLACE INTO decoded_onehz '
+        '(device_id, ts_ms, rec_ts, counter, hr, ax, ay, az, skin_temp_raw, device_family) '
+        'SELECT ?, ts_ms, rec_ts, counter, hr, ax, ay, az, skin_temp_raw, device_family '
+        'FROM decoded_onehz WHERE device_id = ?',
+        [secDev, LocalDb.kPrimaryDeviceId],
+      );
+      await db.execute(
+        'INSERT OR REPLACE INTO decoded_rr '
+        '(device_id, ts_ms, rec_ts, beat_index, rr_ts_ms, rr_ms, device_family) '
+        'SELECT ?, ts_ms, rec_ts, beat_index, rr_ts_ms, rr_ms, device_family '
+        'FROM decoded_rr WHERE device_id = ?',
+        [secDev, LocalDb.kPrimaryDeviceId],
+      );
+      await LocalDb.pruneDecodedBeforeRecTs(
+        day14End,
+        archive: const SubstrateArchivePolicy(90),
+        cursorName: LocalDb.kDecodedPrunedBeforeCursor,
+      );
+      await db.delete(
+        SubstrateArchive.table,
+        where: 'device_id = ?',
+        whereArgs: [LocalDb.kPrimaryDeviceId],
+      );
 
-      // Direct metadata check: allowedDeviceIds={primary} must return false.
+      // Direct metadata check: allowedDeviceIds={primary} must return false,
+      // while secDev's real archive covers the window.
+      final firstUtc = (day14Start - 12 * 3600) ~/ 86400;
       expect(
         await LocalDb.archiveCoversRange(
-          firstUtc * 86400,
-          (firstUtc + 1) * 86400,
+          day14Start,
+          day14End,
           allowedDeviceIds: {LocalDb.kPrimaryDeviceId},
         ),
         isFalse,
       );
       expect(
         await LocalDb.archiveCoversRange(
-          firstUtc * 86400,
-          (firstUtc + 1) * 86400,
+          day14Start,
+          day14End,
           allowedDeviceIds: {secDev},
         ),
         isTrue,
       );
 
-      // Engine-level verification: secDev's complete archive MUST NOT bypass
-      // the prune guard for day14 because primary's owned span is uncovered.
-      // `run()` returns 0 (does not even attempt to re-derive day14).
+      // Engine-level verification 1 (mixed ownership): secDev's real complete
+      // archive MUST NOT bypass the prune guard for day14 because primary's
+      // owned span is uncovered.
       expect(await engine.run(_profile, heavy: true), 0);
       final after14 = await LocalDb.dayResult('2026-07-14');
       expect(after14?['algo_version'], kAlgoVersion - 1,
           reason: 'prune guard must hold when primary-owned span lacks archive');
       expect(after14?['rhr'], before14['rhr']);
+
+      // Engine-level verification 2 (positive control): once secDev owns the
+      // ENTIRE window (no uncovered primary span), its real archive decodes
+      // cleanly and re-derives day14 to kAlgoVersion — proving the guard above
+      // fired strictly because of per-span ownership, not an unreadable blob.
+      await db.delete('device_coverage');
+      await db.insert('device_coverage', {
+        'device_id': secDev,
+        'signal': InputSignal.hr1Hz.name,
+        'start_ts': firstUtc * 86400,
+        'end_ts': day14End,
+      });
+      expect(await engine.run(_profile, heavy: true), greaterThanOrEqualTo(1));
+      final rescored14 = await LocalDb.dayResult('2026-07-14');
+      expect(rescored14?['algo_version'], kAlgoVersion);
+      expect(rescored14?['rhr'], isNotNull);
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );
