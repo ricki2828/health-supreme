@@ -111,22 +111,25 @@ class LiveHrBus(
         val changed: Boolean
         val reply: Map<String, Any?>
         synchronized(lock) {
+            if (method != START && method != HR && method != STOP) return reject("payload")
+            // A caller that is not a verified Run learns nothing and changes nothing.
+            if (callerApps.none { it in LIVE_APPS }) return reject("caller")
             val before = leaseId != null
+            // Once, here: a lease that ran out before this call is released (and Dart
+            // told) even when the same call starts a new one.
+            val expired = expireLocked()
             reply = when (method) {
                 START -> start(extras, callerApps)
                 HR -> hr(extras, callerApps)
-                STOP -> stop(extras, callerApps)
-                else -> reject("payload")
+                else -> stop(extras, callerApps)
             }
-            changed = (leaseId != null) != before
+            changed = expired || (leaseId != null) != before
         }
         if (changed) onLeaseChanged()
         return reply
     }
 
     private fun start(extras: Map<String, Any?>, callerApps: Set<String>): Map<String, Any?> {
-        expireLocked()
-        if (callerApps.none { it in LIVE_APPS }) return reject("caller")
         val app = extras["app"] as? String ?: return reject("payload")
         // The claim must be an app this caller is verified as AND one allowed live HR.
         if (app !in callerApps || app !in LIVE_APPS) return reject("caller")
@@ -143,8 +146,6 @@ class LiveHrBus(
     }
 
     private fun hr(extras: Map<String, Any?>, callerApps: Set<String>): Map<String, Any?> {
-        expireLocked()
-        if (callerApps.none { it in LIVE_APPS }) return reject("caller")
         val id = extras["lease_id"]
         if (!isLeaseId(id)) return reject("payload")
         if (id != leaseId) return reject("lease")
@@ -166,8 +167,6 @@ class LiveHrBus(
     }
 
     private fun stop(extras: Map<String, Any?>, callerApps: Set<String>): Map<String, Any?> {
-        expireLocked()
-        if (callerApps.none { it in LIVE_APPS }) return reject("caller")
         val id = extras["lease_id"]
         if (!isLeaseId(id)) return reject("payload")
         if (id != leaseId) return reject("lease")
@@ -262,7 +261,5 @@ class LiveHrBus(
         watchdog = null
         hasSample = false
         sampleBattery = null
-        // Dart re-sends its remembered link state when the next lease starts.
-        link = "off"
     }
 }

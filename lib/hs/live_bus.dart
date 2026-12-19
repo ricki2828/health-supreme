@@ -78,13 +78,21 @@ class HsLiveBus {
       _set(false);
       return;
     }
+    // Native's link state is only ever what Dart last said (and a restarted process
+    // has none): say it now, whether or not a lease is live.
+    unawaited(_sendLink());
     await _verifyNow();
   }
 
   Future<dynamic> _fromNative(MethodCall call) async {
     if (call.method == 'leaseChanged') {
       _epoch++;
-      _set(call.arguments == true);
+      final active = call.arguments == true;
+      final wasActive = _active;
+      _set(active);
+      // Native may have changed its lease without Dart seeing an off in between
+      // (a stop and a start, an expiry inside a start): say where the link is again.
+      if (active && wasActive && !_disposed) unawaited(_sendLink());
     }
     return null;
   }
@@ -97,6 +105,7 @@ class HsLiveBus {
   }
 
   Future<void> _send(int hr, bool? wristOn, double? batteryPct) async {
+    final epoch = _epoch;
     try {
       final live = await _channel.invokeMethod<bool>('sample', {
         'hr': hr,
@@ -104,18 +113,19 @@ class HsLiveBus {
         'battery': hsLiveBattery(batteryPct),
       });
       // Native says there is no lease any more: do not keep owning the stream.
-      if (live == false) _set(false);
+      if (live == false && epoch == _epoch) _set(false);
     } catch (_) {
       // Best effort; the verify tick settles what a lost call leaves unknown.
     }
   }
 
-  /// The BLE link as HS sees it: 'connected', 'searching' or 'off'. Remembered, and
-  /// forwarded while a lease is live (and when one starts).
+  /// The BLE link as HS sees it: 'connected', 'searching' or 'off'. Remembered and
+  /// forwarded EVERY time (a rare event), lease or no lease: native keeps only what
+  /// Dart said and never depends on seeing a lease edge to learn it.
   void noteLink(String strap) {
     if (strap != 'connected' && strap != 'searching' && strap != 'off') return;
     _strap = strap;
-    if (leaseActive) unawaited(_sendLink());
+    unawaited(_sendLink());
   }
 
   Future<void> _sendLink() async {

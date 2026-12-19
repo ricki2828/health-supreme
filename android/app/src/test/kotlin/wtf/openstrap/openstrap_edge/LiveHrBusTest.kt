@@ -206,11 +206,29 @@ class LiveHrBusTest {
         assertEquals("off", hr()["strap"])
     }
 
-    @Test fun aLeaseStartsWithoutTheLastLeasesLink() {
+    @Test fun theLinkIsDartsAndSurvivesAStopAndStartThatDartNeverSeesAsOff() {
         start(); bus.setLink("connected")
         stop()
         start()
-        assertEquals("off", hr()["strap"])
+        assertEquals("searching", hr()["strap"])
+        bus.putSample(120, true, null)
+        assertEquals("connected", hr()["strap"])
+    }
+
+    @Test fun aLeaseThatRanOutInsideLiveStartIsStillReportedAsChanged() {
+        start()
+        assertEquals(1, changes)
+        now += 20_000 // ran out; no timer fired
+        assertEquals(true, start(id = "run-second-lease-1")["ok"])
+        assertEquals("the release inside the call was announced", 2, changes)
+        assertTrue(bus.isActive())
+    }
+
+    @Test fun aLeaseThatRanOutBeforeARefusedCallIsReportedToo() {
+        start()
+        now += 20_000
+        assertEquals("lease", reason(hr()))
+        assertEquals(2, changes)
     }
 
     @Test fun renewExtendsTheLeaseAndLazyExpiryNeedsNoTimer() {

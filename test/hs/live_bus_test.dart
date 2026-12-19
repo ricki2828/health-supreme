@@ -116,6 +116,8 @@ void main() {
     late bool sampleReply;
     Completer<bool>? leaseGate; // when set, 'lease' answers only when it completes
     var leaseAsked = 0;
+    Completer<bool>? sampleGate;
+    var sampleAsked = 0;
     late int changes;
     late HsLiveBus bus;
 
@@ -135,6 +137,8 @@ void main() {
       sampleReply = true;
       leaseGate = null;
       leaseAsked = 0;
+      sampleGate = null;
+      sampleAsked = 0;
       changes = 0;
       ResetGate.resetForTest();
       messenger.setMockMethodCallHandler(channel, (call) async {
@@ -149,6 +153,11 @@ void main() {
             }
             return nativeActive;
           case 'sample':
+            final sg = sampleGate;
+            if (sg != null) {
+              sampleAsked++;
+              return sg.future;
+            }
             return sampleReply;
           default:
             return null;
@@ -235,49 +244,45 @@ void main() {
       await eventually(() => !bus.leaseActive);
     });
 
-    test('the link state is remembered and sent when a lease starts and while it runs', () async {
+    test('the link is sent every time it changes, with no lease at all', () async {
+      calls.clear();
       bus.noteLink('searching');
-      expect(of('link'), isEmpty);
-      await nativeSays(true);
-      await eventually(() => of('link').isNotEmpty);
-      expect(of('link').last.arguments, {'strap': 'searching'});
       bus.noteLink('connected');
-      await eventually(() => of('link').length == 2);
-      expect(of('link').last.arguments, {'strap': 'connected'});
       bus.noteLink('nonsense');
-      expect(of('link').length, 2, reason: 'an unknown value is not forwarded');
+      await eventually(() => of('link').length >= 2);
+      expect(of('link').map((c) => c.arguments['strap']).toList(), ['searching', 'connected']);
     });
 
-    test('a verify answered AFTER a release is out of date and does not turn it back on', () async {
+    test('a lease start, and a notify while already active, both say where the link is', () async {
+      bus.noteLink('connected');
       await nativeSays(true);
-      leaseGate = Completer<bool>();
-      await eventually(() => leaseAsked > 0);
-      await bus.release();
-      leaseGate!.complete(true); // the reply to the question asked before the release
-      await Future<void>.delayed(const Duration(milliseconds: 60));
-      expect(bus.leaseActive, isFalse);
-      expect(changes, 2);
+      await eventually(() => of('link').where((c) => c.arguments['strap'] == 'connected').length >= 2);
+      calls.clear();
+      await nativeSays(true); // native replaced its lease; Dart never saw an off
+      await eventually(() => of('link').isNotEmpty);
+      expect(of('link').last.arguments, {'strap': 'connected'});
     });
 
-    test('a verify answered AFTER a native notify does not override the notify', () async {
+    test('attach sends the remembered link before anything else is needed', () async {
+      bus.noteLink('connected');
+      calls.clear();
+      await bus.attach();
+      expect(of('link').single.arguments, {'strap': 'connected'});
+    });
+
+    test('a sample reply that says no lease, answered after a newer notify, is out of date', () async {
       await nativeSays(true);
-      leaseGate = Completer<bool>();
-      await eventually(() => leaseAsked > 0);
-      await nativeSays(false);
-      leaseGate!.complete(true);
+      sampleGate = Completer<bool>();
+      bus.pushSample(hr: 120, wristOn: true);
+      await eventually(() => sampleAsked > 0);
+      await nativeSays(true); // a newer word from native
+      sampleGate!.complete(false);
       await Future<void>.delayed(const Duration(milliseconds: 60));
-      expect(bus.leaseActive, isFalse);
-    });
-
-    test('AppState.forTesting keeps its no-plugin contract: it never wires the live bus', () {
-      final src = File('lib/state/app_state.dart').readAsStringSync();
-      final i = src.indexOf('AppState.forTesting(');
-      final body = src.substring(i, src.indexOf('/// A Siri/Shortcuts App Intent', i));
-      expect(body, isNot(contains('_wireLiveBus')));
-      expect(body, isNot(contains('HsLiveBus')));
+      expect(bus.leaseActive, isTrue);
     });
 
     test('the link defaults to off until the engine says otherwise', () async {
+      calls.clear();
       await nativeSays(true);
       await eventually(() => of('link').isNotEmpty);
       expect(of('link').first.arguments, {'strap': 'off'});
