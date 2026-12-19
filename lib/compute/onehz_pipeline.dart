@@ -1712,6 +1712,9 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
     },
     // Seconds the band's own last SLEEP cut off the end of the auto window; null = rule did not apply. Provenance, never a metric.
     'band_offset_trim_sec': bandOffsetTrimSec,
+    // Seconds the onset refinement cut off the START (wind-down). Read by the
+    // review store so a late stale nap pass cannot re-propose it.
+    'band_onset_trim_sec': (d.sleepJson['band_onset_trim_sec'] as num?)?.toInt(),
     'stager': _envelope(
       hasSleep
           ? {

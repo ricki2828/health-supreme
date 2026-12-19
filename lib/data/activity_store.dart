@@ -348,7 +348,9 @@ class ActivityStore {
         // A decided interval wins over every re-detection, including a merger
         // that now covers both a decided and a still-pending fragment.
         final decided = matches.where((m) => m['status'] != 'pending').toList();
-        final saved = await _overlapsSleep(tx, start, end);
+        final saved = await _overlapsSleep(tx, start, end) ||
+            (kind == ActivityKind.nap &&
+                await _overlapsUntrimmedNight(tx, start, end));
         if (decided.isNotEmpty || saved) {
           for (final m in matches) {
             await tx.update(
@@ -545,11 +547,32 @@ class ActivityStore {
     ];
   }
 
-  static bool _mainSleepOverlaps(Map bundle, int s, int e) {
+  /// Detection-side only (never for a nap the user logs): whether [s, e) lies
+  /// in a derived night counted from its UNTRIMMED onset, so a stale pass that
+  /// ran before the night existed cannot re-propose the wind-down the onset
+  /// trim cut off, whichever worker writes last.
+  static Future<bool> _overlapsUntrimmedNight(
+    DatabaseExecutor tx,
+    int s,
+    int e,
+  ) async {
+    for (final b in await _nightsAround(tx, s, e)) {
+      if (_mainSleepOverlaps(b, s, e, untrimmed: true)) return true;
+    }
+    return false;
+  }
+
+  static bool _mainSleepOverlaps(Map bundle, int s, int e,
+      {bool untrimmed = false}) {
     final value = ((bundle['sleep'] as Map?)?['window'] as Map?)?['value'];
     // Absent metric envelopes store '—', not a window object.
     final w = value is Map ? value : null;
-    final ns = w?['onset_ms'] as num?, ne = w?['offset_ms'] as num?;
+    var ns = w?['onset_ms'] as num?;
+    final ne = w?['offset_ms'] as num?;
+    if (untrimmed && ns != null) {
+      final trim = ((bundle['sleep'] as Map?)?['band_onset_trim_sec'] as num?) ?? 0;
+      if (trim > 0) ns = ns - trim * 1000;
+    }
     return ns != null && ne != null && s * 1000 < ne && e * 1000 > ns;
   }
 

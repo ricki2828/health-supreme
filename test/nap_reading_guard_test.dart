@@ -5,6 +5,7 @@
 //  3. pending nap suggestions left inside a now-derived night are retired,
 //     and nothing the user decided is ever touched.
 
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:openstrap_edge/compute/derivation_engine.dart';
 import 'package:openstrap_edge/compute/substrate.dart';
 import 'package:openstrap_edge/data/activity_store.dart';
+import 'package:openstrap_edge/data/day_label.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/models/activity_suggestion.dart';
 
@@ -314,6 +316,33 @@ void main() {
       expect(created.single.id, isNot('nap:12000'),
           reason: 'a fresh id, so an old review cannot act on the new row');
       expect(await db.query('activity_suggestions'), hasLength(2));
+    });
+
+    test('a late stale pass cannot re-propose the trimmed wind-down', () async {
+      // Night stored 22:45 -> 06:00 with 45 min of onset trim: untrimmed 22:00.
+      const onsetMs = 1800003600 * 1000 + 45 * 60 * 1000;
+      final dayLabel = dayLabelOf(
+          DateTime.fromMillisecondsSinceEpoch(1800003600 * 1000 + 8 * 3600 * 1000));
+      await LocalDb.putDayResult(
+        dayId: dayLabel,
+        algoVersion: kAlgoVersion,
+        windowJson: '{}',
+        finalized: true,
+        payloadJson: jsonEncode({
+          'sleep': {
+            'window': {
+              'value': {'onset_ms': onsetMs, 'offset_ms': onsetMs + 7 * 3600 * 1000},
+            },
+            'band_onset_trim_sec': 45 * 60,
+          },
+        }),
+      );
+      // A reading bout 22:05-22:30, i.e. inside the trimmed-off 45 minutes.
+      final created = await store.reconcile(ActivityKind.nap, [
+        {'start': 1800003600 + 300, 'end': 1800003600 + 1800, 'duration_min': 25},
+      ]);
+      expect(created, isEmpty);
+      expect(await db.query('activity_suggestions'), isEmpty);
     });
 
     test('an empty or inverted span retires nothing', () async {
