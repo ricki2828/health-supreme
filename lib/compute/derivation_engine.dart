@@ -8466,21 +8466,6 @@ class DerivationEngine {
         ...await activityStore.reconcile(ActivityKind.workout, blocks.suggestionsToPersist),
         ...await activityStore.reconcile(ActivityKind.nap, blocks.napSuggestions),
       ];
-      // Pending nap rows left over inside tonight's now-derived main sleep (the
-      // detector ran in the evening, before the night existed) are retired.
-      // The span includes the wind-down the onset trim cut off.
-      if (day.sleepOffsetSec > day.sleepOnsetSec && day.sleepOnsetSec > 0) {
-        try {
-          await activityStore.retirePendingNapsOverlapping(
-            day.sleepOnsetSec -
-                ((day.sleepJson['band_onset_trim_sec'] as num?)?.toInt() ?? 0),
-            day.sleepOffsetSec +
-                ((day.sleepJson['band_offset_trim_sec'] as num?)?.toInt() ?? 0),
-          );
-        } catch (e) {
-          _log('stale nap retirement failed for ${day.date}: $e');
-        }
-      }
       // An import pass announces nothing, so it must not use up a held bout.
       final newSuggestions =
           forceFinalize ? created : await activityStore.toAnnounce(created);
@@ -8817,6 +8802,26 @@ class DerivationEngine {
         'hr_ceiling_bpm': sc('hr_ceiling_bpm'),
       },
     );
+    // AFTER the row is stored: a stale pass reconciling in between is then
+    // either caught here or rejected by the stored-night check in reconcile
+    // (retiring before the night is durable leaves a window for a stale
+    // candidate to be re-proposed and never retired).
+    // Pending nap rows left over inside tonight's now-derived main sleep (the
+    // detector ran in the evening, before the night existed) are retired.
+    // The span includes the wind-down the onset trim cut off.
+    if (day.sleepOffsetSec > day.sleepOnsetSec && day.sleepOnsetSec > 0) {
+      try {
+        await ActivityStore(await LocalDb.instance)
+            .retirePendingNapsOverlapping(
+          day.sleepOnsetSec -
+              ((day.sleepJson['band_onset_trim_sec'] as num?)?.toInt() ?? 0),
+          day.sleepOffsetSec +
+              ((day.sleepJson['band_offset_trim_sec'] as num?)?.toInt() ?? 0),
+        );
+      } catch (e) {
+        _log('stale nap retirement failed for ${day.date}: $e');
+      }
+    }
     if (effectiveFinalized || effectivePartial) _dropRetainedDay(day.date);
     if (!debugCheckpoints.disabled && !suppliedSubstrate) {
       try {
