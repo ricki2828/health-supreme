@@ -102,6 +102,7 @@ class LiveStreamController {
       movementSampling: _movementSampling,
       passiveStrapSteps: _passiveStrapSteps,
       foreground: !_background(),
+      siblingRun: _siblingRun(),
     );
   }
 

@@ -12,7 +12,7 @@ import android.os.Process
 import java.security.MessageDigest
 
 /**
- * Run Supreme and Gym Supreme call this. Two methods, both
+ * Run Supreme and Gym Supreme call this. Methods, all
  * `ContentResolver.call(content://AUTHORITY, <method>, null, extras)`:
  *
  *  - `sibling_session` (contract: test/fixtures/sibling_signal_v1.json): a session
@@ -26,7 +26,16 @@ import java.security.MessageDigest
  *    heart rate, each only when known (max heart rate is in the contract but not
  *    served yet). It computes nothing, wakes no Dart, reads nothing
  *    from the caller's Bundle, and replies `{ok:false, reason:"none"}` when there
- *    is no valid brief. This is the only call that returns Health Supreme data.
+ *    is no valid brief.
+ *  - `live_start` / `live_hr` / `live_stop` (contract: test/fixtures/live_hr_v1.json):
+ *    returns to a verified RUN caller (never Gym) the strap's latest live heart rate,
+ *    from memory ([LiveHrBus]): one 1 Hz-polled lease that HS itself releases when it
+ *    is not renewed. It reads only lease_id, app and want from the caller's Bundle,
+ *    echoes none of them, wakes no Dart, starts no Bluetooth work, persists nothing.
+ *    A caller that is not a verified Run is refused before any extra is read.
+ *
+ *  The brief and the live heart rate are the only calls that return Health Supreme
+ *  data, and only to a verified caller; everything else is write-only.
  *
  * It is exported because another app must be able to call it. That is safe
  * because nothing is trusted from the caller but the payload's shape: the
@@ -43,6 +52,7 @@ class SiblingProvider : ContentProvider() {
     @Suppress("DEPRECATION")
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         if (method == READINESS_METHOD) return readinessBrief()
+        if (method == LIVE_START || method == LIVE_HR || method == LIVE_STOP) return liveHr(method, extras)
         if (method != METHOD) return null
         val ctx = context ?: return reject("caller")
         val allowed = verifiedApps(ctx)
@@ -68,6 +78,39 @@ class SiblingProvider : ContentProvider() {
         }
     }
 
+    /**
+     * live_start / live_hr / live_stop (contract: test/fixtures/live_hr_v1.json). The
+     * caller is verified FIRST and a caller that is not a verified Run is refused
+     * (`reason:"caller"`, no lease change) before a single extra is read. Then only
+     * lease_id, app and want are read, each by name, and [LiveHrBus] decides. Never
+     * throws and never waits on Dart or the disk: it answers from memory.
+     */
+    @Suppress("DEPRECATION")
+    private fun liveHr(method: String, extras: Bundle?): Bundle {
+        val ctx = context ?: return reject("caller")
+        val allowed = verifiedApps(ctx)
+        if ("run" !in allowed) return reject("caller")
+        val read = HashMap<String, Any?>()
+        try {
+            if (extras != null) {
+                for (key in LIVE_KEYS) read[key] = extras.get(key)
+            }
+        } catch (e: RuntimeException) {
+            return reject("payload")
+        }
+        return toBundle(LiveHrBridge.bus.handle(method, read, allowed))
+    }
+
+    private fun toBundle(reply: Map<String, Any?>): Bundle = Bundle().apply {
+        for ((k, v) in reply) when (v) {
+            is Boolean -> putBoolean(k, v)
+            is Int -> putInt(k, v)
+            is Long -> putLong(k, v)
+            is Double -> putDouble(k, v)
+            is String -> putString(k, v)
+        }
+    }
+
     /** The apps this call's caller is verified as; empty when it is none. Decided
      *  from Binder's uid and the signing certs, before any payload is read. */
     @Suppress("DEPRECATION")
@@ -89,15 +132,7 @@ class SiblingProvider : ContentProvider() {
         val ctx = context
         val allowed = ctx != null && verifiedApps(ctx).isNotEmpty()
         val reply = ReadinessBrief.reply(allowed) { ReadinessBriefBridge.cache(ctx!!).read() }
-        return Bundle().apply {
-            for ((k, v) in reply) when (v) {
-                is Boolean -> putBoolean(k, v)
-                is Int -> putInt(k, v)
-                is Long -> putLong(k, v)
-                is Double -> putDouble(k, v)
-                is String -> putString(k, v)
-            }
-        }
+        return toBundle(reply)
     }
 
     private fun reject(reason: String) = Bundle().apply {
@@ -134,5 +169,9 @@ class SiblingProvider : ContentProvider() {
         const val AUTHORITY = "xyz.taiaroa.healthsupreme.siblings"
         const val METHOD = "sibling_session"
         const val READINESS_METHOD = "readiness_brief"
+        const val LIVE_START = "live_start"
+        const val LIVE_HR = "live_hr"
+        const val LIVE_STOP = "live_stop"
+        private val LIVE_KEYS = listOf("lease_id", "app", "want")
     }
 }

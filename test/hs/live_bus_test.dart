@@ -4,7 +4,6 @@
 // also asserted here: the fixture's constants against the Kotlin source, the provider's
 // caller gate against the Kotlin source, and the Dart owner (the part that turns the
 // strap's HR stream on and OFF) end to end against a fake native side.
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -61,12 +60,12 @@ void main() {
     });
 
     test('the live methods pass the caller gate BEFORE any extra is read, and fail closed', () {
-      final start = provider.indexOf('private fun liveHr');
+      final start = provider.indexOf('private fun liveHr(');
       expect(start, greaterThan(0));
       final body = provider.substring(start, provider.indexOf('\n    }\n', start));
       final gate = body.indexOf('verifiedApps(');
-      final deny = body.indexOf('reject("caller")');
-      final read = body.indexOf('extras');
+      final deny = body.indexOf('reject("caller")', gate);
+      final read = body.indexOf('extras != null');
       expect(gate, greaterThanOrEqualTo(0));
       expect(deny, greaterThan(gate));
       expect(read, greaterThan(deny), reason: 'extras must be touched only after the caller is refused or accepted');
@@ -126,7 +125,7 @@ void main() {
       );
     }
 
-    setUp(() {
+    setUp(() async {
       calls = [];
       nativeActive = false;
       throwOnLease = false;
@@ -146,6 +145,7 @@ void main() {
         }
       });
       bus = HsLiveBus(verifyEvery: const Duration(milliseconds: 20))..onChanged = () => changes++;
+      await bus.attach();
     });
     tearDown(() {
       bus.dispose();
