@@ -19,6 +19,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../data/db.dart';
 import 'run_strain.dart';
+import '../sync/reset_gate.dart';
 import 'session_synthesis_push.dart';
 
 /// What the native call came to. Only [sent] is remembered as done.
@@ -164,15 +165,17 @@ class HsStrainPush {
   /// One pass with the app's own scorer, database and channel.
   static Future<void> runDefault() async {
     try {
+      // The scorer is wired only once the profile and sensor sources are loaded
+      // (AppState init): until then nothing here, the post-run picture included,
+      // may read heart rate or send.
+      final score = scorer;
+      if (score == null) return;
       // Nothing to do (and no database to open) without a sibling.
       final here = await _nativeInstalled();
       if (here.isEmpty) return;
-      final score = scorer;
-      if (score != null) {
-        await run(db: await LocalDb.instance, score: score, installed: () async => here);
-      }
+      await run(db: await LocalDb.instance, score: score, installed: () async => here);
       // Run's post-run picture builds on the figure just sent above, so it
-      // goes after it. It needs no scorer: it reads what the strain push saved.
+      // goes after it.
       await HsSynthesisPush.runDefault(installed: here);
     } catch (_) {}
   }
@@ -212,6 +215,10 @@ class HsStrainPush {
     HsStrainInstalled installedFn,
   ) async {
     if (score == null) return;
+    // A reset in flight, or one that begins before a send or a write below,
+    // makes this pass stale: the wipe took the state it would write back.
+    if (ResetGate.active) return;
+    final gen = ResetGate.generation;
     final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final here = await installedFn();
     if (here.isEmpty) return;
@@ -300,6 +307,7 @@ class HsStrainPush {
             strain - ((no['s'] as num?)?.toDouble() ?? -1) < 0.1 - 1e-9) {
           continue;
         }
+        if (ResetGate.changedSince(gen)) return;
         HsStrainResult out;
         try {
           out = await transport(p, payload);
@@ -322,7 +330,7 @@ class HsStrainPush {
         }
       }
     }
-    if (changed) await prefs.setString(kHsStrainPushPref, jsonEncode(saved));
+    if (changed && !ResetGate.changedSince(gen)) await prefs.setString(kHsStrainPushPref, jsonEncode(saved));
   }
 
   static Future<Set<String>> _nativeInstalled() async {

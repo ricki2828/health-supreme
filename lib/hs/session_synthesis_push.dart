@@ -66,9 +66,6 @@ int hsSynthesisDeriveWaitSec({required int lastPass, required int now}) =>
 /// Stored 1 Hz rows `{rec_ts, hr, source?}` over [from]..[to], epoch seconds.
 typedef HsSynthesisRows = Future<List<Map<String, dynamic>>> Function(int from, int to);
 
-/// The band's newest stored second.
-typedef HsSynthesisLastRec = Future<int?> Function();
-
 /// HS's zone set and the profile age. [ready] is false while the inputs are not
 /// there yet (profile not loaded, ceiling unreadable): a partial may go without
 /// zones then, a final waits.
@@ -80,18 +77,20 @@ enum HsSynthesisKind { none, partial, finalPush }
 /// Pure: the one send worth making now, or none.
 ///
 /// [strainFinal]: the strain push has sent this window as final. [settled]: the
-/// stored heart rate reaches past the recovery tail. A final that is ready on
-/// the first pass goes out alone (no partial first); nothing follows a final,
-/// and a partial is sent once.
+/// window's own heart-rate rows reach past the recovery tail. [cutoff]: the
+/// wall-clock point past which the final goes regardless (`kHsSynthesisFinalCutoffSec`).
+/// A final that is ready on the first pass goes out alone (no partial first);
+/// nothing follows a final, and a partial is sent once.
 HsSynthesisKind hsSynthesisNext({
   required bool strainSent,
   required bool strainFinal,
   required bool settled,
+  required bool cutoff,
   required bool partialSent,
   required bool finalSent,
 }) {
   if (finalSent || !strainSent) return HsSynthesisKind.none;
-  if (strainFinal && settled) return HsSynthesisKind.finalPush;
+  if (cutoff || (strainFinal && settled)) return HsSynthesisKind.finalPush;
   if (!partialSent) return HsSynthesisKind.partial;
   return HsSynthesisKind.none;
 }
@@ -115,12 +114,14 @@ class HsSynthesisPush {
   static final Set<String> _blocked = {};
 
   @visibleForTesting
+  static bool get hasPending => _later != null;
+
+  @visibleForTesting
   static void resetForTest() {
     _blocked.clear();
     _running = null;
     _again = false;
-    _later?.cancel();
-    _later = null;
+    cancelPending();
     _lastDerivePass = 0;
     profile = null;
   }
@@ -129,8 +130,10 @@ class HsSynthesisPush {
   /// in. Runs the strain push (it must have sent what this builds on) and then
   /// this one, at most once per [kHsSynthesisMinGapSec], with one trailing pass
   /// so the last derive of a burst is not lost. Never throws.
-  static void onDayComputed({int? nowSec}) {
+  static void onDayComputed({int? nowSec, Duration? waitOverride}) {
     try {
+      if (ResetGate.active) return;
+      final gen = ResetGate.generation;
       final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final wait = hsSynthesisDeriveWaitSec(lastPass: _lastDerivePass, now: now);
       if (wait <= 0) {
@@ -139,12 +142,20 @@ class HsSynthesisPush {
         return;
       }
       if (_later != null) return;
-      _later = Timer(Duration(seconds: wait), () {
+      _later = Timer(waitOverride ?? Duration(seconds: wait), () {
         _later = null;
+        // A reset began (or finished) while this waited: its pass is from before it.
+        if (ResetGate.changedSince(gen)) return;
         _lastDerivePass = DateTime.now().millisecondsSinceEpoch ~/ 1000;
         HsStrainPush.nudge(null);
       });
     } catch (_) {}
+  }
+
+  /// "Delete everything" / unlink: a pass waiting on its timer is dropped.
+  static void cancelPending() {
+    _later?.cancel();
+    _later = null;
   }
 
   /// One pass with the app's own database, channel and zone set. Never throws.
@@ -165,7 +176,6 @@ class HsSynthesisPush {
     HsSynthesisTransport? transport,
     HsSynthesisInstalled? installed,
     HsSynthesisRows? rows,
-    HsSynthesisLastRec? lastRec,
     HsSynthesisZones? zones,
   }) {
     if (_running != null) {
@@ -182,7 +192,6 @@ class HsSynthesisPush {
             transport ?? _nativePush,
             installed ?? _nativeInstalled,
             rows ?? _storedRows,
-            lastRec ?? LocalDb.lastDecodedRecTs,
             zones ?? _appZones,
           );
         } while (_again);
@@ -200,7 +209,6 @@ class HsSynthesisPush {
     HsSynthesisTransport transport,
     HsSynthesisInstalled installedFn,
     HsSynthesisRows readRows,
-    HsSynthesisLastRec readLastRec,
     HsSynthesisZones readZones,
   ) async {
     if (ResetGate.active) return;
@@ -220,11 +228,6 @@ class HsSynthesisPush {
     if (saved.length != before && !await _save(prefs, saved, gen)) return;
 
     // Read before the rows: rows read later hold at least what this says.
-    // Unreadable: nothing is settled, so only partials can go this pass.
-    int? lastRecTs;
-    try {
-      lastRecTs = await readLastRec();
-    } catch (_) {}
     final sessions = await db.query(
       'sibling_session',
       where: "app = 'run' AND deleted = 0 AND open = 0 AND end_ts IS NOT NULL AND end_ts > ?",
@@ -262,23 +265,11 @@ class HsSynthesisPush {
             strain['e'] == end &&
             strainValue != null &&
             strainCover != null;
-        final settled = hsSynthesisTailSettled(lastRecTs: lastRecTs, end: end);
-        final kind = hsSynthesisNext(
-          strainSent: strainSent,
-          strainFinal: strain?['f'] == true,
-          settled: settled,
-          partialSent: st['p'] == true,
-          finalSent: st['f'] == true,
-        );
-        if (kind == HsSynthesisKind.none) continue;
-        final isFinal = kind == HsSynthesisKind.finalPush;
-        final tag = isFinal ? 'f' : 'p';
-        if (st['r$tag'] == true) continue; // a receiver called this malformed
-        final fails = (st['n$tag'] as num?)?.toInt() ?? 0;
-        if (fails >= kHsSynthesisMaxFails) continue;
-        // A clock that went back is not a reason to wait longer.
-        final lastTry = (st['t$tag'] as num?)?.toInt() ?? 0;
-        if (fails > 0 && now >= lastTry && now - lastTry < hsSynthesisBackoffSec(fails)) continue;
+        if (!strainSent || st['f'] == true) continue;
+        final cutoff = hsSynthesisCutoffPassed(now: now, end: end);
+        final strainFinal = strain?['f'] == true;
+        // Partial sent and the final not yet possible: nothing to read for.
+        if (st['p'] == true && !strainFinal && !cutoff) continue;
 
         if (fields == null && !readFailed) {
           try {
@@ -295,6 +286,26 @@ class HsSynthesisPush {
           }
         }
         if (readFailed || fields == null || noHeartRate) continue;
+        // Settled by the rows THIS window's read returned, whatever source served
+        // them; and never later than the cutoff.
+        final kind = hsSynthesisNext(
+          strainSent: strainSent,
+          strainFinal: strainFinal,
+          settled: hsSynthesisTailSettled(lastRecTs: fields.lastRecTs, end: end),
+          cutoff: cutoff,
+          partialSent: st['p'] == true,
+          finalSent: st['f'] == true,
+        );
+        if (kind == HsSynthesisKind.none) continue;
+        final isFinal = kind == HsSynthesisKind.finalPush;
+        final tag = isFinal ? 'f' : 'p';
+        if (st['r$tag'] == true) continue; // a receiver called this malformed
+        final fails = (st['n$tag'] as num?)?.toInt() ?? 0;
+        if (fails >= kHsSynthesisMaxFails) continue;
+        // A clock that went back is not a reason to wait longer.
+        final lastTry = (st['t$tag'] as num?)?.toInt() ?? 0;
+        if (fails > 0 && now >= lastTry && now - lastTry < hsSynthesisBackoffSec(fails)) continue;
+
         // A final is never sent without a field a later read could supply (the
         // profile not loaded yet at a cold start): it waits.
         if (isFinal && !zonesReady) continue;
@@ -332,7 +343,9 @@ class HsSynthesisPush {
             st.remove('n$tag');
             st.remove('t$tag');
           case HsStrainResult.rejectedCaller:
+            // Nothing sent, nothing recorded.
             _blocked.add(pkg);
+            continue;
           case HsStrainResult.rejectedPayload:
             st['r$tag'] = true;
           case HsStrainResult.notInstalled:

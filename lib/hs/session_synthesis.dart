@@ -25,6 +25,12 @@ const double kHsSynthesisMinCover = 0.8;
 /// the 30 s hole `ana.hrRecovery` tolerates between them. Rounded up.
 const int kHsSynthesisTailSec = 100;
 
+/// Seconds after the session end past which the final is sent whatever the
+/// band's sync has or has not delivered (recovery then absent if it cannot be
+/// measured): a final must not wait forever on a strap that never syncs, or on
+/// a wearable or chest strap with no primary-band edge to read.
+const int kHsSynthesisFinalCutoffSec = 900;
+
 /// The last stretch of the session the recovery peak is looked for in.
 const int kHsHrrPeakSearchSec = 120;
 
@@ -39,7 +45,11 @@ final RegExp _idPattern = RegExp(r'^[A-Za-z0-9_-]{8,64}$');
 
 /// What one session's stored heart rate adds to the strain figure.
 class HsSynthesisFields {
-  const HsSynthesisFields({this.avgHr, this.maxHr, this.zoneS, this.hrr60Bpm});
+  const HsSynthesisFields({this.avgHr, this.maxHr, this.zoneS, this.hrr60Bpm, this.lastRecTs});
+
+  /// Newest `rec_ts` among the rows the read returned: the edge of THIS source's
+  /// data for the window, whichever source (band, wearable, sensor) served it.
+  final int? lastRecTs;
 
   /// Mean HR over the window, each sample weighted by the seconds it stands for.
   final int? avgHr;
@@ -158,9 +168,13 @@ Map<String, Object>? hsBuildSynthesisPayload({
 
 /// Whether the stored heart rate reaches far enough past [end] for the recovery
 /// tail to be settled: either it is computable now or it never will be (a hole,
-/// a strap taken off). [lastRecTs] is the band's newest stored second.
+/// a strap taken off). [lastRecTs] is the newest second of the rows the window's
+/// own read returned (not a primary-band edge, which a wearable has none of).
 bool hsSynthesisTailSettled({required int? lastRecTs, required int end}) =>
     lastRecTs != null && lastRecTs >= end + kHsSynthesisTailSec;
+
+/// Whether [now] is past the point where the final goes regardless.
+bool hsSynthesisCutoffPassed({required int now, required int end}) => now >= end + kHsSynthesisFinalCutoffSec;
 
 /// Everything the stored rows say about [start]..[end], from ONE read.
 ///
@@ -225,6 +239,7 @@ HsSynthesisFields hsSynthesisFields({
     maxHr: peak,
     zoneS: zoneS,
     hrr60Bpm: _hrr60Safe(ts, hr, end, age),
+    lastRecTs: ts.isEmpty ? null : ts.last,
   );
 }
 

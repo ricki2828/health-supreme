@@ -20,7 +20,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 void main() {
   late Database db;
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-  final start = now - 9000, end = now - 5400;
+  // Recent: the session ended 5 minutes ago, inside the final cutoff.
+  final start = now - 3900, end = now - 300;
   final zones = ana.HeartRateZones.zonesFromMaxHr(200);
 
   setUpAll(() {
@@ -62,7 +63,6 @@ void main() {
     ];
   }
 
-  var lastRecTs = 0;
   var rowsLast = 0; // newest second stored
   final strainCalls = <({String pkg, Map<String, Object> extras})>[];
   final calls = <({String pkg, Map<String, Object> extras})>[];
@@ -81,7 +81,6 @@ void main() {
     result = HsStrainResult.sent;
     perPkg = {};
     installed = {'app.runsupreme'};
-    lastRecTs = end + 1; // band synced just past the end
     rowsLast = end + 1;
     rowReads = 0;
     duringRead = null;
@@ -110,7 +109,6 @@ void main() {
           await duringRead?.call();
           return storedRows(a, b, lastTs: rowsLast);
         },
-        lastRec: () async => lastRecTs,
         zones: () async => (zones: hasZones ? zones : null, age: 30, ready: hasZones),
       );
 
@@ -134,7 +132,6 @@ void main() {
   ({double? strain, double covered, bool after}) finalFig() => (strain: 11.42, covered: 0.99, after: true);
 
   void bandSyncs() {
-    lastRecTs = end + 130;
     rowsLast = end + 130;
   }
 
@@ -223,19 +220,46 @@ void main() {
       expect(calls.where((c) => c.extras['final'] == true), hasLength(1));
     });
 
-    test('settled means the band has synced past the tail: 99 s is not enough, a hole after the end is absent, not guessed', () async {
+    test('settled means the window\'s own rows reach past the tail: 99 s is not enough, a hole after the end waits for the cutoff', () async {
       await session('run', 'run-0001-abcd');
-      lastRecTs = end + 99;
       rowsLast = end + 99;
       await pass(finalFig);
       expect(calls.single.extras['final'], false);
-      // Past the tail, but the strap was off after the end: final, without recovery.
-      lastRecTs = end + 400;
-      rowsLast = end; // rows stop at the end; a later record exists elsewhere
+      // Rows stop at the end (strap off): not settled, nothing more before the cutoff.
+      rowsLast = end;
       await synth(at: now + 5);
+      expect(calls, hasLength(1));
+      // Past the cutoff the final goes anyway, with recovery absent, not guessed.
+      await synth(at: end + kHsSynthesisFinalCutoffSec + 10);
       expect(calls, hasLength(2));
       expect(calls.last.extras['final'], true);
       expect(calls.last.extras.containsKey('hrr60_bpm'), isFalse);
+    });
+
+    test('the cutoff sends the final even when the strain figure is not final, once', () async {
+      await session('run', 'run-0001-abcd');
+      await pass(partialFig);
+      final at = end + kHsSynthesisFinalCutoffSec + 10;
+      await synth(at: at);
+      await synth(at: at + 5);
+      expect(calls, hasLength(2));
+      expect(calls.last.extras['final'], true);
+      expect(calls.last.extras['strain'], strainCalls.single.extras['strain']);
+      expect(hsSynthesisPayloadValid(calls.last.extras, now: at), isTrue);
+    });
+
+    test('a session first seen past the cutoff gets a final alone', () async {
+      await session('run', 'run-0001-abcd');
+      final at = end + kHsSynthesisFinalCutoffSec + 10;
+      await pass(partialFig, at: at);
+      expect(calls, hasLength(1));
+      expect(calls.single.extras['final'], true);
+    });
+
+    test('just before the cutoff it is still a partial', () async {
+      await session('run', 'run-0001-abcd');
+      await pass(partialFig, at: end + kHsSynthesisFinalCutoffSec - 1);
+      expect(calls.single.extras['final'], false);
     });
   });
 
@@ -358,7 +382,6 @@ void main() {
         },
         installed: () async => installed,
         rows: (a, b) async => storedRows(a, b, lastTs: end + 1),
-        lastRec: () async => end + 1,
         zones: () async => (zones: zones, age: 30, ready: true),
       );
       // The first send is already on disk when the second goes out.
@@ -527,7 +550,6 @@ void main() {
         },
         installed: () async => installed,
         rows: (a, b) async => storedRows(a, b, lastTs: end + 1),
-        lastRec: () async => end + 1,
         zones: () async => (zones: zones, age: 30, ready: true),
       );
       expect((await SharedPreferences.getInstance()).getString(kHsSynthesisPushPref), isNull);
@@ -552,7 +574,6 @@ void main() {
         transport: transport,
         installed: () async => installed,
         rows: (a, b) async => const [],
-        lastRec: () async => lastRecTs,
         zones: () async => (zones: zones, age: 30, ready: true),
       );
       expect(calls, hasLength(1));
@@ -592,7 +613,8 @@ void main() {
 
   group('the sibling', () {
     test('error or not installed from the call: retried after a back-off, then given up', () async {
-      await session('run', 'run-0001-abcd');
+      // Ended long ago: past the cutoff, so every try is the same kind (the final).
+      await session('run', 'run-0001-abcd', s: now - 103600, e: now - 100000);
       await HsStrainPush.run(
         db: db,
         score: scorer(partialFig),
@@ -642,7 +664,6 @@ void main() {
         transport: (p, e) async => throw StateError('channel'),
         installed: () async => installed,
         rows: (a, b) async => throw StateError('db'),
-        lastRec: () async => throw StateError('db'),
         zones: () async => throw StateError('db'),
       );
     });
@@ -651,8 +672,8 @@ void main() {
       await session('run', 'run-0001-abcd');
       result = HsStrainResult.rejectedPayload;
       await pass(partialFig);
-      await synth(at: now + 1000);
-      await synth(at: now + 2000);
+      await synth(at: now + 100);
+      await synth(at: now + 200);
       expect(calls, hasLength(1));
     });
 
@@ -661,7 +682,7 @@ void main() {
       await session('run', 'run-0001-abcd');
       perPkg = {'app.runsupreme': HsStrainResult.rejectedCaller};
       await pass(partialFig);
-      await synth(at: now + 1000);
+      await synth(at: now + 100);
       expect(calls.where((c) => c.pkg == 'app.runsupreme'), hasLength(1));
       expect(calls.where((c) => c.pkg == 'app.runsolo.dogfood'), hasLength(1));
     });
@@ -791,7 +812,6 @@ void main() {
           if (a == start) throw StateError('read');
           return storedRows(a, b, lastTs: end + 1);
         },
-        lastRec: () async => end + 1,
         zones: () async => (zones: zones, age: 30, ready: true),
       );
       expect(calls.map((c) => c.extras['id']), ['run-0002-abcd']);
@@ -826,7 +846,7 @@ void main() {
     test('without it nothing is scored, which is why startup wires it', () async {
       await session('run', 'run-0001-abcd');
       await HsStrainPush.runDefault();
-      expect(native.where((m) => m == 'pushStrain'), isEmpty);
+      expect(native, isEmpty);
     });
 
     test('only Gym packages installed: the post-run pass does nothing', () async {
@@ -838,6 +858,7 @@ void main() {
 
     test('derive-time nudges: the first runs a pass at once, one inside the minute does not', () async {
       present = [];
+      HsStrainPush.scorer = scorer(partialFig);
       HsSynthesisPush.onDayComputed(nowSec: 1000000);
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(native.where((m) => m == 'installed'), hasLength(1));
@@ -857,10 +878,125 @@ void main() {
     });
   });
 
+  group('reset and start ordering', () {
+    const ch = MethodChannel('openstrap/sibling_strain');
+    final native = <String>[];
+
+    setUp(() {
+      native.clear();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+        native.add(call.method);
+        return call.method == 'installed' ? ['app.runsupreme'] : 'sent';
+      });
+    });
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null);
+    });
+
+    test('a reset entered while the strain pass scores: nothing is sent, nothing is written', () async {
+      await session('run', 'run-0001-abcd');
+      await HsStrainPush.run(
+        db: db,
+        score: (a, b) async {
+          ResetGate.enter();
+          ResetGate.leave();
+          return partialFig();
+        },
+        nowSec: now,
+        transport: strainTransport,
+        installed: () async => installed,
+      );
+      expect(strainCalls, isEmpty);
+      expect((await SharedPreferences.getInstance()).getString(kHsStrainPushPref), isNull);
+    });
+
+    test('a reset in flight at the start of a strain pass: nothing is read', () async {
+      await session('run', 'run-0001-abcd');
+      var scored = 0;
+      ResetGate.enter();
+      await HsStrainPush.run(
+        db: db,
+        score: (a, b) async {
+          scored++;
+          return partialFig();
+        },
+        nowSec: now,
+        transport: strainTransport,
+        installed: () async => installed,
+      );
+      ResetGate.leave();
+      expect(scored, 0);
+      expect(strainCalls, isEmpty);
+    });
+
+    test('a derive during a reset starts nothing; one pending when it begins is dropped', () async {
+      HsSynthesisPush.onDayComputed(nowSec: 1000000);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(native.where((m) => m == 'installed'), isEmpty, reason: 'no scorer wired: nothing runs');
+      HsStrainPush.scorer = scorer(partialFig);
+      HsSynthesisPush.resetForTest();
+      HsSynthesisPush.onDayComputed(nowSec: 2000000);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final base = native.where((m) => m == 'installed').length;
+      expect(base, 1);
+      // A second derive inside the minute waits on the timer.
+      HsSynthesisPush.onDayComputed(nowSec: 2000001, waitOverride: const Duration(milliseconds: 50));
+      expect(HsSynthesisPush.hasPending, isTrue);
+      ResetGate.enter();
+      ResetGate.leave();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(native.where((m) => m == 'installed').length, base, reason: 'the pass waiting across a reset is dropped');
+      // During a reset a derive does nothing at all.
+      ResetGate.enter();
+      HsSynthesisPush.resetForTest();
+      HsStrainPush.scorer = scorer(partialFig);
+      HsSynthesisPush.onDayComputed(nowSec: 3000000);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      ResetGate.leave();
+      expect(native.where((m) => m == 'installed').length, base);
+    });
+
+    test('the trailing pass does fire when no reset came', () async {
+      HsStrainPush.scorer = scorer(partialFig);
+      HsSynthesisPush.onDayComputed(nowSec: 2000000);
+      HsSynthesisPush.onDayComputed(nowSec: 2000001, waitOverride: const Duration(milliseconds: 50));
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(native.where((m) => m == 'installed').length, 2);
+      expect(HsSynthesisPush.hasPending, isFalse);
+    });
+
+    test('"forget everything" drops a pending pass', () async {
+      HsStrainPush.scorer = scorer(partialFig);
+      HsSynthesisPush.onDayComputed(nowSec: 2000000);
+      HsSynthesisPush.onDayComputed(nowSec: 2000001, waitOverride: const Duration(seconds: 30));
+      expect(HsSynthesisPush.hasPending, isTrue);
+      await hsForgetKnown();
+      expect(HsSynthesisPush.hasPending, isFalse);
+    });
+
+    test('before the scorer is wired (profile and sensor sources not loaded) a pass makes no native call at all', () async {
+      await session('run', 'run-0001-abcd');
+      await HsStrainPush.runDefault();
+      expect(native, isEmpty);
+      HsStrainPush.scorer = scorer(partialFig);
+      await HsStrainPush.runDefault();
+      expect(native.first, 'installed');
+      expect(native.indexOf('pushStrain'), greaterThan(0));
+    });
+
+    test('rejectedCaller leaves no state behind', () async {
+      await session('run', 'run-0001-abcd');
+      result = HsStrainResult.rejectedCaller;
+      await pass(partialFig);
+      expect(calls, hasLength(1));
+      expect((await SharedPreferences.getInstance()).getString(kHsSynthesisPushPref), isNull);
+    });
+  });
+
   group('the decision', () {
     test('hsSynthesisNext: one send worth making, or none', () {
-      HsSynthesisKind n({bool sent = true, bool sf = false, bool settled = false, bool p = false, bool f = false}) =>
-          hsSynthesisNext(strainSent: sent, strainFinal: sf, settled: settled, partialSent: p, finalSent: f);
+      HsSynthesisKind n({bool sent = true, bool sf = false, bool settled = false, bool c = false, bool p = false, bool f = false}) =>
+          hsSynthesisNext(strainSent: sent, strainFinal: sf, settled: settled, cutoff: c, partialSent: p, finalSent: f);
       expect(n(sent: false), HsSynthesisKind.none);
       expect(n(), HsSynthesisKind.partial);
       expect(n(p: true), HsSynthesisKind.none);
@@ -874,6 +1010,11 @@ void main() {
       // Strain final but the tail is not settled: the partial only.
       expect(n(sf: true, p: true), HsSynthesisKind.none);
       expect(n(f: true), HsSynthesisKind.none);
+      // The cutoff: a final whatever the strain or the tail say, but only for a sent window, once.
+      expect(n(c: true), HsSynthesisKind.finalPush);
+      expect(n(c: true, p: true), HsSynthesisKind.finalPush);
+      expect(n(c: true, f: true), HsSynthesisKind.none);
+      expect(n(c: true, sent: false), HsSynthesisKind.none);
     });
 
     test('back-off grows and is capped', () {
