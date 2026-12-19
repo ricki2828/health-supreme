@@ -93,6 +93,7 @@ import 'onehz_pipeline.dart';
 import 'step_cadence.dart';
 import 'profile.dart';
 import 'substrate.dart';
+import 'whoop_parity.dart' show kBandSleepMinCoverage;
 import 'vendor_sleep.dart';
 
 /// Analytics/bundle version — bump to force a recompute of non-finalized days.
@@ -4790,14 +4791,28 @@ class DerivationEngine {
     // ([PreparedDerivationDay.tonightPending]), or which of the two finished
     // first would decide its stored result for good.
     final nextDayId = localDateLabel(dayEnd);
-    final nextSpan =
-        storedWindowSpan(await LocalDb.sleepWindowJsonFor(nextDayId));
+    final nextWindowJson = await LocalDb.sleepWindowJsonFor(nextDayId);
+    final nextSpan = storedWindowSpan(nextWindowJson);
     final tonight = tonightSleep(
       nextSpan,
       dayStartSec: dayStart,
       dayEndSec: dayEnd,
       sleepOffsetSec: candidate.present ? candidate.sleepOffsetSec : 0,
     );
+    // Same night from its UNTRIMMED onset, for nap exclusion: a refinement
+    // that moves the onset past midnight must not hide the wind-down before it.
+    final nextOnsetTrim = storedOnsetTrimSec(nextWindowJson);
+    final tonightNap = nextSpan == null || nextOnsetTrim <= 0
+        ? tonight
+        : tonightSleep(
+            (
+              startSec: nextSpan.startSec - nextOnsetTrim,
+              endSec: nextSpan.endSec,
+            ),
+            dayStartSec: dayStart,
+            dayEndSec: dayEnd,
+            sleepOffsetSec: candidate.present ? candidate.sleepOffsetSec : 0,
+          );
     final prepared = candidate.toPreparedDay(
       useHmmStages: useHmmStages,
       daySub: daySub,
@@ -4805,6 +4820,8 @@ class DerivationEngine {
       sleepSub: sleepSub,
       tonightSleepOnsetSec: tonight?.startSec ?? 0,
       tonightSleepOffsetSec: tonight?.endSec ?? 0,
+      tonightNapOnsetSec: tonightNap?.startSec ?? 0,
+      tonightNapOffsetSec: tonightNap?.endSec ?? 0,
       // No span, not just no row: a stored '{}' is no window either. Not
       // `tonight == null`: a next night that starts after midnight has a
       // window but no tonight, and holding on it would hold every such day.
@@ -5614,6 +5631,23 @@ class DerivationEngine {
       _log('sleep history for midsleep prior FAILED/skipped: $e');
     }
     return out;
+  }
+
+  /// Seconds the onset refinement trimmed off a stored night's start (0 = none
+  /// or unknown), from the same raw window JSON [storedWindowSpan] reads.
+  static int storedOnsetTrimSec(Object? raw) {
+    if (raw is! String || raw.isEmpty) return 0;
+    try {
+      final d = jsonDecode(raw);
+      if (d is! Map) return 0;
+      final env = d['value'];
+      final v = env is Map ? env : d;
+      final trim = v['band_onset_trim_sec'];
+      final t = trim is num ? trim.toInt() : 0;
+      return t > 0 ? t : 0;
+    } on FormatException {
+      return 0;
+    }
   }
 
   /// One `day_result.window_json` as epoch seconds, or null when it holds no
@@ -7601,6 +7635,21 @@ class DerivationEngine {
       dayEndSec: _localNextDayLabelToSec(day.date),
       sleepOffsetSec: offsetSec,
     );
+    // Untrimmed-onset span for nap exclusion (see the stored-window path).
+    final nextTrim = next?.bandOnsetTrimSec ?? 0;
+    final tonightNap = nextWin?.onsetMs == null ||
+            nextWin?.offsetMs == null ||
+            nextTrim <= 0
+        ? tonight
+        : tonightSleep(
+            (
+              startSec: (nextWin!.onsetMs! / 1000).round() - nextTrim,
+              endSec: (nextWin.offsetMs! / 1000).round(),
+            ),
+            dayStartSec: _localDayLabelToSec(day.date),
+            dayEndSec: _localNextDayLabelToSec(day.date),
+            sleepOffsetSec: offsetSec,
+          );
     await _derivePreparedDay(
       PreparedDerivationDay(
         useHmmStages: await _hmmStagesOn(),
@@ -7608,7 +7657,11 @@ class DerivationEngine {
         endSec: day.endSec,
         confidence: day.confidence,
         flags: List<String>.from(day.flags),
-        sleepJson: day.sleep.toJson(),
+        sleepJson: {
+          ...day.sleep.toJson(),
+          if (day.bandOnsetTrimSec != null)
+            'band_onset_trim_sec': day.bandOnsetTrimSec,
+        },
         hypnoStages: hypno,
         sleepOnsetSec: onsetSec,
         sleepOffsetSec: offsetSec,
@@ -7617,6 +7670,8 @@ class DerivationEngine {
         sleepSub: sleepSub,
         tonightSleepOnsetSec: tonight?.startSec ?? 0,
         tonightSleepOffsetSec: tonight?.endSec ?? 0,
+        tonightNapOnsetSec: tonightNap?.startSec ?? 0,
+        tonightNapOffsetSec: tonightNap?.endSec ?? 0,
       ),
       profile,
       dataNowSec,
@@ -8223,6 +8278,10 @@ class DerivationEngine {
         offsetSec: day.sleepOffsetSec,
         napExcludeEndSec: day.sleepOffsetSec +
             ((day.sleepJson['band_offset_trim_sec'] as num?)?.toInt() ?? 0),
+        napExcludeStartSec: day.sleepOnsetSec > 0
+            ? day.sleepOnsetSec -
+                ((day.sleepJson['band_onset_trim_sec'] as num?)?.toInt() ?? 0)
+            : null,
         // NOCTURNAL-ONLY. `scalars.rhr` is allowed to fall back to daytime HR
         // for the resting-HR card; feeding that into TRIMP charged a day
         // against an awake reference and published a strain the pure pipeline
@@ -8272,6 +8331,8 @@ class DerivationEngine {
         dataNowSec: dataNowSec,
         tonightSleepOnsetSec: day.tonightSleepOnsetSec,
         tonightSleepOffsetSec: day.tonightSleepOffsetSec,
+        tonightNapOnsetSec: day.tonightNapOnsetSec,
+        tonightNapOffsetSec: day.tonightNapOffsetSec,
         rejectedSleepSpans: await _rejectedSleepSpans(day.date),
       );
       await debugSecondHalfHook?.call(day.date);
@@ -8593,9 +8654,12 @@ class DerivationEngine {
         // ([importReachesFurther]). Only deriveImportedDays force-finalizes.
         if (forceFinalize && suppliedSubstrate) 'import_snapshot': true,
       }),
-      windowJson: jsonEncode(
-        ((day.sleepJson['window'] as Map?) ?? const {}).cast<String, dynamic>(),
-      ),
+      windowJson: jsonEncode({
+        ...((day.sleepJson['window'] as Map?) ?? const {}).cast<String, dynamic>(),
+        // Read by the PREVIOUS evening's nap pass, whose "tonight" filter must
+        // reach the untrimmed onset (trimmed wind-down is not a nap).
+        'band_onset_trim_sec': ?(day.sleepJson['band_onset_trim_sec'] as num?),
+      }),
       finalized: effectiveFinalized,
       partial: effectivePartial,
       rhr: sc('rhr'),
@@ -8739,6 +8803,26 @@ class DerivationEngine {
         'hr_ceiling_bpm': sc('hr_ceiling_bpm'),
       },
     );
+    // AFTER the row is stored: a stale pass reconciling in between is then
+    // either caught here or rejected by the stored-night check in reconcile
+    // (retiring before the night is durable leaves a window for a stale
+    // candidate to be re-proposed and never retired).
+    // Pending nap rows left over inside tonight's now-derived main sleep (the
+    // detector ran in the evening, before the night existed) are retired.
+    // The span includes the wind-down the onset trim cut off.
+    if (day.sleepOffsetSec > day.sleepOnsetSec && day.sleepOnsetSec > 0) {
+      try {
+        await ActivityStore(await LocalDb.instance)
+            .retirePendingNapsOverlapping(
+          day.sleepOnsetSec -
+              ((day.sleepJson['band_onset_trim_sec'] as num?)?.toInt() ?? 0),
+          day.sleepOffsetSec +
+              ((day.sleepJson['band_offset_trim_sec'] as num?)?.toInt() ?? 0),
+        );
+      } catch (e) {
+        _log('stale nap retirement failed for ${day.date}: $e');
+      }
+    }
     if (effectiveFinalized || effectivePartial) _dropRetainedDay(day.date);
     if (!debugCheckpoints.disabled && !suppliedSubstrate) {
       try {
@@ -12497,6 +12581,36 @@ class DerivationEngine {
     };
   }
 
+  /// Least share of a bout's band-reported seconds that must be SLEEP
+  /// (`band_sleep_state == 2`) for it to stand as a nap.
+  static const double kNapMinBandSleepShare = 0.30;
+
+  /// Whether the band's own sleep state agrees that [startSec, endSec) was
+  /// sleep. True (no objection) when the band did not report the state on at
+  /// least [kBandSleepMinCoverage] of the bout's seconds; otherwise the SLEEP
+  /// share of the reported seconds must reach [kNapMinBandSleepShare].
+  @visibleForTesting
+  static bool napBandStateCorroborates(Substrate s, int startSec, int endSec) {
+    final st = s.bandSleepState;
+    if (st.length != s.length || endSec <= startSec) return true;
+    // Wall-clock bout length, not recorded rows: unrecorded seconds are
+    // unreported state too.
+    final total = endSec - startSec;
+    var known = 0, sleep = 0;
+    for (var i = 0; i < s.length; i++) {
+      final t = s.tsSec[i];
+      if (t < startSec) continue;
+      if (t >= endSec) break;
+      final v = st[i];
+      if (v >= 0) {
+        known++;
+        if (v == 2) sleep++;
+      }
+    }
+    if (total == 0 || known < total * kBandSleepMinCoverage) return true;
+    return sleep >= known * kNapMinBandSleepShare;
+  }
+
   static List<Map<String, dynamic>>? _attachNaps(
     Map<String, dynamic> bundle,
     Map<String, dynamic>? scMap,
@@ -12516,8 +12630,14 @@ class DerivationEngine {
     // lie-in the band rule removed from the night cannot be reclaimed as a
     // nap. Null = [offsetSec].
     int? napExcludeEndSec,
+    // Start-side mirror of [napExcludeEndSec]: the night's UNTRIMMED onset, so
+    // the wind-down the onset refinement cut off cannot be reclaimed as a nap.
+    // Null = [onsetSec].
+    int? napExcludeStartSec,
     int tonightSleepOnsetSec = 0,
     int tonightSleepOffsetSec = 0,
+    int tonightNapOnsetSec = 0,
+    int tonightNapOffsetSec = 0,
     List<List<int>> rejectedSleep = const [],
   }) {
     try {
@@ -12539,10 +12659,14 @@ class DerivationEngine {
       // Map the main-sleep epoch-second window to indices into the day arrays.
       ana.SleepWindowSpan? main;
       final excludeEndSec = napExcludeEndSec ?? offsetSec;
-      if (excludeEndSec > onsetSec) {
+      final excludeStartSec =
+          (napExcludeStartSec != null && napExcludeStartSec < onsetSec)
+              ? napExcludeStartSec
+              : onsetSec;
+      if (excludeEndSec > excludeStartSec) {
         var lo = -1, hi = -1;
         for (var i = 0; i < n; i++) {
-          if (lo < 0 && s.tsSec[i] >= onsetSec) lo = i;
+          if (lo < 0 && s.tsSec[i] >= excludeStartSec) lo = i;
           if (s.tsSec[i] < excludeEndSec) hi = i + 1;
         }
         if (lo >= 0 && hi > lo) main = ana.SleepWindowSpan(lo, hi);
@@ -12598,9 +12722,13 @@ class DerivationEngine {
         // Tonight's sleep, begun before midnight, is TOMORROW's main sleep.
         // A night that ends inside the buffer (up at 02:00) is not deferred as
         // unfinished, so without this it was booked here as a nap too.
-        if (tonightSleepOffsetSec > tonightSleepOnsetSec &&
-            t0 + nap.startSec < tonightSleepOffsetSec &&
-            t0 + nap.endSec > tonightSleepOnsetSec) {
+        final tonightOn =
+            tonightNapOnsetSec > 0 ? tonightNapOnsetSec : tonightSleepOnsetSec;
+        final tonightOff =
+            tonightNapOffsetSec > 0 ? tonightNapOffsetSec : tonightSleepOffsetSec;
+        if (tonightOff > tonightOn &&
+            t0 + nap.startSec < tonightOff &&
+            t0 + nap.endSec > tonightOn) {
           return false;
         }
         // A night the user marked 'Not sleep' leaves no main window behind,
@@ -12611,6 +12739,15 @@ class DerivationEngine {
           if (t0 + nap.startSec < r[1] && t0 + nap.endSec > r[0]) {
             return false;
           }
+        }
+        // Band-state corroboration. A still, HR-dipped bout is also what
+        // reading in bed looks like; the band's own SLEEP state tells them
+        // apart. Only judged where the band reported the state on enough of
+        // the bout (gen4 / legacy / gappy rows skip this and keep the
+        // stillness+HR verdict).
+        if (!napBandStateCorroborates(
+            s, t0 + nap.startSec, t0 + nap.endSec)) {
+          return false;
         }
         if (attributionEndSec == null) return true;
         return t0 + nap.startSec < attributionEndSec;
@@ -12925,8 +13062,11 @@ class DerivationEngine {
       napEdits: inp.napEdits,
       candidates: napSuggestions,
       napExcludeEndSec: inp.napExcludeEndSec ?? offset,
+      napExcludeStartSec: inp.napExcludeStartSec,
       tonightSleepOnsetSec: inp.tonightSleepOnsetSec,
       tonightSleepOffsetSec: inp.tonightSleepOffsetSec,
+      tonightNapOnsetSec: inp.tonightNapOnsetSec,
+      tonightNapOffsetSec: inp.tonightNapOffsetSec,
       rejectedSleep: inp.rejectedSleepSpans,
     );
     bundlePatch['sleep_periods'] = _sleepPeriods(
@@ -13567,8 +13707,11 @@ class DerivationEngine {
     List<NapEdit> napEdits = const [],
     List<Map<String, dynamic>>? candidates,
     int? napExcludeEndSec,
+    int? napExcludeStartSec,
     int tonightSleepOnsetSec = 0,
     int tonightSleepOffsetSec = 0,
+    int tonightNapOnsetSec = 0,
+    int tonightNapOffsetSec = 0,
     List<List<int>> rejectedSleep = const [],
   }) =>
       _attachNaps(
@@ -13584,8 +13727,11 @@ class DerivationEngine {
         napEdits: napEdits,
         candidates: candidates,
         napExcludeEndSec: napExcludeEndSec,
+        napExcludeStartSec: napExcludeStartSec,
         tonightSleepOnsetSec: tonightSleepOnsetSec,
         tonightSleepOffsetSec: tonightSleepOffsetSec,
+        tonightNapOnsetSec: tonightNapOnsetSec,
+        tonightNapOffsetSec: tonightNapOffsetSec,
         rejectedSleep: rejectedSleep,
       );
 
@@ -13635,6 +13781,12 @@ class _DayBlocksInput {
   /// a lie-in the band rule cut off the night is not reclaimed as a nap. Null
   /// = [offsetSec].
   final int? napExcludeEndSec;
+
+  /// Where the main-sleep exclusion STARTS: [onsetSec] less the seconds the
+  /// onset refinement trimmed off the night (`sleep.band_onset_trim_sec`), so
+  /// trimmed evening wind-down (reading in bed) is not an orphan nap. Null =
+  /// [onsetSec].
+  final int? napExcludeStartSec;
 
   /// NOCTURNAL resting HR for this day (`scalars.rhr_nocturnal`) — null unless a
   /// sleep session was detected. NOT `scalars.rhr`, which is allowed to fall
@@ -13718,6 +13870,10 @@ class _DayBlocksInput {
   final int tonightSleepOnsetSec;
   final int tonightSleepOffsetSec;
 
+  /// Untrimmed-onset tonight span for nap exclusion only. 0 = use the pair above.
+  final int tonightNapOnsetSec;
+  final int tonightNapOffsetSec;
+
   /// Windows the user marked 'Not sleep' (this night and tonight's), as
   /// `[startSec, endSec]`. Nap suggestions overlapping one are dropped.
   final List<List<int>> rejectedSleepSpans;
@@ -13730,6 +13886,7 @@ class _DayBlocksInput {
     required this.onsetSec,
     required this.offsetSec,
     this.napExcludeEndSec,
+    this.napExcludeStartSec,
     required this.rhr,
     this.rhrFallback,
     required this.maxHrUsed,
@@ -13755,6 +13912,8 @@ class _DayBlocksInput {
     required this.dataNowSec,
     this.tonightSleepOnsetSec = 0,
     this.tonightSleepOffsetSec = 0,
+    this.tonightNapOnsetSec = 0,
+    this.tonightNapOffsetSec = 0,
   });
 }
 

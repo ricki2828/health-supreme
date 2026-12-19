@@ -233,6 +233,39 @@ void main() {
     }
   });
 
+  group('(e) the onset trim reaches the day', () {
+    // 22:00 start; still at HR 58 from 22:30 (reading in bed — band UP/awake),
+    // band SLEEP only from 23:30; asleep (HR 50) 23:30 -> 06:30; then awake.
+    final start = _local(2025, 6, 15, 22);
+    const len = 11 * 3600;
+    _Sec at(int t) {
+      final i = t - start;
+      if (i < 1800) return (hr: 72, still: false, band: _wake);
+      if (i < 5400) return (hr: 58, still: true, band: _up);
+      if (i < 5400 + 7 * 3600) return (hr: 50, still: true, band: _sleep);
+      return (hr: 72, still: false, band: _up);
+    }
+
+    test('wind-down before the band SLEEP block is recorded as onset trim', () {
+      final day =
+          calendarDays(_build(start, len, at)).singleWhere((x) => x.sleep.present);
+      final onset = day.sleep.window!.onsetMs! ~/ 1000;
+      expect(onset, greaterThanOrEqualTo(start + 5400 - 600),
+          reason: 'precondition: the band refined the onset past the reading');
+      expect(day.bandOnsetTrimSec, isNotNull);
+      expect(day.bandOnsetTrimSec, greaterThan(0));
+    });
+
+    test('band absent: no onset trim is claimed beyond the HR/motion rule', () {
+      final day = calendarDays(_build(start, len, at, withBand: false))
+          .singleWhere((x) => x.sleep.present);
+      // Whatever the HR/motion rule trimmed, it is recorded with the window.
+      final onset = day.sleep.window!.onsetMs! ~/ 1000;
+      final trim = day.bandOnsetTrimSec ?? 0;
+      expect(onset - trim, greaterThanOrEqualTo(start));
+    });
+  });
+
   group('(d) the trimmed-off lie-in is not a nap', () {
     // The untrimmed end the edge would have used without the band.
     int untrimmedEnd() {
@@ -245,9 +278,11 @@ void main() {
 
     // Detected naps are review candidates now, not credited periods, so the
     // detector's output is read from `candidates`.
-    List<Map<String, dynamic>>? naps(int excludeEnd) {
-      final sub = _build(_lieDay, _lieLen, _lieAt);
-      final onset = calendarDays(sub)
+    // [withBand] false isolates the END-EXCLUSION rule: the lie-in is band UP,
+    // which the band-state corroboration would also reject on its own.
+    List<Map<String, dynamic>>? naps(int excludeEnd, {bool withBand = false}) {
+      final sub = _build(_lieDay, _lieLen, _lieAt, withBand: withBand);
+      final onset = calendarDays(_build(_lieDay, _lieLen, _lieAt))
               .singleWhere((x) => x.sleep.present)
               .sleep
               .window!
@@ -279,6 +314,16 @@ void main() {
             (n['start'] as int) <= napStart + 300),
         isTrue,
         reason: 'the fixture must create a nap candidate: $out',
+      );
+    });
+
+    test('band-state corroboration alone also rejects the band-UP lie-in', () {
+      final out = naps(_lieTrimmed, withBand: true);
+      expect(out, isNotNull);
+      expect(
+        out!.where((n) => (n['start'] as int) >= _lieTrimmed),
+        isEmpty,
+        reason: 'the band called this stretch UP, not SLEEP: $out',
       );
     });
 
