@@ -58,14 +58,21 @@ final RegExp _idPattern = RegExp(r'^[A-Za-z0-9_-]{8,64}$');
 typedef HsSynthesisTransport = Future<HsStrainResult> Function(String pkg, Map<String, Object> extras);
 typedef HsSynthesisInstalled = Future<Set<String>> Function();
 
+/// Seconds to wait before a derive-triggered pass: 0 or less runs it now. A
+/// clock that went back runs it now too.
+int hsSynthesisDeriveWaitSec({required int lastPass, required int now}) =>
+    now < lastPass ? 0 : lastPass + kHsSynthesisMinGapSec - now;
+
 /// Stored 1 Hz rows `{rec_ts, hr, source?}` over [from]..[to], epoch seconds.
 typedef HsSynthesisRows = Future<List<Map<String, dynamic>>> Function(int from, int to);
 
 /// The band's newest stored second.
 typedef HsSynthesisLastRec = Future<int?> Function();
 
-/// HS's zone set and the profile age, or null zones when HS cannot say.
-typedef HsSynthesisZones = Future<({ana.HeartRateZoneSet? zones, int? age})> Function();
+/// HS's zone set and the profile age. [ready] is false while the inputs are not
+/// there yet (profile not loaded, ceiling unreadable): a partial may go without
+/// zones then, a final waits.
+typedef HsSynthesisZones = Future<({ana.HeartRateZoneSet? zones, int? age, bool ready})> Function();
 
 /// What a pass is allowed to do next with one session and package.
 enum HsSynthesisKind { none, partial, finalPush }
@@ -125,8 +132,8 @@ class HsSynthesisPush {
   static void onDayComputed({int? nowSec}) {
     try {
       final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      final wait = _lastDerivePass + kHsSynthesisMinGapSec - now;
-      if (wait <= 0 || now < _lastDerivePass) {
+      final wait = hsSynthesisDeriveWaitSec(lastPass: _lastDerivePass, now: now);
+      if (wait <= 0) {
         _lastDerivePass = now;
         HsStrainPush.nudge(null);
         return;
@@ -144,7 +151,8 @@ class HsSynthesisPush {
   static Future<void> runDefault({Set<String>? installed}) async {
     try {
       final here = installed ?? await _nativeInstalled();
-      if (here.isEmpty) return;
+      // No Run package: no database to open either.
+      if (!here.any(kHsSynthesisTargets.contains)) return;
       await run(db: await LocalDb.instance, installed: () async => here);
     } catch (_) {}
   }
@@ -212,7 +220,11 @@ class HsSynthesisPush {
     if (saved.length != before && !await _save(prefs, saved, gen)) return;
 
     // Read before the rows: rows read later hold at least what this says.
-    final lastRecTs = await readLastRec();
+    // Unreadable: nothing is settled, so only partials can go this pass.
+    int? lastRecTs;
+    try {
+      lastRecTs = await readLastRec();
+    } catch (_) {}
     final sessions = await db.query(
       'sibling_session',
       where: "app = 'run' AND deleted = 0 AND open = 0 AND end_ts IS NOT NULL AND end_ts > ?",
@@ -225,7 +237,7 @@ class HsSynthesisPush {
       final end = (r['end_ts'] as num).toInt();
       if (end <= start || end - start > _kMaxWindowSec || !_idPattern.hasMatch(id)) continue;
       HsSynthesisFields? fields; // read once per session, shared by its packages
-      var noHeartRate = false;
+      var noHeartRate = false, readFailed = false, zonesReady = false;
       for (final pkg in runPkgs) {
         if (_blocked.contains(pkg) || failed.contains(pkg)) continue;
         final key = '$pkg|run:$id';
@@ -236,14 +248,20 @@ class HsSynthesisPush {
           // for a bounded number of changes.
           final w = ((st['w'] as num?)?.toInt() ?? 1) + 1;
           if (w > kHsSynthesisMaxWindows) continue;
+          // Not stored until something is actually sent for it.
           st = {'st': start, 'e': end, 'w': w};
-          saved[key] = st;
         }
         st ??= {'st': start, 'e': end, 'w': 1};
         final strain = strainSaved[key];
         final strainValue = (strain?['s'] as num?)?.toDouble();
         final strainCover = (strain?['c'] as num?)?.toDouble();
-        final strainSent = strain != null && strain['e'] == end && strainValue != null && strainCover != null;
+        // The figure must be of THIS window, both ends: an entry without a start
+        // (written before it was kept) cannot be trusted to be, and waits.
+        final strainSent = strain != null &&
+            strain['st'] == start &&
+            strain['e'] == end &&
+            strainValue != null &&
+            strainCover != null;
         final settled = hsSynthesisTailSettled(lastRecTs: lastRecTs, end: end);
         final kind = hsSynthesisNext(
           strainSent: strainSent,
@@ -258,17 +276,28 @@ class HsSynthesisPush {
         if (st['r$tag'] == true) continue; // a receiver called this malformed
         final fails = (st['n$tag'] as num?)?.toInt() ?? 0;
         if (fails >= kHsSynthesisMaxFails) continue;
-        if (now - ((st['t$tag'] as num?)?.toInt() ?? 0) < hsSynthesisBackoffSec(fails)) continue;
+        // A clock that went back is not a reason to wait longer.
+        final lastTry = (st['t$tag'] as num?)?.toInt() ?? 0;
+        if (fails > 0 && now >= lastTry && now - lastTry < hsSynthesisBackoffSec(fails)) continue;
 
-        if (fields == null) {
-          final got = await readRows(start, end + 120);
-          final z = await readZones();
-          fields = hsSynthesisFields(rows: got, start: start, end: end, zones: z.zones, age: z.age);
-          // The window's own heart rate is gone (pruned): a record without it
-          // would wipe what an earlier one carried, so nothing is sent.
-          noHeartRate = fields.avgHr == null;
+        if (fields == null && !readFailed) {
+          try {
+            final got = await readRows(start, end + 120);
+            final z = await readZones();
+            zonesReady = z.ready;
+            fields = hsSynthesisFields(rows: got, start: start, end: end, zones: z.zones, age: z.age);
+            // The window's own heart rate is gone (pruned): a record without it
+            // would wipe what an earlier one carried, so nothing is sent.
+            noHeartRate = fields.avgHr == null;
+          } catch (_) {
+            // This session only: the rest of the pass goes on.
+            readFailed = true;
+          }
         }
-        if (noHeartRate) continue;
+        if (readFailed || fields == null || noHeartRate) continue;
+        // A final is never sent without a field a later read could supply (the
+        // profile not loaded yet at a cold start): it waits.
+        if (isFinal && !zonesReady) continue;
 
         final payload = hsBuildSynthesisPayload(
           id: id,
@@ -361,16 +390,27 @@ class HsSynthesisPush {
 
   /// The zone set the session detail screen bands with: `trainingZones` over
   /// the profile and the highest ceiling the band has observed. No profile, no
-  /// zone split (a default ceiling would be a number nobody measured).
-  static Future<({ana.HeartRateZoneSet? zones, int? age})> _appZones() async {
-    final p = profile?.call();
-    if (p == null) return (zones: null, age: null);
+  /// zone split (a default ceiling would be a number nobody measured), and
+  /// [ready] false so a final waits. At a cold start the app's profile is not
+  /// loaded yet; the stored copy the background paths read stands in for it.
+  static Future<({ana.HeartRateZoneSet? zones, int? age, bool ready})> _appZones() async {
+    var p = profile?.call();
+    if (p == null) {
+      try {
+        final raw = (await SharedPreferences.getInstance()).getString('local_profile_json');
+        if (raw != null) p = (jsonDecode(raw) as Map).cast<String, dynamic>();
+      } catch (_) {}
+    }
+    if (p == null) return (zones: null, age: null, ready: false);
     final age = (p['age'] as num?)?.round();
     double? ceiling;
+    var ready = true;
     try {
       ceiling = (await LocalDb.observedHrCeiling())?.bpm;
-    } catch (_) {}
-    return (zones: trainingZones(age: age, observedCeilingBpm: ceiling, profile: p), age: age);
+    } catch (_) {
+      ready = false;
+    }
+    return (zones: trainingZones(age: age, observedCeilingBpm: ceiling, profile: p), age: age, ready: ready);
   }
 
   static Future<Set<String>> _nativeInstalled() async {

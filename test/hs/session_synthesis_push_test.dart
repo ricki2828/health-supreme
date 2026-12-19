@@ -3,6 +3,7 @@
 // --dart-define=HS_CLOUD_FEATURES=true (CI's mode).
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_analytics/onehz.dart' as ana;
 import 'package:openstrap_edge/data/db.dart';
@@ -110,7 +111,7 @@ void main() {
           return storedRows(a, b, lastTs: rowsLast);
         },
         lastRec: () async => lastRecTs,
-        zones: () async => (zones: hasZones ? zones : null, age: 30),
+        zones: () async => (zones: hasZones ? zones : null, age: 30, ready: hasZones),
       );
 
   /// The strain push, then the post-run picture, as one derive-time pass runs them.
@@ -358,7 +359,7 @@ void main() {
         installed: () async => installed,
         rows: (a, b) async => storedRows(a, b, lastTs: end + 1),
         lastRec: () async => end + 1,
-        zones: () async => (zones: zones, age: 30),
+        zones: () async => (zones: zones, age: 30, ready: true),
       );
       // The first send is already on disk when the second goes out.
       expect(onDiskAtSecondSend, isNotNull);
@@ -527,7 +528,7 @@ void main() {
         installed: () async => installed,
         rows: (a, b) async => storedRows(a, b, lastTs: end + 1),
         lastRec: () async => end + 1,
-        zones: () async => (zones: zones, age: 30),
+        zones: () async => (zones: zones, age: 30, ready: true),
       );
       expect((await SharedPreferences.getInstance()).getString(kHsSynthesisPushPref), isNull);
     });
@@ -552,7 +553,7 @@ void main() {
         installed: () async => installed,
         rows: (a, b) async => const [],
         lastRec: () async => lastRecTs,
-        zones: () async => (zones: zones, age: 30),
+        zones: () async => (zones: zones, age: 30, ready: true),
       );
       expect(calls, hasLength(1));
       expect(calls.single.extras['final'], false);
@@ -671,6 +672,188 @@ void main() {
       perPkg = {'app.runsupreme': HsStrainResult.error};
       await pass(partialFig);
       expect(calls.map((c) => c.pkg).toSet(), {'app.runsupreme', 'app.runsolo.dogfood'});
+    });
+  });
+
+  group('review fixes', () {
+    test('cold start: a final waits for the profile, a partial may go without zones, and the final then carries them', () async {
+      hasZones = false; // profile not loaded yet
+      await session('run', 'run-0001-abcd');
+      bandSyncs();
+      await pass(finalFig);
+      expect(calls, isEmpty, reason: 'a final must not go without a field a later read supplies');
+      hasZones = true;
+      await synth(at: now + 5);
+      expect(calls, hasLength(1));
+      expect(calls.single.extras['final'], true);
+      expect(calls.single.extras['zone_s'], isA<List<int>>());
+    });
+
+    test('cold start: the partial goes out without zones, the final later has them', () async {
+      hasZones = false;
+      await session('run', 'run-0001-abcd');
+      await pass(partialFig);
+      expect(calls.single.extras['final'], false);
+      expect(calls.single.extras.containsKey('zone_s'), isFalse);
+      hasZones = true;
+      bandSyncs();
+      await pass(finalFig, at: now + 5);
+      expect(calls, hasLength(2));
+      expect(calls.last.extras['zone_s'], isA<List<int>>());
+    });
+
+    test('only the start edited: the old strain figure is not paired with the new window', () async {
+      await session('run', 'run-0001-abcd');
+      bandSyncs();
+      await pass(finalFig);
+      expect(calls, hasLength(1));
+      await db.update('sibling_session', {'start_ts': start + 600}, where: "id = 'run-0001-abcd'");
+      await pass(finalFig, at: now + 10);
+      await synth(at: now + 20);
+      expect(calls, hasLength(1));
+    });
+
+    test('start edited after a partial: nothing until the strain push has the new window, then its own partial', () async {
+      await session('run', 'run-0001-abcd');
+      await pass(partialFig);
+      await db.update('sibling_session', {'start_ts': start + 600}, where: "id = 'run-0001-abcd'");
+      // Same figure: the strain push sends nothing, so its record is still of the old window.
+      await pass(partialFig, at: now + 10);
+      expect(calls, hasLength(1));
+      await pass(() => (strain: 12.5, covered: 0.9, after: false), at: now + 20);
+      expect(calls, hasLength(2));
+      expect(calls.last.extras['start_ts'], start + 600);
+      expect(calls.last.extras['strain'], 12.5);
+    });
+
+    test('a strain record without a start (older build) is not trusted', () async {
+      await session('run', 'run-0001-abcd');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        kHsStrainPushPref,
+        jsonEncode({
+          'app.runsupreme|run:run-0001-abcd': {'s': 9.0, 'f': false, 'c': 0.9, 'e': end},
+        }),
+      );
+      await synth();
+      expect(calls, isEmpty);
+    });
+
+    test('a window reset that sent nothing is not written to disk by another session\'s send', () async {
+      await session('run', 'run-0001-abcd');
+      await session('run', 'run-0002-abcd');
+      bandSyncs();
+      await pass(finalFig);
+      expect(calls, hasLength(2));
+      await db.update('sibling_session', {'end_ts': end - 600}, where: "id = 'run-0001-abcd'");
+      await session('run', 'run-0003-abcd');
+      await pass(finalFig, at: now + 10);
+      expect(calls.where((c) => c.extras['id'] == 'run-0003-abcd'), hasLength(1));
+      final saved = jsonDecode((await SharedPreferences.getInstance()).getString(kHsSynthesisPushPref)!) as Map;
+      final one = saved['app.runsupreme|run:run-0001-abcd'] as Map;
+      expect(one['f'], true);
+      expect(one['e'], end);
+      expect(one['w'], 1);
+    });
+
+    test('the clock going back does not stall a retry', () async {
+      await session('run', 'run-0001-abcd');
+      await HsStrainPush.run(
+        db: db,
+        score: scorer(partialFig),
+        nowSec: now,
+        transport: strainTransport,
+        installed: () async => installed,
+      );
+      result = HsStrainResult.error;
+      await synth();
+      expect(calls, hasLength(1));
+      await synth(at: now - 500);
+      expect(calls, hasLength(2));
+    });
+
+    test('one session whose rows cannot be read does not stop the others', () async {
+      await session('run', 'run-0001-abcd');
+      await session('run', 'run-0002-abcd', s: start + 100);
+      await HsStrainPush.run(
+        db: db,
+        score: scorer(partialFig),
+        nowSec: now,
+        transport: strainTransport,
+        installed: () async => installed,
+      );
+      await HsSynthesisPush.run(
+        db: db,
+        nowSec: now,
+        transport: transport,
+        installed: () async => installed,
+        rows: (a, b) async {
+          if (a == start) throw StateError('read');
+          return storedRows(a, b, lastTs: end + 1);
+        },
+        lastRec: () async => end + 1,
+        zones: () async => (zones: zones, age: 30, ready: true),
+      );
+      expect(calls.map((c) => c.extras['id']), ['run-0002-abcd']);
+    });
+  });
+
+  group('the real start path', () {
+    const ch = MethodChannel('openstrap/sibling_strain');
+    final native = <String>[];
+    var present = <String>['app.runsupreme'];
+
+    setUp(() {
+      native.clear();
+      present = ['app.runsupreme'];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+        native.add(call.method);
+        if (call.method == 'installed') return present;
+        return 'sent';
+      });
+    });
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null);
+    });
+
+    test('with the scorer wired at startup a derive-time pass scores and sends the strain figure', () async {
+      await session('run', 'run-0001-abcd');
+      HsStrainPush.scorer = scorer(partialFig);
+      await HsStrainPush.runDefault();
+      expect(native.where((m) => m == 'pushStrain'), hasLength(1));
+    });
+
+    test('without it nothing is scored, which is why startup wires it', () async {
+      await session('run', 'run-0001-abcd');
+      await HsStrainPush.runDefault();
+      expect(native.where((m) => m == 'pushStrain'), isEmpty);
+    });
+
+    test('only Gym packages installed: the post-run pass does nothing', () async {
+      present = ['app.gymsupreme'];
+      await session('run', 'run-0001-abcd');
+      await HsSynthesisPush.runDefault();
+      expect(native.where((m) => m == 'pushSynthesis'), isEmpty);
+    });
+
+    test('derive-time nudges: the first runs a pass at once, one inside the minute does not', () async {
+      present = [];
+      HsSynthesisPush.onDayComputed(nowSec: 1000000);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(native.where((m) => m == 'installed'), hasLength(1));
+      HsSynthesisPush.onDayComputed(nowSec: 1000010);
+      HsSynthesisPush.onDayComputed(nowSec: 1000020);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(native.where((m) => m == 'installed'), hasLength(1), reason: 'inside the 60 s gap');
+      HsSynthesisPush.resetForTest(); // cancels the trailing pass
+    });
+
+    test('the gap: waits out the rest of the minute, runs at once after it or when the clock went back', () {
+      expect(hsSynthesisDeriveWaitSec(lastPass: 1000, now: 1010), 50);
+      expect(hsSynthesisDeriveWaitSec(lastPass: 1000, now: 1060), 0);
+      expect(hsSynthesisDeriveWaitSec(lastPass: 1000, now: 5000), lessThan(0));
+      expect(hsSynthesisDeriveWaitSec(lastPass: 1000, now: 900), 0);
+      expect(hsSynthesisDeriveWaitSec(lastPass: 0, now: 1766000000), lessThan(0));
     });
   });
 

@@ -3670,6 +3670,10 @@ class AppState extends ChangeNotifier {
     // Wearable flags (rule R6): the workout sensors admitted in sessions, and
     // a flag or active-wearable change re-derives the days it moves.
     await refreshSessionSensorSources();
+    // Run's and Gym's windows can be scored (and the post-run picture pushed) from
+    // here on, headless or not: only after the profile and sensor sources are in,
+    // or a score taken now would read as "no figure".
+    HsSiblingSync.start(score: repo?.windowScore);
     onWearableDaysChanged = rederiveDays;
     // A wearable's sync queues the derive of every pending day it banked.
     BandHost.onWearableStored = _deriveScheduler.requestHeavy;

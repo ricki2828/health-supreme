@@ -268,6 +268,16 @@ void main() {
       expect(run(rows((t) => 0)).avgHr, isNull);
     });
 
+    test('the last-peak anchor ignores the same artefacts the smoother does', () {
+      // 100 x 150, five 170 (the real peak), then 150, 150, 170, 240, 240: the
+      // two 240s are not heart rate, so the last window is 170,170,150,150,170.
+      final hr = [...List.filled(100, 150), ...List.filled(5, 170), 150, 150, 170, 240, 240];
+      expect(hsLastPeakAt(hr, 170, 0, age: 30), 105);
+      // Clean data: the last window that reaches the peak.
+      final clean = [...List.filled(10, 150), ...List.filled(10, 170)];
+      expect(hsLastPeakAt(clean, 170, 0, age: 30), 17);
+    });
+
     group('heart-rate recovery', () {
       // Steady 170 to the end, then 1 bpm a second down: 60 s after the last peak
       // (end-2 for a 5-sample median) is 58 s past the end, at 112.

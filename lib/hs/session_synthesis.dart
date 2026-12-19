@@ -11,7 +11,9 @@ library;
 
 import 'package:openstrap_analytics/onehz.dart' as ana;
 
-import '../compute/hr_max.dart' show cadenceAwareMaxHrAt, smoothedMaxHrAt;
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
+import '../compute/hr_max.dart' show cadenceAwareMaxHrAt, hrCeilingForAge, kHrFloorBpm, smoothedMaxHrAt;
 import '../compute/inputs/garmin_inputs.dart' show kHrCadenceSec;
 import '../compute/manual_session.dart' show sampleSpansSec;
 
@@ -252,7 +254,7 @@ int? _hrr60(List<int> ts, List<int> hr, int end, int? age) {
   if (peak == null) return null;
   // The smoother names the FIRST of equal peaks; recovery runs from the LAST
   // one, where the effort ended (a runner who holds a plateau and stops).
-  final peakAt = idx[_lastPeakAt(cand, peak.$1, peak.$2)];
+  final peakAt = idx[hsLastPeakAt(cand, peak.$1, peak.$2, age: age)];
   final peakTs = ts[peakAt];
   // 40 s before the peak (hrRecovery's own 30 s peak window, with margin) to
   // 120 s after it (the +60 s sample, +-3 s, and the 30 s hole it tolerates).
@@ -275,13 +277,22 @@ int? _hrr60(List<int> ts, List<int> hr, int end, int? age) {
 }
 
 /// The last index whose 5-sample median is [value] (the smoothed peak), else
-/// [first]. Same window as `smoothedMaxHrAt`, over the same samples; a stretch
-/// the smoother filtered samples out of may not reproduce its median, and then
-/// the smoother's own index stands.
-int _lastPeakAt(List<int> hr, int value, int first) {
-  for (var c = hr.length - 3; c >= 2; c--) {
-    final w = hr.sublist(c - 2, c + 3)..sort();
-    if (w[2] == value) return c;
+/// [first]. The same physiological reject as `smoothedMaxHrAt` (under the floor
+/// or over the age ceiling is dropped first), then the same 5-sample window, so
+/// an artefact cannot pull the anchor away from the real peak.
+@visibleForTesting
+int hsLastPeakAt(List<int> hr, int value, int first, {int? age}) {
+  final ceil = hrCeilingForAge(age);
+  final vals = <int>[], src = <int>[];
+  for (var i = 0; i < hr.length; i++) {
+    if (hr[i] >= kHrFloorBpm && hr[i] <= ceil) {
+      vals.add(hr[i]);
+      src.add(i);
+    }
+  }
+  for (var c = vals.length - 3; c >= 2; c--) {
+    final w = vals.sublist(c - 2, c + 3)..sort();
+    if (w[2] == value) return src[c];
   }
   return first;
 }

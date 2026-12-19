@@ -308,7 +308,7 @@ class HsStrainPush {
         }
         switch (out) {
           case HsStrainResult.sent:
-            saved[key(p)] = {'s': strain, 'f': isFinal, 'c': cover, 'e': end};
+            saved[key(p)] = {'s': strain, 'f': isFinal, 'c': cover, 'st': start, 'e': end};
             saved.remove('$_kRefused|${key(p)}');
             changed = true;
           case HsStrainResult.rejectedCaller:
