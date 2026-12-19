@@ -199,6 +199,20 @@ class LiveHrBusTest {
         bus.putSample(120, true, null); assertEquals("connected", hr()["strap"])
     }
 
+    @Test fun linkOffBeatsARecentSample() {
+        start(); bus.setLink("connected"); bus.putSample(120, true, null)
+        assertEquals("connected", hr()["strap"])
+        bus.setLink("off")
+        assertEquals("off", hr()["strap"])
+    }
+
+    @Test fun aLeaseStartsWithoutTheLastLeasesLink() {
+        start(); bus.setLink("connected")
+        stop()
+        start()
+        assertEquals("off", hr()["strap"])
+    }
+
     @Test fun renewExtendsTheLeaseAndLazyExpiryNeedsNoTimer() {
         start()
         now += 14_000; assertEquals(true, hr()["ok"])

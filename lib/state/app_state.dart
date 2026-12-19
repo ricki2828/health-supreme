@@ -2414,7 +2414,6 @@ class AppState extends ChangeNotifier {
     // Same wiring as the real constructor, and for the same reason it is safe
     // here: a ValueNotifier, no plugin.
     HrsLink.instance.reading.addListener(_onHrsReading);
-    _wireLiveBus();
     PolarPmdLink.instance.reading.addListener(_onPmdReading);
   }
 

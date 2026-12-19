@@ -59,6 +59,9 @@ class HsLiveBus {
   bool _disposed = false;
   String _strap = 'off';
   Timer? _verify;
+  // Bumped by anything that decides the lease (a notify, a release): a verify reply
+  // that was asked before it is out of date and is ignored.
+  int _epoch = 0;
 
   /// Whether a Run lease is live AND no reset is in flight. This is what the stream
   /// reconciler reads; it is false the moment [dispose] or [release] has run.
@@ -79,7 +82,10 @@ class HsLiveBus {
   }
 
   Future<dynamic> _fromNative(MethodCall call) async {
-    if (call.method == 'leaseChanged') _set(call.arguments == true);
+    if (call.method == 'leaseChanged') {
+      _epoch++;
+      _set(call.arguments == true);
+    }
     return null;
   }
 
@@ -121,6 +127,7 @@ class HsLiveBus {
   /// Ends the lease now: the link was torn down on purpose, or the app is resetting.
   /// Run's next poll then gets `reason:"lease"` and starts again. Idempotent. Never throws.
   Future<void> release() async {
+    _epoch++;
     _set(false);
     try {
       await _channel.invokeMethod<void>('release');
@@ -137,12 +144,13 @@ class HsLiveBus {
   }
 
   Future<void> _verifyNow() async {
+    final epoch = _epoch;
     try {
       final live = await _channel.invokeMethod<bool>('lease');
-      _set(live == true);
+      if (epoch == _epoch) _set(live == true);
     } catch (_) {
       // Cannot reach native (no plugin, a dead engine): fail OFF, never stuck on.
-      _set(false);
+      if (epoch == _epoch) _set(false);
     }
   }
 

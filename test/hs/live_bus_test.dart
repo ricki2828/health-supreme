@@ -113,6 +113,8 @@ void main() {
     late bool nativeActive; // what the fake native side says
     late bool throwOnLease;
     late bool sampleReply;
+    Completer<bool>? leaseGate; // when set, 'lease' answers only when it completes
+    var leaseAsked = 0;
     late int changes;
     late HsLiveBus bus;
 
@@ -130,6 +132,8 @@ void main() {
       nativeActive = false;
       throwOnLease = false;
       sampleReply = true;
+      leaseGate = null;
+      leaseAsked = 0;
       changes = 0;
       ResetGate.resetForTest();
       messenger.setMockMethodCallHandler(channel, (call) async {
@@ -137,6 +141,11 @@ void main() {
         switch (call.method) {
           case 'lease':
             if (throwOnLease) throw PlatformException(code: 'x');
+            final g = leaseGate;
+            if (g != null) {
+              leaseAsked++;
+              return g.future;
+            }
             return nativeActive;
           case 'sample':
             return sampleReply;
@@ -236,6 +245,35 @@ void main() {
       expect(of('link').last.arguments, {'strap': 'connected'});
       bus.noteLink('nonsense');
       expect(of('link').length, 2, reason: 'an unknown value is not forwarded');
+    });
+
+    test('a verify answered AFTER a release is out of date and does not turn it back on', () async {
+      await nativeSays(true);
+      leaseGate = Completer<bool>();
+      await eventually(() => leaseAsked > 0);
+      await bus.release();
+      leaseGate!.complete(true); // the reply to the question asked before the release
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(bus.leaseActive, isFalse);
+      expect(changes, 2);
+    });
+
+    test('a verify answered AFTER a native notify does not override the notify', () async {
+      await nativeSays(true);
+      leaseGate = Completer<bool>();
+      await eventually(() => leaseAsked > 0);
+      await nativeSays(false);
+      leaseGate!.complete(true);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(bus.leaseActive, isFalse);
+    });
+
+    test('AppState.forTesting keeps its no-plugin contract: it never wires the live bus', () {
+      final src = File('lib/state/app_state.dart').readAsStringSync();
+      final i = src.indexOf('AppState.forTesting(');
+      final body = src.substring(i, src.indexOf('/// A Siri/Shortcuts App Intent', i));
+      expect(body, isNot(contains('_wireLiveBus')));
+      expect(body, isNot(contains('HsLiveBus')));
     });
 
     test('the link defaults to off until the engine says otherwise', () async {

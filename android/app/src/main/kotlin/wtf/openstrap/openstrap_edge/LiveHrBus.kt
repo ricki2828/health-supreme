@@ -176,8 +176,9 @@ class LiveHrBus(
     }
 
     private fun strapLocked(): String {
-        if (hasSample && clock() - sampleAt <= CONNECTED_MS) return "connected"
+        // Dart's word that the link is gone beats a sample that is still recent.
         if (!engineUp() || link == "off") return "off"
+        if (hasSample && clock() - sampleAt <= CONNECTED_MS) return "connected"
         return "searching"
     }
 
@@ -261,5 +262,7 @@ class LiveHrBus(
         watchdog = null
         hasSample = false
         sampleBattery = null
+        // Dart re-sends its remembered link state when the next lease starts.
+        link = "off"
     }
 }
