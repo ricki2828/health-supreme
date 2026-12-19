@@ -4,6 +4,7 @@
 // also asserted here: the fixture's constants against the Kotlin source, the provider's
 // caller gate against the Kotlin source, and the Dart owner (the part that turns the
 // strap's HR stream on and OFF) end to end against a fake native side.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
