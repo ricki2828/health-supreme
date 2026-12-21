@@ -2500,7 +2500,8 @@ class SubTabs extends StatefulWidget {
   State<SubTabs> createState() => _SubTabsState();
 }
 
-class _SubTabsState extends State<SubTabs> {
+class _SubTabsState extends State<SubTabs>
+    with SingleTickerProviderStateMixin {
   final _keys = <int, GlobalKey>{};
   final _scroll = ScrollController();
   final _stackKey = GlobalKey();
@@ -2510,6 +2511,24 @@ class _SubTabsState extends State<SubTabs> {
   // placed without animation so a screen never opens with the pill gliding in.
   Rect? _pill;
   bool _pillSettled = false;
+
+  // The slide is a paint transform from the previous rect to [_pill]: the
+  // pill's layout box jumps to the target once, and a controller-driven
+  // translate + scale moves it there. No per-frame layout, and SubTabs itself
+  // does not rebuild while it glides.
+  late final AnimationController _glide = AnimationController(
+    vsync: this,
+    value: 1,
+  );
+  Rect? _from;
+  static const _glideCurve = Curves.easeOutCubic;
+
+  Rect? _shown() {
+    final to = _pill;
+    if (to == null) return null;
+    final from = _from ?? to;
+    return Rect.lerp(from, to, _glideCurve.transform(_glide.value));
+  }
 
   void _measurePill() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2527,7 +2546,18 @@ class _SubTabsState extends State<SubTabs> {
       if (!stack.attached || !tab.attached) return;
       final topLeft = tab.localToGlobal(Offset.zero, ancestor: stack);
       final r = topLeft & tab.size;
-      if (_pill != r) setState(() => _pill = r);
+      if (_pill != r) {
+        // Glide only once placed, and never under reduced motion.
+        final glide = _pillSettled && _pill != null && Motion.enabled(context);
+        _from = glide ? _shown() : null;
+        _glide.duration = Motion.pill;
+        if (glide) {
+          _glide.forward(from: 0);
+        } else {
+          _glide.value = 1;
+        }
+        setState(() => _pill = r);
+      }
       _pillSettled = true;
     });
   }
@@ -2579,6 +2609,7 @@ class _SubTabsState extends State<SubTabs> {
 
   @override
   void dispose() {
+    _glide.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -2607,22 +2638,37 @@ class _SubTabsState extends State<SubTabs> {
             key: _stackKey,
             children: [
               if (showPill)
-                AnimatedPositioned(
-                  // First placement jumps; after that it slides. 220 ms with an
-                  // ease-out and no overshoot, and zero under reduced motion.
-                  duration: _pillSettled
-                      ? motion(c, Motion.pill)
-                      : Duration.zero,
-                  curve: Curves.easeOutCubic,
+                Positioned(
                   left: pill.left,
                   top: pill.top,
                   width: pill.width,
                   height: pill.height,
-                  child: DecoratedBox(
-                    key: const ValueKey('subtabs-pill'),
-                    decoration: BoxDecoration(
-                      color: p.wash(color),
-                      borderRadius: R.rPill,
+                  // First placement jumps; after that it slides. 220 ms with an
+                  // ease-out and no overshoot, and none under reduced motion.
+                  child: RepaintBoundary(
+                    child: AnimatedBuilder(
+                      animation: _glide,
+                      builder: (_, child) {
+                        final r = _shown() ?? pill;
+                        return Transform(
+                          transform: Matrix4.identity()
+                            ..translateByDouble(
+                                r.left - pill.left, r.top - pill.top, 0, 1)
+                            ..scaleByDouble(
+                                pill.width == 0 ? 1 : r.width / pill.width,
+                                pill.height == 0 ? 1 : r.height / pill.height,
+                                1,
+                                1),
+                          child: child,
+                        );
+                      },
+                      child: DecoratedBox(
+                        key: const ValueKey('subtabs-pill'),
+                        decoration: BoxDecoration(
+                          color: p.wash(color),
+                          borderRadius: R.rPill,
+                        ),
+                      ),
                     ),
                   ),
                 ),

@@ -1551,6 +1551,10 @@ List<RingArc>? _stageArcs(_RingState r, P p) {
 
 /// The dial itself. An empty [frac] draws the track and nothing else — which is
 /// exactly what [Ring] already does with a zero sweep.
+///
+/// Stepping to another day rolls the arc once to its new value (calm ease-out,
+/// no overshoot, no ticking afterwards). The first build never animates, and
+/// reduced motion makes the duration zero, so settled frames are unchanged.
 class _Dial extends StatelessWidget {
   final _RingState r;
   final double stroke, icon;
@@ -1560,28 +1564,62 @@ class _Dial extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
+    final dur = motion(c, Motion.slow);
+    final arcs = _stageArcs(r, p);
     return Stack(alignment: Alignment.center, children: [
-      CustomPaint(
-        size: Size.infinite,
-        // Calibrating draws as discrete dashes filling in night by night;
-        // a finished (or absent-but-not-calibrating) ring draws the
-        // continuous arc, solid only once it is an actual measurement.
-        painter: r.calibrating
-            // One dash per night the baseline needs, not a fixed count —
-            // "6 of 14" draws as 14 divisions with 6 filled.
-            ? DashedRing(r.frac ?? 0, r.arc(p), p.track,
-                stroke: stroke, segments: r.need ?? 24)
-            : _stageArcs(r, p) != null
-            ? StageRing(_stageArcs(r, p)!, p.track,
-                stroke: stroke, t: animate(c, 1), background: p.card)
-            : Ring(r.frac ?? 0, r.arc(p), p.track,
+      if (r.calibrating)
+        // Calibrating draws as discrete dashes filling in night by night.
+        // One dash per night the baseline needs, not a fixed count —
+        // "6 of 14" draws as 14 divisions with 6 filled.
+        CustomPaint(
+          size: Size.infinite,
+          painter: DashedRing(r.frac ?? 0, r.arc(p), p.track,
+              stroke: stroke, segments: r.need ?? 24),
+        )
+      else if (arcs != null)
+        TweenAnimationBuilder<List<RingArc>>(
+          tween: _ArcsTween(end: arcs),
+          duration: dur,
+          curve: Curves.easeOutCubic,
+          builder: (c, a, _) => CustomPaint(
+            size: Size.infinite,
+            painter: StageRing(a, p.track,
+                stroke: stroke, t: animate(c, 1), background: p.card),
+          ),
+        )
+      else
+        TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: r.frac ?? 0),
+          duration: dur,
+          curve: Curves.easeOutCubic,
+          builder: (c, v, _) => CustomPaint(
+            size: Size.infinite,
+            painter: Ring(v, r.arc(p), p.track,
                 stroke: stroke,
                 t: animate(c, 1),
                 solid: r.measured,
                 background: p.card),
-      ),
+          ),
+        ),
       Icon(r.icon, size: icon, color: r.ink(p)),
     ]);
+  }
+}
+
+/// Interpolates the arc fractions; colours and count snap to the target (a
+/// change of stage set is a different picture, not a morph).
+class _ArcsTween extends Tween<List<RingArc>> {
+  _ArcsTween({required List<RingArc> super.end});
+
+  @override
+  List<RingArc> lerp(double t) {
+    final a = begin, b = end!;
+    if (a == null || a.length != b.length) return b;
+    return [
+      for (var i = 0; i < b.length; i++)
+        RingArc(b[i].color,
+            a[i].fraction + (b[i].fraction - a[i].fraction) * t),
+    ];
   }
 }
 

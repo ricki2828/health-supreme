@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../theme/supreme_theme.dart';
-import '../ui2/theme.dart' show P;
+import '../ui2/theme.dart' show Motion, P, motion;
 
 const _ink = Color(0xFF13101D), _lilac = Color(0xFFEFEAFF);
 const _cyan = Color(0xFF12799F), _amber = Color(0xFFBE8500);
@@ -134,7 +134,12 @@ class HsHealthAgeTile extends StatelessWidget {
           ].join(' ')
         : 'vs your age';
     return [
-      Text(value != null ? value.toStringAsFixed(1) : _signed(offset!), style: hero),
+      HsRollNumber(
+        key: const ValueKey('hs-health-age-number'),
+        value: value ?? offset!,
+        format: value != null ? (v) => v.toStringAsFixed(1) : _signed,
+        style: hero,
+      ),
       const SizedBox(height: 2),
       Text(against, style: _text(15, FontWeight.w700)),
       if (hsAsOf(h.computedOn) case final asOf?) Text(asOf, style: _text(13)),
@@ -158,6 +163,29 @@ class HsHealthAgeTile extends StatelessWidget {
       ),
     ];
   }
+}
+
+/// A figure that counts to its new value once when it changes (stepping to
+/// another day), calm ease-out, then rests as plain text. The first build and
+/// reduced motion show the exact value at once.
+class HsRollNumber extends StatelessWidget {
+  const HsRollNumber({super.key, required this.value, required this.format, this.style});
+  final double value;
+  final String Function(double) format;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: value),
+        duration: motion(context, Motion.slow),
+        curve: Curves.easeOutCubic,
+        builder: (_, v, _) => Text(
+          format(v),
+          style: style,
+          semanticsLabel: format(value),
+          maxLines: 1,
+        ),
+      );
 }
 
 /// How far the figure could be out, shown with the factors behind it.

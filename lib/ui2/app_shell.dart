@@ -90,7 +90,25 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell>
+    with SingleTickerProviderStateMixin {
+  // One-shot reveal of the tab that just became current. Opacity only, so the
+  // IndexedStack and its lazy-build contract are untouched; at rest it is 1.0
+  // and paints no layer.
+  late final AnimationController _reveal =
+      AnimationController(vsync: this, value: 1);
+  late final Animation<double> _fade = Tween<double>(begin: .55, end: 1)
+      .animate(CurvedAnimation(parent: _reveal, curve: Curves.easeOutCubic));
+
+  void _revealTab() {
+    if (!Motion.enabled(context)) {
+      _reveal.value = 1;
+      return;
+    }
+    _reveal.duration = Motion.tab;
+    _reveal.forward(from: 0);
+  }
+
   late ShellDomain _current = widget.initial;
   late final Set<ShellDomain> _built = {widget.initial};
   // Tabs are kept alive, not pushed onto the Navigator. Keep their history
@@ -134,6 +152,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     widget.selection?.removeListener(_followSelection);
+    _reveal.dispose();
     super.dispose();
   }
 
@@ -159,6 +178,7 @@ class _AppShellState extends State<AppShell> {
         }
         if (d != ShellDomain.today) _history.remove(d);
       }
+      if (d != _current) _revealTab();
       _current = d;
       _built.add(d);
     });
@@ -168,6 +188,7 @@ class _AppShellState extends State<AppShell> {
   void _back() {
     if (_history.isEmpty) return;
     setState(() {
+      _revealTab();
       _current = _history.removeLast();
       _built.add(_current);
     });
@@ -189,7 +210,9 @@ class _AppShellState extends State<AppShell> {
           child: Column(
             children: [
               Expanded(
-                child: IndexedStack(
+                child: FadeTransition(
+                  opacity: _fade,
+                  child: IndexedStack(
                   index: _current.index,
                   children: [
                     // An unvisited tab is an empty box, not a built screen — the
@@ -200,6 +223,7 @@ class _AppShellState extends State<AppShell> {
                       else
                         const SizedBox.shrink(),
                   ],
+                  ),
                 ),
               ),
               if (widget.banner != null) widget.banner!,
@@ -212,37 +236,122 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
-class _TabBar extends StatelessWidget {
+class _TabBar extends StatefulWidget {
   final ShellDomain current;
   final ValueChanged<ShellDomain> onTap;
 
   const _TabBar({required this.current, required this.onTap});
 
   @override
+  State<_TabBar> createState() => _TabBarState();
+}
+
+class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
+  // The top hairline glides between tab slots as a paint translation (no
+  // layout), tinted from the old domain's accent to the new one's.
+  late final AnimationController _glide =
+      AnimationController(vsync: this, value: 1);
+  late double _from = widget.current.index.toDouble(), _to = _from;
+  late Color _fromTint = widget.current.accent, _toTint = widget.current.accent;
+  static const _curve = Curves.easeOutCubic;
+
+  double get _pos => _from + (_to - _from) * _curve.transform(_glide.value);
+
+  @override
+  void didUpdateWidget(covariant _TabBar old) {
+    super.didUpdateWidget(old);
+    if (old.current == widget.current) return;
+    _from = _pos;
+    _fromTint = Color.lerp(_fromTint, _toTint, _curve.transform(_glide.value))!;
+    _to = widget.current.index.toDouble();
+    _toTint = widget.current.accent;
+    if (Motion.enabled(context)) {
+      _glide.duration = Motion.tab;
+      _glide.forward(from: 0);
+    } else {
+      _glide.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _glide.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext c) {
     final p = P.of(c);
+    final n = ShellDomain.values.length;
+    final rtl = Directionality.of(c) == TextDirection.rtl;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: p.supreme ? p.card : p.bg,
         border: p.supreme ? Border(top: BorderSide(color: p.line)) : null,
       ),
-      child: SafeArea(
-        top: false,
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final d in ShellDomain.values)
-                Expanded(
-                  child: _Tab(
-                    domain: d,
-                    on: d == current,
-                    onTap: () => onTap(d),
+      child: Stack(
+        children: [
+          SafeArea(
+            top: false,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final d in ShellDomain.values)
+                    Expanded(
+                      child: _Tab(
+                        domain: d,
+                        on: d == widget.current,
+                        onTap: () => widget.onTap(d),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 2,
+            child: ExcludeSemantics(
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / n,
+                      child: AnimatedBuilder(
+                        animation: _glide,
+                        builder: (_, _) {
+                          final slot = rtl ? (n - 1) - _pos : _pos;
+                          final tint = Color.lerp(
+                              _fromTint, _toTint, _curve.transform(_glide.value))!;
+                          return FractionalTranslation(
+                            translation: Offset(slot, 0),
+                            child: Center(
+                              child: FractionallySizedBox(
+                                widthFactor: .4,
+                                child: DecoratedBox(
+                                  key: const ValueKey('shell-tab-indicator'),
+                                  decoration: BoxDecoration(
+                                    color: p.on(tint),
+                                    borderRadius: R.rPill,
+                                  ),
+                                  child: const SizedBox(height: 2),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
-            ],
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
