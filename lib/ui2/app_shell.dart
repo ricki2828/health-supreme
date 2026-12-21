@@ -290,10 +290,10 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
     final p = P.of(c);
     final n = ShellDomain.values.length;
     final rtl = Directionality.of(c) == TextDirection.rtl;
-    if (_glide.value == 1) {
-      // At rest: follow the theme (day/night) rather than a stale solve.
-      _fromInk = _toInk = p.on(widget.current.accent);
-    }
+    // Always solve the target against the live theme; at rest, drop the
+    // start too, so a day/night flip never leaves a stale ink behind.
+    _toInk = p.on(widget.current.accent);
+    if (_glide.value == 1) _fromInk = _toInk;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: p.supreme ? p.card : p.bg,
