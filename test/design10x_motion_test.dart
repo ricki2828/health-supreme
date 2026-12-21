@@ -9,17 +9,23 @@ import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
-Widget _app(Widget home, {bool reduce = false}) => MaterialApp(
-  theme: buildTheme(Brightness.light),
-  builder: (c, child) => MediaQuery(
-    data: MediaQuery.of(c).copyWith(disableAnimations: reduce),
-    child: child!,
-  ),
-  home: home,
-);
+Widget _app(Widget home, {bool reduce = false, bool rtl = false}) =>
+    MaterialApp(
+      theme: buildTheme(Brightness.light),
+      builder: (c, child) => MediaQuery(
+        data: MediaQuery.of(c).copyWith(disableAnimations: reduce),
+        child: child!,
+      ),
+      home: rtl
+          ? Directionality(textDirection: TextDirection.rtl, child: home)
+          : home,
+    );
 
-Widget _shell({bool reduce = false}) =>
-    _app(AppShell(builder: (_, d) => Text('tab-${d.name}')), reduce: reduce);
+Widget _shell({bool reduce = false, bool rtl = false}) => _app(
+  AppShell(builder: (_, d) => Text('tab-${d.name}')),
+  reduce: reduce,
+  rtl: rtl,
+);
 
 final _pill = find.byKey(const ValueKey('subtabs-pill'));
 final _indicator = find.byKey(const ValueKey('shell-tab-indicator'));
@@ -130,6 +136,15 @@ void main() {
       expect(t.getCenter(_indicator).dx, closeTo(w * 3 / 8, 1));
     },
   );
+
+  testWidgets('shell: hairline mirrors under RTL', (t) async {
+    await t.pumpWidget(_shell(rtl: true));
+    final w = t.getSize(find.byType(AppShell)).width;
+    expect(t.getCenter(_indicator).dx, closeTo(w * 7 / 8, 1));
+    await t.tap(find.text('Health'));
+    await t.pumpAndSettle();
+    expect(t.getCenter(_indicator).dx, closeTo(w / 8, 1));
+  });
 
   testWidgets('shell: disposing mid-reveal is safe', (t) async {
     await t.pumpWidget(_shell());

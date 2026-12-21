@@ -97,8 +97,9 @@ class _AppShellState extends State<AppShell>
   // and paints no layer.
   late final AnimationController _reveal =
       AnimationController(vsync: this, value: 1);
-  late final Animation<double> _fade = Tween<double>(begin: .55, end: 1)
-      .animate(CurvedAnimation(parent: _reveal, curve: Curves.easeOutCubic));
+  late final Animation<double> _fade = _reveal.drive(
+      Tween<double>(begin: .55, end: 1)
+          .chain(CurveTween(curve: Curves.easeOutCubic)));
 
   void _revealTab() {
     if (!Motion.enabled(context)) {
@@ -252,7 +253,9 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
   late final AnimationController _glide =
       AnimationController(vsync: this, value: 1);
   late double _from = widget.current.index.toDouble(), _to = _from;
-  late Color _fromTint = widget.current.accent, _toTint = widget.current.accent;
+  // Solved (AA-safe) inks, not raw accents: `p.on` is only ever fed the four
+  // constant domain accents, never a per-frame lerp.
+  Color? _fromInk, _toInk;
   static const _curve = Curves.easeOutCubic;
 
   double get _pos => _from + (_to - _from) * _curve.transform(_glide.value);
@@ -262,9 +265,12 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
     super.didUpdateWidget(old);
     if (old.current == widget.current) return;
     _from = _pos;
-    _fromTint = Color.lerp(_fromTint, _toTint, _curve.transform(_glide.value))!;
+    final p = P.of(context);
+    _toInk ??= p.on(old.current.accent);
+    _fromInk = Color.lerp(
+        _fromInk ?? _toInk, _toInk, _curve.transform(_glide.value))!;
     _to = widget.current.index.toDouble();
-    _toTint = widget.current.accent;
+    _toInk = p.on(widget.current.accent);
     if (Motion.enabled(context)) {
       _glide.duration = Motion.tab;
       _glide.forward(from: 0);
@@ -284,16 +290,20 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
     final p = P.of(c);
     final n = ShellDomain.values.length;
     final rtl = Directionality.of(c) == TextDirection.rtl;
+    if (_glide.value == 1) {
+      // At rest: follow the theme (day/night) rather than a stale solve.
+      _fromInk = _toInk = p.on(widget.current.accent);
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         color: p.supreme ? p.card : p.bg,
         border: p.supreme ? Border(top: BorderSide(color: p.line)) : null,
       ),
-      child: Stack(
+      child: SafeArea(
+        top: false,
+        child: Stack(
         children: [
-          SafeArea(
-            top: false,
-            child: IntrinsicHeight(
+          IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -307,7 +317,6 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
                     ),
                 ],
               ),
-            ),
           ),
           Positioned(
             top: 0,
@@ -325,8 +334,8 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
                         animation: _glide,
                         builder: (_, _) {
                           final slot = rtl ? (n - 1) - _pos : _pos;
-                          final tint = Color.lerp(
-                              _fromTint, _toTint, _curve.transform(_glide.value))!;
+                          final ink = Color.lerp(_fromInk, _toInk,
+                              _curve.transform(_glide.value))!;
                           return FractionalTranslation(
                             translation: Offset(slot, 0),
                             child: Center(
@@ -335,7 +344,7 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
                                 child: DecoratedBox(
                                   key: const ValueKey('shell-tab-indicator'),
                                   decoration: BoxDecoration(
-                                    color: p.on(tint),
+                                    color: ink,
                                     borderRadius: R.rPill,
                                   ),
                                   child: const SizedBox(height: 2),
@@ -352,6 +361,7 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
             ),
           ),
         ],
+      ),
       ),
     );
   }

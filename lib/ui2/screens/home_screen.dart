@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import '../../hs/today_progress.dart' show HsTodayProgressHost;
 import '../../hs/progress_inputs.dart' show HsProgressSeries;
 import '../../hs/today_usual_view.dart'
@@ -1577,13 +1578,13 @@ class _Dial extends StatelessWidget {
               stroke: stroke, segments: r.need ?? 24),
         )
       else if (arcs != null)
-        TweenAnimationBuilder<List<RingArc>>(
-          tween: _ArcsTween(end: arcs),
+        TweenAnimationBuilder<_Arcs>(
+          tween: _ArcsTween(end: _Arcs(arcs)),
           duration: dur,
           curve: Curves.easeOutCubic,
           builder: (c, a, _) => CustomPaint(
             size: Size.infinite,
-            painter: StageRing(a, p.track,
+            painter: StageRing(a.arcs, p.track,
                 stroke: stroke, t: animate(c, 1), background: p.card),
           ),
         )
@@ -1606,20 +1607,36 @@ class _Dial extends StatelessWidget {
   }
 }
 
-/// Interpolates the arc fractions; colours and count snap to the target (a
-/// change of stage set is a different picture, not a morph).
-class _ArcsTween extends Tween<List<RingArc>> {
-  _ArcsTween({required List<RingArc> super.end});
+/// Value-equal wrapper so an unchanged set of arcs does not look like a new
+/// target to the tween (a fresh `List` is never `==`, which would restart the
+/// roll on every unrelated rebuild).
+@immutable
+class _Arcs {
+  final List<RingArc> arcs;
+  const _Arcs(this.arcs);
 
   @override
-  List<RingArc> lerp(double t) {
-    final a = begin, b = end!;
-    if (a == null || a.length != b.length) return b;
-    return [
+  bool operator ==(Object other) =>
+      other is _Arcs && listEquals(other.arcs, arcs);
+
+  @override
+  int get hashCode => Object.hashAll(arcs);
+}
+
+/// Interpolates the arc fractions; colours and count snap to the target (a
+/// change of stage set is a different picture, not a morph).
+class _ArcsTween extends Tween<_Arcs> {
+  _ArcsTween({required _Arcs super.end});
+
+  @override
+  _Arcs lerp(double t) {
+    final a = begin?.arcs, b = end!.arcs;
+    if (a == null || a.length != b.length) return end!;
+    return _Arcs([
       for (var i = 0; i < b.length; i++)
         RingArc(b[i].color,
             a[i].fraction + (b[i].fraction - a[i].fraction) * t),
-    ];
+    ]);
   }
 }
 

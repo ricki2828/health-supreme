@@ -135,7 +135,7 @@ class HsHealthAgeTile extends StatelessWidget {
         : 'vs your age';
     return [
       HsRollNumber(
-        key: const ValueKey('hs-health-age-number'),
+        key: ValueKey(value != null ? 'hs-health-age-number' : 'hs-health-age-offset'),
         value: value ?? offset!,
         format: value != null ? (v) => v.toStringAsFixed(1) : _signed,
         style: hero,
@@ -179,11 +179,15 @@ class HsRollNumber extends StatelessWidget {
         tween: Tween<double>(end: value),
         duration: motion(context, Motion.slow),
         curve: Curves.easeOutCubic,
-        builder: (_, v, _) => Text(
-          format(v),
-          style: style,
-          semanticsLabel: format(value),
-          maxLines: 1,
+        builder: (_, v, _) => FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            format(v),
+            style: style,
+            semanticsLabel: format(value),
+            maxLines: 1,
+          ),
         ),
       );
 }

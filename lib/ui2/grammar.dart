@@ -2536,6 +2536,8 @@ class _SubTabsState extends State<SubTabs>
       // A disabled tab never carries the pill; drop it so it cannot slide out of
       // a tab that is not selectable and re-places without animation on return.
       if (widget.disabled.contains(widget.index)) {
+        _glide.value = 1;
+        _from = null;
         if (_pill != null) setState(() => _pill = null);
         _pillSettled = false;
         return;
