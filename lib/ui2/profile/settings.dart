@@ -1467,7 +1467,7 @@ class MoreSettingsView extends StatelessWidget {
     // in full. Open Food Facts' ODbL asks for the notice to be
     // reachable, not only for the credit beside the numbers.
     return SetRow(
-      LucideIcons.scale,
+      LucideIcons.notebookPen,
       C.n500,
       l?.settingsNoticesLicencesRowTitle ??
           'Notices and licences',
