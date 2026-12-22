@@ -384,7 +384,7 @@ class _IconRow extends StatelessWidget {
               color: p.wash(C.indigo),
               borderRadius: R.rSm,
             ),
-            child: Icon(LucideIcons.image, size: 16, color: p.on(C.indigo)),
+            child: KitIcon(LucideIcons.image, size: 16, color: p.on(C.indigo)),
           ),
           const SizedBox(width: S.x3),
           Expanded(

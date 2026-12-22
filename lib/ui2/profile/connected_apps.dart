@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../hs_flags.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../gps/gps_source.dart';
@@ -115,15 +116,15 @@ class _ConnectedAppsState extends State<ConnectedApps> {
             builder: (s) => SafeArea(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 ListTile(
-                    leading: const Icon(LucideIcons.upload),
+                    leading: const LaneIcon(LaneIcons.upload),
                     title: Text(uiText(s, 'Send the last 7 days now')),
                     onTap: () => Navigator.pop(s, 'push')),
                 ListTile(
-                    leading: Icon(_intervals.autoPush ? LucideIcons.pause : LucideIcons.play),
+                    leading: LaneIcon(_intervals.autoPush ? LaneIcons.pause : LaneIcons.play),
                     title: Text(uiText(s, _intervals.autoPush ? 'Stop sending automatically' : 'Send automatically')),
                     onTap: () => Navigator.pop(s, 'auto')),
                 ListTile(
-                    leading: const Icon(LucideIcons.unlink),
+                    leading: const KitIcon(LucideIcons.unlink),
                     title: Text(uiText(s, 'Disconnect')),
                     onTap: () => Navigator.pop(s, 'out')),
               ]),
@@ -252,7 +253,7 @@ class _ConnectedAppsState extends State<ConnectedApps> {
                 ListTile(title: Text(r.name), onTap: () => Navigator.pop(s, r.id)),
               if (_hue != null)
                 ListTile(
-                    leading: const Icon(LucideIcons.unlink),
+                    leading: const KitIcon(LucideIcons.unlink),
                     title: Text(uiText(s, 'Forget this bridge')),
                     onTap: () => Navigator.pop(s, '__forget')),
             ]),

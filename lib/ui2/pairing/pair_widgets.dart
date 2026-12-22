@@ -94,7 +94,7 @@ class ChoiceRow extends StatelessWidget {
             alignment: Alignment.center,
             decoration:
                 BoxDecoration(color: p.wash(p.chrome(C.blue)), borderRadius: R.rMd),
-            child: Icon(icon, size: 22, color: p.on(p.chrome(C.blue))),
+            child: KitIcon(icon, size: 22, color: p.on(p.chrome(C.blue))),
           ),
           const SizedBox(width: S.x3),
           Expanded(
@@ -109,7 +109,7 @@ class ChoiceRow extends StatelessWidget {
                 ]),
           ),
           const SizedBox(width: S.x2),
-          Icon(trailing, size: 18, color: p.ink3),
+          KitIcon(trailing, size: 18, color: p.ink3),
         ]),
       ),
     );
@@ -133,7 +133,7 @@ class PairNote extends StatelessWidget {
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Icon(icon, size: 15, color: ink)),
+            child: KitIcon(icon, size: 15, color: ink)),
         const SizedBox(width: S.x2),
         Expanded(child: Text(text, style: F.cap.copyWith(color: ink))),
       ]),

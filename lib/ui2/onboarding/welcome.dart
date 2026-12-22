@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../hs/import_guard.dart';
 import '../../hs_flags.dart';
@@ -770,7 +771,7 @@ class WelcomeView extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(S.x4, S.x8, S.x4, S.x8),
           children: [
-            Icon(LucideIcons.activity, size: 40, color: p.on(p.control(C.green))),
+            LaneIcon(LaneIcons.recovery, size: 40, color: p.on(p.control(C.green))),
             const SizedBox(height: S.x5),
             Text(l?.welcomeHeadline ?? 'Your band, decoded here',
                 style: F.display.copyWith(color: p.ink)),
@@ -800,7 +801,7 @@ class WelcomeView extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 onPressed: busy ? null : onImport,
-                icon: const Icon(LucideIcons.upload, size: 16),
+                icon: const LaneIcon(LaneIcons.upload, size: 16),
                 label: Text(busy
                     ? (l?.welcomeImporting ?? 'Importing…')
                     : (l?.welcomeBringMyHistoryFirst ??
@@ -979,7 +980,7 @@ class ImportReport extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Surface(
         child: Row(children: [
-          Icon(LucideIcons.check, size: 20, color: p.on(C.green)),
+          LaneIcon(LaneIcons.check, size: 20, color: p.on(C.green)),
           const SizedBox(width: S.x3),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

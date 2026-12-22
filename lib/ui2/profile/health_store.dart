@@ -203,7 +203,7 @@ class _HealthStoreScreenState extends State<HealthStoreScreen>
           decoration:
               BoxDecoration(color: p.wash(color), borderRadius: R.rSm),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 12, color: p.on(color)),
+            KitIcon(icon, size: 12, color: p.on(color)),
             const SizedBox(width: S.x1),
             Text(label,
                 style: F.cap

@@ -70,7 +70,7 @@ class PairChoiceSheet extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration:
                       BoxDecoration(color: p.card2, borderRadius: R.rSm),
-                  child: Icon(deviceIcon, size: 16, color: p.ink2),
+                  child: KitIcon(deviceIcon, size: 16, color: p.ink2),
                 ),
                 const SizedBox(width: S.x2),
                 Expanded(

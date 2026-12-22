@@ -5,6 +5,7 @@
 import '../../hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../ble/adapters/_registry.dart';
 import '../../l10n/display_text.dart' show uiText;
@@ -67,7 +68,7 @@ class TroubleConnectingCard extends StatelessWidget {
       key: const ValueKey('trouble-connecting'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          Icon(LucideIcons.lifeBuoy, size: 18, color: p.ink2),
+          KitIcon(LucideIcons.lifeBuoy, size: 18, color: p.ink2),
           const SizedBox(width: S.x2),
           Expanded(
             child: Text(l.pairTroubleTitle,
@@ -135,7 +136,7 @@ class _LinkRow extends StatelessWidget {
             alignment: Alignment.center,
             decoration:
                 BoxDecoration(color: p.wash(p.chrome(C.blue)), borderRadius: R.rMd),
-            child: Icon(icon, size: 18, color: p.on(p.chrome(C.blue))),
+            child: KitIcon(icon, size: 18, color: p.on(p.chrome(C.blue))),
           ),
           const SizedBox(width: S.x3),
           Expanded(
@@ -149,7 +150,7 @@ class _LinkRow extends StatelessWidget {
                 ]),
           ),
           const SizedBox(width: S.x2),
-          Icon(LucideIcons.externalLink, size: 16, color: p.ink3),
+          LaneIcon(LaneIcons.link, size: 16, color: p.ink3),
         ]),
       ),
     );

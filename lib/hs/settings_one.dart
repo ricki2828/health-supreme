@@ -10,6 +10,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../ble/ble_state.dart' show BandCondition;
 import '../hs_flags.dart';
@@ -254,7 +255,7 @@ class _HsBandCardState extends State<HsBandCard> {
             ),
           ),
           const SizedBox(width: S.x3),
-          const Icon(Icons.chevron_right, size: 26, color: Colors.white),
+          const LaneIcon(LaneIcons.chevronRight, size: 26, color: Colors.white),
         ],
       ),
     );
@@ -417,7 +418,7 @@ class HsSettingsTop extends StatelessWidget {
                                 style: F.body.copyWith(color: p.ink2),
                               ),
                             const SizedBox(width: S.x1),
-                            Icon(Icons.chevron_right, size: 22, color: p.ink),
+                            LaneIcon(LaneIcons.chevronRight, size: 22, color: p.ink),
                           ],
                         ),
                         onTap: () => to(HsSettingsPage.about),

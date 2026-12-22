@@ -3,6 +3,7 @@
 // the ways out (a heart-rate strap only, skip).
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../ble/adapters/_registry.dart';
 import '../../ble/slot_comparison.dart';
@@ -169,7 +170,7 @@ class _BandRow extends StatelessWidget {
           height: 48,
           alignment: Alignment.center,
           decoration: BoxDecoration(color: p.card2, borderRadius: R.rMd),
-          child: Icon(deviceKindIcon(entry.kind), size: 22, color: p.ink2),
+          child: KitIcon(deviceKindIcon(entry.kind), size: 22, color: p.ink2),
         ),
         const SizedBox(width: S.x3),
         Expanded(
@@ -190,7 +191,7 @@ class _BandRow extends StatelessWidget {
                 ],
               ]),
         ),
-        Icon(LucideIcons.chevronRight, size: 18, color: p.ink3),
+        LaneIcon(LaneIcons.chevronRight, size: 18, color: p.ink3),
       ]),
     );
   }

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../l10n/app_localizations.dart';
 import '../ui2.dart';
@@ -26,7 +26,7 @@ class WhoopFirmwareWarning extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(LucideIcons.triangleAlert, color: p.on(C.orange)),
+              LaneIcon(LaneIcons.warning, color: p.on(C.orange)),
               const SizedBox(width: S.x3),
               Expanded(
                 child: Text(
