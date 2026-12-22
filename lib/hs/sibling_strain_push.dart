@@ -52,6 +52,10 @@ const double _kWhole = 0.98;
 const int _kSkewSec = 300;
 const int _kMaxWindowSec = 86400;
 const int _kLookBackSec = 31 * 86400;
+
+/// How long a sent figure is kept: as long as Run shows it, so a link from an
+/// older run opens on the same number.
+const int _kKeepSec = 120 * 86400;
 // Keys of non-send state in the same map: a settled window, a refused figure.
 const String _kSettled = '*';
 const String _kRefused = 'x';
@@ -249,9 +253,8 @@ class HsStrainPush {
         if (e.value is Map) '${e.key}': Map<String, Object?>.from(e.value as Map),
     };
     var changed = false;
-    // The lists look back 31 days; so does this.
     final before = saved.length;
-    saved.removeWhere((_, v) => ((v['e'] as num?)?.toInt() ?? 0) < now - _kLookBackSec - 86400);
+    saved.removeWhere((_, v) => ((v['e'] as num?)?.toInt() ?? 0) < now - _kKeepSec - 86400);
     if (saved.length != before) changed = true;
 
     final rows = await db.query(
