@@ -6,11 +6,15 @@ import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIconData, LaneI
 /// activity's), or that the kit may get later: the Lanes drawing when there
 /// is one in [laneIcons], the glyph itself when there is not.
 class KitIcon extends StatelessWidget {
-  const KitIcon(this.icon, {super.key, this.size, this.color, this.semanticLabel});
+  const KitIcon(this.icon,
+      {super.key, this.size, this.color, this.stroke, this.semanticLabel});
 
   final IconData? icon;
   final double? size;
   final Color? color;
+
+  /// The drawing's line weight, as [LaneIcon.stroke]; a glyph has only its own.
+  final double? stroke;
   final String? semanticLabel;
 
   @override
@@ -21,7 +25,7 @@ class KitIcon extends StatelessWidget {
     }
     return Semantics(
       label: semanticLabel,
-      child: LaneGlyph(lane, size: size, color: color),
+      child: LaneGlyph(lane, size: size, color: color, stroke: stroke),
     );
   }
 }
@@ -31,16 +35,17 @@ class KitIcon extends StatelessWidget {
 /// same box they read smaller. Only the paint grows: the box, and so the
 /// layout, stays [size].
 class LaneGlyph extends StatelessWidget {
-  const LaneGlyph(this.icon, {super.key, this.size, this.color});
+  const LaneGlyph(this.icon, {super.key, this.size, this.color, this.stroke});
 
   final LaneIconData icon;
   final double? size;
   final Color? color;
+  final double? stroke;
 
   @override
   Widget build(BuildContext context) => Transform.scale(
     scale: _optical[icon] ?? 1,
-    child: LaneIcon(icon, size: size, color: color),
+    child: LaneIcon(icon, size: size, color: color, stroke: stroke),
   );
 }
 

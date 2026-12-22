@@ -26,7 +26,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 // The permission enum only — a pure value type, no geolocator call from this
 // file. The rule this file keeps is no AppState and no LocalDb: the live
@@ -1449,7 +1449,13 @@ Widget counterButton(P p, IconData i, Color col, String label,
         width: size,
         height: size,
         decoration: BoxDecoration(color: p.pill, shape: BoxShape.circle),
-        child: KitIcon(i, size: size * .42, color: p.zone != null ? p.onPill : col),
+        child: KitIcon(i,
+            size: size * .42,
+            color: p.zone != null ? p.onPill : col,
+            // Read at arm's length, mid-set.
+            stroke: const [LaneIcons.plus, LaneIcons.minus].contains(laneIcons[i])
+                ? LaneIcon.bold
+                : null),
       ),
     );
 
@@ -3001,7 +3007,8 @@ class _LiveSwimState extends State<LiveSwim> {
                 child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      LaneGlyph(LaneIcons.plus, size: 30, color: p.inkOnFill),
+                      LaneGlyph(LaneIcons.plus,
+                          size: 30, color: p.inkOnFill, stroke: LaneIcon.bold),
                       Text(l?.activityLiveLapButtonLabel ?? 'LAP',
                           style: F.over.copyWith(color: p.inkOnFill)),
                     ]),
