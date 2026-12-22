@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 import 'package:supreme_visuals/supreme_visuals.dart';
 
 import '../data/day_label.dart' show calendarDaysBetween, dayLabelOf;
@@ -205,8 +206,8 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                       ),
                     ),
                     const SizedBox(width: S.x2),
-                    Icon(
-                      _open ? Icons.expand_less : Icons.expand_more,
+                    LaneIcon(
+                      _open ? LaneIcons.chevronUp : LaneIcons.chevronDown,
                       color: white,
                     ),
                   ],

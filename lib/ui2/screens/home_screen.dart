@@ -2643,7 +2643,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
                     ),
                   ),
                   const SizedBox(width: S.x2),
-                  Icon(g.icon, size: 17, color: p.on(g.color)),
+                  KitIcon(g.icon, size: 17, color: p.on(g.color)),
                 ]),
               const SizedBox(height: 2),
               if (kHsDarkOnly)
@@ -3474,7 +3474,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
             height: 34,
             decoration:
                 BoxDecoration(color: p.wash(col), borderRadius: R.rSm),
-            child: Icon(i, size: 16, color: p.on(col)),
+            child: KitIcon(i, size: 16, color: p.on(col)),
           ),
           const SizedBox(width: S.x3),
           Expanded(
@@ -3514,7 +3514,7 @@ Widget firstWeekCard(BuildContext c,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: S.x2),
           child: Row(children: [
-            Icon(done ? LucideIcons.circleCheck : LucideIcons.circle,
+            KitIcon(done ? LucideIcons.circleCheck : LucideIcons.circle,
                 size: 18, color: done ? p.on(C.green) : p.ink3),
             const SizedBox(width: S.x3),
             Expanded(
@@ -3568,7 +3568,7 @@ Widget coachChip(BuildContext c) {
         decoration:
             BoxDecoration(color: p.wash(kCoachAccent), borderRadius: R.rPill),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(LucideIcons.sparkles, size: 16, color: p.on(kCoachAccent)),
+          LaneIcon(LaneIcons.sparkle, size: 16, color: p.on(kCoachAccent)),
           const SizedBox(width: S.x2),
           Flexible(
             child: Text(text,

@@ -294,7 +294,7 @@ class SentPayload extends StatelessWidget {
             color: p.wash(none || local ? C.green : C.orange),
             child: Row(
               children: [
-                Icon(
+                KitIcon(
                   none || local
                       ? LucideIcons.house
                       : LucideIcons.cloudUpload,

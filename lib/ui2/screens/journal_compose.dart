@@ -15,6 +15,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../ai/briefing.dart' show BriefingStore;
 import '../../ai/journal_ai.dart';
@@ -383,7 +384,7 @@ class _JournalComposeState extends State<JournalCompose> {
                                         : () => unawaited(_addField()),
                                     child: Row(
                                       children: [
-                                        Icon(LucideIcons.plusCircle,
+                                        KitIcon(LucideIcons.plusCircle,
                                             size: 18, color: p.ink3),
                                         const SizedBox(width: S.x2),
                                         Text(
@@ -433,7 +434,7 @@ class _JournalComposeState extends State<JournalCompose> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(LucideIcons.sparkles,
+                                  LaneIcon(LaneIcons.sparkle,
                                       size: 16, color: p.on(C.domMind)),
                                   const SizedBox(width: S.x1),
                                   Text(
@@ -546,7 +547,7 @@ class MoodPicker extends StatelessWidget {
                             ? p.fill(_tints[i])
                             : p.wash(_tints[i]),
                       ),
-                      child: Icon(
+                      child: KitIcon(
                         _faces[i],
                         size: 22,
                         color: value == i + 1 ? p.inkOnFill : p.on(_tints[i]),
@@ -677,7 +678,7 @@ class _Step extends StatelessWidget {
         width: 32,
         height: 32,
         decoration: BoxDecoration(color: p.card2, borderRadius: R.rSm),
-        child: Icon(icon, size: 16, color: enabled ? p.ink2 : p.ink3),
+        child: KitIcon(icon, size: 16, color: enabled ? p.ink2 : p.ink3),
       ),
     );
   }
@@ -1337,7 +1338,7 @@ class _JournalAiSheetState extends State<_JournalAiSheet> {
                                 child: CircularProgressIndicator(
                                     strokeWidth: 2, color: p.inkOnFill),
                               )
-                            : Icon(LucideIcons.arrowUp, color: p.inkOnFill),
+                            : LaneIcon(LaneIcons.up, color: p.inkOnFill),
                       ),
                     ),
                   ],

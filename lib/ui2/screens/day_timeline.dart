@@ -32,6 +32,7 @@ import '../../hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../ble/adapters/signals.dart' show InputSignal;
 import '../../compute/inputs/canonical.dart' show timelineObservations;
@@ -1371,7 +1372,7 @@ List<Widget> timelineBody(BuildContext c, TimelineData d,
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(n.icon, size: 17, color: p.ink3),
+                        KitIcon(n.icon, size: 17, color: p.ink3),
                         const SizedBox(width: S.x3),
                         Expanded(
                           child: Column(
@@ -1446,7 +1447,7 @@ class _MomentRowState extends State<MomentRow> {
           ),
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Icon(m.icon,
+            child: KitIcon(m.icon,
                 size: 17, color: m.color == null ? p.ink3 : p.on(m.color!)),
           ),
           const SizedBox(width: S.x3),
@@ -1468,8 +1469,8 @@ class _MomentRowState extends State<MomentRow> {
           if (m.members.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Icon(
-                  _open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+              child: LaneIcon(
+                  _open ? LaneIcons.chevronUp : LaneIcons.chevronDown,
                   size: 17,
                   color: p.ink3),
             ),

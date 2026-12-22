@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../l10n/app_localizations.dart';
 import '../../compute/manual_session.dart'
@@ -296,8 +297,8 @@ class ActivityProposalCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(
-                nap ? LucideIcons.moon : LucideIcons.activity,
+              LaneIcon(
+                nap ? LaneIcons.sleep : LaneIcons.recovery,
                 color: p.on(accent),
                 size: 20,
               ),
@@ -311,7 +312,7 @@ class ActivityProposalCard extends StatelessWidget {
                 ),
               ),
               if (highlighted)
-                Icon(LucideIcons.bell, color: p.on(accent), size: 20),
+                LaneIcon(LaneIcons.bell, color: p.on(accent), size: 20),
             ],
           ),
           const SizedBox(height: S.x2),
