@@ -121,7 +121,7 @@ class _ConnectedAppsState extends State<ConnectedApps> {
                     title: Text(uiText(s, 'Send the last 7 days now')),
                     onTap: () => Navigator.pop(s, 'push')),
                 ListTile(
-                    leading: LaneGlyph(_intervals.autoPush ? LaneIcons.pause : LaneIcons.play),
+                    leading: LaneGlyph(_intervals.autoPush ? LaneIcons.pauseSolid : LaneIcons.playSolid),
                     title: Text(uiText(s, _intervals.autoPush ? 'Stop sending automatically' : 'Send automatically')),
                     onTap: () => Navigator.pop(s, 'auto')),
                 ListTile(

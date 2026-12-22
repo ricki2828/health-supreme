@@ -165,7 +165,7 @@ class StartCard extends StatelessWidget {
                           height: 48,
                           decoration: BoxDecoration(
                               color: flat ? p.ink : C.white, shape: BoxShape.circle),
-                          child: LaneGlyph(LaneIcons.play,
+                          child: LaneGlyph(LaneIcons.playSolid,
                               size: 22, color: flat ? p.bg : p.fill(accent)),
                         ),
                       ]),

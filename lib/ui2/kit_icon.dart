@@ -46,7 +46,7 @@ class LaneGlyph extends StatelessWidget {
 
 /// How much each drawing grows: the glyph's painted size over the drawing's,
 /// never past the box. One that is as large already (arrows, chevrons, plus)
-/// is not here and stays as drawn.
+/// is not here and stays as drawn. A solid sign needs less: it is heavier.
 final Map<LaneIconData, double> _optical = {
   LaneIcons.addCircle: 1.10,
   LaneIcons.alarm: 1.12,
@@ -100,12 +100,12 @@ final Map<LaneIconData, double> _optical = {
   LaneIcons.music: 1.06,
   LaneIcons.note: 1.11,
   LaneIcons.pace: 1.10,
-  LaneIcons.pause: 1.22,
+  LaneIcons.pauseSolid: 1.15,
   LaneIcons.paw: 1.08,
   LaneIcons.people: 1.09,
   LaneIcons.phone: 1.12,
   LaneIcons.pill: 1.20,
-  LaneIcons.play: 1.31,
+  LaneIcons.playSolid: 1.15,
   LaneIcons.pr: 1.15,
   LaneIcons.recovery: 1.12,
   LaneIcons.rest: 1.10,
@@ -120,6 +120,7 @@ final Map<LaneIconData, double> _optical = {
   LaneIcons.steps: 1.13,
   LaneIcons.stethoscope: 1.16,
   LaneIcons.stop: 1.28,
+  LaneIcons.stopSolid: 1.15,
   LaneIcons.streak: 1.10,
   LaneIcons.strength: 1.20,
   LaneIcons.stroller: 1.09,
@@ -191,8 +192,9 @@ final Map<IconData, LaneIconData> laneIcons = {
   LucideIcons.arrowRight: LaneIcons.forward,
   LucideIcons.arrowLeftRight: LaneIcons.swap,
   LucideIcons.arrowUpDown: LaneIcons.reorder,
-  LucideIcons.play: LaneIcons.play,
-  LucideIcons.pause: LaneIcons.pause,
+  LucideIcons.play: LaneIcons.playSolid,
+  LucideIcons.pause: LaneIcons.pauseSolid,
+  LucideIcons.squareStop: LaneIcons.stopSolid,
   LucideIcons.square: LaneIcons.stop,
   LucideIcons.skipForward: LaneIcons.skip,
   LucideIcons.externalLink: LaneIcons.link,

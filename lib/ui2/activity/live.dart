@@ -899,14 +899,14 @@ class LiveShellState extends State<LiveShell> {
                         color: p.fill(a.color),
                         borderRadius: p.supreme ? R.rPill : R.rLg),
                     child: LaneGlyph(
-                        paused ? LaneIcons.play : LaneIcons.pause,
+                        paused ? LaneIcons.playSolid : LaneIcons.pauseSolid,
                         size: 25,
                         color: p.inkOnFill),
                   ),
                 ),
               ),
               const SizedBox(width: S.x4),
-              _round(p, LucideIcons.square, p.card2, p.on(C.red),
+              _round(p, LucideIcons.squareStop, p.card2, p.on(C.red),
                   l?.activityLiveFinishSessionLabel ?? 'Finish session',
                   finish),
             ]),
@@ -1165,7 +1165,7 @@ class LiveShellState extends State<LiveShell> {
         const SizedBox(width: S.x3),
         Expanded(
             child: pill(
-                LucideIcons.square,
+                LucideIcons.squareStop,
                 l?.activityLiveStopButton ?? 'Stop',
                 l?.activityLiveFinishSessionLabel ?? 'Finish session',
                 finish)),

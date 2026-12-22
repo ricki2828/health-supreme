@@ -638,7 +638,7 @@ class _CalmBreathingState extends State<CalmBreathing>
                             ? (l?.actionDone ?? 'Done')
                             : (l?.calmBreathingBegin ?? 'Begin')),
                   icon: (_running || _quiet != null)
-                      ? LucideIcons.square
+                      ? LucideIcons.squareStop
                       : LucideIcons.play,
                   color: C.domMind,
                   soft: _running || _quiet != null,
