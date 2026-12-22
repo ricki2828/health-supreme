@@ -33,7 +33,8 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import 'kit_icon.dart';
 
 import '../state/app_state.dart';
 import 'profile/devices.dart'
@@ -117,7 +118,7 @@ class LiveHrCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              LaneIcon(LaneIcons.heart, size: 26, color: p.on(C.red)),
+              LaneGlyph(LaneIcons.heart, size: 26, color: p.on(C.red)),
               const SizedBox(width: S.x3),
               Expanded(
                 child: FittedBox(

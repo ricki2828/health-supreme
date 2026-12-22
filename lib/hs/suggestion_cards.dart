@@ -8,7 +8,8 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../ui2/kit_icon.dart';
 
 import '../ui2/activity/catalogue.dart' show activityByName;
 import '../ui2/ui2.dart';
@@ -172,7 +173,7 @@ class _HsSuggestionSectionState extends State<HsSuggestionSection> {
                     style: F.cap.copyWith(color: p.ink3),
                   ),
                 ),
-                LaneIcon(LaneIcons.chevronRight, size: 16, color: p.ink3),
+                LaneGlyph(LaneIcons.chevronRight, size: 16, color: p.ink3),
               ],
             ),
           ),
@@ -336,7 +337,7 @@ class _MaybeRow extends StatelessWidget {
             child: SizedBox(
               width: S.tap,
               height: S.tap,
-              child: LaneIcon(LaneIcons.check, size: 18, color: p.on(C.purple)),
+              child: LaneGlyph(LaneIcons.check, size: 18, color: p.on(C.purple)),
             ),
           ),
           Pressable(
@@ -345,7 +346,7 @@ class _MaybeRow extends StatelessWidget {
             child: SizedBox(
               width: S.tap,
               height: S.tap,
-              child: LaneIcon(LaneIcons.close, size: 18, color: p.ink3),
+              child: LaneGlyph(LaneIcons.close, size: 18, color: p.ink3),
             ),
           ),
         ],

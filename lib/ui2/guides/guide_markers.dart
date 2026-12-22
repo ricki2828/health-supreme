@@ -13,7 +13,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../kit_icon.dart';
 import '../skeleton/skeleton.dart';
@@ -50,7 +50,7 @@ class GuideMarkerPill extends StatelessWidget {
               Flexible(child: Text(text, style: F.cap.copyWith(color: C.n900, fontWeight: FontWeight.w700))),
               if (arrow) ...[
                 const SizedBox(width: S.x1),
-                const LaneIcon(LaneIcons.forward, size: 14, color: C.n900),
+                const LaneGlyph(LaneIcons.forward, size: 14, color: C.n900),
               ],
             ],
           ),
@@ -155,11 +155,11 @@ class GuideScrollIndicator extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             RepaintBoundary(child: _GuideNudge(clock: clock, sign: up ? -1 : 1, enabled: Motion.enabled(context),
-              child: const LaneIcon(LaneIcons.hand, key: handKey, size: 16, color: C.n900))),
+              child: const LaneGlyph(LaneIcons.hand, key: handKey, size: 16, color: C.n900))),
             const SizedBox(width: S.x1),
             Text(text, style: F.cap.copyWith(color: C.n900, fontWeight: FontWeight.w700)),
             const SizedBox(width: S.x1),
-            LaneIcon(up ? LaneIcons.chevronUp : LaneIcons.chevronDown, key: chevronKey, size: 16, color: C.n900),
+            LaneGlyph(up ? LaneIcons.chevronUp : LaneIcons.chevronDown, key: chevronKey, size: 16, color: C.n900),
           ],
         ),
       ),

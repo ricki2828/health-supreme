@@ -28,7 +28,8 @@ import '../../l10n/display_text.dart';
 import '../../hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/db.dart';
@@ -479,7 +480,7 @@ class _LogFoodSheetState extends State<LogFoodSheet> {
                 Pressable(
                   semanticLabel: l?.logFoodClose ?? 'Close',
                   onTap: () => Navigator.of(c).pop(),
-                  child: LaneIcon(LaneIcons.close, size: 20, color: p.ink3),
+                  child: LaneGlyph(LaneIcons.close, size: 20, color: p.ink3),
                 ),
               ],
             ),
@@ -598,7 +599,7 @@ class _LogFoodSheetState extends State<LogFoodSheet> {
               onTap: () => setState(() => _detail = !_detail),
               child: Row(
                 children: [
-                  LaneIcon(
+                  LaneGlyph(
                     _detail ? LaneIcons.chevronDown : LaneIcons.chevronRight,
                     size: 18,
                     color: p.ink3,
@@ -960,7 +961,7 @@ class FoodRow extends StatelessWidget {
               width: 34,
               height: 34,
               decoration: BoxDecoration(color: p.card2, borderRadius: R.rSm),
-              child: LaneIcon(LaneIcons.food, size: 16, color: p.ink3),
+              child: LaneGlyph(LaneIcons.food, size: 16, color: p.ink3),
             ),
             const SizedBox(width: S.x3),
             Expanded(

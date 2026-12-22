@@ -17,7 +17,8 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../data/db.dart';
@@ -264,7 +265,7 @@ class _NutritionScreenState extends State<NutritionScreen> with RevisionReload {
     final logFood = Pressable(
       semanticLabel: l?.nutritionLogFood ?? 'Log food',
       onTap: _logFood,
-      child: LaneIcon(
+      child: LaneGlyph(
         LaneIcons.addCircle,
         size: 22,
         color: P.of(c).on(C.domFood),
@@ -957,7 +958,7 @@ class MealRow extends StatelessWidget {
                 ],
               ),
             ),
-            LaneIcon(
+            LaneGlyph(
               entries.isEmpty
                   ? LaneIcons.addCircle
                   : LaneIcons.checkCircle,

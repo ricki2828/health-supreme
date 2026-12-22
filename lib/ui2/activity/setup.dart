@@ -16,7 +16,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../l10n/app_localizations.dart';
 import '../../state/prefs.dart';
@@ -449,7 +449,7 @@ class _ActivitySetupState extends State<ActivitySetup> {
                 ]),
           ),
           if (on != null)
-            LaneIcon(on ? LaneIcons.checkCircle : LaneIcons.block,
+            LaneGlyph(on ? LaneIcons.checkCircle : LaneIcons.block,
                 size: 20, color: on ? p.on(p.control(C.green)) : p.line),
         ]),
       );

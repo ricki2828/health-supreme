@@ -32,7 +32,8 @@ import '../../hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../ble/adapters/signals.dart' show InputSignal;
 import '../../compute/inputs/canonical.dart' show timelineObservations;
@@ -1469,7 +1470,7 @@ class _MomentRowState extends State<MomentRow> {
           if (m.members.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: LaneIcon(
+              child: LaneGlyph(
                   _open ? LaneIcons.chevronUp : LaneIcons.chevronDown,
                   size: 17,
                   color: p.ink3),

@@ -21,10 +21,123 @@ class KitIcon extends StatelessWidget {
     }
     return Semantics(
       label: semanticLabel,
-      child: LaneIcon(lane, size: size, color: color),
+      child: LaneGlyph(lane, size: size, color: color),
     );
   }
 }
+
+/// A Lanes drawing at the size the glyph it replaced looked. Lucide fills 22
+/// of its 24 units and most of the kit's drawings 20, some less, so in the
+/// same box they read smaller. Only the paint grows: the box, and so the
+/// layout, stays [size].
+class LaneGlyph extends StatelessWidget {
+  const LaneGlyph(this.icon, {super.key, this.size, this.color});
+
+  final LaneIconData icon;
+  final double? size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Transform.scale(
+    scale: _optical[icon] ?? 1,
+    child: LaneIcon(icon, size: size, color: color),
+  );
+}
+
+/// How much each drawing grows: the glyph's painted size over the drawing's,
+/// never past the box. One that is as large already (arrows, chevrons, plus)
+/// is not here and stays as drawn.
+final Map<LaneIconData, double> _optical = {
+  LaneIcons.addCircle: 1.10,
+  LaneIcons.alarm: 1.12,
+  LaneIcons.alertCircle: 1.10,
+  LaneIcons.bag: 1.11,
+  LaneIcons.ball: 1.10,
+  LaneIcons.barcode: 1.04,
+  LaneIcons.battery: 1.13,
+  LaneIcons.bed: 1.11,
+  LaneIcons.bell: 1.13,
+  LaneIcons.bike: 1.16,
+  LaneIcons.block: 1.10,
+  LaneIcons.blocks: 1.10,
+  LaneIcons.boat: 1.08,
+  LaneIcons.brain: 1.20,
+  LaneIcons.breath: 1.09,
+  LaneIcons.calendar: 1.05,
+  LaneIcons.calendarPlus: 1.07,
+  LaneIcons.charge: 1.10,
+  LaneIcons.checkCircle: 1.10,
+  LaneIcons.circleDot: 1.10,
+  LaneIcons.clock: 1.10,
+  LaneIcons.cloud: 1.10,
+  LaneIcons.cold: 1.16,
+  LaneIcons.database: 1.11,
+  LaneIcons.delete: 1.12,
+  LaneIcons.edit: 1.22,
+  LaneIcons.fallingLine: 1.12,
+  LaneIcons.fileWarning: 1.10,
+  LaneIcons.finish: 1.10,
+  LaneIcons.flask: 1.15,
+  LaneIcons.food: 1.09,
+  LaneIcons.ghost: 1.09,
+  LaneIcons.hammer: 1.22,
+  LaneIcons.hand: 1.18,
+  LaneIcons.heart: 1.10,
+  LaneIcons.heartOff: 1.14,
+  LaneIcons.heartRate: 1.10,
+  LaneIcons.help: 1.10,
+  LaneIcons.home: 1.04,
+  LaneIcons.horseshoe: 1.17,
+  LaneIcons.info: 1.10,
+  LaneIcons.lap: 1.10,
+  LaneIcons.leaf: 1.10,
+  LaneIcons.link: 1.05,
+  LaneIcons.location: 1.12,
+  LaneIcons.locationOff: 1.20,
+  LaneIcons.lock: 1.10,
+  LaneIcons.more: 1.13,
+  LaneIcons.mountain: 1.24,
+  LaneIcons.music: 1.06,
+  LaneIcons.note: 1.11,
+  LaneIcons.pace: 1.10,
+  LaneIcons.pause: 1.22,
+  LaneIcons.paw: 1.08,
+  LaneIcons.people: 1.09,
+  LaneIcons.phone: 1.12,
+  LaneIcons.pill: 1.20,
+  LaneIcons.play: 1.31,
+  LaneIcons.pr: 1.15,
+  LaneIcons.recovery: 1.12,
+  LaneIcons.rest: 1.10,
+  LaneIcons.ring: 1.10,
+  LaneIcons.ringDashed: 1.10,
+  LaneIcons.risingLine: 1.12,
+  LaneIcons.scale: 1.19,
+  LaneIcons.share: 1.11,
+  LaneIcons.skip: 1.13,
+  LaneIcons.sleep: 1.06,
+  LaneIcons.sparkle: 1.14,
+  LaneIcons.steps: 1.13,
+  LaneIcons.stethoscope: 1.16,
+  LaneIcons.stop: 1.28,
+  LaneIcons.streak: 1.10,
+  LaneIcons.strength: 1.20,
+  LaneIcons.stroller: 1.09,
+  LaneIcons.sync: 1.06,
+  LaneIcons.target: 1.10,
+  LaneIcons.thermometer: 1.10,
+  LaneIcons.timer: 1.11,
+  LaneIcons.trees: 1.05,
+  LaneIcons.trophy: 1.16,
+  LaneIcons.upload: 1.04,
+  LaneIcons.warning: 1.22,
+  LaneIcons.watch: 1.10,
+  LaneIcons.waves: 1.19,
+  LaneIcons.weight: 1.12,
+  LaneIcons.wireless: 1.28,
+  LaneIcons.wirelessOff: 1.28,
+  LaneIcons.zap: 1.18,
+};
 
 /// The kit's drawing for each glyph it replaces. A new drawing added here
 /// shows everywhere at once.
@@ -48,7 +161,7 @@ final Map<IconData, LaneIconData> laneIcons = {
   LucideIcons.flame: LaneIcons.streak,
   LucideIcons.dumbbell: LaneIcons.strength,
   LucideIcons.database: LaneIcons.database,
-  LucideIcons.databaseZap: LaneIcons.database,
+  LucideIcons.databaseZap: LaneIcons.warning,
   LucideIcons.databaseBackup: LaneIcons.database,
   LucideIcons.x: LaneIcons.close,
   LucideIcons.sparkles: LaneIcons.sparkle,

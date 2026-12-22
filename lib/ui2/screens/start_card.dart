@@ -32,7 +32,8 @@
 // actually became visible.
 
 import 'package:flutter/material.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../hs_flags.dart';
 import '../../l10n/app_localizations.dart';
@@ -164,7 +165,7 @@ class StartCard extends StatelessWidget {
                           height: 48,
                           decoration: BoxDecoration(
                               color: flat ? p.ink : C.white, shape: BoxShape.circle),
-                          child: LaneIcon(LaneIcons.play,
+                          child: LaneGlyph(LaneIcons.play,
                               size: 22, color: flat ? p.bg : p.fill(accent)),
                         ),
                       ]),

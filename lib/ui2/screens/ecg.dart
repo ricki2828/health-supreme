@@ -17,7 +17,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../coach/coach_config.dart';
 import '../../data/db.dart';
@@ -267,7 +268,7 @@ class EcgReadingRow extends StatelessWidget {
             if (hr != null)
               Text(uiText(c, 'bpm'), style: F.cap.copyWith(color: p.ink3)),
             const SizedBox(width: S.x2),
-            LaneIcon(LaneIcons.chevronRight, size: 16, color: p.ink3),
+            LaneGlyph(LaneIcons.chevronRight, size: 16, color: p.ink3),
           ],
         ),
       ),
@@ -300,7 +301,7 @@ class EcgWristSheet extends StatelessWidget {
               ),
             ),
             if (current == w)
-              LaneIcon(LaneIcons.check, size: 18, color: p.chrome(C.domHealth)),
+              LaneGlyph(LaneIcons.check, size: 18, color: p.chrome(C.domHealth)),
           ],
         ),
       ),
@@ -430,7 +431,7 @@ class _EcgCaptureScreenState extends State<EcgCaptureScreen>
                   child: Pressable(
                     semanticLabel: l?.ecgClose ?? 'Close ECG',
                     onTap: () => _close(c),
-                    child: LaneIcon(LaneIcons.close, size: 22, color: p.ink2),
+                    child: LaneGlyph(LaneIcons.close, size: 22, color: p.ink2),
                   ),
                 ),
                 Expanded(

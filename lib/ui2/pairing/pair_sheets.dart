@@ -7,7 +7,8 @@
 //  - a heart-rate strap with no band paired: "Workouts only" washed.
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../ble/adapters/_registry.dart';
 import '../../ble/slot_comparison.dart';
@@ -139,7 +140,7 @@ Future<bool> showReplaceBandConfirm(BuildContext c, {String? mainBandName}) asyn
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                LaneIcon(LaneIcons.swap, size: 24, color: p.ink2),
+                LaneGlyph(LaneIcons.swap, size: 24, color: p.ink2),
                 const SizedBox(height: S.x3),
                 Text(l.pairReplaceConfirmTitle(name),
                     key: const ValueKey('replace-confirm-title'),

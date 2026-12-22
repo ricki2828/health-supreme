@@ -4,7 +4,8 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../ui2/kit_icon.dart';
 
 import '../ui2/theme.dart';
 import 'caps_text.dart';
@@ -126,7 +127,7 @@ class HsDoorList extends StatelessWidget {
         d.trailing ??
         (d.onTap == null
             ? null
-            : LaneIcon(LaneIcons.chevronRight, size: 22, color: p.ink));
+            : LaneGlyph(LaneIcons.chevronRight, size: 22, color: p.ink));
     return Semantics(
       container: true,
       button: d.onTap != null,

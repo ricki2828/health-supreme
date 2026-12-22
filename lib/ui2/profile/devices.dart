@@ -42,7 +42,8 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart'
     show BluetoothDevice;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../ble/adapters/_registry.dart'
     show
@@ -1924,7 +1925,7 @@ class SourceRow extends StatelessWidget {
               ]),
               if (battery != null)
                 Row(mainAxisSize: MainAxisSize.min, children: [
-                  LaneIcon(
+                  LaneGlyph(
                       s.charging
                           ? LaneIcons.charge
                           : LaneIcons.battery,

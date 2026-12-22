@@ -26,7 +26,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 // The permission enum only — a pure value type, no geolocator call from this
 // file. The rule this file keeps is no AppState and no LocalDb: the live
@@ -764,7 +764,7 @@ class LiveShellState extends State<LiveShell> {
           Pressable(
             semanticLabel: l?.activityLiveMinimiseLabel ?? 'Minimise',
             onTap: () => Navigator.maybePop(context),
-            child: LaneIcon(LaneIcons.chevronDown, size: 24, color: p.ink3),
+            child: LaneGlyph(LaneIcons.chevronDown, size: 24, color: p.ink3),
           ),
           Expanded(
             child: Column(
@@ -784,7 +784,7 @@ class LiveShellState extends State<LiveShell> {
             ),
           ),
           if (widget.private)
-            LaneIcon(LaneIcons.lock, size: 18, color: p.ink3)
+            LaneGlyph(LaneIcons.lock, size: 18, color: p.ink3)
           else
             const SizedBox(width: S.x5),
         ]),
@@ -835,7 +835,7 @@ class LiveShellState extends State<LiveShell> {
         Pressable(
           semanticLabel: l?.activityLiveMinimiseLabel ?? 'Minimise',
           onTap: () => Navigator.maybePop(context),
-          child: LaneIcon(LaneIcons.chevronDown, size: 24, color: p.ink3),
+          child: LaneGlyph(LaneIcons.chevronDown, size: 24, color: p.ink3),
         ),
         const SizedBox(width: S.x2),
         Expanded(
@@ -855,7 +855,7 @@ class LiveShellState extends State<LiveShell> {
         if (widget.private)
           Padding(
             padding: const EdgeInsets.only(top: S.x3),
-            child: LaneIcon(LaneIcons.lock, size: 18, color: p.ink3),
+            child: LaneGlyph(LaneIcons.lock, size: 18, color: p.ink3),
           ),
       ]),
     );
@@ -898,7 +898,7 @@ class LiveShellState extends State<LiveShell> {
                     decoration: BoxDecoration(
                         color: p.fill(a.color),
                         borderRadius: p.supreme ? R.rPill : R.rLg),
-                    child: LaneIcon(
+                    child: LaneGlyph(
                         paused ? LaneIcons.play : LaneIcons.pause,
                         size: 25,
                         color: p.inkOnFill),
@@ -1503,7 +1503,7 @@ class LiveHeart extends StatelessWidget {
         runSpacing: S.x1,
         children: [
           Row(mainAxisSize: MainAxisSize.min, children: [
-            LaneIcon(LaneIcons.heart, size: 18, color: p.on(C.red)),
+            LaneGlyph(LaneIcons.heart, size: 18, color: p.on(C.red)),
             const SizedBox(width: S.x2),
             Text('${feed.hr}', style: F.n24.copyWith(color: p.ink)),
             const SizedBox(width: S.x1),
@@ -1860,7 +1860,7 @@ class LiveMeasured extends StatelessWidget {
           if (private) ...[
             const SizedBox(height: S.x5),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              LaneIcon(LaneIcons.lock, size: 12, color: p.ink3),
+              LaneGlyph(LaneIcons.lock, size: 12, color: p.ink3),
               const SizedBox(width: S.x1),
               Text(l?.activityLivePrivateSession ?? 'Private session',
                   style: F.over.copyWith(color: p.ink3)),
@@ -2269,7 +2269,7 @@ class _LiveStrengthState extends State<LiveStrength> {
         Pressable(
           semanticLabel: l?.activityLivePreviousExercise ?? 'Previous exercise',
           onTap: index == 0 ? null : () => goExercise(index - 1),
-          child: LaneIcon(LaneIcons.chevronLeft,
+          child: LaneGlyph(LaneIcons.chevronLeft,
               size: 20, color: index == 0 ? p.line : p.ink3),
         ),
         Expanded(
@@ -2302,14 +2302,14 @@ class _LiveStrengthState extends State<LiveStrength> {
           semanticLabel: l?.activityLiveNextExercise ?? 'Next exercise',
           onTap:
               index == plan.length - 1 ? null : () => goExercise(index + 1),
-          child: LaneIcon(LaneIcons.chevronRight,
+          child: LaneGlyph(LaneIcons.chevronRight,
               size: 20, color: index == plan.length - 1 ? p.line : p.ink3),
         ),
       ]),
       Pressable(
         onTap: () => addExercise(c),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          LaneIcon(LaneIcons.plus, size: 15, color: p.on(_action(p, C.purple))),
+          LaneGlyph(LaneIcons.plus, size: 15, color: p.on(_action(p, C.purple))),
           const SizedBox(width: S.x1),
           Text(l?.activityLiveAddExerciseTitle ?? 'Add exercise',
               style: F.cap.copyWith(
@@ -2404,7 +2404,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                       ),
                     ],
                     const SizedBox(width: S.x2),
-                    LaneIcon(LaneIcons.edit, size: 13, color: p.ink3),
+                    LaneGlyph(LaneIcons.edit, size: 13, color: p.ink3),
                   ]),
                 ),
               ),
@@ -2456,7 +2456,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                 Pressable(
                   onTap: () => _editWeight(c, u),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    LaneIcon(LaneIcons.edit, size: 13, color: p.on(_action(p, C.purple))),
+                    LaneGlyph(LaneIcons.edit, size: 13, color: p.on(_action(p, C.purple))),
                     const SizedBox(width: S.x1),
                     Text(uiText(c, 'Custom weight'),
                         style: F.cap.copyWith(color: p.on(_action(p, C.purple)))),
@@ -2573,7 +2573,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                           ),
                         ),
                         const SizedBox(width: S.x1),
-                        LaneIcon(LaneIcons.edit, size: 12, color: p.on(C.teal)),
+                        LaneGlyph(LaneIcons.edit, size: 12, color: p.on(C.teal)),
                       ],
                     ),
                   ),
@@ -2589,7 +2589,7 @@ class _LiveStrengthState extends State<LiveStrength> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                LaneIcon(LaneIcons.edit, size: 13, color: p.on(C.teal)),
+                LaneGlyph(LaneIcons.edit, size: 13, color: p.on(C.teal)),
                 const SizedBox(width: S.x1),
                 Text(
                   uiText(c, 'Edit set'),
@@ -2840,7 +2840,7 @@ class _LiveStrengthState extends State<LiveStrength> {
         child: Column(children: [
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             if (gold) ...[
-              LaneIcon(LaneIcons.trophy, size: 12, color: p.on(C.yellow)),
+              LaneGlyph(LaneIcons.trophy, size: 12, color: p.on(C.yellow)),
               const SizedBox(width: S.x1),
             ],
             Text(label.toUpperCase(),
@@ -3001,7 +3001,7 @@ class _LiveSwimState extends State<LiveSwim> {
                 child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      LaneIcon(LaneIcons.plus, size: 30, color: p.inkOnFill),
+                      LaneGlyph(LaneIcons.plus, size: 30, color: p.inkOnFill),
                       Text(l?.activityLiveLapButtonLabel ?? 'LAP',
                           style: F.over.copyWith(color: p.inkOnFill)),
                     ]),
@@ -3255,7 +3255,7 @@ class _LiveFlowState extends State<LiveFlow>
                                       Curves.easeInOut.transform(breath.value)),
                                   p.on(C.teal))),
                         ),
-                        LaneIcon(LaneIcons.body,
+                        LaneGlyph(LaneIcons.body,
                             size: 46, color: p.on(C.teal)),
                       ]),
                     ),

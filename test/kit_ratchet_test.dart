@@ -7,12 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Most of the LucideIcons left are values KitIcon already draws as Lanes; the
 /// rest have no drawing yet (see laneIcons in lib/ui2/kit_icon.dart).
-const _limits = {'LucideIcons.': 851, 'Icons.': 0, 'Icon(': 4};
+const _limits = {'LucideIcons.': 851, 'Icons.': 0, 'Icon(': 4, 'LaneIcon(': 0};
 
 final _patterns = {
   'LucideIcons.': RegExp(r'\bLucideIcons\.\w'),
   'Icons.': RegExp(r'\bIcons\.\w'),
   'Icon(': RegExp(r'(?<![\w.])Icon\('),
+  // LaneGlyph and KitIcon draw it at the old glyph's optical size.
+  'LaneIcon(': RegExp(r'\bLaneIcon\('),
 };
 
 /// The map itself, and the one place that falls back to a plain Icon.
@@ -45,7 +47,7 @@ void main() {
       expect(
         found.values.fold(0, (a, b) => a + b),
         lessThanOrEqualTo(limit),
-        reason: 'Use LaneIcon, or KitIcon for a glyph the kit lacks. '
+        reason: 'Use LaneGlyph, or KitIcon for a glyph the kit lacks. '
             'Where they are: $found',
       );
     });

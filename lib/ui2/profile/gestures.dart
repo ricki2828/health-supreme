@@ -16,7 +16,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../gestures/device_action.dart';
 import '../../l10n/app_localizations.dart';
@@ -158,7 +159,7 @@ class _ActionRow extends StatelessWidget {
             ]),
           ),
           const SizedBox(width: S.x2),
-          LaneIcon(selected ? LaneIcons.check : LaneIcons.ring,
+          LaneGlyph(selected ? LaneIcons.check : LaneIcons.ring,
               size: 17, color: selected ? p.on(C.indigo) : p.line),
         ]),
       ),

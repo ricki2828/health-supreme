@@ -13,7 +13,8 @@ import '../../hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
@@ -135,7 +136,7 @@ class SetRow extends StatelessWidget {
           ],
           if (trailing == null && chevron && !danger) ...[
             const SizedBox(width: S.x2),
-            LaneIcon(LaneIcons.chevronRight, size: 17, color: p.ink3),
+            LaneGlyph(LaneIcons.chevronRight, size: 17, color: p.ink3),
           ],
         ]),
       ),
@@ -252,7 +253,7 @@ Future<void> _pickLanguage(BuildContext c) async {
               ListTile(
                 title: Text(_languageLabel(sheet, code), style: F.body.copyWith(color: p.ink)),
                 trailing: ctrl.code == code
-                    ? LaneIcon(LaneIcons.check, size: 18, color: p.on(p.chrome(C.blue)))
+                    ? LaneGlyph(LaneIcons.check, size: 18, color: p.on(p.chrome(C.blue)))
                     : null,
                 onTap: () async {
                   await ctrl.setCode(code);

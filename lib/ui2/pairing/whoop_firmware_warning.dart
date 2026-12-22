@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../ui2.dart';
@@ -26,7 +27,7 @@ class WhoopFirmwareWarning extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              LaneIcon(LaneIcons.warning, color: p.on(C.orange)),
+              LaneGlyph(LaneIcons.warning, color: p.on(C.orange)),
               const SizedBox(width: S.x3),
               Expanded(
                 child: Text(

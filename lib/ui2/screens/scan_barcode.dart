@@ -10,7 +10,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../scan/barcode_reader.dart';
@@ -63,7 +64,7 @@ class _ScanSheet extends StatelessWidget {
                 Pressable(
                   semanticLabel: l?.scanBarcodeClose ?? 'Close',
                   onTap: () => Navigator.of(c).pop(),
-                  child: LaneIcon(LaneIcons.close, size: 20, color: p.ink3),
+                  child: LaneGlyph(LaneIcons.close, size: 20, color: p.ink3),
                 ),
               ],
             ),

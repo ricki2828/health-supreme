@@ -34,7 +34,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../l10n/app_localizations.dart';
 import '../../l10n/display_text.dart';
@@ -389,7 +389,7 @@ class PosterCard extends StatelessWidget {
       ),
         if (r.private) ...[
           const SizedBox(width: S.x2),
-          LaneIcon(LaneIcons.lock, size: 13, color: accent),
+          LaneGlyph(LaneIcons.lock, size: 13, color: accent),
         ],
       ]);
 
@@ -505,7 +505,7 @@ class PosterCard extends StatelessWidget {
 
   Widget _stamp(BuildContext c, Color accent) => Row(
     children: [
-      LaneIcon(LaneIcons.calendar, size: 11, color: accent),
+      LaneGlyph(LaneIcons.calendar, size: 11, color: accent),
       const SizedBox(width: S.x2),
       // The longest string on the card relative to its slot — it shrinks to
       // fit rather than pushing itself off the column.

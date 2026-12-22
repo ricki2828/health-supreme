@@ -46,7 +46,8 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:supreme_kit/supreme_kit.dart'
-    show LaneIcon, LaneIconData, LaneIcons;
+    show LaneIconData, LaneIcons;
+import '../kit_icon.dart';
 
 import '../../ai/briefing.dart'
     show Briefing, BriefingPeriod, BriefingStore, currentBriefingPeriod, resolveBriefingToShow;
@@ -332,7 +333,7 @@ Widget? batteryLine(BuildContext c) {
   final p = P.of(c);
   final color = lowBattery(pct, charging) ? p.on(C.red) : p.ink3;
   return Row(mainAxisSize: MainAxisSize.min, children: [
-    LaneIcon(charging ? LaneIcons.charge : LaneIcons.battery,
+    LaneGlyph(charging ? LaneIcons.charge : LaneIcons.battery,
         size: 16, color: color),
     const SizedBox(width: 3),
     Text('${pct.round()}%', style: F.cap.copyWith(color: color)),
@@ -1092,7 +1093,7 @@ class _HomeWhyRow extends StatelessWidget {
               decoration: BoxDecoration(
                   color: p.on(color).withValues(alpha: .14),
                   shape: BoxShape.circle),
-              child: LaneIcon(icon, size: 20, color: p.on(color))),
+              child: LaneGlyph(icon, size: 20, color: p.on(color))),
           const SizedBox(width: S.x2),
           Expanded(
               child: Column(
@@ -1113,7 +1114,7 @@ class _HomeWhyRow extends StatelessWidget {
                     style: F.cap.copyWith(color: p.ink2)),
               ])),
           const SizedBox(width: S.x1),
-          LaneIcon(LaneIcons.chevronRight, size: 18, color: p.ink3),
+          LaneGlyph(LaneIcons.chevronRight, size: 18, color: p.ink3),
         ]));
   }
 }
@@ -1171,7 +1172,7 @@ class _HomeNoteRow extends StatelessWidget {
               decoration: BoxDecoration(
                   color: p.ink3.withValues(alpha: .16),
                   shape: BoxShape.circle),
-              child: LaneIcon(LaneIcons.info, size: 20, color: p.ink2)),
+              child: LaneGlyph(LaneIcons.info, size: 20, color: p.ink2)),
           const SizedBox(width: S.x2),
           Expanded(
               child: title == null
@@ -1194,7 +1195,7 @@ class _HomeNoteRow extends StatelessWidget {
                               overflow: TextOverflow.ellipsis),
                         ])),
           if (onTap != null)
-            LaneIcon(LaneIcons.chevronRight, size: 18, color: p.ink3),
+            LaneGlyph(LaneIcons.chevronRight, size: 18, color: p.ink3),
         ]));
   }
 }
@@ -1218,7 +1219,7 @@ class _HomeUpdateNote extends StatelessWidget {
               decoration: BoxDecoration(
                   color: p.ink3.withValues(alpha: .16),
                   shape: BoxShape.circle),
-              child: LaneIcon(LaneIcons.sync, size: 20, color: p.ink2)),
+              child: LaneGlyph(LaneIcons.sync, size: 20, color: p.ink2)),
           const SizedBox(width: S.x2),
           Expanded(
               child: Text(line,
@@ -1226,7 +1227,7 @@ class _HomeUpdateNote extends StatelessWidget {
                       F.body.copyWith(color: p.ink, fontWeight: FontWeight.w600),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis)),
-          LaneIcon(LaneIcons.chevronRight, size: 18, color: p.ink3),
+          LaneGlyph(LaneIcons.chevronRight, size: 18, color: p.ink3),
         ]));
   }
 }
@@ -1604,7 +1605,7 @@ class _Dial extends StatelessWidget {
                 background: p.card),
           ),
         ),
-      LaneIcon(r.icon, size: icon, color: r.ink(p)),
+      LaneGlyph(r.icon, size: icon, color: r.ink(p)),
     ]);
   }
 }
@@ -3035,7 +3036,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
           alignment: icon == LaneIcons.chevronLeft
               ? Alignment.centerLeft
               : Alignment.center,
-          icon: LaneIcon(icon, size: 24, color: to == null ? p.ink3 : p.ink),
+          icon: LaneGlyph(icon, size: 24, color: to == null ? p.ink3 : p.ink),
           onPressed: to == null ? null : () => _goDay(to),
         );
     final label = prettyDay(d.dayId, l);
@@ -3514,7 +3515,7 @@ Widget firstWeekCard(BuildContext c,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: S.x2),
           child: Row(children: [
-            LaneIcon(done ? LaneIcons.checkCircle : LaneIcons.ring,
+            LaneGlyph(done ? LaneIcons.checkCircle : LaneIcons.ring,
                 size: 18, color: done ? p.on(C.green) : p.ink3),
             const SizedBox(width: S.x3),
             Expanded(
@@ -3568,7 +3569,7 @@ Widget coachChip(BuildContext c) {
         decoration:
             BoxDecoration(color: p.wash(kCoachAccent), borderRadius: R.rPill),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          LaneIcon(LaneIcons.sparkle, size: 16, color: p.on(kCoachAccent)),
+          LaneGlyph(LaneIcons.sparkle, size: 16, color: p.on(kCoachAccent)),
           const SizedBox(width: S.x2),
           Flexible(
             child: Text(text,

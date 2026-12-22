@@ -4,7 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../hs_flags.dart';
@@ -281,7 +281,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
         IconButton(
           tooltip: 'Delete',
           onPressed: () => _confirmDelete(s),
-          icon: LaneIcon(LaneIcons.close, color: t.inkMuted),
+          icon: LaneGlyph(LaneIcons.close, color: t.inkMuted),
         ),
     ]));
   }

@@ -22,7 +22,8 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite/sqflite.dart' show Database;
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../data/db.dart';
 import '../../hs/habit_impact_view.dart';
@@ -1492,7 +1493,7 @@ class _WellnessScreenState extends State<WellnessScreen>
                         onTap: () => _confirmRemoveHabit(h),
                         child: Padding(
                           padding: const EdgeInsets.only(right: S.x3),
-                          child: LaneIcon(
+                          child: LaneGlyph(
                             LaneIcons.delete,
                             size: 18,
                             color: p.ink3,
@@ -2237,7 +2238,7 @@ Future<MedSchedule?> pickMedSchedule(
                   decoration: BoxDecoration(color: p.card2, borderRadius: R.rMd),
                   child: Row(
                     children: [
-                      LaneIcon(LaneIcons.clock, size: 17, color: p.ink3),
+                      LaneGlyph(LaneIcons.clock, size: 17, color: p.ink3),
                       const SizedBox(width: S.x3),
                       Expanded(
                         child: Text(
@@ -2245,7 +2246,7 @@ Future<MedSchedule?> pickMedSchedule(
                           style: F.n17.copyWith(color: p.ink),
                         ),
                       ),
-                      LaneIcon(LaneIcons.chevronRight, size: 16, color: p.ink3),
+                      LaneGlyph(LaneIcons.chevronRight, size: 16, color: p.ink3),
                     ],
                   ),
                 ),
@@ -2391,7 +2392,7 @@ class MedRow extends StatelessWidget {
                 color: p.wash(p.chrome(C.blue)),
                 borderRadius: R.rMd,
               ),
-              child: LaneIcon(LaneIcons.pill, size: 17, color: p.on(p.chrome(C.blue))),
+              child: LaneGlyph(LaneIcons.pill, size: 17, color: p.on(p.chrome(C.blue))),
             ),
             const SizedBox(width: S.x3),
             Expanded(
@@ -2418,7 +2419,7 @@ class MedRow extends StatelessWidget {
                 onTap: onMore,
                 child: Padding(
                   padding: const EdgeInsets.only(right: S.x3),
-                  child: LaneIcon(LaneIcons.more, size: 18, color: p.ink3),
+                  child: LaneGlyph(LaneIcons.more, size: 18, color: p.ink3),
                 ),
               ),
             _Check(on: taken, onTap: null),
@@ -2454,7 +2455,7 @@ class _Check extends StatelessWidget {
         border: on ? null : Border.all(color: p.line, width: 1.6),
       ),
       child: on
-          ? LaneIcon(LaneIcons.check, size: 15, color: p.inkOnFill)
+          ? LaneGlyph(LaneIcons.check, size: 15, color: p.inkOnFill)
           : const SizedBox.shrink(),
     );
     if (onTap == null) return box;

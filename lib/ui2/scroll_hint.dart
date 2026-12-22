@@ -22,7 +22,8 @@
 // chip's padding past the edge. The chevron is what carries it then.
 
 import 'package:flutter/material.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import 'kit_icon.dart';
 
 import 'theme.dart';
 
@@ -123,7 +124,7 @@ class _ScrollHintState extends State<ScrollHint> {
                         alignment: Alignment.centerRight,
                         child: Opacity(
                           opacity: t,
-                          child: LaneIcon(LaneIcons.chevronRight,
+                          child: LaneGlyph(LaneIcons.chevronRight,
                               size: S.x4, color: p.ink3),
                         ),
                       ),

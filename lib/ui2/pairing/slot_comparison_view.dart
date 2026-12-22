@@ -5,7 +5,8 @@
 // so the comparison style can be swapped without touching a screen. The facts
 // come from `slotComparisonFor`; this only draws.
 import 'package:flutter/material.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../ble/slot_comparison.dart';
 import '../ui2.dart';
@@ -166,12 +167,12 @@ class SlotMark extends StatelessWidget {
               alignment: Alignment.center,
               decoration:
                   BoxDecoration(color: p.wash(C.green), shape: BoxShape.circle),
-              child: LaneIcon(LaneIcons.check, size: 15, color: p.on(C.green)),
+              child: LaneGlyph(LaneIcons.check, size: 15, color: p.on(C.green)),
             )
           : SizedBox(
               width: 24,
               height: 24,
-              child: LaneIcon(LaneIcons.close, size: 16, color: p.ink3)),
+              child: LaneGlyph(LaneIcons.close, size: 16, color: p.ink3)),
     );
   }
 }

@@ -8,7 +8,7 @@ import '../../l10n/display_text.dart';
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../l10n/app_localizations.dart';
 import '../grammar.dart';
@@ -101,7 +101,7 @@ class _ActivityPickerState extends State<ActivityPicker> {
               decoration:
                   BoxDecoration(color: p.card2, borderRadius: R.rMd),
               child: Row(children: [
-                LaneIcon(LaneIcons.search, size: 17, color: p.ink3),
+                LaneGlyph(LaneIcons.search, size: 17, color: p.ink3),
                 const SizedBox(width: S.x2),
                 Expanded(
                   // Labelled and focused: this screen's entire purpose is the
@@ -215,7 +215,7 @@ class _ActivityPickerState extends State<ActivityPicker> {
                           AnimatedRotation(
                             turns: group == gi ? .25 : 0,
                             duration: motion(c, Motion.base),
-                            child: LaneIcon(LaneIcons.chevronRight,
+                            child: LaneGlyph(LaneIcons.chevronRight,
                                 size: 18, color: p.ink3),
                           ),
                             ],
@@ -331,11 +331,11 @@ class ActivityRow extends StatelessWidget {
                     ),
                     if (a.private) ...[
                       const SizedBox(width: S.x2),
-                      LaneIcon(LaneIcons.lock, size: 12, color: p.ink3),
+                      LaneGlyph(LaneIcons.lock, size: 12, color: p.ink3),
                     ],
                     if (a.gps) ...[
                       const SizedBox(width: S.x2),
-                      LaneIcon(LaneIcons.location, size: 12, color: p.ink3),
+                      LaneGlyph(LaneIcons.location, size: 12, color: p.ink3),
                     ],
                   ]),
                   if (handoff && large)
@@ -362,7 +362,7 @@ class ActivityRow extends StatelessWidget {
             Text(appName, style: F.over.copyWith(color: p.ink3)),
           ],
           const SizedBox(width: S.x2),
-          LaneIcon(handoff ? LaneIcons.trendUp : LaneIcons.chevronRight,
+          LaneGlyph(handoff ? LaneIcons.trendUp : LaneIcons.chevronRight,
               size: 16, color: p.ink3),
         ]),
       ),
@@ -411,7 +411,7 @@ class PickerQuick extends StatelessWidget {
               Positioned(
                 right: -6,
                 top: -6,
-                child: LaneIcon(LaneIcons.trendUp,
+                child: LaneGlyph(LaneIcons.trendUp,
                     size: 14, color: p.ink3),
               ),
           ]),

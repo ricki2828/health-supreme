@@ -6,7 +6,8 @@
 //  - noOfficialSite: general steps and no link (the maker has no site).
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../ble/adapters/_registry.dart';
 import '../../l10n/app_localizations.dart';
@@ -79,7 +80,7 @@ class ResetStepsView extends StatelessWidget {
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: LaneIcon(
+                child: LaneGlyph(
                     kind == ResetKind.unverified
                         ? LaneIcons.alertCircle
                         : LaneIcons.info,
@@ -196,7 +197,7 @@ class PairingModeSection extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: S.x2),
               child: Row(children: [
-                LaneIcon(LaneIcons.link, size: 14, color: p.on(p.chrome(C.blue))),
+                LaneGlyph(LaneIcons.link, size: 14, color: p.on(p.chrome(C.blue))),
                 const SizedBox(width: S.x2),
                 Flexible(
                   child: Text(

@@ -31,7 +31,8 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../ai/briefing.dart' show currentBriefingPeriod;
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../coach/coach_chatgpt.dart';
 import '../../coach/coach_config.dart';
@@ -487,7 +488,7 @@ class _CoachScreenState extends State<CoachScreen> {
                 trailing: Pressable(
                   semanticLabel: l?.coachMenuSemantic ?? 'Chats and AI settings',
                   onTap: _menu,
-                  child: LaneIcon(LaneIcons.more, size: 22, color: p.ink),
+                  child: LaneGlyph(LaneIcons.more, size: 22, color: p.ink),
                 ),
               ),
             ),
@@ -593,7 +594,7 @@ class _CoachScreenState extends State<CoachScreen> {
               children: [
                 Row(
                   children: [
-                    LaneIcon(
+                    LaneGlyph(
                       LaneIcons.sparkle,
                       size: 17,
                       color: p.on(kCoachAccent),
@@ -638,7 +639,7 @@ class _CoachScreenState extends State<CoachScreen> {
                                 style: F.body.copyWith(color: p.ink2),
                               ),
                             ),
-                            LaneIcon(
+                            LaneGlyph(
                               LaneIcons.chevronRight,
                               size: 16,
                               color: p.ink3,
@@ -718,7 +719,7 @@ class _CoachScreenState extends State<CoachScreen> {
               shape: BoxShape.circle,
               color: _busy ? p.card2 : p.fill(kCoachAccent),
             ),
-            child: LaneIcon(
+            child: LaneGlyph(
               LaneIcons.up,
               size: 20,
               color: _busy ? p.ink3 : p.inkOnFill,
@@ -905,7 +906,7 @@ class _MenuRow extends StatelessWidget {
                 semanticLabel:
                     AppLocalizations.of(c)?.coachDeleteChat(title) ?? 'Delete $title',
                 onTap: onRemove,
-                child: LaneIcon(LaneIcons.delete, size: 16, color: p.ink3),
+                child: LaneGlyph(LaneIcons.delete, size: 16, color: p.ink3),
               ),
           ],
         ),
@@ -1320,7 +1321,7 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
         }),
         child: Row(
           children: [
-            LaneIcon(
+            LaneGlyph(
               preset.local
                   ? LaneIcons.home
                   : LaneIcons.cloud,
@@ -1382,7 +1383,7 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
               },
         child: Row(
           children: [
-            LaneIcon(LaneIcons.sparkle, size: 17, color: p.on(kCoachAccent)),
+            LaneGlyph(LaneIcons.sparkle, size: 17, color: p.on(kCoachAccent)),
             const SizedBox(width: S.x3),
             Expanded(
               child: Column(
@@ -1460,7 +1461,7 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
             alignment: Alignment.center,
             decoration:
                 BoxDecoration(color: p.wash(C.indigo), borderRadius: R.rSm),
-            child: LaneIcon(LaneIcons.sparkle, size: 18, color: p.on(C.indigo)),
+            child: LaneGlyph(LaneIcons.sparkle, size: 18, color: p.on(C.indigo)),
           ),
           const SizedBox(width: S.x3),
           Expanded(
@@ -1723,7 +1724,7 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
                                 ),
                                 child: Row(
                                   children: [
-                                    LaneIcon(
+                                    LaneGlyph(
                                       m == _model
                                           ? LaneIcons.checkCircle
                                           : LaneIcons.ring,

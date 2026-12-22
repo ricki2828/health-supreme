@@ -9,7 +9,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import 'kit_icon.dart';
 
 import '../state/app_state.dart';
 import '../state/prefs.dart';
@@ -149,7 +150,7 @@ class _AskCard extends StatelessWidget {
             Pressable(
               onTap: () => onSnooze(ask),
               semanticLabel: l?.nudgeNotNow ?? 'Not now',
-              child: LaneIcon(LaneIcons.close, size: 16, color: p.ink3),
+              child: LaneGlyph(LaneIcons.close, size: 16, color: p.ink3),
             ),
           ]),
           const SizedBox(height: S.x3),

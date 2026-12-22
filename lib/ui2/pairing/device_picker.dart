@@ -36,7 +36,8 @@ import 'dart:async' show unawaited;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../ble/adapters/_registry.dart';
 import '../../ble/band_identity.dart' show PairConfirmation, PairOutcome;
@@ -790,7 +791,7 @@ class _SearchField extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: S.x4),
       decoration: BoxDecoration(color: p.card2, borderRadius: R.rMd),
       child: Row(children: [
-        LaneIcon(LaneIcons.search, size: 17, color: p.ink3),
+        LaneGlyph(LaneIcons.search, size: 17, color: p.ink3),
         const SizedBox(width: S.x2),
         Expanded(
           child: Semantics(
@@ -848,7 +849,7 @@ class _NearbySection extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: S.x3),
               child: Row(children: [
-                LaneIcon(LaneIcons.wireless, size: 18, color: p.on(p.chrome(C.blue))),
+                LaneGlyph(LaneIcons.wireless, size: 18, color: p.on(p.chrome(C.blue))),
                 const SizedBox(width: S.x3),
                 Expanded(
                   child: Text(

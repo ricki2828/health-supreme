@@ -14,7 +14,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../ble/adapters/_registry.dart' show BandEntry, ResetKind;
 import '../../ble/band_status_l10n.dart' show localizedBandStatus;
@@ -268,7 +269,7 @@ class PairingView extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                     color: p.wash(C.orange), borderRadius: R.rMd),
-                child: LaneIcon(LaneIcons.warning,
+                child: LaneGlyph(LaneIcons.warning,
                     size: 28, color: p.on(C.orange)),
               ),
             ),
@@ -348,7 +349,7 @@ class PairingView extends StatelessWidget {
           children: [
             const WhoopFirmwareWarning(),
             const SizedBox(height: S.x5),
-            LaneIcon(
+            LaneGlyph(
                 blocked == null
                     ? LaneIcons.wireless
                     : LaneIcons.wirelessOff,

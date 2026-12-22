@@ -16,7 +16,8 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../ble/adapters/signals.dart';
 import '../../data/day_label.dart';
@@ -2045,7 +2046,7 @@ class _StepGoalGaugeState extends State<_StepGoalGauge> {
                       Pressable(
                         semanticLabel: uiText(context, 'Save step goal'),
                         onTap: _save,
-                        child: LaneIcon(LaneIcons.check, size: 20, color: p.ink),
+                        child: LaneGlyph(LaneIcons.check, size: 20, color: p.ink),
                       ),
                     ],
                   )
@@ -2062,7 +2063,7 @@ class _StepGoalGaugeState extends State<_StepGoalGauge> {
                               style: F.over.copyWith(color: p.ink3),
                             ),
                             const SizedBox(width: S.x1),
-                            LaneIcon(LaneIcons.edit, size: 12, color: p.ink3),
+                            LaneGlyph(LaneIcons.edit, size: 12, color: p.ink3),
                           ],
                         ),
                         Text(
@@ -2267,7 +2268,7 @@ Widget detailLinkRow(BuildContext c, IconData icon, String title, String sub,
             Text(sub, style: F.over.copyWith(color: p.ink3)),
           ]),
         ),
-        LaneIcon(LaneIcons.chevronRight, size: 18, color: p.ink3),
+        LaneGlyph(LaneIcons.chevronRight, size: 18, color: p.ink3),
       ]),
     ),
   );

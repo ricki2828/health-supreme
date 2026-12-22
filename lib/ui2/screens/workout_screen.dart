@@ -21,7 +21,7 @@ import 'package:clock/clock.dart' as pc;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../data/activity_store.dart';
 import '../../data/db.dart';
@@ -638,7 +638,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         if (w.private) ...[
-                          LaneIcon(LaneIcons.lock, size: 16, color: p.ink3),
+                          LaneGlyph(LaneIcons.lock, size: 16, color: p.ink3),
                           const SizedBox(width: S.x2),
                         ],
                         if (w.strain != null)
@@ -1168,7 +1168,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           padding: const EdgeInsets.symmetric(horizontal: S.x4),
           decoration: BoxDecoration(color: p.card2, borderRadius: R.rMd),
           child: Row(children: [
-            LaneIcon(LaneIcons.search, size: 17, color: p.ink3),
+            LaneGlyph(LaneIcons.search, size: 17, color: p.ink3),
             const SizedBox(width: S.x2),
             Text(
                 loc?.workoutSearchActivitiesCount(allActivities.length) ??
@@ -1571,7 +1571,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     : (loc?.workoutAutoImportOffLabel ??
                         'Auto-import off. Tap to turn on.'),
                 onTap: () => _setAutoImport(!_autoImport),
-                child: LaneIcon(
+                child: LaneGlyph(
                   _autoImport ? LaneIcons.checkCircle : LaneIcons.ring,
                   size: 22,
                   color: _autoImport ? p.on(C.domMove) : p.ink3,
@@ -1593,8 +1593,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 child: Padding(
                   padding: const EdgeInsets.all(S.x2),
                   child: _importing || !_autoImport
-                      ? LaneIcon(LaneIcons.sync, size: 18, color: p.ink3)
-                      : LaneIcon(LaneIcons.sync,
+                      ? LaneGlyph(LaneIcons.sync, size: 18, color: p.ink3)
+                      : LaneGlyph(LaneIcons.sync,
                           size: 18, color: p.on(C.domMove)),
                 ),
               ),
@@ -1924,7 +1924,7 @@ class _HistoryRow extends StatelessWidget {
                     // list this session shows up in.
                     if (w.private) ...[
                       const SizedBox(width: S.x2),
-                      LaneIcon(LaneIcons.lock, size: 13, color: p.ink3),
+                      LaneGlyph(LaneIcons.lock, size: 13, color: p.ink3),
                     ],
                   ]),
                   // "Apple Watch · Today, 07:12". The source is not decoration
@@ -1959,7 +1959,7 @@ class _HistoryRow extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(S.x1),
                 child:
-                    LaneIcon(LaneIcons.delete, size: 17, color: p.ink3),
+                    LaneGlyph(LaneIcons.delete, size: 17, color: p.ink3),
               ),
             ),
           ],
@@ -1994,7 +1994,7 @@ class _HistoryRow extends StatelessWidget {
             semanticLabel: loc?.workoutFixTimesOnSessionLabel ??
                 'Fix the times on this session',
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              LaneIcon(LaneIcons.clock, size: 14, color: p.on(p.chrome(C.blue))),
+              LaneGlyph(LaneIcons.clock, size: 14, color: p.on(p.chrome(C.blue))),
               const SizedBox(width: S.x2),
               Flexible(
                 child: Text(loc?.workoutFixTimes ?? 'Fix the times',

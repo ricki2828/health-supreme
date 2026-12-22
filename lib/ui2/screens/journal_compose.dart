@@ -15,7 +15,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../ai/briefing.dart' show BriefingStore;
 import '../../ai/journal_ai.dart';
@@ -384,7 +385,7 @@ class _JournalComposeState extends State<JournalCompose> {
                                         : () => unawaited(_addField()),
                                     child: Row(
                                       children: [
-                                        LaneIcon(LaneIcons.addCircle,
+                                        LaneGlyph(LaneIcons.addCircle,
                                             size: 18, color: p.ink3),
                                         const SizedBox(width: S.x2),
                                         Text(
@@ -434,7 +435,7 @@ class _JournalComposeState extends State<JournalCompose> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  LaneIcon(LaneIcons.sparkle,
+                                  LaneGlyph(LaneIcons.sparkle,
                                       size: 16, color: p.on(C.domMind)),
                                   const SizedBox(width: S.x1),
                                   Text(
@@ -1338,7 +1339,7 @@ class _JournalAiSheetState extends State<_JournalAiSheet> {
                                 child: CircularProgressIndicator(
                                     strokeWidth: 2, color: p.inkOnFill),
                               )
-                            : LaneIcon(LaneIcons.up, color: p.inkOnFill),
+                            : LaneGlyph(LaneIcons.up, color: p.inkOnFill),
                       ),
                     ),
                   ],

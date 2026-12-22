@@ -24,7 +24,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 
 import '../../ai/briefing_engine.dart' show collectSweepSeries;
 import '../../ai/nightly_sweep.dart';
@@ -256,7 +257,7 @@ class SweepFindingRow extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: LaneIcon(
+            child: LaneGlyph(
               f.high ? LaneIcons.up : LaneIcons.down,
               size: 17,
               // Direction, in plain ink. A red arrow would be this screen

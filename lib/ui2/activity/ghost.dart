@@ -17,7 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../gps/ghost_math.dart';
 import '../../gps/route_models.dart';
@@ -658,7 +658,7 @@ class _GhostPickerState extends State<_GhostPicker> {
               children: [
                 Row(
                   children: [
-                    LaneIcon(LaneIcons.ghost, size: 22, color: p.on(C.purple)),
+                    LaneGlyph(LaneIcons.ghost, size: 22, color: p.on(C.purple)),
                     const SizedBox(width: S.x3),
                     Expanded(
                       child: Text(
@@ -865,7 +865,7 @@ class _GhostReadFailed extends StatelessWidget {
       child: Surface(
         child: Row(
           children: [
-            LaneIcon(LaneIcons.sync, size: 18, color: p.ink2),
+            LaneGlyph(LaneIcons.sync, size: 18, color: p.ink2),
             const SizedBox(width: S.x3),
             Expanded(
               child: Text(
@@ -903,7 +903,7 @@ class _GhostSummaryCardState extends State<GhostSummaryCard> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            LaneIcon(LaneIcons.ghost, size: 20, color: p.ink3),
+            LaneGlyph(LaneIcons.ghost, size: 20, color: p.ink3),
             const SizedBox(width: S.x3),
             Expanded(
               child: Text(
