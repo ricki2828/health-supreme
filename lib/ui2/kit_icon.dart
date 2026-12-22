@@ -330,14 +330,14 @@ final Map<IconData, LaneIconData> laneIcons = {
   // Settings, data, Coach and the rest: named by what the row says.
   LucideIcons.alarmClockCheck: LaneIcons.alarm,
   LucideIcons.archive: LaneIcons.history,
-  LucideIcons.audioWaveform: LaneIcons.recovery,
+  LucideIcons.audioWaveform: LaneIcons.waves, // LF / HF: two frequencies.
   LucideIcons.badgeCheck: LaneIcons.checkCircle,
   LucideIcons.bug: LaneIcons.fileWarning,
   LucideIcons.calendarClock: LaneIcons.calendar,
   LucideIcons.chevronsUpDown: LaneIcons.chevronDown,
   LucideIcons.circleX: LaneIcons.error,
   LucideIcons.cloudUpload: LaneIcons.upload,
-  LucideIcons.cpu: LaneIcons.chart,
+  LucideIcons.cpu: LaneIcons.table, // Nerd stats: the figures.
   LucideIcons.downloadCloud: LaneIcons.sync,
   LucideIcons.folderClosed: LaneIcons.undo,
   LucideIcons.hardDriveDownload: LaneIcons.download,
