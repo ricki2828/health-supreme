@@ -260,7 +260,7 @@ class _AppRow extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                         color: p.wash(C.purple), borderRadius: R.rSm),
-                    child: Icon(LucideIcons.appWindow,
+                    child: KitIcon(LucideIcons.appWindow,
                         size: 16, color: p.on(C.purple)),
                   ),
           ),

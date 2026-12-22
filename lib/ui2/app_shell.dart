@@ -12,7 +12,8 @@
 // a section or a pushed screen inside the domain that owns it.
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart'
+    show LaneIconData, LaneIconLap, LaneIcons;
 
 import '../l10n/app_localizations.dart';
 import 'grammar.dart';
@@ -20,15 +21,15 @@ import 'theme.dart';
 
 /// The four primary destinations, in bar order.
 enum ShellDomain {
-  today('Today', LucideIcons.house, C.domHome),
-  sleep('Sleep', LucideIcons.moon, C.domSleep),
-  activity('Activity', LucideIcons.dumbbell, C.domMove),
-  health('Health', LucideIcons.heartPulse, C.domHealth);
+  today('Today', LaneIcons.home, C.domHome),
+  sleep('Sleep', LaneIcons.sleep, C.domSleep),
+  activity('Activity', LaneIcons.strength, C.domMove),
+  health('Health', LaneIcons.recovery, C.domHealth);
 
   const ShellDomain(this.label, this.icon, this.accent);
 
   final String label;
-  final IconData icon;
+  final LaneIconData icon;
 
   /// [label] in the user's language. Own keys rather than the screen titles,
   /// so two tabs can never end up with the same translated word.
@@ -391,8 +392,17 @@ class _Tab extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: S.x1),
-                child: Icon(domain.icon, size: 22, color: ink),
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                // The outer lane stays in the page's ink; the inner one runs a
+                // lap in the accent when the tab is chosen (none under reduced
+                // motion). 26 + 2 + 2 keeps the bar's height.
+                child: LaneIconLap(
+                  domain.icon,
+                  on: on,
+                  size: 26,
+                  color: on ? p.ink : p.ink3,
+                  accent: ink,
+                ),
               ),
               const SizedBox(height: 3),
               Text(

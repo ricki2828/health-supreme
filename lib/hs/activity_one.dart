@@ -3,7 +3,8 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../ui2/kit_icon.dart';
 
 import '../theme/supreme_theme.dart';
 import '../ui2/theme.dart';
@@ -315,8 +316,8 @@ class _Pill extends StatelessWidget {
                   CapsText(word, style: HsStartButtons._style()),
                   if (arrow) ...[
                     const SizedBox(width: S.x1),
-                    const Icon(
-                      LucideIcons.arrowUpRight,
+                    const LaneGlyph(
+                      LaneIcons.trendUp,
                       size: HsStartButtons._arrow,
                       color: Colors.white,
                     ),

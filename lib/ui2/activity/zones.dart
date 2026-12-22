@@ -26,6 +26,7 @@ import '../../l10n/display_text.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../compute/hr_max.dart'
     show HrZoneMethod, HrZones, MaxHrRules, RestingHrRules, hrZoneMethodKey;
@@ -634,10 +635,10 @@ class _ZonesDetailState extends State<ZonesDetail> {
                 padding: const EdgeInsets.symmetric(vertical: S.x2),
                 child: Row(
                   children: [
-                    Icon(
+                    LaneGlyph(
                       d.method == hrZoneMethodKey(m)
-                          ? LucideIcons.circleDot
-                          : LucideIcons.circle,
+                          ? LaneIcons.circleDot
+                          : LaneIcons.ring,
                       size: 20,
                       color: d.method == hrZoneMethodKey(m)
                           ? _accent(p)

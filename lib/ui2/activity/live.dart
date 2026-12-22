@@ -26,6 +26,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 // The permission enum only — a pure value type, no geolocator call from this
 // file. The rule this file keeps is no AppState and no LocalDb: the live
@@ -40,6 +41,7 @@ import '../../l10n/display_text.dart';
 import '../../l10n/decimal_text.dart';
 import '../../state/prefs.dart';
 import '../../state/units_controller.dart';
+import '../kit_icon.dart';
 import '../screens/home_screen.dart' show unitsOf;
 import '../charts.dart';
 import '../grammar.dart';
@@ -762,7 +764,7 @@ class LiveShellState extends State<LiveShell> {
           Pressable(
             semanticLabel: l?.activityLiveMinimiseLabel ?? 'Minimise',
             onTap: () => Navigator.maybePop(context),
-            child: Icon(LucideIcons.chevronDown, size: 24, color: p.ink3),
+            child: LaneGlyph(LaneIcons.chevronDown, size: 24, color: p.ink3),
           ),
           Expanded(
             child: Column(
@@ -782,7 +784,7 @@ class LiveShellState extends State<LiveShell> {
             ),
           ),
           if (widget.private)
-            Icon(LucideIcons.lock, size: 18, color: p.ink3)
+            LaneGlyph(LaneIcons.lock, size: 18, color: p.ink3)
           else
             const SizedBox(width: S.x5),
         ]),
@@ -833,7 +835,7 @@ class LiveShellState extends State<LiveShell> {
         Pressable(
           semanticLabel: l?.activityLiveMinimiseLabel ?? 'Minimise',
           onTap: () => Navigator.maybePop(context),
-          child: Icon(LucideIcons.chevronDown, size: 24, color: p.ink3),
+          child: LaneGlyph(LaneIcons.chevronDown, size: 24, color: p.ink3),
         ),
         const SizedBox(width: S.x2),
         Expanded(
@@ -853,7 +855,7 @@ class LiveShellState extends State<LiveShell> {
         if (widget.private)
           Padding(
             padding: const EdgeInsets.only(top: S.x3),
-            child: Icon(LucideIcons.lock, size: 18, color: p.ink3),
+            child: LaneGlyph(LaneIcons.lock, size: 18, color: p.ink3),
           ),
       ]),
     );
@@ -896,15 +898,15 @@ class LiveShellState extends State<LiveShell> {
                     decoration: BoxDecoration(
                         color: p.fill(a.color),
                         borderRadius: p.supreme ? R.rPill : R.rLg),
-                    child: Icon(
-                        paused ? LucideIcons.play : LucideIcons.pause,
+                    child: LaneGlyph(
+                        paused ? LaneIcons.playSolid : LaneIcons.pauseSolid,
                         size: 25,
                         color: p.inkOnFill),
                   ),
                 ),
               ),
               const SizedBox(width: S.x4),
-              _round(p, LucideIcons.square, p.card2, p.on(C.red),
+              _round(p, LucideIcons.squareStop, p.card2, p.on(C.red),
                   l?.activityLiveFinishSessionLabel ?? 'Finish session',
                   finish),
             ]),
@@ -1135,7 +1137,7 @@ class LiveShellState extends State<LiveShell> {
             ),
             child: ExcludeSemantics(
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(icon, size: 22, color: p.onPill),
+                KitIcon(icon, size: 22, color: p.onPill),
                 const SizedBox(width: S.x2),
                 // Scaled down to fit; never "…" and never a word cut in two.
                 Flexible(
@@ -1163,7 +1165,7 @@ class LiveShellState extends State<LiveShell> {
         const SizedBox(width: S.x3),
         Expanded(
             child: pill(
-                LucideIcons.square,
+                LucideIcons.squareStop,
                 l?.activityLiveStopButton ?? 'Stop',
                 l?.activityLiveFinishSessionLabel ?? 'Finish session',
                 finish)),
@@ -1180,7 +1182,7 @@ class LiveShellState extends State<LiveShell> {
           width: 54,
           height: 54,
           decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-          child: Icon(i, size: 20, color: fg),
+          child: KitIcon(i, size: 20, color: fg),
         ),
       );
 }
@@ -1447,7 +1449,13 @@ Widget counterButton(P p, IconData i, Color col, String label,
         width: size,
         height: size,
         decoration: BoxDecoration(color: p.pill, shape: BoxShape.circle),
-        child: Icon(i, size: size * .42, color: p.zone != null ? p.onPill : col),
+        child: KitIcon(i,
+            size: size * .42,
+            color: p.zone != null ? p.onPill : col,
+            // Read at arm's length, mid-set.
+            stroke: const [LaneIcons.plus, LaneIcons.minus].contains(laneIcons[i])
+                ? LaneIcon.bold
+                : null),
       ),
     );
 
@@ -1501,7 +1509,7 @@ class LiveHeart extends StatelessWidget {
         runSpacing: S.x1,
         children: [
           Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(LucideIcons.heart, size: 18, color: p.on(C.red)),
+            LaneGlyph(LaneIcons.heart, size: 18, color: p.on(C.red)),
             const SizedBox(width: S.x2),
             Text('${feed.hr}', style: F.n24.copyWith(color: p.ink)),
             const SizedBox(width: S.x1),
@@ -1858,7 +1866,7 @@ class LiveMeasured extends StatelessWidget {
           if (private) ...[
             const SizedBox(height: S.x5),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(LucideIcons.lock, size: 12, color: p.ink3),
+              LaneGlyph(LaneIcons.lock, size: 12, color: p.ink3),
               const SizedBox(width: S.x1),
               Text(l?.activityLivePrivateSession ?? 'Private session',
                   style: F.over.copyWith(color: p.ink3)),
@@ -2195,7 +2203,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                     minHeight: _buttonHeight,
                     AppLocalizations.of(ctx)?.activityLiveSkipRest ??
                         'Skip rest',
-                    icon: LucideIcons.skipForward,
+                    icon: LucideIcons.stepForward,
                     color: C.teal,
                     onTap: () {
                       _rest?.cancel();
@@ -2208,6 +2216,7 @@ class _LiveStrengthState extends State<LiveStrength> {
               minHeight: _buttonHeight,
               AppLocalizations.of(ctx)?.activityLiveLogSet ?? 'Log set',
               icon: LucideIcons.plus,
+              iconStroke: LaneIcon.bold,
               color: _action(P.of(ctx), C.purple),
               onTap: logSet),
       // Nothing here is measured: the sets, reps and load are typed, and the
@@ -2267,7 +2276,7 @@ class _LiveStrengthState extends State<LiveStrength> {
         Pressable(
           semanticLabel: l?.activityLivePreviousExercise ?? 'Previous exercise',
           onTap: index == 0 ? null : () => goExercise(index - 1),
-          child: Icon(LucideIcons.chevronLeft,
+          child: LaneGlyph(LaneIcons.chevronLeft,
               size: 20, color: index == 0 ? p.line : p.ink3),
         ),
         Expanded(
@@ -2291,7 +2300,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                       style: F.t2.copyWith(color: p.ink)),
                 ),
                 const SizedBox(width: S.x2),
-                Icon(LucideIcons.chevronsUpDown, size: 15, color: p.ink3),
+                KitIcon(LucideIcons.chevronsUpDown, size: 15, color: p.ink3),
               ]),
             ]),
           ),
@@ -2300,14 +2309,14 @@ class _LiveStrengthState extends State<LiveStrength> {
           semanticLabel: l?.activityLiveNextExercise ?? 'Next exercise',
           onTap:
               index == plan.length - 1 ? null : () => goExercise(index + 1),
-          child: Icon(LucideIcons.chevronRight,
+          child: LaneGlyph(LaneIcons.chevronRight,
               size: 20, color: index == plan.length - 1 ? p.line : p.ink3),
         ),
       ]),
       Pressable(
         onTap: () => addExercise(c),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(LucideIcons.plus, size: 15, color: p.on(_action(p, C.purple))),
+          LaneGlyph(LaneIcons.plus, size: 15, color: p.on(_action(p, C.purple))),
           const SizedBox(width: S.x1),
           Text(l?.activityLiveAddExerciseTitle ?? 'Add exercise',
               style: F.cap.copyWith(
@@ -2402,7 +2411,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                       ),
                     ],
                     const SizedBox(width: S.x2),
-                    Icon(LucideIcons.pencil, size: 13, color: p.ink3),
+                    LaneGlyph(LaneIcons.edit, size: 13, color: p.ink3),
                   ]),
                 ),
               ),
@@ -2454,7 +2463,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                 Pressable(
                   onTap: () => _editWeight(c, u),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(LucideIcons.pencil, size: 13, color: p.on(_action(p, C.purple))),
+                    LaneGlyph(LaneIcons.edit, size: 13, color: p.on(_action(p, C.purple))),
                     const SizedBox(width: S.x1),
                     Text(uiText(c, 'Custom weight'),
                         style: F.cap.copyWith(color: p.on(_action(p, C.purple)))),
@@ -2571,7 +2580,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                           ),
                         ),
                         const SizedBox(width: S.x1),
-                        Icon(LucideIcons.pencil, size: 12, color: p.on(C.teal)),
+                        LaneGlyph(LaneIcons.edit, size: 12, color: p.on(C.teal)),
                       ],
                     ),
                   ),
@@ -2587,7 +2596,7 @@ class _LiveStrengthState extends State<LiveStrength> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(LucideIcons.pencil, size: 13, color: p.on(C.teal)),
+                LaneGlyph(LaneIcons.edit, size: 13, color: p.on(C.teal)),
                 const SizedBox(width: S.x1),
                 Text(
                   uiText(c, 'Edit set'),
@@ -2838,7 +2847,7 @@ class _LiveStrengthState extends State<LiveStrength> {
         child: Column(children: [
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             if (gold) ...[
-              Icon(LucideIcons.trophy, size: 12, color: p.on(C.yellow)),
+              LaneGlyph(LaneIcons.trophy, size: 12, color: p.on(C.yellow)),
               const SizedBox(width: S.x1),
             ],
             Text(label.toUpperCase(),
@@ -2999,14 +3008,15 @@ class _LiveSwimState extends State<LiveSwim> {
                 child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(LucideIcons.plus, size: 30, color: p.inkOnFill),
+                      LaneGlyph(LaneIcons.plus,
+                          size: 30, color: p.inkOnFill, stroke: LaneIcon.bold),
                       Text(l?.activityLiveLapButtonLabel ?? 'LAP',
                           style: F.over.copyWith(color: p.inkOnFill)),
                     ]),
               ),
             ),
             const SizedBox(width: S.x6),
-            counterButton(p, LucideIcons.repeat2, p.ink,
+            counterButton(p, LucideIcons.arrowLeftRight, p.ink,
                 l?.activityLiveChangeStroke ?? 'Change stroke', () {
               setState(() => stroke = (stroke + 1) % strokes.length);
               _persist();
@@ -3253,7 +3263,7 @@ class _LiveFlowState extends State<LiveFlow>
                                       Curves.easeInOut.transform(breath.value)),
                                   p.on(C.teal))),
                         ),
-                        Icon(LucideIcons.personStanding,
+                        LaneGlyph(LaneIcons.body,
                             size: 46, color: p.on(C.teal)),
                       ]),
                     ),

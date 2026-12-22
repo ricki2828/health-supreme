@@ -37,6 +37,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../tool/wger_weightlifting_selection.dart';
 import 'support/bundled_fonts.dart';
+import 'support/kit_icon_finder.dart';
 
 // ── deterministic fixtures ─────────────────────────────────────────────────
 
@@ -1842,9 +1843,9 @@ void main() {
 
       // Bump work up twice (5 s per tap) — the first '+' on the screen is
       // the work stepper's (crossfit has no GPS row ahead of it).
-      await tester.tap(find.byIcon(LucideIcons.plus).first);
+      await tester.tap(findGlyph(LucideIcons.plus).first);
       await tester.pump();
-      await tester.tap(find.byIcon(LucideIcons.plus).first);
+      await tester.tap(findGlyph(LucideIcons.plus).first);
       await tester.pump();
       expect(find.text('55s'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -1884,7 +1885,7 @@ void main() {
           _frame(ActivitySetup(a, weightKg: 72.4), Brightness.light, 1.0));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(LucideIcons.plus).first); // work + 5
+      await tester.tap(findGlyph(LucideIcons.plus).first); // work + 5
       await tester.pump();
       await tester.tap(find.text('Start'));
       await tester.pumpAndSettle();

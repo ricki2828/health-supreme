@@ -9,6 +9,8 @@ import 'package:clock/clock.dart' as pc;
 import 'package:openstrap_analytics/onehz.dart'
     show readinessCompositeMinBaseline, readinessCompositeMinInputs;
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../ui2/kit_icon.dart';
 
 import '../hs_flags.dart';
 import '../l10n/date_text.dart' show dateCodeOf, localizedDate;
@@ -857,7 +859,7 @@ class _HsTrendPageState extends State<HsTrendPage>
           if (value != null)
             Text(value, style: F.n24.copyWith(fontSize: 20, color: p.ink))
           else
-            Icon(Icons.chevron_right, color: p.ink),
+            LaneGlyph(LaneIcons.chevronRight, color: p.ink),
         ],
       ),
     );

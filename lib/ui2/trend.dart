@@ -11,7 +11,8 @@
 // the caller says so in one short line ([usualNeedsDaysText]).
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import 'kit_icon.dart';
 
 import '../compute/findings.dart' show kReadinessEasyBelow, kReadinessGoodFrom;
 import '../l10n/app_localizations.dart';
@@ -237,10 +238,10 @@ class ReadingVerdict extends StatelessWidget {
       runSpacing: 2,
       children: [
         if (side != Side.inside)
-          Icon(
+          LaneGlyph(
             side == Side.above
-                ? LucideIcons.arrowUpRight
-                : LucideIcons.arrowDownRight,
+                ? LaneIcons.trendUp
+                : LaneIcons.trendDown,
             size: 14,
             color: ink,
           ),

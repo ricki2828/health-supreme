@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/simple_parts.dart';
 
+import '../support/kit_icon_finder.dart';
+
 Widget _app(Widget child, {double scale = 1.0}) => MaterialApp(
   home: MediaQuery(
     data: MediaQueryData(
@@ -97,7 +99,7 @@ void main() {
         ),
       ),
     );
-    expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+    expect(findGlyph(Icons.chevron_right), findsOneWidget);
   });
 
   testWidgets('a trailing switch stays reachable by semantics', (t) async {
@@ -121,7 +123,7 @@ void main() {
         ),
       ),
     );
-    expect(find.byIcon(Icons.chevron_right), findsNothing);
+    expect(findGlyph(Icons.chevron_right), findsNothing);
     final sw = t.getSemantics(find.byType(Switch));
     expect(sw.flagsCollection.isToggled, isNot(Tristate.none));
     expect(find.bySemanticsLabel('Reminder, Daily'), findsOneWidget);

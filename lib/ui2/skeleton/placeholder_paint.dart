@@ -2,6 +2,7 @@
 // no erase/fill over the card, so gradients, images and icon controls survive.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon;
 
 import '../guides/guide_accordion.dart';
 import '../grammar.dart' show ChartFrame;
@@ -46,7 +47,7 @@ class GuidePlaceholderPaint {
     void visit(Element e) {
       final w = e.widget;
       if (w is GuideNavigationHeader || isGuideChromeWidget(w)) return;
-      if (w is Icon || w is ImageIcon || w is Image || w is RawImage) return;
+      if (w is Icon || w is LaneIcon || w is ImageIcon || w is Image || w is RawImage) return;
       // A control the guide keeps real (the previous or next step's target and the buttons beside
       // it) keeps its own labels inside a placeholder card [guide_r5_scenes_test R5-7].
       if (!identical(e, unit) && keeps != null && keeps.keepsControl(e)) return;

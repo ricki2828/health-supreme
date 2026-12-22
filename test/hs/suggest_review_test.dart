@@ -19,6 +19,8 @@ import 'package:openstrap_edge/hs/suggestion_cards.dart';
 import 'package:openstrap_edge/models/activity_suggestion.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import '../support/kit_icon_finder.dart';
+
 int sec(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
 
 /// Prefs whose reads wait for [gate].
@@ -282,7 +284,7 @@ void main() {
       final maybe = placed('m', evening, minutes: 15, elevated: .6);
       expect(maybe.verdict.tier, HsTier.moderate);
       final discarded = await pump(t, [maybe]);
-      await t.tap(find.byIcon(LucideIcons.x));
+      await t.tap(findGlyph(LucideIcons.x));
       await snack(t);
       expect(find.text('Dismissed.'), findsOneWidget);
       await runOut(t);

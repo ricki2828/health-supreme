@@ -1,7 +1,8 @@
 // Exercise picker for choosing, adding and changing a lift.
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -138,7 +139,7 @@ class _ExercisePickerState extends State<_ExercisePicker> {
                 Pressable(
                   semanticLabel: l?.actionCancel ?? 'Cancel',
                   onTap: () => Navigator.pop(context),
-                  child: Icon(LucideIcons.x, size: 20, color: p.ink3),
+                  child: LaneGlyph(LaneIcons.close, size: 20, color: p.ink3),
                 ),
               ],
             ),
@@ -149,7 +150,7 @@ class _ExercisePickerState extends State<_ExercisePicker> {
               decoration: BoxDecoration(color: p.card2, borderRadius: R.rMd),
               child: Row(
                 children: [
-                  Icon(LucideIcons.search, size: 17, color: p.ink3),
+                  LaneGlyph(LaneIcons.search, size: 17, color: p.ink3),
                   const SizedBox(width: S.x2),
                   Expanded(
                     child: Semantics(
@@ -205,7 +206,7 @@ class _ExercisePickerState extends State<_ExercisePicker> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(LucideIcons.searchX, size: 28, color: p.ink3),
+                          LaneGlyph(LaneIcons.searchNone, size: 28, color: p.ink3),
                           const SizedBox(height: S.x3),
                           Text(
                             l?.activityExercisePickerNoMatch ??
@@ -319,8 +320,8 @@ class _ExercisePickerState extends State<_ExercisePicker> {
                     ),
                   ),
                   if (selected)
-                    Icon(
-                      LucideIcons.circleCheck,
+                    LaneGlyph(
+                      LaneIcons.checkCircle,
                       size: 18,
                       color: p.on(C.purple),
                     ),
@@ -341,7 +342,7 @@ class _ExercisePickerState extends State<_ExercisePicker> {
               child: SizedBox(
                 width: S.tap,
                 height: S.tap,
-                child: Icon(LucideIcons.info, size: 17, color: p.ink3),
+                child: LaneGlyph(LaneIcons.info, size: 17, color: p.ink3),
               ),
             ),
           ),

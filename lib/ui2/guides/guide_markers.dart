@@ -13,7 +13,9 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
+import '../kit_icon.dart';
 import '../skeleton/skeleton.dart';
 import '../skeleton/unit_paint.dart' show isIconParagraph;
 import '../theme.dart';
@@ -48,7 +50,7 @@ class GuideMarkerPill extends StatelessWidget {
               Flexible(child: Text(text, style: F.cap.copyWith(color: C.n900, fontWeight: FontWeight.w700))),
               if (arrow) ...[
                 const SizedBox(width: S.x1),
-                const Icon(LucideIcons.arrowRight, size: 14, color: C.n900),
+                const LaneGlyph(LaneIcons.forward, size: 14, color: C.n900),
               ],
             ],
           ),
@@ -74,7 +76,7 @@ class GuideTapHand extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _GuideHandTransform(clock: clock, side: side,
     enabled: Motion.enabled(context),
-    child: const Icon(LucideIcons.pointer, key: handKey, size: 14, color: C.n900));
+    child: const KitIcon(LucideIcons.pointer, key: handKey, size: 14, color: C.n900));
 }
 
 /// Listen in paint, outside LayoutBuilder's build scope: an AnimatedWidget below
@@ -153,11 +155,11 @@ class GuideScrollIndicator extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             RepaintBoundary(child: _GuideNudge(clock: clock, sign: up ? -1 : 1, enabled: Motion.enabled(context),
-              child: const Icon(LucideIcons.hand, key: handKey, size: 16, color: C.n900))),
+              child: const LaneGlyph(LaneIcons.hand, key: handKey, size: 16, color: C.n900))),
             const SizedBox(width: S.x1),
             Text(text, style: F.cap.copyWith(color: C.n900, fontWeight: FontWeight.w700)),
             const SizedBox(width: S.x1),
-            Icon(up ? LucideIcons.chevronUp : LucideIcons.chevronDown, key: chevronKey, size: 16, color: C.n900),
+            LaneGlyph(up ? LaneIcons.chevronUp : LaneIcons.chevronDown, key: chevronKey, size: 16, color: C.n900),
           ],
         ),
       ),
@@ -248,6 +250,14 @@ List<Rect> legibleContent(Element root, {required List<Rect> keep, List<Rect>? t
         found.add(r);
         text.add(r);
       }
+      continue;
+    }
+    if (ro is RenderCustomPaint && ro.hasSize && e.findAncestorWidgetOfExactType<LaneIcon>() != null) {
+      // A drawn icon, not a chart: as an icon glyph above, only inside what is kept.
+      final r = rectInRoot(ro, rootBox).intersect(visibleBoundsInRoot(ro, rootBox));
+      if (!keep.any((k) => k.overlaps(r))) continue;
+      found.add(r);
+      text.add(r);
       continue;
     }
     if (ro is RenderBox && ro.hasSize && paintsVisual(e.widget, ro)) {

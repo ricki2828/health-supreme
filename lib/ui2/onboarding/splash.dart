@@ -12,7 +12,7 @@
 // moment the app is already slowest.
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../ui2.dart';
 
@@ -82,7 +82,7 @@ class _Cover extends StatelessWidget {
       color: p.bg,
       child: Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(LucideIcons.activity, size: 44, color: p.on(C.green)),
+          LaneGlyph(LaneIcons.recovery, size: 44, color: p.on(C.green)),
           const SizedBox(height: S.x4),
           Text('Health Supreme', style: F.t2.copyWith(color: p.ink)),
         ]),

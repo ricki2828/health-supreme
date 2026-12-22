@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../compute/findings.dart';
 import '../../data/day_label.dart';
@@ -1489,7 +1490,7 @@ class _HealthScreenState extends State<HealthScreen>
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: S.x3),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(LucideIcons.heart, size: 20, color: p.on(C.red)),
+          LaneGlyph(LaneIcons.heart, size: 20, color: p.on(C.red)),
           const SizedBox(width: S.x3),
           Expanded(
             child: Column(
@@ -2225,7 +2226,7 @@ class _HealthScreenState extends State<HealthScreen>
           // This is the user's own blood work in an app that keeps it on their
           // phone; being able to take it back out is the premise, not a setting.
           const SizedBox(width: S.x2),
-          Icon(LucideIcons.trash2, size: 16, color: p.ink3),
+          LaneGlyph(LaneIcons.delete, size: 16, color: p.ink3),
         ]),
       ),
     );
@@ -2314,7 +2315,7 @@ class _HealthScreenState extends State<HealthScreen>
                         ]),
                   ),
                   const SizedBox(width: S.x2),
-                  Icon(LucideIcons.trash2, size: 16, color: p.ink3),
+                  LaneGlyph(LaneIcons.delete, size: 16, color: p.ink3),
                 ]),
               ),
             ),

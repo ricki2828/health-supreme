@@ -41,9 +41,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart'
+    show LaneIconData, LaneIcons;
 
 import '../data/journal_fields.dart' show formatMinuteOfDay;
 import '../models/metric.dart';
+import 'kit_icon.dart';
 import 'skeleton/unit_paint.dart' show GuideUnitMark;
 import 'charts.dart';
 import 'scroll_hint.dart';
@@ -592,8 +595,8 @@ class ChartPanel extends StatelessWidget {
                   minHeight: size,
                   maxHeight: size,
                   child: ExcludeSemantics(
-                    child: Icon(
-                        rtl ? LucideIcons.chevronLeft : LucideIcons.chevronRight,
+                    child: LaneGlyph(
+                        rtl ? LaneIcons.chevronLeft : LaneIcons.chevronRight,
                         size: size,
                         color: p.ink3),
                   ),
@@ -867,6 +870,9 @@ class SignalCard extends StatelessWidget {
   /// showing progress toward its goal without a second card.
   final Widget? trailing;
 
+  /// The Lanes icon drawn in place of [icon], on the screens that have them.
+  final LaneIconData? lane;
+
   const SignalCard(
     this.icon,
     this.color,
@@ -877,6 +883,7 @@ class SignalCard extends StatelessWidget {
     this.sub = '',
     this.onTap,
     this.trailing,
+    this.lane,
   });
 
   @override
@@ -890,7 +897,10 @@ class SignalCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 16, color: p.on(color)),
+              if (lane case final lane?)
+                LaneGlyph(lane, size: 18, color: p.on(color))
+              else
+                KitIcon(icon, size: 16, color: p.on(color)),
               const SizedBox(width: S.x2),
               Expanded(
                 child: Text(
@@ -1002,7 +1012,7 @@ class ProgressCard extends StatelessWidget {
               Row(
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 15, color: p.on(color)),
+                    KitIcon(icon, size: 15, color: p.on(color)),
                     const SizedBox(width: S.x2),
                   ],
                   Expanded(
@@ -1018,7 +1028,7 @@ class ProgressCard extends StatelessWidget {
           Row(
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 15, color: p.on(color)),
+                KitIcon(icon, size: 15, color: p.on(color)),
                 const SizedBox(width: S.x2),
               ],
               Expanded(
@@ -1159,8 +1169,8 @@ class _TrendCardState extends State<TrendCard> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (j != null) ...[
-          Icon(
-            w.up ? LucideIcons.arrowUpRight : LucideIcons.arrowDownRight,
+          LaneGlyph(
+            w.up ? LaneIcons.trendUp : LaneIcons.trendDown,
             size: 14,
             color: dir,
           ),
@@ -1269,10 +1279,10 @@ class _TrendCardState extends State<TrendCard> {
                 const Spacer(),
                 if (band == null) ...[
                   if (j != null) ...[
-                    Icon(
+                    LaneGlyph(
                       w.up
-                          ? LucideIcons.arrowUpRight
-                          : LucideIcons.arrowDownRight,
+                          ? LaneIcons.trendUp
+                          : LaneIcons.trendDown,
                       size: 14,
                       color: dir,
                     ),
@@ -1350,7 +1360,7 @@ class InsightCard extends StatelessWidget {
                   color: p.wash(color),
                   borderRadius: R.rSm,
                 ),
-                child: Icon(icon, size: 16, color: ink),
+                child: KitIcon(icon, size: 16, color: ink),
               ),
               const SizedBox(width: S.x3),
               Expanded(
@@ -1411,7 +1421,7 @@ class _Cta extends StatelessWidget {
       ),
       if (arrow) ...[
         const SizedBox(width: S.x1),
-        Icon(LucideIcons.arrowRight, size: 13, color: color),
+        LaneGlyph(LaneIcons.forward, size: 13, color: color),
       ],
     ],
   );
@@ -1468,7 +1478,7 @@ class ActionCard extends StatelessWidget {
           height: S.tap,
           alignment: Alignment.center,
           decoration: BoxDecoration(color: p.wash(accent), borderRadius: R.rMd),
-          child: Icon(icon, size: 20, color: p.on(accent)),
+          child: KitIcon(icon, size: 20, color: p.on(accent)),
         ),
         const SizedBox(width: S.x3),
         Expanded(
@@ -1595,6 +1605,9 @@ String _clock(int epochSec) {
 class StatusCard extends StatelessWidget {
   final String what, why, fix;
   final IconData icon;
+
+  /// The Lanes icon drawn in place of [icon], on the screens that have them.
+  final LaneIconData? lane;
   final VoidCallback? onFix;
 
   /// Replaces the [icon] glyph — a small spinner in place of a static icon is
@@ -1608,6 +1621,7 @@ class StatusCard extends StatelessWidget {
     super.key,
     this.fix = '',
     this.icon = LucideIcons.circleHelp,
+    this.lane,
     this.onFix,
     this.leading,
   });
@@ -1672,7 +1686,10 @@ class StatusCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              leading ?? Icon(icon, size: 16, color: p.ink3),
+              leading ??
+                  (lane == null
+                      ? KitIcon(icon, size: 16, color: p.ink3)
+                      : LaneGlyph(lane!, size: 18, color: p.ink3)),
               const SizedBox(width: S.x2),
               Expanded(
                 child: Text(
@@ -1960,11 +1977,11 @@ class MetricRow extends StatelessWidget {
           )
         : trend == null
         ? const SizedBox.shrink()
-        : Icon(
+        : LaneGlyph(
             switch (trend) {
-              Trend.rising => LucideIcons.arrowUpRight,
-              Trend.falling => LucideIcons.arrowDownRight,
-              Trend.steady => LucideIcons.arrowRight,
+              Trend.rising => LaneIcons.trendUp,
+              Trend.falling => LaneIcons.trendDown,
+              Trend.steady => LaneIcons.forward,
             },
             size: 18,
             // THE GLYPH CARRIES THE DIRECTION and the hue only carries the
@@ -1993,7 +2010,7 @@ class MetricRow extends StatelessWidget {
             ? Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(icon, size: 18, color: p.on(color)),
+                  KitIcon(icon, size: 18, color: p.on(color)),
                   const SizedBox(width: S.x3),
                   Expanded(
                     child: Column(
@@ -2020,7 +2037,7 @@ class MetricRow extends StatelessWidget {
             // readings that did not read as a column.
             : Row(
                 children: [
-                  Icon(icon, size: 18, color: p.on(color)),
+                  KitIcon(icon, size: 18, color: p.on(color)),
                   const SizedBox(width: S.x3),
                   Expanded(child: title),
                   const SizedBox(width: S.x2),
@@ -2122,7 +2139,7 @@ class Recommendation extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: S.x1),
-              Icon(LucideIcons.arrowRight, size: 15, color: p.on(color)),
+              LaneGlyph(LaneIcons.forward, size: 15, color: p.on(color)),
             ],
           ),
         ],
@@ -2188,8 +2205,8 @@ class GoalTrajectory extends StatelessWidget {
           const SizedBox(height: S.x2),
           Row(
             children: [
-              Icon(
-                rateDown ? LucideIcons.trendingDown : LucideIcons.trendingUp,
+              LaneGlyph(
+                rateDown ? LaneIcons.fallingLine : LaneIcons.risingLine,
                 size: 14,
                 color: ink,
               ),
@@ -2245,7 +2262,7 @@ class Observation extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(LucideIcons.stethoscope, size: 15, color: ink),
+                LaneGlyph(LaneIcons.stethoscope, size: 15, color: ink),
                 const SizedBox(width: S.x2),
                 Flexible(
                   child: Text(
@@ -2797,7 +2814,7 @@ class Pill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: ink),
+            KitIcon(icon, size: 12, color: ink),
             const SizedBox(width: S.x1),
           ],
           Flexible(
@@ -2818,6 +2835,9 @@ class Pill extends StatelessWidget {
 class BigButton extends StatelessWidget {
   final String label;
   final IconData? icon;
+
+  /// [icon]'s line weight, for a control used mid-set ([KitIcon.stroke]).
+  final double? iconStroke;
   final Color color;
   final bool soft;
 
@@ -2835,6 +2855,7 @@ class BigButton extends StatelessWidget {
     this.label, {
     super.key,
     this.icon,
+    this.iconStroke,
     this.color = C.green,
     this.soft = false,
     this.busy = false,
@@ -2873,7 +2894,7 @@ class BigButton extends StatelessWidget {
                   child: CircularProgressIndicator(strokeWidth: 2, color: ink)),
               const SizedBox(width: S.x2),
             ] else if (icon != null) ...[
-              Icon(icon, size: 18, color: ink),
+              KitIcon(icon, size: 18, color: ink, stroke: iconStroke),
               const SizedBox(width: S.x2),
             ],
             Flexible(
@@ -3428,7 +3449,7 @@ class NoData extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(LucideIcons.chartLine, size: 15, color: p.ink3),
+        LaneGlyph(LaneIcons.chart, size: 15, color: p.ink3),
         const SizedBox(width: S.x2),
         Flexible(
           child: Text(
@@ -3473,7 +3494,7 @@ class NavBar extends StatelessWidget {
           Pressable(
             onTap: onBack ?? () => Navigator.maybePop(c),
             semanticLabel: AppLocalizations.of(c)?.supplementNavBack ?? 'Back',
-            child: Icon(LucideIcons.chevronLeft, size: 24, color: p.ink),
+            child: LaneGlyph(LaneIcons.chevronLeft, size: 24, color: p.ink),
           ),
           Expanded(
             child: Column(

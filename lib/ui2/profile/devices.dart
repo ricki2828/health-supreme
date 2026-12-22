@@ -42,6 +42,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart'
     show BluetoothDevice;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../ble/adapters/_registry.dart'
     show
@@ -1881,7 +1882,7 @@ class SourceRow extends StatelessWidget {
           height: 52,
           alignment: Alignment.center,
           decoration: BoxDecoration(color: p.card2, borderRadius: R.rMd),
-          child: Icon(s.icon, size: 24, color: p.ink2),
+          child: KitIcon(s.icon, size: 24, color: p.ink2),
         ),
           const SizedBox(width: S.x3),
           Expanded(
@@ -1923,10 +1924,10 @@ class SourceRow extends StatelessWidget {
               ]),
               if (battery != null)
                 Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(
+                  LaneGlyph(
                       s.charging
-                          ? LucideIcons.batteryCharging
-                          : LucideIcons.battery,
+                          ? LaneIcons.charge
+                          : LaneIcons.battery,
                       size: 13,
                       color: p.ink3),
                   const SizedBox(width: 3),
@@ -1976,7 +1977,7 @@ class TierRow extends StatelessWidget {
       elevation: 0,
       color: filled ? p.wash(tier.accent) : p.card2,
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(filled ? LucideIcons.badgeCheck : LucideIcons.circleDashed,
+        KitIcon(filled ? LucideIcons.badgeCheck : LucideIcons.circleDashed,
             size: 20, color: filled ? p.on(tier.accent) : p.ink3),
         const SizedBox(width: S.x3),
         Expanded(
@@ -2612,7 +2613,7 @@ class DeviceDetailView extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration:
                         BoxDecoration(color: p.card2, borderRadius: R.rXxl),
-                    child: Icon(s.icon, size: 54, color: p.ink2),
+                    child: KitIcon(s.icon, size: 54, color: p.ink2),
                   ),
                 ),
                   const SizedBox(height: S.x5),

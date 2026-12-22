@@ -5,7 +5,8 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../ui2/kit_icon.dart';
 
 import '../l10n/app_localizations.dart';
 import 'caps_text.dart';
@@ -323,8 +324,8 @@ class HsTickRow extends StatelessWidget {
       ),
       child: off
           ? null
-          : Icon(
-              skipped ? LucideIcons.circleSlash : LucideIcons.check,
+          : LaneGlyph(
+              skipped ? LaneIcons.block : LaneIcons.check,
               size: 16,
               color: skipped ? p.ink2 : Colors.white,
             ),
@@ -367,7 +368,7 @@ class HsAddRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                Icon(LucideIcons.plus, size: 22, color: p.ink),
+                LaneGlyph(LaneIcons.plus, size: 22, color: p.ink),
               ],
             ),
           ),

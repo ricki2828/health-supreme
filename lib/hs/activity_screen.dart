@@ -4,10 +4,12 @@ library;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../hs_flags.dart';
 import '../state/app_state.dart';
+import '../ui2/kit_icon.dart';
 import '../ui2/loading_cards.dart';
 import '../ui2/theme.dart';
 import 'caps_text.dart';
@@ -167,7 +169,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
         onPressed: onPressed,
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           CapsText(label),
-          if (icon != null) ...[const SizedBox(width: S.x2), Icon(icon, size: 16)],
+          if (icon != null) ...[const SizedBox(width: S.x2), KitIcon(icon, size: 16)],
         ]),
       );
 
@@ -279,7 +281,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
         IconButton(
           tooltip: 'Delete',
           onPressed: () => _confirmDelete(s),
-          icon: Icon(Icons.close, color: t.inkMuted),
+          icon: LaneGlyph(LaneIcons.close, color: t.inkMuted),
         ),
     ]));
   }

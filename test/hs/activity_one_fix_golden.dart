@@ -34,6 +34,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../support/bundled_fonts.dart';
+import '../support/kit_icon_finder.dart';
 
 /// Tuesday 24 Nov 2026, noon. A test moves it with `_clockNow`.
 final DateTime _start = DateTime(2026, 11, 24, 12);
@@ -404,7 +405,7 @@ void main() {
     hsWorkoutImporter = () => _Importer(grant);
     await mount(t, repo);
     await _open(t, 'hs-act-door-sessions');
-    await t.tap(find.byIcon(LucideIcons.refreshCw));
+    await t.tap(findGlyph(LucideIcons.refreshCw));
     await t.pump();
     // Back to the Activity page while the import waits.
     _back(t);
@@ -473,7 +474,7 @@ void main() {
     Pressable refresh() => t.widget<Pressable>(
       find
           .ancestor(
-            of: find.byIcon(LucideIcons.refreshCw),
+            of: findGlyph(LucideIcons.refreshCw),
             matching: find.byType(Pressable),
           )
           .first,

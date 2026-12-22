@@ -5,7 +5,7 @@
 // so the comparison style can be swapped without touching a screen. The facts
 // come from `slotComparisonFor`; this only draws.
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../ble/slot_comparison.dart';
 import '../ui2.dart';
@@ -83,7 +83,7 @@ class SlotTable extends StatelessWidget {
           // Room above the icons, so they do not sit on the table's edge.
           padding: const EdgeInsets.fromLTRB(S.x1, S.x3, S.x1, S.x2),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(slotIcon(s), size: 16, color: p.on(slotColor(s))),
+            KitIcon(slotIcon(s), size: 16, color: p.on(slotColor(s))),
             const SizedBox(height: 3),
             Text(slotLabel(l, s),
                 key: ValueKey('slot-head-${s.name}'),
@@ -166,12 +166,12 @@ class SlotMark extends StatelessWidget {
               alignment: Alignment.center,
               decoration:
                   BoxDecoration(color: p.wash(C.green), shape: BoxShape.circle),
-              child: Icon(LucideIcons.check, size: 15, color: p.on(C.green)),
+              child: LaneGlyph(LaneIcons.check, size: 15, color: p.on(C.green)),
             )
           : SizedBox(
               width: 24,
               height: 24,
-              child: Icon(LucideIcons.x, size: 16, color: p.ink3)),
+              child: LaneGlyph(LaneIcons.close, size: 16, color: p.ink3)),
     );
   }
 }
