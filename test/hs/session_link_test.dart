@@ -96,6 +96,14 @@ void main() {
       ))!;
       expect(d.earlier, hasLength(1));
     });
+    testWidgets('no stored heart rate says why, and still names the app', (t) async {
+      final d = await hsLoadReportedSession(_Data(hr: false), gym, const [], (_, _) async => null);
+      await t.pumpWidget(MaterialApp(theme: buildTheme(Brightness.light), home: HsSessionScreen(load: (_) async => d)));
+      await t.pumpAndSettle();
+      expect(find.textContaining('kept for a few days only'), findsOneWidget);
+      expect(find.textContaining('Recorded in Gym Supreme'), findsOneWidget);
+      expect(find.text('—'), findsOneWidget);
+    });
     testWidgets('the screen names the app and does not deny having strain', (t) async {
       final d = await hsLoadReportedSession(
           _Data(), (app: 'run', start: _start, end: _end), const [], (_, _) async => (strain: 12.34, covered: 0.9, after: true));
