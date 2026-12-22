@@ -263,7 +263,7 @@ class _NutritionScreenState extends State<NutritionScreen> with RevisionReload {
     final logFood = Pressable(
       semanticLabel: l?.nutritionLogFood ?? 'Log food',
       onTap: _logFood,
-      child: Icon(
+      child: KitIcon(
         LucideIcons.circlePlus,
         size: 22,
         color: P.of(c).on(C.domFood),
@@ -684,7 +684,7 @@ class _NutritionScreenState extends State<NutritionScreen> with RevisionReload {
             children: [
               Row(
                 children: [
-                  Icon(LucideIcons.cpu, size: 16, color: p.on(C.purple)),
+                  KitIcon(LucideIcons.cpu, size: 16, color: p.on(C.purple)),
                   const SizedBox(width: S.x2),
                   Expanded(
                     child: Text(
@@ -928,7 +928,7 @@ class MealRow extends StatelessWidget {
               width: 36,
               height: 36,
               decoration: BoxDecoration(color: p.card2, borderRadius: R.rSm),
-              child: Icon(
+              child: KitIcon(
                 _icons[meal] ?? LucideIcons.utensils,
                 size: 17,
                 color: p.ink2,
@@ -956,7 +956,7 @@ class MealRow extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(
+            KitIcon(
               entries.isEmpty
                   ? LucideIcons.circlePlus
                   : LucideIcons.circleCheck,
@@ -1047,7 +1047,7 @@ class _WaterRow extends StatelessWidget {
     final p = P.of(c);
     return Surface(
       child: Row(children: [
-        Icon(LucideIcons.glassWater, size: 18, color: p.on(C.blue)),
+        KitIcon(LucideIcons.glassWater, size: 18, color: p.on(C.blue)),
         const SizedBox(width: S.x3),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1109,7 +1109,7 @@ class _WaterStep extends StatelessWidget {
           color: on ? p.wash(C.blue) : p.card2,
           shape: BoxShape.circle,
         ),
-        child: Icon(icon, size: 18, color: on ? p.on(C.blue) : p.ink3),
+        child: KitIcon(icon, size: 18, color: on ? p.on(C.blue) : p.ink3),
       ),
     );
   }

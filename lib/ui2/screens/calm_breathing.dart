@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../l10n/app_localizations.dart';
 import '../../models/metric.dart';
@@ -591,7 +592,7 @@ class _CalmBreathingState extends State<CalmBreathing>
                     semanticLabel:
                         l?.calmBreathingCloseBreathing ?? 'Close breathing',
                     onTap: _close,
-                    child: Icon(LucideIcons.x, size: 22, color: p.ink2),
+                    child: LaneIcon(LaneIcons.close, size: 22, color: p.ink2),
                   ),
                 ),
                 Expanded(
@@ -816,7 +817,7 @@ class _Setup extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
+          KitIcon(
             on ? LucideIcons.circleCheck : LucideIcons.circle,
             size: 18,
             color: on ? p.on(C.domMind) : p.ink3,
@@ -911,7 +912,7 @@ class _Setup extends StatelessWidget {
         ),
         if (connected) ...[
           const SizedBox(width: S.x3),
-          Icon(LucideIcons.chevronRight, size: 18, color: p.ink3),
+          LaneIcon(LaneIcons.chevronRight, size: 18, color: p.ink3),
         ],
       ],
     ),

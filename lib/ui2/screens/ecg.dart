@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../coach/coach_config.dart';
 import '../../data/db.dart';
@@ -266,7 +267,7 @@ class EcgReadingRow extends StatelessWidget {
             if (hr != null)
               Text(uiText(c, 'bpm'), style: F.cap.copyWith(color: p.ink3)),
             const SizedBox(width: S.x2),
-            Icon(LucideIcons.chevronRight, size: 16, color: p.ink3),
+            LaneIcon(LaneIcons.chevronRight, size: 16, color: p.ink3),
           ],
         ),
       ),
@@ -290,7 +291,7 @@ class EcgWristSheet extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: S.x5, vertical: S.x4),
         child: Row(
           children: [
-            Icon(icon, size: 20, color: p.ink2),
+            KitIcon(icon, size: 20, color: p.ink2),
             const SizedBox(width: S.x3),
             Expanded(
               child: Text(
@@ -299,7 +300,7 @@ class EcgWristSheet extends StatelessWidget {
               ),
             ),
             if (current == w)
-              Icon(LucideIcons.check, size: 18, color: p.chrome(C.domHealth)),
+              LaneIcon(LaneIcons.check, size: 18, color: p.chrome(C.domHealth)),
           ],
         ),
       ),
@@ -429,7 +430,7 @@ class _EcgCaptureScreenState extends State<EcgCaptureScreen>
                   child: Pressable(
                     semanticLabel: l?.ecgClose ?? 'Close ECG',
                     onTap: () => _close(c),
-                    child: Icon(LucideIcons.x, size: 22, color: p.ink2),
+                    child: LaneIcon(LaneIcons.close, size: 22, color: p.ink2),
                   ),
                 ),
                 Expanded(
@@ -934,7 +935,7 @@ class _EcgDetailScreenState extends State<EcgDetailScreen> {
                               onTap: _scale > 0
                                   ? () => setState(() => _scale--)
                                   : null,
-                              child: Icon(
+                              child: KitIcon(
                                 LucideIcons.zoomOut,
                                 size: 20,
                                 color: p.ink2,
@@ -946,7 +947,7 @@ class _EcgDetailScreenState extends State<EcgDetailScreen> {
                               onTap: _scale < _scales.length - 1
                                   ? () => setState(() => _scale++)
                                   : null,
-                              child: Icon(
+                              child: KitIcon(
                                 LucideIcons.zoomIn,
                                 size: 20,
                                 color: p.ink2,

@@ -16,6 +16,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../ble/adapters/signals.dart';
 import '../../data/day_label.dart';
@@ -2044,7 +2045,7 @@ class _StepGoalGaugeState extends State<_StepGoalGauge> {
                       Pressable(
                         semanticLabel: uiText(context, 'Save step goal'),
                         onTap: _save,
-                        child: Icon(LucideIcons.check, size: 20, color: p.ink),
+                        child: LaneIcon(LaneIcons.check, size: 20, color: p.ink),
                       ),
                     ],
                   )
@@ -2061,7 +2062,7 @@ class _StepGoalGaugeState extends State<_StepGoalGauge> {
                               style: F.over.copyWith(color: p.ink3),
                             ),
                             const SizedBox(width: S.x1),
-                            Icon(LucideIcons.pencil, size: 12, color: p.ink3),
+                            LaneIcon(LaneIcons.edit, size: 12, color: p.ink3),
                           ],
                         ),
                         Text(
@@ -2200,7 +2201,7 @@ class DayNav extends StatelessWidget {
           child: Pressable(
             onTap: to == null ? null : () => onDay(to),
             semanticLabel: label,
-            child: Icon(icon, size: 20, color: p.ink),
+            child: KitIcon(icon, size: 20, color: p.ink),
           ),
         );
 
@@ -2257,7 +2258,7 @@ Widget detailLinkRow(BuildContext c, IconData icon, String title, String sub,
       padding: const EdgeInsets.all(S.x4),
       decoration: BoxDecoration(color: p.card2, borderRadius: R.rMd),
       child: Row(children: [
-        Icon(icon, size: 17, color: p.ink3),
+        KitIcon(icon, size: 17, color: p.ink3),
         const SizedBox(width: S.x3),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -2266,7 +2267,7 @@ Widget detailLinkRow(BuildContext c, IconData icon, String title, String sub,
             Text(sub, style: F.over.copyWith(color: p.ink3)),
           ]),
         ),
-        Icon(LucideIcons.chevronRight, size: 18, color: p.ink3),
+        LaneIcon(LaneIcons.chevronRight, size: 18, color: p.ink3),
       ]),
     ),
   );
