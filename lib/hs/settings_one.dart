@@ -11,7 +11,6 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
-import '../ui2/kit_icon.dart';
 
 import '../ble/ble_state.dart' show BandCondition;
 import '../hs_flags.dart';

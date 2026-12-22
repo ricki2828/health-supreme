@@ -9,7 +9,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
-import '../ui2/kit_icon.dart';
 
 import '../ui2/activity/catalogue.dart' show activityByName;
 import '../ui2/ui2.dart';

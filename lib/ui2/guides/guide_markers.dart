@@ -13,7 +13,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../kit_icon.dart';
 import '../skeleton/skeleton.dart';
@@ -250,6 +250,14 @@ List<Rect> legibleContent(Element root, {required List<Rect> keep, List<Rect>? t
         found.add(r);
         text.add(r);
       }
+      continue;
+    }
+    if (ro is RenderCustomPaint && ro.hasSize && e.findAncestorWidgetOfExactType<LaneIcon>() != null) {
+      // A drawn icon, not a chart: as an icon glyph above, only inside what is kept.
+      final r = rectInRoot(ro, rootBox).intersect(visibleBoundsInRoot(ro, rootBox));
+      if (!keep.any((k) => k.overlaps(r))) continue;
+      found.add(r);
+      text.add(r);
       continue;
     }
     if (ro is RenderBox && ro.hasSize && paintsVisual(e.widget, ro)) {

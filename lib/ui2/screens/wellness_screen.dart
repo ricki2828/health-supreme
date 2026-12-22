@@ -23,7 +23,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite/sqflite.dart' show Database;
 import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
-import '../kit_icon.dart';
 
 import '../../data/db.dart';
 import '../../hs/habit_impact_view.dart';

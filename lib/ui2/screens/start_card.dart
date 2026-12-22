@@ -33,7 +33,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
-import '../kit_icon.dart';
 
 import '../../hs_flags.dart';
 import '../../l10n/app_localizations.dart';

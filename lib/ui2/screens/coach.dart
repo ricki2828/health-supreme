@@ -32,7 +32,6 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ai/briefing.dart' show currentBriefingPeriod;
 import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
-import '../kit_icon.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../coach/coach_chatgpt.dart';
 import '../../coach/coach_config.dart';

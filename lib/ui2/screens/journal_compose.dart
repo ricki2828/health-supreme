@@ -16,7 +16,6 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
-import '../kit_icon.dart';
 
 import '../../ai/briefing.dart' show BriefingStore;
 import '../../ai/journal_ai.dart';

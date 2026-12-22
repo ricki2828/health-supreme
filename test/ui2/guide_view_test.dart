@@ -2,6 +2,7 @@
 // live overlay (GuidePillLayout, legibleContent) live in guide_markers.dart. Hand-built screens of real ui2 cards; the real guide #1 is covered in
 // guide_heart_rate_zones_test.dart.
 import 'package:flutter/material.dart'; import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart'; import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 import 'package:openstrap_edge/l10n/app_localizations.dart'; import 'package:openstrap_edge/ui2/guides/guide.dart';
 import 'package:openstrap_edge/ui2/guides/guide_target.dart'; import 'package:openstrap_edge/ui2/guides/guide_markers.dart';
 import 'package:openstrap_edge/ui2/skeleton/skeleton.dart'; import 'package:openstrap_edge/ui2/ui2.dart';
@@ -27,7 +28,15 @@ Future<void> _showReviewIndicator(WidgetTester t, {Locale locale = const Locale(
   final scroll = find.descendant(of: find.byType(Skeletonize), matching: find.byType(Scrollable));
   t.state<ScrollableState>(scroll.first).position.jumpTo(0); await t.pump(); await t.pump(); }
 Rect _inSkeleton(WidgetTester t, Rect global) { final rb = t.renderObject<RenderBox>(find.byType(Skeletonize));
-  return Rect.fromPoints(rb.globalToLocal(global.topLeft), rb.globalToLocal(global.bottomRight)); } void main() { group('GuidePillLayout', () {
+  return Rect.fromPoints(rb.globalToLocal(global.topLeft), rb.globalToLocal(global.bottomRight)); } void main() {
+  // WHY: a Lanes icon is painted on a canvas, as a chart is, so every icon on the page pushed the guide's card away.
+  for (final (name, icon) in const [('glyph', Icon(LucideIcons.wind)), ('Lanes drawing', LaneGlyph(LaneIcons.breath))]) {
+    testWidgets('an icon is page content only inside what the guide keeps: $name', (t) async {
+      await t.pumpWidget(skHost(Scaffold(body: Center(child: icon))));
+      final page = t.element(find.byType(Scaffold)), at = t.getRect(find.byWidget(icon));
+      expect(legibleContent(page, keep: const []), isEmpty);
+      expect(legibleContent(page, keep: [at]), hasLength(1)); }); }
+  group('GuidePillLayout', () {
     // Frame 300 x 600; pill 40 x 20. Candidate boxes, by hand (S.x2 = ${S.x2}):   above : x = outline.right - 40 - S.x2, y = outline.top - 20 + 2
     //   below : x = same,                      y = outline.bottom - 2 Round 4 (owner): the label is ABOVE its target, below only when above leaves the frame;
     // legible text no longer moves it, and the old "beside, on the left" spot is gone. Hysteresis is covered by guide_r4_test.dart.

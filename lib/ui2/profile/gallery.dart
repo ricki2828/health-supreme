@@ -31,6 +31,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../coach/coach_config.dart';
 import '../../coach/coach_engine.dart' show CoachSessionMeta;
@@ -1464,6 +1465,13 @@ Map<String, Widget> _stateCases() => {
       // The oldest day on disk — back is dead, forward is live.
       'day_nav_oldest': DayNav(
           day: _navDays.last, days: _navDays, onDay: (_) {}),
+      // Drawn at the size the old glyphs looked; the bold one is a live counter's.
+      'lane_glyphs': const Wrap(spacing: S.x3, children: [
+        LaneGlyph(LaneIcons.brain, size: 24, color: C.purple),
+        LaneGlyph(LaneIcons.playSolid, size: 24, color: C.green),
+        LaneGlyph(LaneIcons.wirelessOff, size: 24, color: C.n500),
+        LaneGlyph(LaneIcons.plus, size: 24, color: C.n500, stroke: LaneIcon.bold),
+      ]),
       'section_no_action': const Section(
           'Recovery', StatusCard('Nothing yet today', '')),
       'inline_metrics_two': const InlineMetrics([

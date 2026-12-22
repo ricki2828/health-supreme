@@ -17,7 +17,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
-import '../kit_icon.dart';
 
 import '../../gestures/device_action.dart';
 import '../../l10n/app_localizations.dart';
