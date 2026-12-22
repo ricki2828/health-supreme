@@ -174,7 +174,7 @@ final Map<LaneIconData, double> _optical = {
   LaneIcons.timer: 1.11,
   LaneIcons.trees: 1.05,
   LaneIcons.trophy: 1.16,
-  LaneIcons.unplug: 1.08,
+  LaneIcons.unplug: 1.09,
   LaneIcons.upload: 1.04,
   LaneIcons.warning: 1.22,
   LaneIcons.watch: 1.10,
