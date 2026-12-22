@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_analytics/onehz.dart' as ana;
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../compute/vendor_sleep.dart' show vendorStagesReported;
 import '../../data/day_label.dart';
@@ -1233,7 +1234,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
         if (from.isNotEmpty && to.isNotEmpty) ...[
           const SizedBox(height: S.x4),
           Row(children: [
-            Icon(LucideIcons.moon, size: 15, color: p.ink3),
+            LaneIcon(LaneIcons.sleep, size: 15, color: p.ink3),
             const SizedBox(width: S.x2),
             Flexible(
               child: Text('$from → $to',
@@ -1331,7 +1332,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
       Surface(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Icon(mine ? LucideIcons.userCheck : LucideIcons.wandSparkles,
+            KitIcon(mine ? LucideIcons.userCheck : LucideIcons.wandSparkles,
                 size: 16, color: p.ink3),
             const SizedBox(width: S.x2),
             Expanded(
@@ -2560,7 +2561,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
         color: p.card2,
         elevation: 0,
         child: Row(children: [
-          Icon(LucideIcons.check, size: 16, color: p.on(C.green)),
+          LaneIcon(LaneIcons.check, size: 16, color: p.on(C.green)),
           const SizedBox(width: S.x3),
           Expanded(
             child: Text(l?.sleepDetailNothingStoodOut ?? 'Nothing stood out.',

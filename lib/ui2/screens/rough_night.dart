@@ -38,6 +38,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_analytics/onehz.dart' as ana;
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../ai/briefing.dart' show BriefingStore;
 import '../../ai/journal_ai.dart' show kJournalPresetTags;
@@ -478,7 +479,7 @@ class _RoughNightCardState extends State<RoughNightCard> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(LucideIcons.moonStar, size: 18, color: p.on(C.indigo)),
+              LaneIcon(LaneIcons.sleep, size: 18, color: p.on(C.indigo)),
               const SizedBox(width: S.x3),
               Expanded(
                 child: Text(
@@ -499,7 +500,7 @@ class _RoughNightCardState extends State<RoughNightCard> {
               Pressable(
                 semanticLabel: l?.roughNightDismiss ?? 'Dismiss',
                 onTap: _dismiss,
-                child: Icon(LucideIcons.x, size: 16, color: p.ink3),
+                child: LaneIcon(LaneIcons.close, size: 16, color: p.ink3),
               ),
             ],
           ),
@@ -518,7 +519,7 @@ class _RoughNightCardState extends State<RoughNightCard> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(LucideIcons.dot, size: 16, color: p.on(C.indigo)),
+                KitIcon(LucideIcons.dot, size: 16, color: p.on(C.indigo)),
                 const SizedBox(width: S.x2),
                 Expanded(
                   child: Text(

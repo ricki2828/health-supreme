@@ -414,7 +414,7 @@ class _HsSleepPageState extends State<HsSleepPage>
           tooltip: label,
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           padding: EdgeInsets.zero,
-          icon: Icon(icon, size: 22, color: to == null ? p.ink3 : p.ink),
+          icon: KitIcon(icon, size: 22, color: to == null ? p.ink3 : p.ink),
           onPressed: to == null ? null : () => _goDay(to),
         );
     final label = prettyDay(shown, l);
