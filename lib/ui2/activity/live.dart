@@ -2216,6 +2216,7 @@ class _LiveStrengthState extends State<LiveStrength> {
               minHeight: _buttonHeight,
               AppLocalizations.of(ctx)?.activityLiveLogSet ?? 'Log set',
               icon: LucideIcons.plus,
+              iconStroke: LaneIcon.bold,
               color: _action(P.of(ctx), C.purple),
               onTap: logSet),
       // Nothing here is measured: the sets, reps and load are typed, and the
@@ -3015,7 +3016,7 @@ class _LiveSwimState extends State<LiveSwim> {
               ),
             ),
             const SizedBox(width: S.x6),
-            counterButton(p, LucideIcons.repeat2, p.ink,
+            counterButton(p, LucideIcons.arrowLeftRight, p.ink,
                 l?.activityLiveChangeStroke ?? 'Change stroke', () {
               setState(() => stroke = (stroke + 1) % strokes.length);
               _persist();

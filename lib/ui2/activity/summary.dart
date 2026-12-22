@@ -1001,7 +1001,7 @@ String elevationText(double meters, UnitsController? u) =>
 /// it. One mapping, so `Pace` cannot end up with two marks.
 IconData statIcon(String name) => switch (name) {
       'Reps' => LucideIcons.repeat2,
-      'Rounds' => LucideIcons.repeat,
+      'Rounds' => LucideIcons.repeat2,
       'Poses' => LucideIcons.personStanding,
       'Breathing' => LucideIcons.wind,
       'Hard minutes' => LucideIcons.zap,

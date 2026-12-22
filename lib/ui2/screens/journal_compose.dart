@@ -15,7 +15,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../ai/briefing.dart' show BriefingStore;
 import '../../ai/journal_ai.dart';
@@ -678,7 +678,7 @@ class _Step extends StatelessWidget {
         width: 32,
         height: 32,
         decoration: BoxDecoration(color: p.card2, borderRadius: R.rSm),
-        child: KitIcon(icon, size: 16, color: enabled ? p.ink2 : p.ink3),
+        child: KitIcon(icon, size: 16, stroke: LaneIcon.bold, color: enabled ? p.ink2 : p.ink3),
       ),
     );
   }

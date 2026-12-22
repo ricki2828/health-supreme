@@ -45,9 +45,13 @@ class LaneGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Transform.scale(
     scale: _optical[icon] ?? 1,
-    child: LaneIcon(icon, size: size, color: color, stroke: stroke),
+    child: LaneIcon(icon,
+        size: size, color: color, stroke: stroke ?? ((size ?? 24) <= 24 ? _weight[icon] : null)),
   );
 }
+
+/// A line for a drawing too flat to hold its own in a row, at row sizes.
+final Map<LaneIconData, double> _weight = {LaneIcons.recovery: 2};
 
 /// How much each drawing grows: the glyph's painted size over the drawing's,
 /// never past the box. One that is as large already (arrows, chevrons, plus)
@@ -112,7 +116,7 @@ final Map<LaneIconData, double> _optical = {
   LaneIcons.pill: 1.20,
   LaneIcons.playSolid: 1.15,
   LaneIcons.pr: 1.15,
-  LaneIcons.recovery: 1.12,
+  LaneIcons.recovery: 1.2,
   LaneIcons.rest: 1.10,
   LaneIcons.ring: 1.10,
   LaneIcons.ringDashed: 1.10,
@@ -270,7 +274,7 @@ final Map<IconData, LaneIconData> laneIcons = {
   LucideIcons.searchX: LaneIcons.searchNone,
   LucideIcons.brain: LaneIcons.brain,
   LucideIcons.mapPinOff: LaneIcons.locationOff,
-  LucideIcons.repeat2: LaneIcons.lap,
+  LucideIcons.repeat2: LaneIcons.sync, // Again; a lap is repeat.
   LucideIcons.moveUp: LaneIcons.up,
   LucideIcons.sailboat: LaneIcons.boat,
   LucideIcons.boxes: LaneIcons.blocks,

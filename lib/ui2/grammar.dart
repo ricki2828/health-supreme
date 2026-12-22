@@ -2835,6 +2835,9 @@ class Pill extends StatelessWidget {
 class BigButton extends StatelessWidget {
   final String label;
   final IconData? icon;
+
+  /// [icon]'s line weight, for a control used mid-set ([KitIcon.stroke]).
+  final double? iconStroke;
   final Color color;
   final bool soft;
 
@@ -2852,6 +2855,7 @@ class BigButton extends StatelessWidget {
     this.label, {
     super.key,
     this.icon,
+    this.iconStroke,
     this.color = C.green,
     this.soft = false,
     this.busy = false,
@@ -2890,7 +2894,7 @@ class BigButton extends StatelessWidget {
                   child: CircularProgressIndicator(strokeWidth: 2, color: ink)),
               const SizedBox(width: S.x2),
             ] else if (icon != null) ...[
-              KitIcon(icon, size: 18, color: ink),
+              KitIcon(icon, size: 18, color: ink, stroke: iconStroke),
               const SizedBox(width: S.x2),
             ],
             Flexible(

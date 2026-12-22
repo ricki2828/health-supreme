@@ -17,7 +17,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../l10n/app_localizations.dart';
 import '../../data/db.dart';
@@ -1110,7 +1110,8 @@ class _WaterStep extends StatelessWidget {
           color: on ? p.wash(C.blue) : p.card2,
           shape: BoxShape.circle,
         ),
-        child: KitIcon(icon, size: 18, color: on ? p.on(C.blue) : p.ink3),
+        child: KitIcon(icon,
+            size: 18, color: on ? p.on(C.blue) : p.ink3, stroke: LaneIcon.bold),
       ),
     );
   }
