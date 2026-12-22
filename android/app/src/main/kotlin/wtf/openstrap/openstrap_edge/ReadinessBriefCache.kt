@@ -43,7 +43,8 @@ object ReadinessBrief {
     )
     private val REQUIRED = listOf("v", "as_of", "derive_version")
     private const val BOOL_FIELD = "illness_watch"
-    private const val DAY_FIELD = "score_day"
+    private const val SCORE_DAY = "score_day"
+    private val DAY_FIELDS = setOf("readiness_day", SCORE_DAY)
     private val DAY = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 
     /** A real calendar day written yyyy-mm-dd. */
@@ -105,8 +106,11 @@ object ReadinessBrief {
             out[k] = v
         }
         fields[BOOL_FIELD]?.let { out[BOOL_FIELD] = it as? Boolean ?: return null }
-        fields[DAY_FIELD]?.let { out[DAY_FIELD] = (it as? String)?.takeIf(::isDay) ?: return null }
-        val hasDay = DAY_FIELD in out
+        for (k in DAY_FIELDS) {
+            val raw = fields[k] ?: continue
+            out[k] = (raw as? String)?.takeIf(::isDay) ?: return null
+        }
+        val hasDay = SCORE_DAY in out
         val parts = out["score_parts"] as Int?
         val of = out["score_of"] as Int?
         if ("score" in out && !hasDay) return null
@@ -144,12 +148,12 @@ object ReadinessBrief {
             val k = line.substring(0, eq)
             val s = line.substring(eq + 1)
             if (k in raw) return null
-            val known = k in LONG_FIELDS || k in INT_FIELDS || k in DOUBLE_FIELDS || k == BOOL_FIELD || k == DAY_FIELD
+            val known = k in LONG_FIELDS || k in INT_FIELDS || k in DOUBLE_FIELDS || k == BOOL_FIELD || k in DAY_FIELDS
             val parsed: Any? = when {
                 k in LONG_FIELDS -> s.toLongOrNull()
                 k in INT_FIELDS -> s.toIntOrNull()
                 k in DOUBLE_FIELDS -> s.toDoubleOrNull()
-                k == DAY_FIELD -> s
+                k in DAY_FIELDS -> s
                 k == BOOL_FIELD -> when (s) { "true" -> true; "false" -> false; else -> null }
                 else -> null // an unknown key is dropped by validate
             }

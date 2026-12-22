@@ -92,6 +92,20 @@ void main() {
       }
     });
 
+    test("the morning's figures carry their own day: yesterday until the night settles", () async {
+      for (final anchor in ['2025-12-18', '2025-12-17']) {
+        HsReadinessBrief.resetForTest();
+        final sent = <Map<String, Object>>[];
+        await HsReadinessBrief.refresh(
+          nowSec: 1766096400,
+          read: (_) async => hsBriefInputsFromSeries({'readiness': {anchor: 31.0}}, today: '2025-12-18', anchor: anchor),
+          send: (m) async => sent.add(m),
+        );
+        expect([sent.single['recovery_pct'], sent.single['readiness_day']], [31, anchor]);
+        expect(hsReadinessBriefValid({'ok': true, ...sent.single}), isTrue);
+      }
+    });
+
     // 40 days of steady strain, sleep and recovery.
     HsProgressSeries series({double recovery = 80, Set<String> failed = const {}}) => HsProgressSeries(
           recovery: [for (var i = 0; i < 40; i++) i == 39 ? recovery : 60.0],

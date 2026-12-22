@@ -63,6 +63,7 @@ Map<String, Object>? hsBuildReadinessBrief({
   double? maxHrUsed,
   double? restingHr,
   HsBriefScore? score,
+  String? readinessDay,
 }) {
   if (nowSec < 1000000000 || nowSec > 4000000000 || deriveVersion < 0 || deriveVersion > 0x7fffffff) return null;
   bool fin(double? x) => x != null && x.isFinite;
@@ -101,6 +102,7 @@ Map<String, Object>? hsBuildReadinessBrief({
     if (max != null) out['max_hr_used'] = max;
     if (rest != null) out['resting_hr'] = rest;
   }
+  if (readinessDay != null && _isDay(readinessDay)) out['readiness_day'] = readinessDay;
   if (score != null && _isDay(score.day)) {
     out['score_day'] = score.day;
     final n = score.score;
@@ -164,6 +166,8 @@ bool hsReadinessBriefValid(Object? reply) {
     if (ill != null && ill is! bool) return false;
     final max = i('max_hr_used', 100, 230), rest = i('resting_hr', 25, 120);
     if (max != null && rest != null && rest >= max) return false;
+    final morning = reply['readiness_day'];
+    if (morning != null && (morning is! String || !_isDay(morning))) return false;
     final day = reply['score_day'];
     if (day != null && (day is! String || !_isDay(day))) return false;
     final score = i('score', 0, 100), delta = i('score_delta', -100, 100);
@@ -238,10 +242,15 @@ class HsBriefInputs {
     this.restingHr,
     this.maxHr,
     this.score,
+    this.readinessDay,
   });
 
   final double? maxHr;
   final HsBriefScore? score;
+
+  /// The day whose morning the figures are about: yesterday until last night
+  /// has settled.
+  final String? readinessDay;
   final double? recovery, hrvMs, hrvDeltaPct, sleepMin, sleepDebtMin, strainToday, strainLo, strainHi, restingHr;
   final bool? illness;
 }
@@ -297,6 +306,7 @@ HsBriefInputs hsBriefInputsFromSeries(
     restingHr: at('rhr'),
     maxHr: maxHr,
     score: score,
+    readinessDay: anchor,
   );
 }
 
@@ -464,6 +474,7 @@ class HsReadinessBrief {
         restingHr: got.restingHr,
         maxHrUsed: got.maxHr,
         score: score,
+        readinessDay: got.readinessDay,
       );
       if (brief == null || moved()) return;
       await (send ?? _nativeSend)(brief);
