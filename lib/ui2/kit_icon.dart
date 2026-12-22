@@ -141,7 +141,7 @@ final Map<LaneIconData, double> _optical = {
   LaneIcons.waves: 1.19,
   LaneIcons.weight: 1.12,
   LaneIcons.wireless: 1.28,
-  LaneIcons.wirelessOff: 1.28,
+  LaneIcons.wirelessOff: 1.15,
   LaneIcons.zap: 1.18,
 };
 
