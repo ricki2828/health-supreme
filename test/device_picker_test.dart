@@ -14,6 +14,8 @@ import 'package:openstrap_edge/ui2/profile/devices.dart' show kPairableSensors;
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'support/kit_icon_finder.dart';
+
 BandCandidate _cand(String id, String entryId, {String? label, int rssi = -60}) =>
     (device: BluetoothDevice.fromId(id), label: label, rssi: rssi, entryId: entryId, alsoBand: null);
 
@@ -91,8 +93,8 @@ void main() {
       expect(find.text('Polar H10'), findsOneWidget);
       // sensorIcon('oura') => circleDot, everything else => heartPulse — the
       // whole point of stamping `entryId` onto a mixed-type scan result.
-      expect(find.byIcon(LucideIcons.circleDot), findsOneWidget);
-      expect(find.byIcon(LucideIcons.heartPulse), findsOneWidget);
+      expect(findGlyph(LucideIcons.circleDot), findsOneWidget);
+      expect(findGlyph(LucideIcons.heartPulse), findsOneWidget);
     });
 
     testWidgets('an unnamed candidate shows its remote-id tail, not a blank row',
@@ -199,7 +201,7 @@ void main() {
     // `Navigator.maybePop` has nothing to pop and the chevron was dead.
     var backs = 0;
     await _pump(t, _view(onBack: () => backs++));
-    await t.tap(find.byIcon(LucideIcons.chevronLeft));
+    await t.tap(findGlyph(LucideIcons.chevronLeft));
     await t.pump();
     expect(backs, 1);
   });

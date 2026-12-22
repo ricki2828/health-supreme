@@ -20,6 +20,7 @@ import 'package:openstrap_edge/ble/slot_comparison.dart';
 import 'package:openstrap_edge/ui2/pairing/pair_choice_sheet.dart';
 import 'package:openstrap_edge/ui2/pairing/pair_sheets.dart';
 
+import 'support/kit_icon_finder.dart';
 import 'support/pair_ui_support.dart';
 import 'package:openstrap_edge/ui2/pairing/slot_comparison_view.dart';
 
@@ -170,7 +171,7 @@ void main() {
       expect(t.getSemantics(find.byKey(const ValueKey('slot-everyDay-sleep'))).label, 'Sleep, Every day: Sends');
       expect(t.getSemantics(find.byKey(const ValueKey('slot-workoutsOnly-sleep'))).label, 'Sleep, Workouts only: Doesn’t send');
       expect(t.getSemantics(find.byKey(const ValueKey('slot-workoutsOnly-workoutHeartRate'))).label, 'Heart rate during workouts, Workouts only: Sends');
-      expect(find.byIcon(LucideIcons.minus), findsNothing);
+      expect(findGlyph(LucideIcons.minus), findsNothing);
       expect(find.text('Workouts only: If this device sends it, not confirmed'), findsOneWidget);
       expect(find.text('Blood oxygen'), findsNothing);
     });
@@ -319,7 +320,7 @@ void main() {
       expect(find.text('This is a watch'), findsOneWidget);
       expect(find.text('Pair Coros watch'), findsOneWidget);
       expect(find.text('Pair it as my band'), findsNothing);
-      expect(find.byIcon(LucideIcons.check), findsNothing);
+      expect(findGlyph(LucideIcons.check), findsNothing);
       expect(find.textContaining('its readings never feed a score'), findsOneWidget);
     });
 

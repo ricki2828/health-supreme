@@ -9,6 +9,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../state/app_state.dart';
 import '../state/prefs.dart';
@@ -108,7 +109,7 @@ class _AskCard extends StatelessWidget {
         ),
       _Ask.donate => (
           (Color tint) =>
-              Icon(LucideIcons.heartHandshake, size: 16, color: tint),
+              KitIcon(LucideIcons.heartHandshake, size: 16, color: tint),
           C.pink,
           l?.nudgeDonateTitle ?? 'Enjoying Health Supreme?',
           l?.nudgeDonateBody ??
@@ -148,7 +149,7 @@ class _AskCard extends StatelessWidget {
             Pressable(
               onTap: () => onSnooze(ask),
               semanticLabel: l?.nudgeNotNow ?? 'Not now',
-              child: Icon(LucideIcons.x, size: 16, color: p.ink3),
+              child: LaneIcon(LaneIcons.close, size: 16, color: p.ink3),
             ),
           ]),
           const SizedBox(height: S.x3),
@@ -229,7 +230,7 @@ class _TelemetryNoticeState extends State<TelemetryNotice> {
         color: p.wash(C.indigo),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Icon(LucideIcons.shieldCheck, size: 18, color: p.on(C.indigo)),
+            KitIcon(LucideIcons.shieldCheck, size: 18, color: p.on(C.indigo)),
             const SizedBox(width: S.x2),
             Expanded(
               child: Text('Diagnostics are on',

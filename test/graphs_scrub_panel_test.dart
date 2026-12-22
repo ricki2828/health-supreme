@@ -26,6 +26,8 @@ import 'package:openstrap_edge/state/clock_format.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import 'support/kit_icon_finder.dart';
+
 const _panelKey = ValueKey('chart-panel');
 const _captionKey = ValueKey('chart-panel-caption');
 const _valueKey = ValueKey('chart-panel-value');
@@ -333,16 +335,16 @@ void main() {
 
     // A day that can be opened shows the same chevron the old pop-in row had.
     final chevron = find.descendant(
-        of: find.byKey(_panelKey), matching: find.byIcon(LucideIcons.chevronRight));
+        of: find.byKey(_panelKey), matching: findGlyph(LucideIcons.chevronRight));
 
     testWidgets('a chevron shows when the day opens and not on a gap day, '
         'and the panel keeps its size', (t) async {
       await _openRhr(t);
       final panel = find.byKey(_panelKey);
       expect(chevron, findsOneWidget, reason: 'today opens, so a chevron');
-      final icon = t.widget<Icon>(chevron);
-      expect(icon.size, 18);
-      expect(icon.color, P.of(t.element(panel)).ink3);
+      final icon = t.widget(chevron);
+      expect(glyphSize(icon), 18);
+      expect(glyphColor(icon), P.of(t.element(panel)).ink3);
       final size = t.getSize(panel);
       final cap = t.getRect(find.byKey(_captionKey));
       await _scrubBack(t, _gapBack);

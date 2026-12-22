@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart'; import 'package:lucide_icons_fl
 import 'package:openstrap_edge/l10n/app_localizations.dart'; import 'package:openstrap_edge/ui2/guides/guide.dart';
 import 'package:openstrap_edge/ui2/guides/guide_dim.dart'; import 'package:openstrap_edge/ui2/guides/guide_step_card.dart';
 import 'package:openstrap_edge/ui2/guides/live_guide_overlay.dart';
+
+import '../support/kit_icon_finder.dart';
 import 'package:openstrap_edge/ui2/skeleton/skeleton.dart' show surfaceBeneath; import 'package:openstrap_edge/ui2/ui2.dart';
 import '../support/guide_text.dart'; import '../support/live_guide_stage.dart'; import '../support/skeleton_fixture.dart'; final _en = lookupAppLocalizations(const Locale('en'));
 const _chevronKey = ValueKey('guide-live-scroll-chevron');
@@ -88,7 +90,7 @@ void main() { group('R5-1a a target under the top chrome is out of view', () {
         expect(target.bottom, greaterThan(0), reason: 'fixture: and is still on the screen');
         expect(_outline, findsNothing, reason: 'an outline over $what'); expect(_pill, findsNothing, reason: 'a "tap" label over the list');
         expect(_indicator, findsOneWidget, reason: 'the way to the target is up');
-        expect(find.descendant(of: _indicator, matching: find.byIcon(LucideIcons.chevronUp)), findsOneWidget); });
+        expect(find.descendant(of: _indicator, matching: findGlyph(LucideIcons.chevronUp)), findsOneWidget); });
       testWidgets('R5-1a: a target half under $what is not fully in view either', (t) async {
         if (!navBar) t.view.padding = const FakeViewPadding(top: 60); if (!navBar) t.view.viewPadding = const FakeViewPadding(top: 60);
         addTearDown(t.view.resetPadding); addTearDown(t.view.resetViewPadding); final (_, position) = await arrive(t, navBar: navBar);
@@ -168,11 +170,11 @@ void main() { group('R5-1a a target under the top chrome is out of view', () {
     Future<ScrollPosition> arriveFar(WidgetTester t) async { await _arrive(t, (taps) => _FarPage(taps));
       final position = t.state<ScrollableState>(find.descendant(of: find.byType(_FarPage), matching: find.byType(Scrollable)).first).position;
       for (var i = 0; i < 60; i++) { await t.pump(const Duration(milliseconds: 16)); } await _settle(t); return position; }
-    final indicatorHand = find.descendant(of: _indicator, matching: find.byIcon(LucideIcons.hand));
+    final indicatorHand = find.descendant(of: _indicator, matching: findGlyph(LucideIcons.hand));
     final indicatorChevron = find.descendant(of: _indicator, matching: find.byKey(_chevronKey)); for (final below in [true, false]) {
       testWidgets('R5-2: with the target ${below ? 'below' : 'above'} the hand nudges ${below ? 'down' : 'up'} and the chevron is still', (t) async {
         final position = await arriveFar(t); position.jumpTo(below ? 0 : position.maxScrollExtent); await t.pump(); await t.pump(); expect(_indicator, findsOneWidget);
-        expect(find.descendant(of: _indicator, matching: find.byIcon(below ? LucideIcons.chevronDown : LucideIcons.chevronUp)), findsOneWidget);
+        expect(find.descendant(of: _indicator, matching: findGlyph(below ? LucideIcons.chevronDown : LucideIcons.chevronUp)), findsOneWidget);
         final hand = await trace(t, indicatorHand); final chevron = await trace(t, indicatorChevron); final counts = <double, int>{};
         for (final y in hand) { counts.update((y * 10).round() / 10, (n) => n + 1, ifAbsent: () => 1); }
         final rest = counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key; final far = hand.reduce((a, b) => (a - rest).abs() > (b - rest).abs() ? a : b);

@@ -9,6 +9,7 @@ import 'package:openstrap_edge/ui2/pairing/pair_band_view.dart';
 import 'package:openstrap_edge/ui2/pairing/pair_help.dart' show PairLinkOpener;
 import 'package:openstrap_edge/ui2/pairing/pair_text.dart' show PairFilter;
 
+import 'support/kit_icon_finder.dart';
 import 'support/pair_ui_support.dart';
 
 class _Links implements PairLinkOpener {
@@ -239,7 +240,7 @@ void main() {
     testWidgets('the back chevron goes where the first run says', (t) async {
       var back = 0;
       await pumpPair(t, view(onBack: () => back++), size: const Size(412, 2400));
-      await t.tap(find.byIcon(LucideIcons.chevronLeft));
+      await t.tap(findGlyph(LucideIcons.chevronLeft));
       expect(back, 1);
     });
 

@@ -15,8 +15,8 @@
 import 'package:flutter/material.dart';
 
 import '../../hs_flags.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../l10n/app_localizations.dart';
 import '../screens/metric_detail.dart' show detailScaffold;
@@ -110,7 +110,7 @@ class _HelpScreenState extends State<HelpScreen> {
                   child: Row(children: [
                     Expanded(child: Text(entry.guide.title.of(l), style: F.body.copyWith(color: p.ink))),
                     const SizedBox(width: S.x2),
-                    Icon(LucideIcons.chevronRight, size: 18, color: p.ink3),
+                    LaneIcon(LaneIcons.chevronRight, size: 18, color: p.ink3),
                   ]),
                 ),
               ),

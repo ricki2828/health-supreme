@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'support/bundled_fonts.dart';
+import 'support/kit_icon_finder.dart';
 
 /// The type the app ships. Without it the harness measures its fallback
 /// glyphs, and a width assertion against the wrong font is a width assertion
@@ -145,14 +146,14 @@ void main() {
       _phone(t);
       await t.pumpWidget(_harness(_pills(2)));
       await t.pumpAndSettle();
-      expect(find.byIcon(LucideIcons.chevronRight), findsNothing);
+      expect(findGlyph(LucideIcons.chevronRight), findsNothing);
     });
 
     testWidgets('marks the edge when the content does not fit', (t) async {
       _phone(t);
       await t.pumpWidget(_harness(_pills(12)));
       await t.pumpAndSettle();
-      expect(find.byIcon(LucideIcons.chevronRight), findsOneWidget);
+      expect(findGlyph(LucideIcons.chevronRight), findsOneWidget);
     });
 
     testWidgets('and is gone once you reach the end', (t) async {
@@ -161,7 +162,7 @@ void main() {
       await t.pumpAndSettle();
       await t.fling(find.byType(ScrollHint), const Offset(-2000, 0), 4000);
       await t.pumpAndSettle();
-      expect(find.byIcon(LucideIcons.chevronRight), findsNothing);
+      expect(findGlyph(LucideIcons.chevronRight), findsNothing);
     });
 
     // The bug the first draft of this widget shipped, caught here rather than
@@ -179,7 +180,7 @@ void main() {
       await t.pumpAndSettle();
       final at = t.state<ScrollableState>(find.byType(Scrollable)).position;
       expect(at.extentAfter, 0, reason: 'the row sprang back to the start');
-      expect(find.byIcon(LucideIcons.chevronRight), findsNothing);
+      expect(findGlyph(LucideIcons.chevronRight), findsNothing);
     });
 
     testWidgets('appears when a text size pushes a fitting row over',
@@ -187,10 +188,10 @@ void main() {
       _phone(t);
       await t.pumpWidget(_harness(_pills(4)));
       await t.pumpAndSettle();
-      expect(find.byIcon(LucideIcons.chevronRight), findsNothing);
+      expect(findGlyph(LucideIcons.chevronRight), findsNothing);
       await t.pumpWidget(_harness(_pills(4), scale: 3.1));
       await t.pumpAndSettle();
-      expect(find.byIcon(LucideIcons.chevronRight), findsOneWidget);
+      expect(findGlyph(LucideIcons.chevronRight), findsOneWidget);
     });
 
     testWidgets('never takes a tap from the chip underneath', (t) async {
