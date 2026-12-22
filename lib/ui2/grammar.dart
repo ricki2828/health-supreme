@@ -2206,7 +2206,7 @@ class GoalTrajectory extends StatelessWidget {
           Row(
             children: [
               LaneIcon(
-                rateDown ? LaneIcons.trendDown : LaneIcons.trendUp,
+                rateDown ? LaneIcons.fallingLine : LaneIcons.risingLine,
                 size: 14,
                 color: ink,
               ),
