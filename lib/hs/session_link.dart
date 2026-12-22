@@ -12,17 +12,19 @@ import '../data/db.dart';
 import '../data/local_repository.dart';
 import 'match.dart' show HsBeat;
 import 'route.dart' show HsFix;
-import 'run_strain.dart' show HsWindowScorer;
+import 'run_strain.dart' show HsWindowScorer, hsMeasuredWindow;
 import 'run_types.dart' show kHsGymAppName, kHsRunAppName;
 import 'session_detail.dart';
 import 'session_screen.dart';
 import 'sibling_signal.dart' show hsDrainSiblingSignals;
-import 'sibling_strain_push.dart' show kHsStrainMinCover;
+import 'sibling_strain_push.dart' show hsSentStrain, kHsStrainMinCover;
 import 'sibling_sync.dart' show HsSiblingSync;
+
+typedef HsReported = ({String app, String id, int start, int end});
 
 /// The finished, not deleted session reported under [id]; null when the phone
 /// was never told of it, it is still running, or it was deleted.
-Future<({String app, int start, int end})?> hsReportedSession(DatabaseExecutor db, String id) async {
+Future<HsReported?> hsReportedSession(DatabaseExecutor db, String id) async {
   final rows = await db.query(
     'sibling_session',
     columns: ['app', 'start_ts', 'end_ts'],
@@ -34,12 +36,12 @@ Future<({String app, int start, int end})?> hsReportedSession(DatabaseExecutor d
   if (rows.isEmpty) return null;
   final r = rows.single;
   final start = r['start_ts'] as int, end = r['end_ts'] as int;
-  return end > start ? (app: r['app'] as String, start: start, end: end) : null;
+  return end > start ? (app: r['app'] as String, id: id, start: start, end: end) : null;
 }
 
 /// The report as an `imported_workout` shaped row, which is what
 /// [hsLoadWatchSession] reads.
-Map<String, dynamic> hsReportedRow(({String app, int start, int end}) s) => {
+Map<String, dynamic> hsReportedRow(HsReported s) => {
       'uuid': 'signal:${s.app}:${s.start}',
       'start_ts': s.start,
       'end_ts': s.end,
@@ -68,11 +70,12 @@ class HsReportedSessionData implements HsSessionData {
   Future<List<HsFix>?> route(int from, int to) async => const [];
 }
 
-/// The session's detail from the band's rows, with the band's strain when it
-/// covers enough of it: the rule for the number Run and Gym are sent.
+/// The session's detail from the band's rows, with the strain the sending app
+/// shows for it: what it was sent, unless more heart rate has landed since. Both
+/// outlive the heart rate itself, which is kept for a few days.
 Future<HsSessionDetail?> hsLoadReportedSession(
   HsSessionData data,
-  ({String app, int start, int end}) s,
+  HsReported s,
   List<Map<String, dynamic>> imported,
   HsWindowScorer score,
 ) async {
@@ -82,16 +85,15 @@ Future<HsSessionDetail?> hsLoadReportedSession(
       if (!hsSameReport(r, row)) r,
   ]);
   if (d == null) return null;
-  double? strain;
-  var approx = false;
-  try {
-    final v = await score(s.start, s.end);
-    if (v != null && v.strain != null && v.covered >= kHsStrainMinCover) {
-      strain = v.strain;
-      approx = v.covered < 0.95;
-    }
-  } catch (_) {}
-  return d.reportedBy(s.app == 'run' ? kHsRunAppName : kHsGymAppName, strain: strain, approx: approx);
+  final measured = await hsMeasuredWindow(s.start, s.end, score);
+  final sent = await hsSentStrain(s.app, s.id, start: s.start, end: s.end);
+  final v = sent != null && (measured == null || sent.cover >= measured.cover) ? sent : measured;
+  final enough = v != null && v.cover >= kHsStrainMinCover;
+  return d.reportedBy(
+    s.app == 'run' ? kHsRunAppName : kHsGymAppName,
+    strain: enough ? v.strain : null,
+    approx: enough && v.cover < 0.95,
+  );
 }
 
 /// The screen for [id], or null when the phone does not know it (the caller
@@ -99,14 +101,12 @@ Future<HsSessionDetail?> hsLoadReportedSession(
 Future<Widget?> hsSessionLinkScreen(String id, LocalRepository? repo) async {
   try {
     final db = await LocalDb.instance;
-    var found = await hsReportedSession(db, id);
-    // Finish, then the tap: the report can still be waiting to be read.
-    if (found == null && await hsDrainSiblingSignals(db) > 0) {
-      unawaited(HsSiblingSync.afterSignals());
-      found = await hsReportedSession(db, id);
-    }
-    if (found == null) return null;
-    final session = found;
+    // First what is still waiting to be read: the finish just tapped from, or
+    // an edit or delete of a session already known. Queues behind any drain in
+    // flight, so its rows are in too.
+    if (await hsDrainSiblingSignals(db) > 0) unawaited(HsSiblingSync.afterSignals());
+    final session = await hsReportedSession(db, id);
+    if (session == null) return null;
     return HsSessionScreen(
       load: (onScreen) async => hsLoadReportedSession(
         HsLocalSessionData(

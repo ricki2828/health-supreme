@@ -122,6 +122,18 @@ void main() {
       expect(hsBriefMaxHr(const {}), isNull);
       expect(hsBriefMaxHr(null), isNull);
     });
+    test("a failed read keeps today's score, never yesterday's", () async {
+      HsReadinessBrief.resetForTest();
+      final noon = DateTime(2025, 12, 18, 12).millisecondsSinceEpoch ~/ 1000;
+      final sent = <Map<String, Object>>[];
+      Future<void> at(int now, HsBriefScore? score) => HsReadinessBrief.refresh(
+          nowSec: now, force: true, read: (_) async => HsBriefInputs(score: score), send: (m) async => sent.add(m));
+      await at(noon, const HsBriefScore(day: '2025-12-18', score: 71, parts: 3, of: 3));
+      await at(noon + 3600, null);
+      expect([sent.last['score_day'], sent.last['score']], ['2025-12-18', 71]);
+      await at(noon + 86400, null);
+      expect(sent.last.containsKey('score_day') || sent.last.containsKey('score'), isFalse);
+    });
     test('both reach the cached brief', () async {
       HsReadinessBrief.resetForTest();
       final sent = <Map<String, Object>>[];

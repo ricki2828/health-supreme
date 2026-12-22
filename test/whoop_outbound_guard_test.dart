@@ -16,6 +16,8 @@ import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/data/whoop_source.dart';
 import 'package:openstrap_edge/gps/route_models.dart';
 import 'package:openstrap_edge/health/health_export.dart';
+import 'package:openstrap_edge/hs/progress_inputs.dart';
+import 'package:openstrap_edge/hs/readiness_brief.dart';
 import 'package:openstrap_edge/hs/today_progress.dart';
 import 'package:openstrap_edge/hs/workouts.dart' show hsUploadSource;
 import 'package:openstrap_edge/import/whoop_import.dart';
@@ -303,6 +305,30 @@ void main() {
       final out = await hsServerProgressSeries(repo);
       expect(out.recovery.whereType<double>(), isEmpty);
       expect(out.hrv.whereType<double>(), isEmpty);
+    });
+
+    test("Run and Gym's brief leaves an imported day out of its score", () async {
+      SharedPreferences.setMockInitialValues({});
+      await freshDb();
+      final now = DateTime.now();
+      String two(int v) => v.toString().padLeft(2, '0');
+      final first = DateTime(now.year, now.month, now.day - 2);
+      await WhoopImporter.importFiles([
+        file(
+          'physiological_cycles.csv',
+          synthCyclesCsv(
+            synthNights('${first.year}-${two(first.month)}-${two(first.day)}', 3),
+          ),
+        ).path,
+      ]);
+      final repo = _DatedRepo([
+        for (final id in await LocalDb.whoopImportedDayIds())
+          DateTime.parse('$id 12:00:00'),
+      ]);
+      // Control: unguarded, the imported days do count.
+      final all = hsProgressAt(await hsProgressSeriesOf(repo), 0);
+      expect(all.parts, greaterThan(0));
+      expect((await HsReadinessBrief.readScore(repo))!.parts, 0);
     });
 
     test('start.dart builds the server score through that guarded read', () {

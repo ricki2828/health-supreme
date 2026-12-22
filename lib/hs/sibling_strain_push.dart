@@ -133,6 +133,25 @@ bool hsStrainShouldPush({
   return (strain - lastStrain).abs() >= 0.1 - 1e-9;
 }
 
+/// The figure session [id] of [app] was last sent, with its cover; null when it
+/// was sent none for these times. Outlives the heart rate it came from.
+Future<({double strain, double cover})?> hsSentStrain(String app, String id, {required int start, required int end}) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = jsonDecode(prefs.getString(kHsStrainPushPref) ?? '{}') as Map;
+    ({double strain, double cover})? best;
+    for (final p in kHsStrainTargets[app] ?? const <String>[]) {
+      final v = saved['$p|$app:$id'];
+      if (v is! Map || v['st'] != start || v['e'] != end) continue;
+      final s = v['s'], c = v['c'];
+      if (s is num && c is num && (best == null || c > best.cover)) best = (strain: s.toDouble(), cover: c.toDouble());
+    }
+    return best;
+  } catch (_) {
+    return null;
+  }
+}
+
 class HsStrainPush {
   HsStrainPush._();
 

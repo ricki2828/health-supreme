@@ -16,6 +16,7 @@ import 'l10n/app_localizations.dart';
 import 'notify/notification_service.dart';
 import 'notify/tap_router.dart';
 import 'platform/activity_relaunch.dart';
+import 'sync/reset_gate.dart';
 import 'state/app_state.dart';
 import 'state/clock_format.dart';
 import 'state/locale_controller.dart';
@@ -666,8 +667,16 @@ class _ShellState extends State<AppMainShell> implements GuideShellLink {
   int _linkSeq = 0;
 
   Future<void> _openLinkedSession(String id, int seq) async {
+    final gen = ResetGate.generation;
     final screen = await hsSessionLinkScreen(id, _app?.repo);
-    if (screen == null || !mounted || seq != _linkSeq) return;
+    if (screen == null || !mounted || seq != _linkSeq || ResetGate.changedSince(gen)) return;
+    // Not over a screen opened meanwhile, nor over a recording.
+    var atShell = false;
+    Navigator.of(context).popUntil((route) {
+      atShell = route.isFirst;
+      return true;
+    });
+    if (!atShell) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
   }
 

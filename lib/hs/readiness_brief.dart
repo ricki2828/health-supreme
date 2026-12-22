@@ -13,6 +13,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -356,6 +357,7 @@ class HsReadinessBrief {
 
   static int _lastSec = 0;
   static int _clearGen = 0;
+  static HsBriefScore? _lastScore;
   static bool _again = false, _againForce = false;
   // What a request that arrived mid-run asked with (the latest of each).
   static int? _againNow;
@@ -366,6 +368,7 @@ class HsReadinessBrief {
   static void resetForTest() {
     _lastSec = 0;
     _clearGen = 0;
+    _lastScore = null;
     _again = _againForce = false;
     _againNow = _againRead = _againSend = null;
     _running = null;
@@ -438,6 +441,10 @@ class HsReadinessBrief {
       if (!force && _lastSec != 0 && now - _lastSec < kHsBriefMinGapSec && now >= _lastSec) return;
       final got = await (read ?? _readStored)(now);
       if (got == null || moved()) return;
+      // A read that failed is not a day without a score: today's stands.
+      final day = dayLabelOf(DateTime.fromMillisecondsSinceEpoch(now * 1000));
+      final score = got.score ?? (_lastScore?.day == day ? _lastScore : null);
+      _lastScore = score;
       final brief = hsBuildReadinessBrief(
         nowSec: now,
         deriveVersion: kHsBriefDeriveVersion,
@@ -452,7 +459,7 @@ class HsReadinessBrief {
         illnessWatch: got.illness,
         restingHr: got.restingHr,
         maxHrUsed: got.maxHr,
-        score: got.score,
+        score: score,
       );
       if (brief == null || moved()) return;
       await (send ?? _nativeSend)(brief);
@@ -468,6 +475,7 @@ class HsReadinessBrief {
   static Future<void> clear() async {
     try {
       _clearGen++;
+      _lastScore = null;
       _lastSec = 0;
       _again = _againForce = false;
       final running = _running;
@@ -550,7 +558,7 @@ class HsReadinessBrief {
       sleepDebtMin: debtMin,
       illness: illness,
       maxHr: await _maxHr(),
-      score: await _score(repo),
+      score: await readScore(repo),
     );
   }
 
@@ -570,7 +578,8 @@ class HsReadinessBrief {
 
   /// The score the hub is sent, so every app shows one number. Days that are a
   /// WHOOP export's stay out of it: they never leave the app (D3).
-  static Future<HsBriefScore?> _score(LocalRepository repo) async {
+  @visibleForTesting
+  static Future<HsBriefScore?> readScore(LocalRepository repo) async {
     try {
       final day = dayLabelOf(DateTime.now());
       final series = await hsServerProgressSeries(repo);
