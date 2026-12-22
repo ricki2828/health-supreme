@@ -38,6 +38,7 @@ import '../../data/day_label.dart' show dayLabelOf;
 import '../../gps/gpx_export.dart';
 import '../../integrations/intervals_icu.dart';
 import '../../integrations/tcx.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
@@ -441,6 +442,7 @@ Future<EditSetResult?> showEditSetDialog(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      // Not KitIcon: the kit's square is the stop sign.
                       Icon(
                         isBodyweight
                             ? LucideIcons.checkSquare
@@ -581,7 +583,7 @@ Future<EditSetResult?> showEditSetDialog(
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(LucideIcons.trash2, size: 16, color: p.on(C.red)),
+                        LaneIcon(LaneIcons.delete, size: 16, color: p.on(C.red)),
                         const SizedBox(width: S.x1),
                         Text(
                           uiText(context, 'Delete'),
@@ -1585,7 +1587,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
                     semanticLabel:
                         l?.activitySummaryChangeType ?? 'Change activity type',
                     onTap: () => _changeType(c),
-                    child: Icon(LucideIcons.pencil, size: 18, color: p.ink2),
+                    child: LaneIcon(LaneIcons.edit, size: 18, color: p.ink2),
                   ),
                   const SizedBox(width: S.x3),
                 ],
@@ -1597,7 +1599,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
                           'Share this ${a.name.toLowerCase()}',
                   onTap: () => Navigator.of(c).push(MaterialPageRoute(
                       builder: (_) => ShareSheet(r))),
-                      child: Icon(LucideIcons.share2, size: 19, color: p.ink2),
+                      child: LaneIcon(LaneIcons.share, size: 19, color: p.ink2),
                     ),
                   ],
                 ),
@@ -1616,7 +1618,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
                 child: Pressable(
                   onTap: onTap,
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(LucideIcons.upload, size: 16, color: p.ink2),
+                    LaneIcon(LaneIcons.upload, size: 16, color: p.ink2),
                     const SizedBox(width: S.x2),
                     // Flexible: at large text sizes the label wraps, not overflows.
                     Flexible(
@@ -1966,7 +1968,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
                     key: const ValueKey('route-start-pin'),
                     color: p.card2,
                     alignment: Alignment.center,
-                    child: Icon(LucideIcons.mapPin,
+                    child: LaneIcon(LaneIcons.location,
                         size: 28, color: p.on(C.green)),
                   ),
                 ),
@@ -2111,7 +2113,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
             child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(LucideIcons.personStanding, size: 44, color: p.on(C.teal)),
+                  LaneIcon(LaneIcons.body, size: 44, color: p.on(C.teal)),
                   const SizedBox(height: S.x2),
                   Text(
                       r.poses.isEmpty
@@ -2437,7 +2439,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
                     height: 40,
                     decoration: BoxDecoration(
                         color: p.wash(C.yellow), borderRadius: R.rMd),
-                    child: Icon(LucideIcons.trophy,
+                    child: LaneIcon(LaneIcons.trophy,
                         size: 19, color: p.on(C.yellow)),
                   ),
                   const SizedBox(width: S.x3),
@@ -2951,7 +2953,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
             ),
           ],
           const SizedBox(width: S.x2),
-          Icon(LucideIcons.pencil, size: 13, color: p.ink3),
+          LaneIcon(LaneIcons.edit, size: 13, color: p.ink3),
         ]),
       ),
     );

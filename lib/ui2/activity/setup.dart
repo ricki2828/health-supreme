@@ -16,10 +16,12 @@
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../l10n/app_localizations.dart';
 import '../../state/prefs.dart';
 import '../grammar.dart';
+import '../kit_icon.dart';
 import '../theme.dart';
 import 'catalogue.dart';
 import 'ghost.dart';
@@ -191,7 +193,7 @@ class _ActivitySetupState extends State<ActivitySetup> {
                       height: 84,
                       decoration: BoxDecoration(
                           color: p.wash(a.color), shape: BoxShape.circle),
-                      child: Icon(a.icon, size: 38, color: p.on(a.color)),
+                      child: KitIcon(a.icon, size: 38, color: p.on(a.color)),
                     ),
                         const SizedBox(height: S.x4),
                         Text(
@@ -436,7 +438,7 @@ class _ActivitySetupState extends State<ActivitySetup> {
   Widget _row(P p, IconData i, String n, String s, bool? on) => Padding(
         padding: const EdgeInsets.symmetric(vertical: S.x3),
         child: Row(children: [
-          Icon(i, size: 17, color: p.ink2),
+          KitIcon(i, size: 17, color: p.ink2),
           const SizedBox(width: S.x3),
           Expanded(
             child: Column(
@@ -447,7 +449,7 @@ class _ActivitySetupState extends State<ActivitySetup> {
                 ]),
           ),
           if (on != null)
-            Icon(on ? LucideIcons.circleCheck : LucideIcons.circleSlash,
+            LaneIcon(on ? LaneIcons.checkCircle : LaneIcons.block,
                 size: 20, color: on ? p.on(p.control(C.green)) : p.line),
         ]),
       );
@@ -496,7 +498,7 @@ class _ActivitySetupState extends State<ActivitySetup> {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: S.x3),
           child: Row(children: [
-            Icon(i, size: 17, color: p.ink2),
+            KitIcon(i, size: 17, color: p.ink2),
             const SizedBox(width: S.x3),
             Expanded(
               child: Column(

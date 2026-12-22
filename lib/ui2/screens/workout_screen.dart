@@ -21,6 +21,7 @@ import 'package:clock/clock.dart' as pc;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../data/activity_store.dart';
 import '../../data/db.dart';
@@ -59,6 +60,7 @@ import '../activity/live.dart';
 import '../activity/picker.dart';
 import '../activity/poster.dart' show PosterStatRow;
 import '../activity/summary.dart';
+import '../kit_icon.dart';
 import 'slot_scrub.dart';
 import '../charts.dart';
 import '../profile/profile.dart' show ProfileAvatar, openProfile;
@@ -636,7 +638,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         if (w.private) ...[
-                          Icon(LucideIcons.lock, size: 16, color: p.ink3),
+                          LaneIcon(LaneIcons.lock, size: 16, color: p.ink3),
                           const SizedBox(width: S.x2),
                         ],
                         if (w.strain != null)
@@ -899,7 +901,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         color: done
                             ? p.wash(C.green, strength: 1.5)
                             : (i == today ? p.fill(C.purple) : p.card2)),
-                    child: Icon(
+                    child: KitIcon(
                         done
                             ? LucideIcons.check
                             : (i == today ? LucideIcons.play : null),
@@ -1166,7 +1168,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           padding: const EdgeInsets.symmetric(horizontal: S.x4),
           decoration: BoxDecoration(color: p.card2, borderRadius: R.rMd),
           child: Row(children: [
-            Icon(LucideIcons.search, size: 17, color: p.ink3),
+            LaneIcon(LaneIcons.search, size: 17, color: p.ink3),
             const SizedBox(width: S.x2),
             Text(
                 loc?.workoutSearchActivitiesCount(allActivities.length) ??
@@ -1569,7 +1571,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     : (loc?.workoutAutoImportOffLabel ??
                         'Auto-import off. Tap to turn on.'),
                 onTap: () => _setAutoImport(!_autoImport),
-                child: Icon(
+                child: KitIcon(
                   _autoImport ? LucideIcons.circleCheckBig : LucideIcons.circle,
                   size: 22,
                   color: _autoImport ? p.on(C.domMove) : p.ink3,
@@ -1591,8 +1593,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 child: Padding(
                   padding: const EdgeInsets.all(S.x2),
                   child: _importing || !_autoImport
-                      ? Icon(LucideIcons.refreshCw, size: 18, color: p.ink3)
-                      : Icon(LucideIcons.refreshCw,
+                      ? LaneIcon(LaneIcons.sync, size: 18, color: p.ink3)
+                      : LaneIcon(LaneIcons.sync,
                           size: 18, color: p.on(C.domMove)),
                 ),
               ),
@@ -1829,7 +1831,7 @@ class WorkoutQuickTile extends StatelessWidget {
           height: 40,
           decoration:
               BoxDecoration(color: p.wash(a.color), borderRadius: R.rMd),
-          child: Icon(handoff ? LucideIcons.arrowUpRight : a.icon,
+          child: KitIcon(handoff ? LucideIcons.arrowUpRight : a.icon,
               size: 19, color: p.on(a.color)),
         ),
           const SizedBox(height: S.x2),
@@ -1898,7 +1900,7 @@ class _HistoryRow extends StatelessWidget {
             height: 40,
             decoration:
                 BoxDecoration(color: p.wash(a.color), borderRadius: R.rMd),
-            child: Icon(a.icon, size: 19, color: p.on(a.color)),
+            child: KitIcon(a.icon, size: 19, color: p.on(a.color)),
           ),
               const SizedBox(width: S.x3),
               Expanded(
@@ -1922,7 +1924,7 @@ class _HistoryRow extends StatelessWidget {
                     // list this session shows up in.
                     if (w.private) ...[
                       const SizedBox(width: S.x2),
-                      Icon(LucideIcons.lock, size: 13, color: p.ink3),
+                      LaneIcon(LaneIcons.lock, size: 13, color: p.ink3),
                     ],
                   ]),
                   // "Apple Watch · Today, 07:12". The source is not decoration
@@ -1957,7 +1959,7 @@ class _HistoryRow extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(S.x1),
                 child:
-                    Icon(LucideIcons.trash2, size: 17, color: p.ink3),
+                    LaneIcon(LaneIcons.delete, size: 17, color: p.ink3),
               ),
             ),
           ],
@@ -1992,7 +1994,7 @@ class _HistoryRow extends StatelessWidget {
             semanticLabel: loc?.workoutFixTimesOnSessionLabel ??
                 'Fix the times on this session',
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(LucideIcons.clock, size: 14, color: p.on(p.chrome(C.blue))),
+              LaneIcon(LaneIcons.clock, size: 14, color: p.on(p.chrome(C.blue))),
               const SizedBox(width: S.x2),
               Flexible(
                 child: Text(loc?.workoutFixTimes ?? 'Fix the times',

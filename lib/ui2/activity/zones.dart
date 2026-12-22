@@ -634,7 +634,7 @@ class _ZonesDetailState extends State<ZonesDetail> {
                 padding: const EdgeInsets.symmetric(vertical: S.x2),
                 child: Row(
                   children: [
-                    Icon(
+                    KitIcon(
                       d.method == hrZoneMethodKey(m)
                           ? LucideIcons.circleDot
                           : LucideIcons.circle,

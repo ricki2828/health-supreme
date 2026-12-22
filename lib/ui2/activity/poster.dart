@@ -34,12 +34,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../l10n/app_localizations.dart';
 import '../../l10n/display_text.dart';
 import '../../l10n/date_text.dart';
 import '../../state/clock_format.dart' show formatClockOf;
 import '../../state/units_controller.dart';
+import '../kit_icon.dart';
 import '../screens/home_screen.dart' show unitsOf;
 import '../theme.dart';
 import 'share.dart' show shareHero, shareStats, localizedExportCaption;
@@ -387,7 +389,7 @@ class PosterCard extends StatelessWidget {
       ),
         if (r.private) ...[
           const SizedBox(width: S.x2),
-          Icon(LucideIcons.lock, size: 13, color: accent),
+          LaneIcon(LaneIcons.lock, size: 13, color: accent),
         ],
       ]);
 
@@ -503,7 +505,7 @@ class PosterCard extends StatelessWidget {
 
   Widget _stamp(BuildContext c, Color accent) => Row(
     children: [
-      Icon(LucideIcons.calendar, size: 11, color: accent),
+      LaneIcon(LaneIcons.calendar, size: 11, color: accent),
       const SizedBox(width: S.x2),
       // The longest string on the card relative to its slot — it shrinks to
       // fit rather than pushing itself off the column.
@@ -577,7 +579,7 @@ class PosterStatRow extends StatelessWidget {
           shape: BoxShape.circle,
           border: Border.all(color: accent.withValues(alpha: .55)),
         ),
-        child: Icon(icon, size: 12 * k, color: accent),
+        child: KitIcon(icon, size: 12 * k, color: accent),
       ),
         const SizedBox(width: S.x3),
         Expanded(

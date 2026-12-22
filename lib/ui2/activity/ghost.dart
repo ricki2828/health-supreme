@@ -17,12 +17,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../gps/ghost_math.dart';
 import '../../gps/route_models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/date_text.dart';
 import '../grammar.dart';
+import '../kit_icon.dart';
 import '../screens/home_screen.dart' show unitsOf;
 import '../skeleton/guide_plot.dart';
 import '../loading_cards.dart';
@@ -175,7 +177,7 @@ class _GhostLiveState extends State<GhostLive> {
   Widget _note(P p, IconData i, String s) => Surface(
     child: Row(
       children: [
-        Icon(i, size: 18, color: p.ink2),
+        KitIcon(i, size: 18, color: p.ink2),
         const SizedBox(width: S.x3),
         Expanded(
           child: Text(s, style: F.body.copyWith(color: p.ink2)),
@@ -412,7 +414,7 @@ class _GhostPanelState extends State<GhostPanel> {
                         color: p.fill(accent),
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(
+                      child: KitIcon(
                         won ? LucideIcons.trophy : icon,
                         size: 22,
                         color: p.inkOnFill,
@@ -656,7 +658,7 @@ class _GhostPickerState extends State<_GhostPicker> {
               children: [
                 Row(
                   children: [
-                    Icon(LucideIcons.ghost, size: 22, color: p.on(C.purple)),
+                    LaneIcon(LaneIcons.ghost, size: 22, color: p.on(C.purple)),
                     const SizedBox(width: S.x3),
                     Expanded(
                       child: Text(
@@ -755,7 +757,7 @@ class _GhostPickerState extends State<_GhostPicker> {
       padding: const EdgeInsets.symmetric(vertical: S.x3),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: enabled ? p.ink2 : p.ink3),
+          KitIcon(icon, size: 18, color: enabled ? p.ink2 : p.ink3),
           const SizedBox(width: S.x3),
           Expanded(
             child: Column(
@@ -863,7 +865,7 @@ class _GhostReadFailed extends StatelessWidget {
       child: Surface(
         child: Row(
           children: [
-            Icon(LucideIcons.refreshCw, size: 18, color: p.ink2),
+            LaneIcon(LaneIcons.sync, size: 18, color: p.ink2),
             const SizedBox(width: S.x3),
             Expanded(
               child: Text(
@@ -901,7 +903,7 @@ class _GhostSummaryCardState extends State<GhostSummaryCard> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(LucideIcons.ghost, size: 20, color: p.ink3),
+            LaneIcon(LaneIcons.ghost, size: 20, color: p.ink3),
             const SizedBox(width: S.x3),
             Expanded(
               child: Text(
@@ -952,7 +954,7 @@ class _GhostSummaryCardState extends State<GhostSummaryCard> {
                     color: p.fill(accent),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(
+                  child: KitIcon(
                     level
                         ? LucideIcons.equal
                         : gap > 0
