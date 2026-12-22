@@ -540,6 +540,7 @@ class _HsGroupPage extends StatelessWidget {
           extra.add(
             settingsGroup(c, l?.settingsGroupDeveloper ?? 'Developer', [
               v.galleryRow(c),
+              v.kitRow(c),
               v.devModeRow(c),
             ]),
           );

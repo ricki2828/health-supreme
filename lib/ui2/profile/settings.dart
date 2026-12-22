@@ -25,6 +25,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneKitGallery;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../compute/profile.dart'
@@ -49,6 +50,7 @@ import '../../state/clock_format.dart';
 import '../../state/prefs.dart';
 import '../../state/units_controller.dart';
 import '../../telemetry/health_uploader.dart';
+import '../../theme/hs_kit_look.dart';
 import '../../theme/theme_controller.dart';
 import '../ui2.dart';
 import 'alarm.dart';
@@ -1018,6 +1020,7 @@ class MoreSettingsView extends StatelessWidget {
                   if (devMode)
                     settingsGroup(c, l?.settingsGroupDeveloper ?? 'Developer', [
                       galleryRow(c),
+                      kitRow(c),
                       devModeRow(c),
                     ]),
                   const SizedBox(height: S.x6),
@@ -1494,6 +1497,15 @@ class MoreSettingsView extends StatelessWidget {
       onTap: onGallery,
     );
   }
+
+  /// The Lanes kit on one page: its icons, motion and pieces.
+  Widget kitRow(BuildContext c) => SetRow(
+    LucideIcons.shapes,
+    C.purple,
+    'Design kit preview',
+    sub: 'The new icons and motion',
+    onTap: () => open(c, LaneKitGallery(look: hsKitLook(c))),
+  );
 
   Widget devModeRow(BuildContext c) {
     final l = AppLocalizations.of(c);
