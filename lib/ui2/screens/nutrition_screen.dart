@@ -685,7 +685,7 @@ class _NutritionScreenState extends State<NutritionScreen> with RevisionReload {
             children: [
               Row(
                 children: [
-                  KitIcon(LucideIcons.cpu, size: 16, color: p.on(C.purple)),
+                  KitIcon(LucideIcons.flame, size: 16, color: p.on(C.purple)),
                   const SizedBox(width: S.x2),
                   Expanded(
                     child: Text(

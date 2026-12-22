@@ -5,8 +5,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Most of the LucideIcons left are values KitIcon already draws as Lanes; the
-/// rest have no drawing yet (see laneIcons in lib/ui2/kit_icon.dart).
+/// The LucideIcons left are values KitIcon draws as Lanes; those it cannot
+/// draw are counted by [_undrawn].
 const _limits = {'LucideIcons.': 851, 'Icons.': 0, 'Icon(': 4, 'LaneIcon(': 0};
 
 final _patterns = {
@@ -16,6 +16,9 @@ final _patterns = {
   // LaneGlyph and KitIcon draw it at the old glyph's optical size.
   'LaneIcon(': RegExp(r'\bLaneIcon\('),
 };
+
+/// Lucide names used in lib that laneIcons has no drawing for.
+const _undrawn = 64;
 
 /// The map itself, and the one place that falls back to a plain Icon.
 const _exempt = 'lib/ui2/kit_icon.dart';
@@ -52,4 +55,32 @@ void main() {
       );
     });
   }
+
+  test('glyphs with no Lanes drawing: $_undrawn at most', () {
+    final drawn = {
+      for (final m in RegExp(
+        r'\bLucideIcons\.(\w+): LaneIcons\.',
+      ).allMatches(File(_exempt).readAsStringSync()))
+        m[1]!,
+    };
+    expect(drawn.length, greaterThan(100), reason: 'found the map');
+    final left = <String>{};
+    for (final file in Directory('lib').listSync(recursive: true)) {
+      if (file is! File || !file.path.endsWith('.dart')) continue;
+      if (file.path == _exempt) continue;
+      final code = file.readAsStringSync().replaceAll(
+        RegExp(r'^\s*//.*$', multiLine: true),
+        '',
+      );
+      left.addAll(
+        RegExp(r'\bLucideIcons\.(\w+)').allMatches(code).map((m) => m[1]!),
+      );
+    }
+    left.removeAll(drawn);
+    expect(
+      left.length,
+      lessThanOrEqualTo(_undrawn),
+      reason: 'Add a drawing to laneIcons, or use one it has: $left',
+    );
+  });
 }
