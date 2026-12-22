@@ -183,6 +183,7 @@ void main() {
         SetPip(number: 3, state: SetPipState.now, look: gymLook),
         '3',
       ),
+      'set_pip_slim': (gymPink, slimPips(), 'just logged'),
       'rest_clock': (gymPink, rest(), '1:00'),
       'rest_clock_over': (gymPink, rest(over: true), 'NEXT SET'),
       'click_number': (
@@ -218,6 +219,11 @@ void main() {
         '163',
       ),
       'best_moment': (paper, bestCard(), 'was 22 kg x 10 on 8 Dec'),
+      'best_moment_compact': (
+        paper,
+        bestCard(compact: true),
+        'was 22 kg x 10 on 8 Dec',
+      ),
       'empty_state': (Colors.white, emptyRuns(), 'No runs yet'),
     };
     for (final entry in pieces.entries) {
