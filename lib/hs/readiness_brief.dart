@@ -439,7 +439,7 @@ class HsReadinessBrief {
       bool moved() => ResetGate.changedSince(resetGen) || _clearGen != clearGen;
       final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
       if (!force && _lastSec != 0 && now - _lastSec < kHsBriefMinGapSec && now >= _lastSec) return;
-      final got = await (read ?? _readStored)(now);
+      final got = await (read ?? readStored)(now);
       if (got == null || moved()) return;
       // A read that failed is not a day without a score: today's stands.
       final day = dayLabelOf(DateTime.fromMillisecondsSinceEpoch(now * 1000));
@@ -492,7 +492,8 @@ class HsReadinessBrief {
       _channel.invokeMethod<void>('write', brief);
 
   /// The app's stored rows only: nothing is derived or recomputed here.
-  static Future<HsBriefInputs?> _readStored(int nowSec) async {
+  @visibleForTesting
+  static Future<HsBriefInputs?> readStored(int nowSec) async {
     final now = DateTime.fromMillisecondsSinceEpoch(nowSec * 1000);
     final repo = hsRepository;
     // Before the app's repository exists (a cold start) nothing can be judged:
@@ -511,11 +512,14 @@ class HsReadinessBrief {
     }
     final today = hsBriefToday(td['status'], now);
     final from = dayLabelBefore(today, 40)!;
+    // A WHOOP export's days never leave the app (D3), and Run and Gym are
+    // outside it. Not caught here: unknown means no new brief, not a leak.
+    final whoopDays = await LocalDb.whoopImportedDayIds();
     final series = <String, Map<String, double>>{};
     for (final key in const ['readiness', 'rmssd', 'rhr', 'tst_min', 'strain']) {
       series[key] = {
         for (final r in await LocalDb.metricSeries(key, from: from, measuredOnly: key == 'rmssd'))
-          if (r['date'] is String && r['value'] is num) r['date'] as String: (r['value'] as num).toDouble(),
+          if (r['date'] is String && r['value'] is num && !whoopDays.contains(r['date'])) r['date'] as String: (r['value'] as num).toDouble(),
       };
     }
     try {
@@ -527,14 +531,15 @@ class HsReadinessBrief {
       anchor = hsBriefAnchor(today: today, yesterday: dayLabelBefore(today, 1)!, settled: settled);
       final daily = td['daily'];
       final pinned = daily is Map && daily['readiness'] is Map ? (daily['readiness'] as Map)['value'] : null;
-      if (settled && pinned is num) series['readiness']![today] = pinned.toDouble();
+      if (settled && pinned is num && !whoopDays.contains(today)) series['readiness']![today] = pinned.toDouble();
       // Everything cross-day comes from ONE read of the rollup, so its day, its
       // target, its debt and its illness verdict cannot belong to different builds.
       Map? ins;
       try {
         ins = await repo.getInsights();
       } catch (_) {}
-      if (ins != null) {
+      // Its verdicts are about the anchor night: an imported one's stay here.
+      if (ins != null && !whoopDays.contains(anchor)) {
         illness = hsBriefIllness(ins['illness'], anchor: anchor);
         if (hsBriefCrossDayFresh(ins['built_for_day'], anchor: anchor)) {
           final r = hsBriefStrainRange(ins['strain_coach']);
