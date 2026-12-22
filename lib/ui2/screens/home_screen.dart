@@ -45,6 +45,8 @@ import 'package:clock/clock.dart' as pc;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart'
+    show LaneIcon, LaneIconData, LaneIcons;
 
 import '../../ai/briefing.dart'
     show Briefing, BriefingPeriod, BriefingStore, currentBriefingPeriod, resolveBriefingToShow;
@@ -171,7 +173,7 @@ Widget? noBandCard(BuildContext c, AppLocalizations? l) {
     l?.pairingSkipNote ??
         'The app opens without a band. Nothing is measured until one is paired.',
     fix: l?.devicesPairABand ?? 'Pair a band',
-    icon: LucideIcons.watch,
+    lane: LaneIcons.watch,
     onFix: () => goto(c, const RePair()),
   );
 }
@@ -330,8 +332,8 @@ Widget? batteryLine(BuildContext c) {
   final p = P.of(c);
   final color = lowBattery(pct, charging) ? p.on(C.red) : p.ink3;
   return Row(mainAxisSize: MainAxisSize.min, children: [
-    Icon(charging ? LucideIcons.batteryCharging : LucideIcons.battery,
-        size: 13, color: color),
+    LaneIcon(charging ? LaneIcons.charge : LaneIcons.battery,
+        size: 16, color: color),
     const SizedBox(width: 3),
     Text('${pct.round()}%', style: F.cap.copyWith(color: color)),
   ]);
@@ -632,7 +634,7 @@ StatusCard workoutHoldCard([AppLocalizations? l]) => StatusCard(
       l?.homeWorkoutHoldTitle ?? 'A workout is still running',
       l?.homeWorkoutHoldBody ??
           'Today fills in when you finish the workout.',
-      icon: LucideIcons.timer,
+      lane: LaneIcons.timer,
     );
 
 StatusCard? staleInsightsCard(
@@ -653,7 +655,7 @@ StatusCard? staleInsightsCard(
       _ => l?.homeInsightsNoVersionStamp ?? 'Your trends are being updated. This takes a minute after a sync.',
     },
     fix: onSync == null ? '' : (l?.homeSyncBand ?? 'Sync your device'),
-    icon: LucideIcons.refreshCw,
+    lane: LaneIcons.sync,
     onFix: onSync,
   );
 }
@@ -1066,7 +1068,7 @@ class _HomeWhyPanel extends StatelessWidget {
 class _HomeWhyRow extends StatelessWidget {
   final String id, title, body;
   final Color color;
-  final IconData icon;
+  final LaneIconData icon;
   final VoidCallback? onTap;
   const _HomeWhyRow(
       {required this.id,
@@ -1090,7 +1092,7 @@ class _HomeWhyRow extends StatelessWidget {
               decoration: BoxDecoration(
                   color: p.on(color).withValues(alpha: .14),
                   shape: BoxShape.circle),
-              child: Icon(icon, size: 17, color: p.on(color))),
+              child: LaneIcon(icon, size: 20, color: p.on(color))),
           const SizedBox(width: S.x2),
           Expanded(
               child: Column(
@@ -1111,7 +1113,7 @@ class _HomeWhyRow extends StatelessWidget {
                     style: F.cap.copyWith(color: p.ink2)),
               ])),
           const SizedBox(width: S.x1),
-          Icon(LucideIcons.chevronRight, size: 17, color: p.ink3),
+          LaneIcon(LaneIcons.chevronRight, size: 18, color: p.ink3),
         ]));
   }
 }
@@ -1169,7 +1171,7 @@ class _HomeNoteRow extends StatelessWidget {
               decoration: BoxDecoration(
                   color: p.ink3.withValues(alpha: .16),
                   shape: BoxShape.circle),
-              child: Icon(LucideIcons.info, size: 17, color: p.ink2)),
+              child: LaneIcon(LaneIcons.info, size: 20, color: p.ink2)),
           const SizedBox(width: S.x2),
           Expanded(
               child: title == null
@@ -1192,7 +1194,7 @@ class _HomeNoteRow extends StatelessWidget {
                               overflow: TextOverflow.ellipsis),
                         ])),
           if (onTap != null)
-            Icon(LucideIcons.chevronRight, size: 17, color: p.ink3),
+            LaneIcon(LaneIcons.chevronRight, size: 18, color: p.ink3),
         ]));
   }
 }
@@ -1216,7 +1218,7 @@ class _HomeUpdateNote extends StatelessWidget {
               decoration: BoxDecoration(
                   color: p.ink3.withValues(alpha: .16),
                   shape: BoxShape.circle),
-              child: Icon(LucideIcons.refreshCw, size: 17, color: p.ink2)),
+              child: LaneIcon(LaneIcons.sync, size: 20, color: p.ink2)),
           const SizedBox(width: S.x2),
           Expanded(
               child: Text(line,
@@ -1224,7 +1226,7 @@ class _HomeUpdateNote extends StatelessWidget {
                       F.body.copyWith(color: p.ink, fontWeight: FontWeight.w600),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis)),
-          Icon(LucideIcons.chevronRight, size: 17, color: p.ink3),
+          LaneIcon(LaneIcons.chevronRight, size: 18, color: p.ink3),
         ]));
   }
 }
@@ -1337,7 +1339,7 @@ class _RingState {
   /// default-target qualifier). The caption tries
   /// [sub], then each of these, and takes the first that fits.
   final List<String> alts;
-  final IconData icon;
+  final LaneIconData icon;
   final Color color;
 
   /// What to sweep, 0…1 — null when there is nothing honest to sweep.
@@ -1401,14 +1403,14 @@ _RingState _ringOf(HomeRingKind k, HomeData d, AppLocalizations? l) {
       final band = readinessBand(v, l);
       if (d.recoveryState == 'night_in_progress') {
         return _RingState(k, l?.homeRingRecovery ?? 'Recovery',
-            LucideIcons.batteryCharging, C.green,
+            LaneIcons.charge, C.green,
             value: l?.homeRecoverySleeping ?? 'Sleeping…',
             why: l?.homeRecoveryAfterWake ??
                 'Recovery is scored after you wake.');
       }
       if (d.recoveryState == 'provisional' && v != null) {
         return _RingState(k, l?.homeRingRecovery ?? 'Recovery',
-            LucideIcons.batteryCharging, band.color,
+            LaneIcons.charge, band.color,
             value: '${v.round()}',
             sub: l?.homeRecoveryFinishingUp ?? 'Finishing up',
             // Recovery is a bounded 0-100 score: out of range is bad data,
@@ -1417,7 +1419,7 @@ _RingState _ringOf(HomeRingKind k, HomeData d, AppLocalizations? l) {
             provisional: true);
       }
       return v == null
-          ? _gap(k, l?.homeRingRecovery ?? 'Recovery', LucideIcons.batteryCharging,
+          ? _gap(k, l?.homeRingRecovery ?? 'Recovery', LaneIcons.charge,
               C.green, d.readiness, l?.homeReadinessNotScored ?? 'Not scored', l,
               // The same shortfall sentence the Readiness detail screen's
               // banner shows, off the SAME stored diagnostic — _gap's own
@@ -1436,15 +1438,15 @@ _RingState _ringOf(HomeRingKind k, HomeData d, AppLocalizations? l) {
                       metricName: 'recovery') ??
                   '')
           : _RingState(k, l?.homeRingRecovery ?? 'Recovery',
-              LucideIcons.batteryCharging, band.color,
+              LaneIcons.charge, band.color,
               value: '${v.round()}', sub: band.label, frac: (v / 100).clamp(0.0, 1.0));
     case HomeRingKind.strain:
       final v = d.strain.value;
       // 0–21 is the scale's own ceiling, not a target invented here.
       return v == null
-          ? _gap(k, l?.homeRingStrain ?? 'Strain', LucideIcons.zap, C.purple,
+          ? _gap(k, l?.homeRingStrain ?? 'Strain', LaneIcons.zap, C.purple,
               d.strain, l?.homeRingNoStrain ?? 'No strain', l, unit: 'days')
-          : _RingState(k, l?.homeRingStrain ?? 'Strain', LucideIcons.zap, C.purple,
+          : _RingState(k, l?.homeRingStrain ?? 'Strain', LaneIcons.zap, C.purple,
               value: displayFixed(v, 1), sub: l?.homeStrainOf21 ?? 'of 21',
               // Bounded 0-21 scale: out of range is bad data, not overflow.
               frac: (v / 21).clamp(0.0, 1.0),
@@ -1453,7 +1455,7 @@ _RingState _ringOf(HomeRingKind k, HomeData d, AppLocalizations? l) {
       final label = l?.homeRingSleep ?? 'Sleep';
       final v = d.sleepMin.value;
       if (v == null) {
-        return _gap(k, label, LucideIcons.moon, C.blue, d.sleepMin,
+        return _gap(k, label, LaneIcons.sleep, C.blue, d.sleepMin,
             l?.homeRingNoSleep ?? 'No sleep', l,
             fallbackWhy: l?.homeSleepGapFallback ??
                 'No night long enough to score was recorded.');
@@ -1464,7 +1466,7 @@ _RingState _ringOf(HomeRingKind k, HomeData d, AppLocalizations? l) {
         needMin: d.sleepNeedMin.value,
       );
       final target = hm(m.targetMin);
-      return _RingState(k, label, LucideIcons.moon, C.blue,
+      return _RingState(k, label, LaneIcons.sleep, C.blue,
           value: hm(m.asleepMin),
           // The target is the learned need, or the 8 h default — and the
           // default says so. It is never passed off as this user's need.
@@ -1495,7 +1497,7 @@ _RingState _ringOf(HomeRingKind k, HomeData d, AppLocalizations? l) {
 
 /// The absent half: calibrating when the note says the gate is a baseline
 /// still filling, otherwise the absence and its reason.
-_RingState _gap(HomeRingKind k, String label, IconData icon, Color color,
+_RingState _gap(HomeRingKind k, String label, LaneIconData icon, Color color,
     Metric m, String word, AppLocalizations? l,
     {String unit = 'nights', String fallbackWhy = ''}) {
   final counts = baselineCountsFromNote(m.note);
@@ -1602,7 +1604,7 @@ class _Dial extends StatelessWidget {
                 background: p.card),
           ),
         ),
-      Icon(r.icon, size: icon, color: r.ink(p)),
+      LaneIcon(r.icon, size: icon, color: r.ink(p)),
     ]);
   }
 }
@@ -1658,7 +1660,7 @@ class _RingColumn extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 96),
             child: AspectRatio(
               aspectRatio: 1,
-              child: _Dial(r, stroke: 7, icon: 20),
+              child: _Dial(r, stroke: 7, icon: 22),
             ),
           ),
           const SizedBox(height: S.x3),
@@ -1684,7 +1686,7 @@ class _RingRow extends StatelessWidget {
             SizedBox(
               width: 56,
               height: 56,
-              child: _Dial(r, stroke: 5, icon: 15),
+              child: _Dial(r, stroke: 5, icon: 18),
             ),
             const SizedBox(width: S.x3),
             Expanded(child: _RingText(r, align: TextAlign.start)),
@@ -2465,7 +2467,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
           : (l?.homeNothingTodayBody(prettyDay(d.heldOverNight, l)) ??
               'Last scored night: ${prettyDay(d.heldOverNight, l)}.'),
       fix: sync == null ? '' : (l?.homeSyncBand ?? 'Sync your device'),
-      icon: LucideIcons.watch,
+      lane: LaneIcons.watch,
       onFix: sync == null ? null : () => _tapSync(sync),
     );
   }
@@ -2521,7 +2523,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
                 'The stored day failed to load. Nothing was deleted — this is a '
                 'read that went wrong, not missing data.',
             fix: l?.homeTryAgain ?? 'Try again',
-            icon: LucideIcons.databaseZap,
+            lane: LaneIcons.database,
             onFix: () {
               setState(() => (_loading = true, _failed = false));
               _load();
@@ -2537,7 +2539,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
               l?.homeNothingDerivedTitle ?? 'No nights scored yet',
               l?.homeNothingDerivedBody ?? 'Wear your device tonight and open the app in the morning.',
               fix: sync == null ? '' : (l?.homeSyncBand ?? 'Sync your device'),
-              icon: LucideIcons.watch,
+              lane: LaneIcons.watch,
               onFix: sync == null ? null : () => _tapSync(sync),
             );
           }),
@@ -2825,7 +2827,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
                       whyFromNote(d.readiness.note) ??
                       (l?.homeReadinessNoReason ?? 'No reason recorded.'),
               fix: l?.homeSeeWhatWasMissing ?? 'See what was missing',
-              icon: LucideIcons.batteryCharging,
+              lane: LaneIcons.charge,
               onFix: () =>
                   go(c, ReadinessDetail(day: isToday ? null : _day)),
             );
@@ -3023,23 +3025,23 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         ? null
         : (i < 0 ? _days.first : (i + 1 < _days.length ? _days[i + 1] : null));
     final newer = _newerDay();
-    Widget arrow(IconData icon, String label, String? to, Key key) => IconButton(
+    Widget arrow(LaneIconData icon, String label, String? to, Key key) => IconButton(
           key: key,
           tooltip: label,
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           padding: EdgeInsets.zero,
           // The glyph sits on the page margin, in line with the title; the
           // 48 target stays.
-          alignment: icon == LucideIcons.chevronLeft
+          alignment: icon == LaneIcons.chevronLeft
               ? Alignment.centerLeft
               : Alignment.center,
-          icon: Icon(icon, size: 22, color: to == null ? p.ink3 : p.ink),
+          icon: LaneIcon(icon, size: 24, color: to == null ? p.ink3 : p.ink),
           onPressed: to == null ? null : () => _goDay(to),
         );
     final label = prettyDay(d.dayId, l);
     return Row(mainAxisSize: MainAxisSize.min, children: [
       if (_days.length >= 2)
-        arrow(LucideIcons.chevronLeft, l?.metricDetailPreviousDay ?? 'Previous day', older, const ValueKey('hs-day-back')),
+        arrow(LaneIcons.chevronLeft, l?.metricDetailPreviousDay ?? 'Previous day', older, const ValueKey('hs-day-back')),
       Flexible(
         child: _days.length < 2
             ? Text(label, style: F.cap.copyWith(color: p.ink3))
@@ -3055,7 +3057,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
               ),
       ),
       if (!isToday && newer != null)
-        arrow(LucideIcons.chevronRight, l?.metricDetailNextDay ?? 'Next day', newer, const ValueKey('hs-day-forward')),
+        arrow(LaneIcons.chevronRight, l?.metricDetailNextDay ?? 'Next day', newer, const ValueKey('hs-day-forward')),
     ]);
   }
 
@@ -3180,6 +3182,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       // Resting heart rate is a tile of the usual grid under the hero.
     } else if (kHsDarkOnly && d.rhr.isEmpty) {
       cards.add(SignalCard(LucideIcons.heart, C.red, l?.homeHeartRate ?? 'Heart rate', '—',
+          lane: LaneIcons.heart,
           sub: l?.homeRestingSub ?? 'Resting',
           onTap: () => go(c, detail('resting_hr'))));
     } else {
@@ -3187,6 +3190,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         d.rhr,
         () => SignalCard(LucideIcons.heart, C.red, l?.homeHeartRate ?? 'Heart rate',
             '${d.rhr.value!.round()}',
+            lane: LaneIcons.heart,
             unit: 'bpm',
             sub: l?.homeRestingSub ?? 'Resting',
             onTap: () => go(c, detail('resting_hr'))),
@@ -3219,6 +3223,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       d.steps.value == null
           ? (l?.dayTimelineNotRecorded ?? 'Not recorded')
           : thousands(d.steps.value),
+      lane: LaneIcons.steps,
       // The sensor rides the line that is already there rather than adding a
       // row: the day is resolved per window now, so "8,412" can be the strap's
       // count, the phone's, or both, and the card has to say which. The split

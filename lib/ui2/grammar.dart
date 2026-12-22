@@ -41,6 +41,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIconData;
 
 import '../data/journal_fields.dart' show formatMinuteOfDay;
 import '../models/metric.dart';
@@ -867,6 +868,9 @@ class SignalCard extends StatelessWidget {
   /// showing progress toward its goal without a second card.
   final Widget? trailing;
 
+  /// The Lanes icon drawn in place of [icon], on the screens that have them.
+  final LaneIconData? lane;
+
   const SignalCard(
     this.icon,
     this.color,
@@ -877,6 +881,7 @@ class SignalCard extends StatelessWidget {
     this.sub = '',
     this.onTap,
     this.trailing,
+    this.lane,
   });
 
   @override
@@ -890,7 +895,10 @@ class SignalCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 16, color: p.on(color)),
+              if (lane case final lane?)
+                LaneIcon(lane, size: 18, color: p.on(color))
+              else
+                Icon(icon, size: 16, color: p.on(color)),
               const SizedBox(width: S.x2),
               Expanded(
                 child: Text(
@@ -1595,6 +1603,9 @@ String _clock(int epochSec) {
 class StatusCard extends StatelessWidget {
   final String what, why, fix;
   final IconData icon;
+
+  /// The Lanes icon drawn in place of [icon], on the screens that have them.
+  final LaneIconData? lane;
   final VoidCallback? onFix;
 
   /// Replaces the [icon] glyph — a small spinner in place of a static icon is
@@ -1608,6 +1619,7 @@ class StatusCard extends StatelessWidget {
     super.key,
     this.fix = '',
     this.icon = LucideIcons.circleHelp,
+    this.lane,
     this.onFix,
     this.leading,
   });
@@ -1672,7 +1684,10 @@ class StatusCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              leading ?? Icon(icon, size: 16, color: p.ink3),
+              leading ??
+                  (lane == null
+                      ? Icon(icon, size: 16, color: p.ink3)
+                      : LaneIcon(lane!, size: 18, color: p.ink3)),
               const SizedBox(width: S.x2),
               Expanded(
                 child: Text(
