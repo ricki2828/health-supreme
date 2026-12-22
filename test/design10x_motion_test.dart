@@ -8,6 +8,8 @@ import 'package:openstrap_edge/hs/health_age_tile.dart';
 import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'package:supreme_kit/supreme_kit.dart'
+    show LaneIcon, LaneIconData, LaneIcons;
 
 Widget _app(Widget home, {bool reduce = false, bool rtl = false}) =>
     MaterialApp(
@@ -136,6 +138,32 @@ void main() {
       expect(t.getCenter(_indicator).dx, closeTo(w * 3 / 8, 1));
     },
   );
+
+  testWidgets('shell: the chosen tab runs one lap, none when reduced', (
+    t,
+  ) async {
+    LaneIcon icon(LaneIconData d) => t.widget<LaneIcon>(
+      find.byWidgetPredicate((w) => w is LaneIcon && w.icon == d),
+    );
+
+    await t.pumpWidget(_shell());
+    expect(icon(LaneIcons.home).on, isTrue);
+    expect(icon(LaneIcons.home).lap, 1, reason: 'already there: no lap');
+    await t.tap(find.text('Sleep'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+    expect(icon(LaneIcons.sleep).on, isTrue);
+    expect(icon(LaneIcons.sleep).lap, inExclusiveRange(0, 1));
+    expect(icon(LaneIcons.home).on, isFalse);
+    await t.pumpAndSettle();
+    expect(icon(LaneIcons.sleep).lap, 1);
+
+    await t.pumpWidget(_shell(reduce: true));
+    await t.tap(find.text('Activity'));
+    await t.pump();
+    expect(icon(LaneIcons.strength).on, isTrue);
+    expect(icon(LaneIcons.strength).lap, 1);
+  });
 
   testWidgets('shell: hairline mirrors under RTL', (t) async {
     await t.pumpWidget(_shell(rtl: true));
