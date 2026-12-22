@@ -361,9 +361,39 @@ void main() {
         now.millisecondsSinceEpoch ~/ 1000,
       ))!;
       expect(
-        [b.recovery, b.hrvMs, b.sleepMin, b.restingHr, b.strainToday, b.illness],
+        [b.recovery, b.hrvMs, b.sleepMin, b.restingHr, b.strainToday, b.illness, b.sleepDebtMin],
         everyElement(isNull),
       );
+    });
+
+    test('sleep debt is left out while imported nights can be in it', () async {
+      SharedPreferences.setMockInitialValues({});
+      await freshDb();
+      final now = DateTime.now();
+      String label(int back) {
+        final d = DateTime(now.year, now.month, now.day - back);
+        String two(int v) => v.toString().padLeft(2, '0');
+        return '${d.year}-${two(d.month)}-${two(d.day)}';
+      }
+
+      for (var i = 0; i < 7; i++) {
+        await bandDay(label(i));
+      }
+      final was = hsRepository;
+      addTearDown(() => hsRepository = was);
+      hsRepository = _BriefRepo(label(0));
+      Future<double?> debt() async => (await HsReadinessBrief.readStored(
+        now.millisecondsSinceEpoch ~/ 1000,
+      ))!.sleepDebtMin;
+      expect(await debt(), 90, reason: 'control: band nights only');
+      await WhoopImporter.importFiles([
+        file(
+          'physiological_cycles.csv',
+          synthCyclesCsv(synthNights(label(20), 3)),
+        ).path,
+      ]);
+      expect(await LocalDb.whoopImportedDayIds(), isNot(contains(label(0))));
+      expect(await debt(), isNull);
     });
 
     test('start.dart builds the server score through that guarded read', () {
@@ -554,5 +584,8 @@ class _BriefRepo extends LocalRepository {
   Future<Map<String, dynamic>> getInsights() async => {
     'built_for_day': today,
     'illness': {'state': 'red', 'cusum': 6.0, 'date': today},
+    'sleep_debt': {
+      'value': {'debt_hours': 1.5},
+    },
   };
 }

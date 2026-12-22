@@ -318,6 +318,10 @@ bool? hsBriefIllness(Object? entry, {required String anchor}) {
 /// debt are only that day's.
 bool hsBriefCrossDayFresh(Object? builtForDay, {required String anchor}) => builtForDay == anchor;
 
+/// The rollup reads its newest 90 stored days; a week more, for days stored
+/// since it was built.
+const int _kDebtDays = 97;
+
 /// Sleep debt in minutes from the rollup's `sleep_debt` metric
 /// (`value.debt_hours`). The metric always carries a descriptive `note`, so the
 /// note says nothing: on abstention `debt_hours` is simply absent. A negative
@@ -547,7 +551,11 @@ class HsReadinessBrief {
             lo = r.lo;
             hi = r.hi;
           }
-          debtMin = hsBriefSleepDebtMin(ins['sleep_debt']);
+          // Made from the nights of the last 90 stored days, imported ones too.
+          final window = await LocalDb.recentDayResultsMeta(_kDebtDays);
+          if (!window.any((d) => whoopDays.contains(d['day_id']))) {
+            debtMin = hsBriefSleepDebtMin(ins['sleep_debt']);
+          }
         }
       }
     } catch (_) {
