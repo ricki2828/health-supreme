@@ -130,7 +130,6 @@ final Map<IconData, LaneIconData> laneIcons = {
   LucideIcons.circle: LaneIcons.ring,
   LucideIcons.circleDashed: LaneIcons.ringDashed,
   LucideIcons.circlePlus: LaneIcons.addCircle,
-  LucideIcons.plusCircle: LaneIcons.addCircle,
   LucideIcons.circleAlert: LaneIcons.alertCircle,
   LucideIcons.circleHelp: LaneIcons.help,
   LucideIcons.volleyball: LaneIcons.ball,
