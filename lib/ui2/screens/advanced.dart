@@ -41,7 +41,7 @@ class AdvancedScreen extends StatelessWidget {
       const SizedBox(height: S.x3),
       detailLinkRow(
         c,
-        LucideIcons.calendarClock,
+        LucideIcons.sunMoon,
         l?.advancedRhythmTitle ?? 'Sleep timing and daily rhythm',
         l?.advancedRhythmSub ??
             'Sleep hour by hour, variability while still, the predicted shape of today',

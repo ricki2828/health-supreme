@@ -443,11 +443,11 @@ Future<EditSetResult?> showEditSetDialog(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Not KitIcon: the kit's square is the stop sign.
-                      Icon(
+                      // By name: the kit's glyph for a square is the stop sign.
+                      LaneGlyph(
                         isBodyweight
-                            ? LucideIcons.checkSquare
-                            : LucideIcons.square,
+                            ? LaneIcons.checkbox
+                            : LaneIcons.checkboxEmpty,
                         size: 16,
                         color: isBodyweight ? p.on(p.supreme ? C.health : C.purple) : p.ink3,
                       ),

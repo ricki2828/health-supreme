@@ -341,7 +341,7 @@ class _CircadianDetailState extends State<CircadianDetail> {
             l?.circadianDetailNoNightsTitle ?? 'No nights to plot yet',
             l?.circadianDetailNoNightsBody ?? '0 nights scored.',
             fix: l?.circadianDetailNoNightsFix ?? 'Wear your device overnight',
-            icon: LucideIcons.calendarClock,
+            icon: LucideIcons.sunMoon,
           )
         else
           Surface(
