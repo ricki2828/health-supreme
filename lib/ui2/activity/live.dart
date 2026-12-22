@@ -2203,7 +2203,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                     minHeight: _buttonHeight,
                     AppLocalizations.of(ctx)?.activityLiveSkipRest ??
                         'Skip rest',
-                    icon: LucideIcons.skipForward,
+                    icon: LucideIcons.stepForward,
                     color: C.teal,
                     onTap: () {
                       _rest?.cancel();

@@ -124,6 +124,7 @@ final Map<LaneIconData, double> _optical = {
   LaneIcons.scale: 1.19,
   LaneIcons.share: 1.11,
   LaneIcons.skip: 1.13,
+  LaneIcons.skipSolid: 1.15,
   LaneIcons.sleep: 1.06,
   LaneIcons.sparkle: 1.14,
   LaneIcons.steps: 1.13,
@@ -206,6 +207,7 @@ final Map<IconData, LaneIconData> laneIcons = {
   LucideIcons.squareStop: LaneIcons.stopSolid,
   LucideIcons.square: LaneIcons.stop,
   LucideIcons.skipForward: LaneIcons.skip,
+  LucideIcons.stepForward: LaneIcons.skipSolid, // Skip as a main control.
   LucideIcons.externalLink: LaneIcons.link,
   LucideIcons.timer: LaneIcons.timer,
   LucideIcons.hourglass: LaneIcons.rest,
