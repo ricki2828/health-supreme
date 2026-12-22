@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// The LucideIcons left are values KitIcon draws as Lanes; those it cannot
 /// draw are counted by [_undrawn].
-const _limits = {'LucideIcons.': 851, 'Icons.': 0, 'Icon(': 4, 'LaneIcon(': 0};
+const _limits = {'LucideIcons.': 849, 'Icons.': 0, 'Icon(': 3, 'LaneIcon(': 0};
 
 final _patterns = {
   'LucideIcons.': RegExp(r'\bLucideIcons\.\w'),
@@ -17,8 +17,9 @@ final _patterns = {
   'LaneIcon(': RegExp(r'\bLaneIcon\('),
 };
 
-/// Lucide names used in lib that laneIcons has no drawing for.
-const _undrawn = 64;
+/// Lucide names used in lib that laneIcons has no drawing for: the journal's
+/// five mood faces, one set of their own, and a bullet point.
+const _undrawn = 6;
 
 /// The map itself, and the one place that falls back to a plain Icon.
 const _exempt = 'lib/ui2/kit_icon.dart';
