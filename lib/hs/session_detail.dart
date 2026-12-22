@@ -372,15 +372,17 @@ Future<HsSessionDetail?> hsLoadWatchSession(
   Map<String, dynamic> row,
   List<Map<String, dynamic>> imported, {
   Future<HsMatch?> Function(List<HsBeat>) find = _search,
+  List<int>? zones,
 }) async {
   final session = hsWatchSession(row);
   if (session == null) return null;
   final start = row['start_ts'] as int, end = row['end_ts'] as int;
 
-  List<int>? zoneLower;
+  // The caller's, else a recent strap session's.
+  var zoneLower = zones;
   try {
     // Newest first; three tries, since each asks Edge to rescore a session.
-    final strap = await data.sessions(start - 120 * 86400, end);
+    final strap = zoneLower != null ? const <Map<String, dynamic>>[] : await data.sessions(start - 120 * 86400, end);
     for (final r in strap.take(3)) {
       zoneLower = HsFigures.from(r, await data.workout('${r['id']}')).zoneLower;
       if (zoneLower != null) break;

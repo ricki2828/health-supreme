@@ -12,6 +12,7 @@ import 'package:openstrap_edge/hs/run_strain.dart';
 import 'package:openstrap_edge/hs/session_detail.dart';
 import 'package:openstrap_edge/hs/session_link.dart';
 import 'package:openstrap_edge/hs/session_screen.dart';
+import 'package:openstrap_edge/hs/session_synthesis_push.dart';
 import 'package:openstrap_edge/hs/sibling_signal.dart';
 import 'package:openstrap_edge/hs/sibling_strain_push.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
@@ -141,6 +142,19 @@ void main() {
       final d = (await hsLoadReportedSession(data, gym, const [], (_, _) async => (strain: 9.4, covered: 1.0, after: true)))!;
       expect([d.kind, d.recordedBy, d.figures.strain, d.figures.avg, d.fromWatch], ['gym', 'Gym Supreme', 9.4, 140, false]);
       expect([data.asked, data.storeReads, data.routeReads], [0, 0, 0]);
+    });
+    test("zones are Health's own, with no strap session to borrow from", () async {
+      SharedPreferences.setMockInitialValues({
+        'local_profile_json': jsonEncode({'age': 40}),
+      });
+      final zones = await HsSynthesisPush.appZoneLower();
+      expect(zones, [90, 108, 126, 144, 162]);
+      final d = (await hsLoadReportedSession(_Data(), gym, const [], (_, _) async => null, zones: zones))!;
+      expect(d.figures.zoneLower, zones);
+      // 30 minutes at 140.
+      expect(d.figures.zoneMin, [0, 0, 30, 0, 0]);
+      SharedPreferences.setMockInitialValues({});
+      expect(await HsSynthesisPush.appZoneLower(), isNull);
     });
     test('strain follows the rule for what the apps are sent', () async {
       Future<HsSessionDetail> at(double covered) async {

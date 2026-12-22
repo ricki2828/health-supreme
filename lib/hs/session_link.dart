@@ -16,6 +16,7 @@ import 'run_strain.dart' show HsWindowScorer, hsMeasuredWindow;
 import 'run_types.dart' show kHsGymAppName, kHsRunAppName;
 import 'session_detail.dart';
 import 'session_screen.dart';
+import 'session_synthesis_push.dart' show HsSynthesisPush;
 import 'sibling_signal.dart' show hsDrainSiblingSignals;
 import 'sibling_strain_push.dart' show hsSentStrain, kHsStrainMinCover;
 import 'sibling_sync.dart' show HsSiblingSync;
@@ -77,13 +78,14 @@ Future<HsSessionDetail?> hsLoadReportedSession(
   HsSessionData data,
   HsReported s,
   List<Map<String, dynamic>> imported,
-  HsWindowScorer score,
-) async {
+  HsWindowScorer score, {
+  List<int>? zones,
+}) async {
   final row = hsReportedRow(s);
   final d = await hsLoadWatchSession(HsReportedSessionData(data), row, [
     for (final r in imported)
       if (!hsSameReport(r, row)) r,
-  ]);
+  ], zones: zones);
   if (d == null) return null;
   final measured = await hsMeasuredWindow(s.start, s.end, score);
   final sent = await hsSentStrain(s.app, s.id, start: s.start, end: s.end);
@@ -116,6 +118,9 @@ Future<Widget?> hsSessionLinkScreen(String id, LocalRepository? repo) async {
         session,
         await hsImportedWorkouts(),
         (a, b) async => repo?.windowScore(a, b),
+        // Not a strap session's, as a watch import does: with runs and weights
+        // recorded in their own apps there may be none.
+        zones: await HsSynthesisPush.appZoneLower(),
       ),
     );
   } catch (_) {
