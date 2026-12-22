@@ -2262,7 +2262,7 @@ class Observation extends StatelessWidget {
           children: [
             Row(
               children: [
-                KitIcon(LucideIcons.stethoscope, size: 15, color: ink),
+                LaneIcon(LaneIcons.stethoscope, size: 15, color: ink),
                 const SizedBox(width: S.x2),
                 Flexible(
                   child: Text(
@@ -3445,7 +3445,7 @@ class NoData extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        KitIcon(LucideIcons.chartLine, size: 15, color: p.ink3),
+        LaneIcon(LaneIcons.chart, size: 15, color: p.ink3),
         const SizedBox(width: S.x2),
         Flexible(
           child: Text(

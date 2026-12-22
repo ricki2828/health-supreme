@@ -79,10 +79,10 @@ class ResetStepsView extends StatelessWidget {
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: KitIcon(
+                child: LaneIcon(
                     kind == ResetKind.unverified
-                        ? LucideIcons.circleAlert
-                        : LucideIcons.info,
+                        ? LaneIcons.alertCircle
+                        : LaneIcons.info,
                     size: 14,
                     color: kind == ResetKind.unverified
                         ? p.on(C.orange)

@@ -1,13 +1,11 @@
 // Exercise picker for choosing, adding and changing a lift.
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../grammar.dart';
-import '../kit_icon.dart';
 import '../theme.dart';
 import 'catalogue.dart';
 
@@ -207,7 +205,7 @@ class _ExercisePickerState extends State<_ExercisePicker> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          KitIcon(LucideIcons.searchX, size: 28, color: p.ink3),
+                          LaneIcon(LaneIcons.searchNone, size: 28, color: p.ink3),
                           const SizedBox(height: S.x3),
                           Text(
                             l?.activityExercisePickerNoMatch ??

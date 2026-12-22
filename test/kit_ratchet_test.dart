@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Most of the LucideIcons left are values KitIcon already draws as Lanes; the
 /// rest have no drawing yet (see laneIcons in lib/ui2/kit_icon.dart).
-const _limits = {'LucideIcons.': 876, 'Icons.': 0, 'Icon(': 4};
+const _limits = {'LucideIcons.': 851, 'Icons.': 0, 'Icon(': 4};
 
 final _patterns = {
   'LucideIcons.': RegExp(r'\bLucideIcons\.\w'),

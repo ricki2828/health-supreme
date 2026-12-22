@@ -817,8 +817,8 @@ class _Setup extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          KitIcon(
-            on ? LucideIcons.circleCheck : LucideIcons.circle,
+          LaneIcon(
+            on ? LaneIcons.checkCircle : LaneIcons.ring,
             size: 18,
             color: on ? p.on(C.domMind) : p.ink3,
           ),

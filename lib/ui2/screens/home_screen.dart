@@ -3514,7 +3514,7 @@ Widget firstWeekCard(BuildContext c,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: S.x2),
           child: Row(children: [
-            KitIcon(done ? LucideIcons.circleCheck : LucideIcons.circle,
+            LaneIcon(done ? LaneIcons.checkCircle : LaneIcons.ring,
                 size: 18, color: done ? p.on(C.green) : p.ink3),
             const SizedBox(width: S.x3),
             Expanded(

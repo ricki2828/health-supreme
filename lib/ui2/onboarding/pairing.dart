@@ -348,10 +348,10 @@ class PairingView extends StatelessWidget {
           children: [
             const WhoopFirmwareWarning(),
             const SizedBox(height: S.x5),
-            KitIcon(
+            LaneIcon(
                 blocked == null
-                    ? LucideIcons.bluetooth
-                    : LucideIcons.bluetoothOff,
+                    ? LaneIcons.wireless
+                    : LaneIcons.wirelessOff,
                 size: 36,
                 color: p.on(p.chrome(C.blue))),
             const SizedBox(height: S.x5),

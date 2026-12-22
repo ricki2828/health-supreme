@@ -155,7 +155,7 @@ class GuideScrollIndicator extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             RepaintBoundary(child: _GuideNudge(clock: clock, sign: up ? -1 : 1, enabled: Motion.enabled(context),
-              child: const KitIcon(LucideIcons.hand, key: handKey, size: 16, color: C.n900))),
+              child: const LaneIcon(LaneIcons.hand, key: handKey, size: 16, color: C.n900))),
             const SizedBox(width: S.x1),
             Text(text, style: F.cap.copyWith(color: C.n900, fontWeight: FontWeight.w700)),
             const SizedBox(width: S.x1),

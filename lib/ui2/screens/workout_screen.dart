@@ -1571,8 +1571,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     : (loc?.workoutAutoImportOffLabel ??
                         'Auto-import off. Tap to turn on.'),
                 onTap: () => _setAutoImport(!_autoImport),
-                child: KitIcon(
-                  _autoImport ? LucideIcons.circleCheckBig : LucideIcons.circle,
+                child: LaneIcon(
+                  _autoImport ? LaneIcons.checkCircle : LaneIcons.ring,
                   size: 22,
                   color: _autoImport ? p.on(C.domMove) : p.ink3,
                 ),

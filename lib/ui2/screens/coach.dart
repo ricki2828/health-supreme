@@ -1723,10 +1723,10 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
                                 ),
                                 child: Row(
                                   children: [
-                                    KitIcon(
+                                    LaneIcon(
                                       m == _model
-                                          ? LucideIcons.circleCheck
-                                          : LucideIcons.circle,
+                                          ? LaneIcons.checkCircle
+                                          : LaneIcons.ring,
                                       size: 16,
                                       color: m == _model
                                           ? p.on(kCoachAccent)

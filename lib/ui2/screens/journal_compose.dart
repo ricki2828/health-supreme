@@ -384,7 +384,7 @@ class _JournalComposeState extends State<JournalCompose> {
                                         : () => unawaited(_addField()),
                                     child: Row(
                                       children: [
-                                        KitIcon(LucideIcons.plusCircle,
+                                        LaneIcon(LaneIcons.addCircle,
                                             size: 18, color: p.ink3),
                                         const SizedBox(width: S.x2),
                                         Text(

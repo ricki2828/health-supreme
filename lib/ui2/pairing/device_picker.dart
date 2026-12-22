@@ -848,7 +848,7 @@ class _NearbySection extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: S.x3),
               child: Row(children: [
-                KitIcon(LucideIcons.bluetoothSearching, size: 18, color: p.on(p.chrome(C.blue))),
+                LaneIcon(LaneIcons.wireless, size: 18, color: p.on(p.chrome(C.blue))),
                 const SizedBox(width: S.x3),
                 Expanded(
                   child: Text(
