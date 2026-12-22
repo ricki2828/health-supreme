@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'hs/deep_link.dart';
 import 'hs/locales.dart';
+import 'hs/session_link.dart';
 import 'hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -652,12 +653,22 @@ class _ShellState extends State<AppMainShell> implements GuideShellLink {
     Navigator.of(context).popUntil((route) =>
         route.isFirst || route.popDisposition == RoutePopDisposition.doNotPop);
     _go(switch (link.kind) {
-      // The session's own screen needs a loader the shell does not have; the
-      // Activity tab is where it is listed (the contract's fallback).
+      // The tab it is listed on, under its own screen when the phone knows it.
       HsLinkKind.session => ShellDomain.activity,
       HsLinkKind.trajectory => ShellDomain.health,
       HsLinkKind.home || HsLinkKind.none => ShellDomain.today,
     });
+    final seq = ++_linkSeq;
+    if (link.id case final id?) unawaited(_openLinkedSession(id, seq));
+  }
+
+  /// Bumped by every link, so a slow lookup never opens over a newer one.
+  int _linkSeq = 0;
+
+  Future<void> _openLinkedSession(String id, int seq) async {
+    final screen = await hsSessionLinkScreen(id, _app?.repo);
+    if (screen == null || !mounted || seq != _linkSeq) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
   }
 
   bool _pending = false;

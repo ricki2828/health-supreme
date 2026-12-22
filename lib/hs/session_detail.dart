@@ -164,6 +164,8 @@ class HsSessionDetail {
     this.tooLong = false,
     this.fromWatch = false,
     this.watchHrDenied = false,
+    this.recordedBy,
+    this.strainApprox = false,
     this.match,
     this.quarters = const [],
     this.move,
@@ -182,6 +184,38 @@ class HsSessionDetail {
   /// Recorded by a watch only: no strain, and heart rate from the watch.
   final bool fromWatch;
   final bool watchHrDenied;
+
+  /// The sibling app that reported this session ('Run Supreme'); the heart rate
+  /// and strain are then the band's own. Null for everything else.
+  final String? recordedBy;
+
+  /// The strain misses some of the session's heart rate: shown with a '~'.
+  final bool strainApprox;
+
+  /// The same session as [app] recorded it, with the band's [strain] for it.
+  HsSessionDetail reportedBy(String app, {double? strain, bool approx = false}) => HsSessionDetail(
+        kind: kind,
+        start: start,
+        end: end,
+        figures: HsFigures(
+          strain: strain,
+          avg: figures.avg,
+          peak: figures.peak,
+          zoneMin: figures.zoneMin,
+          zoneLower: figures.zoneLower,
+          coveragePct: figures.coveragePct,
+          curve: figures.curve,
+        ),
+        fullHr: fullHr,
+        tooLong: tooLong,
+        recordedBy: app,
+        strainApprox: approx,
+        match: match,
+        quarters: quarters,
+        move: move,
+        quarterMoves: quarterMoves,
+        earlier: earlier,
+      );
 
   /// Too long for the quarter search to run.
   final bool tooLong;

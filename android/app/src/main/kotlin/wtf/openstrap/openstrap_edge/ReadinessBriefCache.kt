@@ -33,12 +33,22 @@ object ReadinessBrief {
         "sleep_debt_min" to (0..1440),
         "max_hr_used" to (100..230),
         "resting_hr" to (25..120),
+        "score" to (0..100),
+        "score_delta" to (-100..100),
+        "score_parts" to (0..10),
+        "score_of" to (1..10),
     )
     private val DOUBLE_FIELDS = setOf(
         "hrv_ms", "hrv_delta_pct", "strain_today", "strain_lo", "strain_hi",
     )
     private val REQUIRED = listOf("v", "as_of", "derive_version")
     private const val BOOL_FIELD = "illness_watch"
+    private const val DAY_FIELD = "score_day"
+    private val DAY = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+
+    /** A real calendar day written yyyy-mm-dd. */
+    private fun isDay(s: String): Boolean = DAY.matches(s) &&
+        try { java.time.LocalDate.parse(s); true } catch (e: java.time.DateTimeException) { false }
 
     private fun int(v: Any?): Int? = when (v) {
         is Int -> v
@@ -95,6 +105,14 @@ object ReadinessBrief {
             out[k] = v
         }
         fields[BOOL_FIELD]?.let { out[BOOL_FIELD] = it as? Boolean ?: return null }
+        fields[DAY_FIELD]?.let { out[DAY_FIELD] = (it as? String)?.takeIf(::isDay) ?: return null }
+        val hasDay = DAY_FIELD in out
+        val parts = out["score_parts"] as Int?
+        val of = out["score_of"] as Int?
+        if ("score" in out && !hasDay) return null
+        if ("score_delta" in out && "score" !in out) return null
+        if ((parts == null) != (of == null)) return null
+        if (parts != null && of != null && (!hasDay || parts > of)) return null
         val lo = out["strain_lo"] as Double?
         val hi = out["strain_hi"] as Double?
         if ((lo == null) != (hi == null)) return null
@@ -126,11 +144,12 @@ object ReadinessBrief {
             val k = line.substring(0, eq)
             val s = line.substring(eq + 1)
             if (k in raw) return null
-            val known = k in LONG_FIELDS || k in INT_FIELDS || k in DOUBLE_FIELDS || k == BOOL_FIELD
+            val known = k in LONG_FIELDS || k in INT_FIELDS || k in DOUBLE_FIELDS || k == BOOL_FIELD || k == DAY_FIELD
             val parsed: Any? = when {
                 k in LONG_FIELDS -> s.toLongOrNull()
                 k in INT_FIELDS -> s.toIntOrNull()
                 k in DOUBLE_FIELDS -> s.toDoubleOrNull()
+                k == DAY_FIELD -> s
                 k == BOOL_FIELD -> when (s) { "true" -> true; "false" -> false; else -> null }
                 else -> null // an unknown key is dropped by validate
             }
