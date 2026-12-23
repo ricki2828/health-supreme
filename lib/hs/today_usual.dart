@@ -156,6 +156,7 @@ class _Tile extends StatelessWidget {
     // A read that failed says so in place of the usual line.
     final failed = t.building != null && t.building!.contains("ouldn't");
     final line = w?.line ?? (t.building ?? 'No reading');
+    final average = w?.averageLine ?? '';
     // A failed read says so once, in the line; the range stays empty.
     final range = failed ? '' : (w?.range ?? '');
     final body = HsHeroCard(
@@ -198,9 +199,18 @@ class _Tile extends StatelessWidget {
           const SizedBox(height: S.x2),
           if (t.provisional)
             Text('Still arriving', style: F.cap.copyWith(color: white)),
+          // The average first: the verdict is about it, not about the big
+          // number, which is one night.
+          if (average.isNotEmpty)
+            Text(
+              average,
+              style: F.body.copyWith(color: white, fontWeight: FontWeight.w700),
+            ),
           Text(
             line,
-            style: F.body.copyWith(color: white, fontWeight: FontWeight.w700),
+            style: average.isEmpty
+                ? F.body.copyWith(color: white, fontWeight: FontWeight.w700)
+                : F.cap.copyWith(color: white, fontWeight: FontWeight.w700),
           ),
           if (range.isNotEmpty) _rangeLine(range, F.cap.copyWith(color: white)),
         ],
@@ -219,7 +229,10 @@ class _Tile extends StatelessWidget {
           'stages approximate: deep ${stages!.deep} min, REM ${stages!.rem} min, light ${stages!.light} min',
         // The rule's week only: the old stored band is not read out as well.
         if (w != null)
-          w.line.toLowerCase()
+          [
+            if (average.isNotEmpty) average.toLowerCase(),
+            w.line.toLowerCase(),
+          ].join(', ')
         // A failed read with no number is said once, by the head ("couldn't be
         // read"). With a number the head is the number, so the line is read too.
         else if (t.building != null && !(failed && t.value == null))

@@ -33,6 +33,14 @@ void main() {
       _host(HsTodayUsualGrid(series: goodMorning(), today: today)),
     );
     expect(find.textContaining('Week: '), findsNWidgets(4));
+    // The number that verdict is about, on every tile and in the spoken label.
+    expect(find.textContaining('7-day average '), findsNWidgets(4));
+    final spoken = t.ensureSemantics();
+    expect(
+      find.bySemanticsLabel(RegExp(r'7-day average .*, week: ')),
+      findsNWidgets(4),
+    );
+    spoken.dispose();
     // "Usual" and its range are two texts, so a wrap falls after "Usual".
     expect(find.text('Usual'), findsNWidgets(4));
     expect(find.textContaining(RegExp(r'^\d.*–')), findsNWidgets(4));
@@ -66,6 +74,7 @@ void main() {
     );
     expect(find.text('—'), findsWidgets);
     expect(find.text('Week: not enough nights'), findsWidgets);
+    expect(find.textContaining('7-day average'), findsNothing);
     expect(t.takeException(), isNull);
   });
 
