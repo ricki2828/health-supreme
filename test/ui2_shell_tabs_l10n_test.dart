@@ -41,4 +41,55 @@ void main() {
           reason: '$locale: $labels');
     }
   });
+
+  // The bar has a fixed height and a pill of fixed width: a long word in any
+  // language, at large text, must shrink into the pill and never wrap.
+  for (final width in <double>[320, 360]) {
+    for (final scale in <double>[1.0, 1.3, 2.0]) {
+      testWidgets('every tab label sits in the pill: $width dp x$scale',
+          (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 800);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final pill = find.byKey(const ValueKey('shell-tab-indicator'));
+        for (final locale in AppLocalizations.supportedLocales) {
+          await tester.pumpWidget(const SizedBox());
+          await _pump(tester, locale);
+          await tester.pumpAndSettle();
+          final c = tester.element(find.byType(AppShell));
+          for (final d in ShellDomain.values) {
+            final label = find.text(d.title(c));
+            await tester.tap(label);
+            await tester.pumpAndSettle();
+            final outer = tester.getRect(pill);
+            // getRect includes any FittedBox shrink.
+            final text = tester.getRect(label);
+            final why = '$locale ${d.name}';
+            expect(text.left, greaterThanOrEqualTo(outer.left), reason: why);
+            expect(text.right, lessThanOrEqualTo(outer.right), reason: why);
+            expect(text.bottom, lessThanOrEqualTo(outer.bottom), reason: why);
+            expect(tester.widget<Text>(label).maxLines, 1, reason: why);
+          }
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('grey pill; the picked tab is ink and bold, not purple',
+      (tester) async {
+    await _pump(tester, const Locale('en'));
+    await tester.pumpAndSettle();
+    final p = P.of(tester.element(find.text('Today')));
+    final box = tester
+        .widget<DecoratedBox>(find.byKey(const ValueKey('shell-tab-indicator')))
+        .decoration as BoxDecoration;
+    expect(box.color, p.card2);
+    final on = tester.widget<Text>(find.text('Today')).style!;
+    final off = tester.widget<Text>(find.text('Sleep')).style!;
+    expect((on.color, on.fontWeight), (p.ink, FontWeight.w700));
+    expect((off.color, off.fontWeight), (p.ink3, FontWeight.w600));
+  });
 }

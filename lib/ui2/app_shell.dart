@@ -238,25 +238,28 @@ class _AppShellState extends State<AppShell>
   }
 }
 
+/// The bottom bar Run, Gym and Health share (the owner's choice, card
+/// b_12ede96f2764): a grey pill behind the picked tab, ordinary letters, and
+/// the app's colour in the icon only. Sizes are Gym's (its tab_glide.dart).
 class _TabBar extends StatefulWidget {
   final ShellDomain current;
   final ValueChanged<ShellDomain> onTap;
 
   const _TabBar({required this.current, required this.onTap});
 
+  static const double height = 80;
+  static const double pillHeight = 56;
+  static const double pillInset = 10;
+
   @override
   State<_TabBar> createState() => _TabBarState();
 }
 
 class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
-  // The top hairline glides between tab slots as a paint translation (no
-  // layout), tinted from the old domain's accent to the new one's.
+  // The pill glides between tab slots as a paint translation (no layout).
   late final AnimationController _glide =
       AnimationController(vsync: this, value: 1);
   late double _from = widget.current.index.toDouble(), _to = _from;
-  // Solved (AA-safe) inks, not raw accents: `p.on` is only ever fed the four
-  // constant domain accents, never a per-frame lerp.
-  Color? _fromInk, _toInk;
   static const _curve = Curves.easeOutCubic;
 
   double get _pos => _from + (_to - _from) * _curve.transform(_glide.value);
@@ -266,12 +269,7 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
     super.didUpdateWidget(old);
     if (old.current == widget.current) return;
     _from = _pos;
-    final p = P.of(context);
-    _toInk ??= p.on(old.current.accent);
-    _fromInk = Color.lerp(
-        _fromInk ?? _toInk, _toInk, _curve.transform(_glide.value))!;
     _to = widget.current.index.toDouble();
-    _toInk = p.on(widget.current.accent);
     if (Motion.enabled(context)) {
       _glide.duration = Motion.tab;
       _glide.forward(from: 0);
@@ -291,21 +289,52 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
     final p = P.of(c);
     final n = ShellDomain.values.length;
     final rtl = Directionality.of(c) == TextDirection.rtl;
-    // Always solve the target against the live theme; at rest, drop the
-    // start too, so a day/night flip never leaves a stale ink behind.
-    _toInk = p.on(widget.current.accent);
-    if (_glide.value == 1) _fromInk = _toInk;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: p.supreme ? p.card : p.bg,
-        border: p.supreme ? Border(top: BorderSide(color: p.line)) : null,
-      ),
+    return ColoredBox(
+      color: p.card,
       child: SafeArea(
         top: false,
-        child: Stack(
-        children: [
-          IntrinsicHeight(
-              child: Row(
+        child: SizedBox(
+          height: _TabBar.height,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ExcludeSemantics(
+                  child: IgnorePointer(
+                    child: RepaintBoundary(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: 1 / n,
+                          child: AnimatedBuilder(
+                            animation: _glide,
+                            builder: (_, pill) => FractionalTranslation(
+                              translation:
+                                  Offset(rtl ? (n - 1) - _pos : _pos, 0),
+                              child: pill,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: _TabBar.pillInset),
+                              child: DecoratedBox(
+                                key: const ValueKey('shell-tab-indicator'),
+                                decoration: BoxDecoration(
+                                  color: p.card2,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: const SizedBox(
+                                  width: double.infinity,
+                                  height: _TabBar.pillHeight,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final d in ShellDomain.values)
@@ -318,51 +347,9 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
                     ),
                 ],
               ),
+            ],
           ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 2,
-            child: ExcludeSemantics(
-              child: IgnorePointer(
-                child: RepaintBoundary(
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: 1 / n,
-                      child: AnimatedBuilder(
-                        animation: _glide,
-                        builder: (_, _) {
-                          final slot = rtl ? (n - 1) - _pos : _pos;
-                          final ink = Color.lerp(_fromInk, _toInk,
-                              _curve.transform(_glide.value))!;
-                          return FractionalTranslation(
-                            translation: Offset(slot, 0),
-                            child: Center(
-                              child: FractionallySizedBox(
-                                widthFactor: .4,
-                                child: DecoratedBox(
-                                  key: const ValueKey('shell-tab-indicator'),
-                                  decoration: BoxDecoration(
-                                    color: ink,
-                                    borderRadius: R.rPill,
-                                  ),
-                                  child: const SizedBox(height: 2),
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
       ),
     );
   }
@@ -378,8 +365,8 @@ class _Tab extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
-    // Ledger: no pill and no domain colour; the active item is plain text ink.
-    final ink = on ? (p.supreme ? p.on(C.health) : p.ink) : p.ink3;
+    // The app's colour is in the icon's inner lane only; the word is ink.
+    final ink = on ? p.ink : p.ink3;
     final label = domain.title(c);
     return Semantics(
       selected: on,
@@ -387,30 +374,37 @@ class _Tab extends StatelessWidget {
         onTap: onTap,
         semanticLabel: label,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+          padding: const EdgeInsets.symmetric(horizontal: _TabBar.pillInset + 3),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                // The outer lane stays in the page's ink; the inner one runs a
-                // lap in the accent when the tab is chosen (none under reduced
-                // motion). 26 + 2 + 2 keeps the bar's height.
-                child: LaneIconLap(
-                  domain.icon,
-                  on: on,
-                  size: 26,
-                  color: on ? p.ink : p.ink3,
-                  accent: ink,
-                ),
+              // The inner lane runs a lap in the accent when the tab is chosen
+              // (none under reduced motion).
+              LaneIconLap(
+                domain.icon,
+                on: on,
+                size: 28,
+                color: ink,
+                accent: p.on(C.health),
               ),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: F.cap.copyWith(
-                  color: ink,
-                  fontWeight: on ? FontWeight.w600 : FontWeight.w500,
+              const SizedBox(height: 2),
+              // One line inside the pill in every language: large text grows
+              // to 1.3, and a long word ("Aujourd'hui", "Gesundheit") shrinks
+              // back to fit instead of wrapping out of the bar.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  textScaler: MediaQuery.textScalerOf(c)
+                      .clamp(maxScaleFactor: 1.3),
+                  style: F.cap.copyWith(
+                    fontSize: 13,
+                    height: 18 / 13,
+                    color: ink,
+                    fontWeight: on ? FontWeight.w700 : FontWeight.w600,
+                  ),
                 ),
               ),
             ],
