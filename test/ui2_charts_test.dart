@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs_zone_colors.dart';
 import 'package:openstrap_edge/ui2/charts.dart';
 import 'package:openstrap_edge/ui2/grammar.dart';
 import 'package:openstrap_edge/ui2/screens/home_screen.dart' show metricValue;
@@ -653,6 +654,10 @@ void main() {
               RegExp(r'Zone 3.*134–152 bpm.*22 min', dotAll: true)),
           findsOneWidget);
       handle.dispose();
+    });
+
+    test('a zone bar is the colour the live screen floods with', () {
+      expect(ZoneRows.pigment, kHsZoneColors);
     });
 
     testWidgets('without edges a zone row shows no invented range',

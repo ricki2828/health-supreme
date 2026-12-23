@@ -39,6 +39,7 @@
 //    survives. Naive stride decimation would drop them.
 
 import 'skeleton/guide_plot.dart';
+import '../hs_zone_colors.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/decimal_text.dart';
 import '../state/locale_controller.dart';
@@ -993,7 +994,10 @@ class ZoneRows extends StatelessWidget {
   const ZoneRows(this.minutes,
       {super.key, this.lowerBpm, this.title, this.footnote, this.compact = false});
 
-  static const pigment = [C.blueSoft, C.blue, C.green, C.orange, C.red];
+  /// The zone ramp the live screen floods with, so zone 2 is green in both
+  /// places. [cols] darkens it for a light card: gold is drawn olive brown
+  /// there and orange rust, darker than Run Supreme's own bars.
+  static const pigment = kHsZoneColors;
 
   /// The bar colours as drawn, solved against the surface like every mark.
   static List<Color> cols(P p) => [for (final c in pigment) p.on(c)];
