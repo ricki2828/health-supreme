@@ -14741,11 +14741,11 @@
       }
     }
   },
-  "activityZonesNameWarmUp": "อบอุ่นร่างกาย",
   "activityZonesNameEasy": "เบา",
-  "activityZonesNameAerobic": "แอโรบิก",
-  "activityZonesNameThreshold": "เทรชโฮลด์",
-  "activityZonesNameMaxEffort": "ออกแรงสูงสุด",
+  "activityZonesNameSteady": "คงที่",
+  "activityZonesNameTempo": "เทมโป",
+  "activityZonesNameHard": "หนัก",
+  "activityZonesNameMax": "สูงสุด",
   "dataBackupFolder": "โฟลเดอร์สำรองข้อมูล",
   "dataBackupFolderDefault": "โฟลเดอร์แอป (ค่าเริ่มต้น)",
   "dataBackupFolderSub": "เลือกตำแหน่งเก็บข้อมูลสำรองใหม่ ข้อมูลสำรองเดิมยังอยู่ที่เดิม",

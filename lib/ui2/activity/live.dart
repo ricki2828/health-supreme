@@ -1152,19 +1152,15 @@ typedef _ZoneView = ({int? live, int? shown});
 // class; this is the function by another name.
 String _clockText(int seconds) => clock(seconds);
 
-/// The five zones' names, as the zone tables store them. [localizedText] maps
-/// them to the user's language.
-const _zoneWords = ['Warm-up', 'Easy', 'Aerobic', 'Threshold', 'Max effort'];
-
-/// "Zone 4 · Threshold", in words: colour is never the only sign.
+/// "Zone 4 · Hard", in words: colour is never the only sign.
 String _zoneNamed(AppLocalizations? l, int z) {
-  final name = localizedText(l, _zoneWords[(z - 1).clamp(0, 4)]);
+  final name = localizedText(l, kHsZoneNames[(z - 1).clamp(0, 4)]);
   return l?.activityLiveZoneNamed(z, name) ?? 'Zone $z · $name';
 }
 
-/// Just the zone's name ("Threshold"), the shorter wording of the zone line.
+/// Just the zone's name ("Hard"), the shorter wording of the zone line.
 String _zoneName(AppLocalizations? l, int z) =>
-    localizedText(l, _zoneWords[(z - 1).clamp(0, 4)]);
+    localizedText(l, kHsZoneNames[(z - 1).clamp(0, 4)]);
 
 /// One line of mono label that never wraps and never reads under 12 sp on the
 /// screen: the first of [candidates] that fits at 12 sp or more, scaled down

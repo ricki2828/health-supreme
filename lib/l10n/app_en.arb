@@ -15094,11 +15094,11 @@
       }
     }
   },
-  "activityZonesNameWarmUp": "Warm-up",
   "activityZonesNameEasy": "Easy",
-  "activityZonesNameAerobic": "Aerobic",
-  "activityZonesNameThreshold": "Threshold",
-  "activityZonesNameMaxEffort": "Max effort",
+  "activityZonesNameSteady": "Steady",
+  "activityZonesNameTempo": "Tempo",
+  "activityZonesNameHard": "Hard",
+  "activityZonesNameMax": "Max",
   "dataBackupFolder": "Backup folder",
   "dataBackupFolderDefault": "App folder (default)",
   "dataBackupFolderSub": "Choose where new backups are saved. Existing backups stay where they are",
@@ -19126,7 +19126,7 @@
   },
   "activityLiveZoneNamed": "Zone {z} · {name}",
   "@activityLiveZoneNamed": {
-    "description": "Live zone screen: zone number and its name, e.g. Zone 4 · Threshold.",
+    "description": "Live zone screen: zone number and its name, e.g. Zone 4 · Hard.",
     "placeholders": {
       "z": {
         "type": "int"

@@ -1,4 +1,4 @@
-// The five heart-rate zone colours, in ONE place (Ledger zone ramp, light:
+// The five heart-rate zone colours and names, in ONE place (Ledger zone ramp, light:
 // Z3 is #BE8500), and the rules the live screen paints them with.
 // Pure Dart: no Flutter widgets, so it can sit under lib/ui2/theme.dart.
 import 'dart:ui' show Color;
@@ -10,6 +10,12 @@ const List<Color> kHsZoneColors = [
   Color(0xFFE86A1C),
   Color(0xFFD6283B),
 ];
+
+/// The five zones' names, zone 1 first: Run Supreme's words, so one word means
+/// one effort in both apps (run-solo lib/theme/zones.dart; the owner's choice,
+/// card b_12ede96f2764). Words only: what is stored is the zone number.
+/// [localizedText] maps them to the user's language.
+const List<String> kHsZoneNames = ['Easy', 'Steady', 'Tempo', 'Hard', 'Max'];
 
 const Color kHsZoneInk = Color(0xFF111317);
 const Color kHsZoneWhite = Color(0xFFFFFFFF);

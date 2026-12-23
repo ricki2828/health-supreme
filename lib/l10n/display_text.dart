@@ -199,11 +199,11 @@ String localizedText(AppLocalizations? l, String text) {
     "Low recovery" => l.findingLowReadinessTitle,
     "Recovery was in its lowest band. Taken together, that night's signals sat well below your usual." =>
       l.findingLowReadinessDetail,
-    "Warm-up" => l.activityZonesNameWarmUp,
     "Easy" => l.activityZonesNameEasy,
-    "Aerobic" => l.activityZonesNameAerobic,
-    "Threshold" => l.activityZonesNameThreshold,
-    "Max effort" => l.activityZonesNameMaxEffort,
+    "Steady" => l.activityZonesNameSteady,
+    "Tempo" => l.activityZonesNameTempo,
+    "Hard" => l.activityZonesNameHard,
+    "Max" => l.activityZonesNameMax,
     "Saved, but the band hasn't taken it yet — it's sent again on the next sync" =>
       l.alarmSavedNotOnBand,
     "Using ChatGPT plan" =>
