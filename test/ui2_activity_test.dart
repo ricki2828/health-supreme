@@ -816,7 +816,7 @@ void main() {
 
   group('formatting', () {
     test('clock rolls into hours, grouped separates thousands', () {
-      expect(clock(59), '00:59');
+      expect(clock(59), '0:59');
       expect(clock(605), '10:05');
       expect(clock(3725), '1:02:05');
       expect(grouped(6842), '6,842');
@@ -1800,7 +1800,7 @@ void main() {
 
       expect(find.textContaining('50 S WORK'), findsOneWidget);
       expect(find.textContaining('20 S REST'), findsOneWidget);
-      expect(find.text('00:50'), findsOneWidget,
+      expect(find.text('0:50'), findsOneWidget,
           reason: 'the countdown starts from the chosen work length');
       expect(tester.takeException(), isNull);
     });
@@ -2054,7 +2054,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log set'));
       await tester.pump();
-      expect(find.text('01:30'), findsOneWidget);
+      expect(find.text('1:30'), findsOneWidget);
 
       // The countdown used to be a field behind setState, so every one of the
       // ninety ticks rebuilt this state — and with it a whole new LiveShell,
@@ -2063,7 +2063,7 @@ void main() {
       final shell = tester.widget<LiveShell>(find.byType(LiveShell));
       await tester.pump(const Duration(seconds: 1));
 
-      expect(find.text('01:29'), findsOneWidget,
+      expect(find.text('1:29'), findsOneWidget,
           reason: 'the ring still counts down');
       expect(identical(tester.widget<LiveShell>(find.byType(LiveShell)), shell),
           isTrue,

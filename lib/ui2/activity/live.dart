@@ -19,6 +19,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show min;
 
 import 'package:clock/clock.dart' as pc;
 import 'package:flutter/material.dart';
@@ -878,39 +879,7 @@ class LiveShellState extends State<LiveShell> {
               padding: const EdgeInsets.symmetric(horizontal: S.x5),
               child: widget.footer!(c),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(S.x5, S.x4, S.x5, S.x5),
-            child: Row(children: [
-              // A control with no callback is announced as content and does
-              // nothing when activated. Locking the screen is not implemented,
-              // so the affordance is not drawn.
-              const SizedBox(width: 54),
-              const SizedBox(width: S.x4),
-              Expanded(
-                child: Pressable(
-                  semanticLabel: paused
-                      ? (l?.activityLiveResumeLabel ?? 'Resume')
-                      : (l?.activityLivePauseLabel ?? 'Pause'),
-                  onTap: _togglePause,
-                  child: Container(
-                    height: 60,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                        color: p.fill(a.color),
-                        borderRadius: p.supreme ? R.rPill : R.rLg),
-                    child: LaneGlyph(
-                        paused ? LaneIcons.playSolid : LaneIcons.pauseSolid,
-                        size: 25,
-                        color: p.inkOnFill),
-                  ),
-                ),
-              ),
-              const SizedBox(width: S.x4),
-              _round(p, LucideIcons.squareStop, p.card2, p.on(C.red),
-                  l?.activityLiveFinishSessionLabel ?? 'Finish session',
-                  finish),
-            ]),
-          ),
+          _transport(p, l),
         ]),
       ),
     );
@@ -961,7 +930,7 @@ class LiveShellState extends State<LiveShell> {
                                   const EdgeInsets.symmetric(horizontal: S.x5),
                               child: widget.footer!(c),
                             ),
-                          _zoneTransport(p, l),
+                          _transport(p, l),
                         ]),
                       ),
                       Positioned(
@@ -1120,9 +1089,10 @@ class LiveShellState extends State<LiveShell> {
         : row;
   }
 
-  /// Pause and stop as two labelled pills, 60 high. The handlers and the
+  /// Pause and stop as two labelled pills, 60 high, on every live screen (the
+  /// same pair Run Supreme draws). The handlers and the
   /// screen-reader labels are the ones the round and wide buttons had.
-  Widget _zoneTransport(P p, AppLocalizations? l) {
+  Widget _transport(P p, AppLocalizations? l) {
     Widget pill(IconData icon, String text, String label, VoidCallback onTap) =>
         Pressable(
           semanticLabel: label,
@@ -1172,19 +1142,6 @@ class LiveShellState extends State<LiveShell> {
       ]),
     );
   }
-
-  Widget _round(P p, IconData i, Color bg, Color fg, String label,
-          VoidCallback? onTap) =>
-      Pressable(
-        semanticLabel: label,
-        onTap: onTap,
-        child: Container(
-          width: 54,
-          height: 54,
-          decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-          child: KitIcon(i, size: 20, color: fg),
-        ),
-      );
 }
 
 // ══════════════ THE ZONE LOOK ══════════════
@@ -2533,8 +2490,12 @@ class _LiveStrengthState extends State<LiveStrength> {
   Widget _rest_(P p, BuildContext c) {
     final l = AppLocalizations.of(c);
     final u = unitsOf(c);
-    // The figure and the logged line sit inside, so the ring grows with them.
-    final ring = 170 * MediaQuery.textScalerOf(c).scale(1).clamp(1.0, 1.8);
+    // The rest time is what he looks for between sets, so it is the biggest
+    // thing here. It and the logged line sit inside: the ring grows with them,
+    // up to the width of the screen.
+    final ring = min(
+        220 * MediaQuery.textScalerOf(c).scale(1).clamp(1.0, 1.8),
+        MediaQuery.sizeOf(c).width - 2 * S.x5);
     return Column(children: [
         Text(l?.activityLiveRestingHeader ?? 'RESTING',
             style: F.over.copyWith(color: p.on(C.teal))),
@@ -2547,7 +2508,14 @@ class _LiveStrengthState extends State<LiveStrength> {
                 painter:
                     Ring(restLeft.value / restTarget, p.on(C.teal), p.track)),
             Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(clock(restLeft.value), style: F.n34.copyWith(color: p.ink)),
+              SizedBox(
+                width: ring * .78,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(clock(restLeft.value),
+                      style: F.nZoneBig.copyWith(fontSize: 76, color: p.ink)),
+                ),
+              ),
               if (logged.isNotEmpty)
                 Pressable(
                   onTap: () => _editLoggedSet(c, logged.last, u,
