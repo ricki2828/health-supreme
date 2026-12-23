@@ -122,8 +122,6 @@ void main() {
     themes.forEach((name, p) {
       final marks = <String, Color>{
         for (final e in Hypnogram.cols(p).entries) 'hypnogram ${e.key.name}': e.value,
-        for (var i = 0; i < ZoneRows.cols(p).length; i++)
-          'zone ${i + 1}': ZoneRows.cols(p)[i],
       };
       marks.forEach((what, ink) {
         test('$name · $what against the card it is drawn on', () {
@@ -135,6 +133,27 @@ void main() {
           }
         });
       });
+    });
+
+    // The zone bars are the exception, by the owner's choice: the full ramp,
+    // as Run draws it. A labelled bar is not text, so its floor is the 3:1 of
+    // a graphic on the card it sits on.
+    test('zone bars are the full ramp, 3:1 on a card', () {
+      for (final p in themes.values) {
+        expect(ZoneRows.cols(p), ZoneRows.pigment);
+        for (final c in ZoneRows.cols(p)) {
+          expect(P.contrast(c, p.card), greaterThanOrEqualTo(3));
+        }
+      }
+    });
+
+    test('on a zone-coloured page the bars take the page ink', () {
+      for (var z = 1; z <= 5; z++) {
+        final p = P(false, zone: z);
+        for (final c in ZoneRows.cols(p)) {
+          expect(P.contrast(c, p.bg), greaterThanOrEqualTo(_aa));
+        }
+      }
     });
 
     test('the swatch in the key is the mark on the chart', () {
