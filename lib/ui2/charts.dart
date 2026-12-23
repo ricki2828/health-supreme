@@ -994,8 +994,9 @@ class ZoneRows extends StatelessWidget {
   const ZoneRows(this.minutes,
       {super.key, this.lowerBpm, this.title, this.footnote, this.compact = false});
 
-  /// The zone ramp the live screen floods with, and Run Supreme's bars: one
-  /// colour family means one zone everywhere (zone 2 is green, zone 3 gold).
+  /// The zone ramp the live screen floods with, so zone 2 is green in both
+  /// places. [cols] darkens it for a light card: gold is drawn olive brown
+  /// there and orange rust, darker than Run Supreme's own bars.
   static const pigment = kHsZoneColors;
 
   /// The bar colours as drawn, solved against the surface like every mark.
