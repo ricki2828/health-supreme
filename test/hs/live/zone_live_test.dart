@@ -182,7 +182,7 @@ void main() {
           ])
             l: t.getTopLeft(_tap(l).first),
           'total': t.getTopLeft(
-            find.textContaining(RegExp(r'^\d\d:\d\d$')).first,
+            find.textContaining(RegExp(r'^\d{1,2}:\d\d$')).first,
           ),
         };
         final live = where();

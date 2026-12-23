@@ -2492,11 +2492,11 @@ class _LiveStrengthState extends State<LiveStrength> {
     final u = unitsOf(c);
     // The rest time is what he looks for between sets, so it is the biggest
     // thing here. It and the logged line sit inside: the ring grows with them,
-    // up to the width of the screen.
-    final ring = min(
-        220 * MediaQuery.textScalerOf(c).scale(1).clamp(1.0, 1.8),
-        MediaQuery.sizeOf(c).width - 2 * S.x5);
-    return Column(children: [
+    // up to the width there is.
+    final want = 220 * MediaQuery.textScalerOf(c).scale(1).clamp(1.0, 1.8);
+    return LayoutBuilder(builder: (c, box) {
+      final ring = min(want, box.maxWidth);
+      return Column(children: [
         Text(l?.activityLiveRestingHeader ?? 'RESTING',
             style: F.over.copyWith(color: p.on(C.teal))),
         const SizedBox(height: S.x3),
@@ -2509,11 +2509,11 @@ class _LiveStrengthState extends State<LiveStrength> {
                     Ring(restLeft.value / restTarget, p.on(C.teal), p.track)),
             Column(mainAxisSize: MainAxisSize.min, children: [
               SizedBox(
-                width: ring * .78,
+                width: ring * .66,
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(clock(restLeft.value),
-                      style: F.nZoneBig.copyWith(fontSize: 76, color: p.ink)),
+                      style: F.nZoneBig.copyWith(color: p.ink)),
                 ),
               ),
               if (logged.isNotEmpty)
@@ -2577,6 +2577,7 @@ class _LiveStrengthState extends State<LiveStrength> {
             ),
           ),
       ]);
+    });
   }
 
   Future<void> _editLoggedSet(

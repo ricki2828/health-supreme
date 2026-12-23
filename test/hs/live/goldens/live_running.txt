@@ -2,18 +2,20 @@ box 20.0,0.0,44.0,44.0
 paint 30.0,10.0,24.0,24.0
 text 164.6,15.0,54.8,14.0 11.0 600 "RUNNING"
 text 149.6,68.0,60.9,14.0 11.0 600 "DURATION"
-text 122.9,94.0,114.1,48.0 48.0 800 "00:01"
+text 135.4,94.0,89.2,48.0 48.0 800 "0:01"
 box 20.0,206.0,320.0,102.0
 paint 35.2,224.2,16.0,16.0
 text 60.0,222.0,264.0,22.0 15.0 600 "No heart rate"
 text 36.0,252.0,288.0,40.0 13.0 400 "The band is not connected, so nothing is arriving for this session."
-box 90.0,720.0,180.0,60.0
-box 90.0,720.0,180.0,60.0
-paint 165.6,735.6,25.0,25.0
-box 286.0,723.0,54.0,54.0
-box 286.0,723.0,54.0,54.0
-paint 301.5,738.5,20.0,20.0
+box 20.0,720.0,154.0,60.0
+box 20.0,720.0,154.0,60.0
+paint 53.6,737.4,22.0,22.0
+text 85.2,738.0,53.5,24.0 22.0 800 "PAUSE"
+box 186.0,720.0,154.0,60.0
+box 186.0,720.0,154.0,60.0
+paint 224.7,737.4,22.0,22.0
+text 256.4,738.0,43.2,24.0 22.0 800 "STOP"
 tap 20.0,0.0,44.0,44.0 on Minimise
 tap 20.0,206.0,320.0,102.0 off No heart rate. The band is not connected, so nothing is arriving for this session..
-tap 90.0,720.0,180.0,60.0 on Pause
-tap 286.0,723.0,54.0,54.0 on Finish session
+tap 20.0,720.0,154.0,60.0 on Pause
+tap 186.0,720.0,154.0,60.0 on Finish session
