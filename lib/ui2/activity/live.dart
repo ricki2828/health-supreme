@@ -1034,7 +1034,7 @@ class LiveShellState extends State<LiveShell> {
                                       _zoneLabel(p),
                                       alignment: Alignment.centerRight),
                                   // Sized for "8:88:88": the scale is the same
-                                  // for 00:07 and 1:02:07.
+                                  // for 0:07 and 1:02:07.
                                   FittedBox(
                                     fit: BoxFit.scaleDown,
                                     alignment: Alignment.centerRight,
@@ -2494,7 +2494,9 @@ class _LiveStrengthState extends State<LiveStrength> {
     // thing here. It and the logged line sit inside: the ring grows with them,
     // up to the width there is.
     final want = 220 * MediaQuery.textScalerOf(c).scale(1).clamp(1.0, 1.8);
-    return LayoutBuilder(builder: (c, box) {
+    // Not the builder's own context: the edit dialog keeps the one it is given,
+    // and this ring is gone when the rest runs out.
+    return LayoutBuilder(builder: (_, box) {
       final ring = min(want, box.maxWidth);
       return Column(children: [
         Text(l?.activityLiveRestingHeader ?? 'RESTING',

@@ -2171,6 +2171,47 @@ void main() {
       expect(sets.single.reps, 10);
     });
 
+    testWidgets('the edit dialog still works when the rest runs out under it',
+        (tester) async {
+      tester.view.physicalSize = const Size(390 * 3, 2400 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      addTearDown(LiveDraft.clear);
+
+      final activity = activityByName('weight_training')!;
+      LiveDraft.begin(activity);
+      LiveDraft.current!.put('exercise_plan', ['bench_press']);
+
+      var sets = <LoggedSet>[];
+      await tester.pumpWidget(_frame(
+          LiveStrength(activity, onSets: (s) => sets = s),
+          Brightness.light,
+          1.0));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Log set'));
+      await tester.pump();
+      await tester.tap(find.text('Edit set'));
+      await tester.pumpAndSettle();
+      expect(find.text('RESTING'), findsOneWidget);
+      for (var i = 0; i < 200 && find.text('RESTING').evaluate().isNotEmpty; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.text('RESTING'), findsNothing, reason: 'the rest ran out');
+
+      // An empty weight makes the dialog look its error text up again.
+      await tester.enterText(find.byType(TextField).first, '');
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Enter a value'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).first, '55');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(sets.single.loadKg, 55.0);
+    });
+
     testWidgets('editing a set in ActivitySummary updates strength log',
         (tester) async {
       tester.view.physicalSize = const Size(390 * 3, 2400 * 3);
