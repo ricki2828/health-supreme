@@ -10,16 +10,18 @@ box 20.0,146.0,320.0,102.0
 paint 35.2,164.2,16.0,16.0
 text 60.0,162.0,264.0,22.0 15.0 600 "No heart rate"
 text 36.0,192.0,288.0,40.0 13.0 400 "The band is not connected, so nothing is arriving for this session."
-box 20.0,652.0,320.0,52.0
-box 20.0,652.0,320.0,52.0
-paint 92.2,669.0,18.0,18.0
-text 118.2,666.0,149.6,24.0 22.0 800 "CHOOSE EXERCISE"
-box 90.0,720.0,180.0,60.0
-box 90.0,720.0,180.0,60.0
-paint 165.6,735.6,25.0,25.0
-box 286.0,723.0,54.0,54.0
-box 286.0,723.0,54.0,54.0
-paint 301.5,738.5,20.0,20.0
+box 20.0,656.0,320.0,52.0
+box 20.0,656.0,320.0,52.0
+paint 92.2,673.0,18.0,18.0
+text 118.2,670.0,149.6,24.0 22.0 800 "CHOOSE EXERCISE"
+box 20.0,720.0,154.0,60.0
+box 20.0,720.0,154.0,60.0
+paint 53.6,737.4,22.0,22.0
+text 85.2,738.0,53.5,24.0 22.0 800 "PAUSE"
+box 186.0,720.0,154.0,60.0
+box 186.0,720.0,154.0,60.0
+paint 224.7,737.4,22.0,22.0
+text 256.4,738.0,43.2,24.0 22.0 800 "STOP"
 paint 0.0,64.0,360.0,736.0
 text 16.0,88.0,284.0,28.0 22.0 600 "Choose exercise"
 box 300.0,80.0,44.0,44.0
@@ -112,9 +114,9 @@ text 94.4,771.0,171.3,14.0 11.0 600 "Exercise catalogue from wger"
 tap 20.0,0.0,44.0,44.0 on Minimise
 tap 20.0,44.0,320.0,82.0 off Choose exercise. Pick the first exercise before logging a set..
 tap 20.0,146.0,320.0,102.0 off No heart rate. The band is not connected, so nothing is arriving for this session..
-tap 20.0,652.0,320.0,52.0 on Choose exercise
-tap 90.0,720.0,180.0,60.0 on Pause
-tap 286.0,723.0,54.0,54.0 on Finish session
+tap 20.0,656.0,320.0,52.0 on Choose exercise
+tap 20.0,720.0,154.0,60.0 on Pause
+tap 186.0,720.0,154.0,60.0 on Finish session
 tap 300.0,80.0,44.0,44.0 on Cancel
 tap 16.0,192.0,84.0,44.0 on 
 tap 108.0,192.0,44.0,44.0 on 

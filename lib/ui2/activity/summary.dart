@@ -920,12 +920,12 @@ class ActivityResult {
 
 // ── FORMATTING ─────────────────────────────────────────────────────────────
 
-/// mm:ss, or h:mm:ss past the hour.
+/// m:ss, or h:mm:ss past the hour (as Run and Gym Supreme write it).
 String clock(int seconds) {
   final s = seconds.abs();
   final m = (s ~/ 60) % 60, h = s ~/ 3600;
   String two(int v) => v.toString().padLeft(2, '0');
-  return h > 0 ? '$h:${two(m)}:${two(s % 60)}' : '${two(m)}:${two(s % 60)}';
+  return h > 0 ? '$h:${two(m)}:${two(s % 60)}' : '$m:${two(s % 60)}';
 }
 
 String hms(Duration d) => clock(d.inSeconds);

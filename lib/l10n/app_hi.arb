@@ -4209,7 +4209,7 @@
   "@activityLiveHeartRateLabel": {
     "description": "Live zone screen: label above the heart-rate number."
   },
-  "activityLiveStopButton": "रोकें",
+  "activityLiveStopButton": "समाप्त करें",
   "@activityLiveStopButton": {
     "description": "Live zone screen: visible label of the stop (finish session) button."
   },

@@ -10,19 +10,21 @@ box 20.0,183.0,320.0,119.0
 paint 35.2,204.7,16.0,16.0
 text 60.0,199.0,264.0,29.0 15.0 600 "No heart rate"
 text 36.0,236.0,288.0,50.0 13.0 400 "The band is not connected, so nothing is arriving for this session."
-box 20.0,649.0,320.0,55.0
-box 20.0,649.0,320.0,55.0
-paint 70.9,667.5,18.0,18.0
-text 96.9,661.0,192.1,31.0 22.0 800 "CHOOSE EXERCISE"
-box 90.0,720.0,180.0,60.0
-box 90.0,720.0,180.0,60.0
-paint 165.6,735.6,25.0,25.0
-box 286.0,723.0,54.0,54.0
-box 286.0,723.0,54.0,54.0
-paint 301.5,738.5,20.0,20.0
+box 20.0,653.0,320.0,55.0
+box 20.0,653.0,320.0,55.0
+paint 70.9,671.5,18.0,18.0
+text 96.9,665.0,192.1,31.0 22.0 800 "CHOOSE EXERCISE"
+box 20.0,720.0,154.0,60.0
+box 20.0,720.0,154.0,60.0
+paint 45.9,737.4,22.0,22.0
+text 77.6,734.5,68.8,31.0 22.0 800 "PAUSE"
+box 186.0,720.0,154.0,60.0
+box 186.0,720.0,154.0,60.0
+paint 218.6,737.4,22.0,22.0
+text 250.2,734.5,55.6,31.0 22.0 800 "STOP"
 tap 20.0,0.0,44.0,44.0 on Minimise
 tap 20.0,44.0,320.0,119.0 off Choose exercise. Pick the first exercise before logging a set..
 tap 20.0,183.0,320.0,119.0 off No heart rate. The band is not connected, so nothing is arriving for this session..
-tap 20.0,649.0,320.0,55.0 on Choose exercise
-tap 90.0,720.0,180.0,60.0 on Pause
-tap 286.0,723.0,54.0,54.0 on Finish session
+tap 20.0,653.0,320.0,55.0 on Choose exercise
+tap 20.0,720.0,154.0,60.0 on Pause
+tap 186.0,720.0,154.0,60.0 on Finish session
