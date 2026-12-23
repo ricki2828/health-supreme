@@ -251,6 +251,38 @@ class _TabBar extends StatefulWidget {
   static const double pillHeight = 56;
   static const double pillInset = 10;
 
+  static TextStyle style({required bool on}) =>
+      F.cap.copyWith(fontWeight: on ? FontWeight.w700 : FontWeight.w600);
+
+  /// Room for the words: Gym's pill where they fit, a wider one where the
+  /// language or the text size needs it, and only then smaller letters, the
+  /// same size on all four tabs. Large text grows to 1.3.
+  static ({double inset, TextScaler scaler}) fit(BuildContext c, double slot) {
+    const clear = 2.0, least = 2.0;
+    final full = MediaQuery.textScalerOf(c).clamp(maxScaleFactor: 1.3);
+    // Measured as Text will draw it, inherited spacing included.
+    final drawn = DefaultTextStyle.of(c).style.merge(style(on: true));
+    var widest = 0.0;
+    for (final d in ShellDomain.values) {
+      final word = TextPainter(
+        text: TextSpan(text: d.title(c), style: drawn),
+        textDirection: Directionality.of(c),
+        textScaler: full,
+      )..layout();
+      if (word.width > widest) widest = word.width;
+      word.dispose();
+    }
+    final inset = ((slot - widest) / 2 - clear).clamp(least, pillInset);
+    final room = slot - 2 * (inset + clear);
+    final size = F.cap.fontSize!;
+    return (
+      inset: inset,
+      scaler: widest <= room
+          ? full
+          : TextScaler.linear(full.scale(size) / size * room / widest),
+    );
+  }
+
   @override
   State<_TabBar> createState() => _TabBarState();
 }
@@ -295,35 +327,38 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
         top: false,
         child: SizedBox(
           height: _TabBar.height,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: ExcludeSemantics(
-                  child: IgnorePointer(
-                    child: RepaintBoundary(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: 1 / n,
-                          child: AnimatedBuilder(
-                            animation: _glide,
-                            builder: (_, pill) => FractionalTranslation(
-                              translation:
-                                  Offset(rtl ? (n - 1) - _pos : _pos, 0),
-                              child: pill,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: _TabBar.pillInset),
-                              child: DecoratedBox(
-                                key: const ValueKey('shell-tab-indicator'),
-                                decoration: BoxDecoration(
-                                  color: p.card2,
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: const SizedBox(
-                                  width: double.infinity,
-                                  height: _TabBar.pillHeight,
+          child: LayoutBuilder(builder: (c, box) {
+            final fit = _TabBar.fit(c, box.maxWidth / n);
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: RepaintBoundary(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: 1 / n,
+                            child: AnimatedBuilder(
+                              animation: _glide,
+                              builder: (_, pill) => FractionalTranslation(
+                                translation:
+                                    Offset(rtl ? (n - 1) - _pos : _pos, 0),
+                                child: pill,
+                              ),
+                              child: Padding(
+                                padding:
+                                    EdgeInsets.symmetric(horizontal: fit.inset),
+                                child: DecoratedBox(
+                                  key: const ValueKey('shell-tab-indicator'),
+                                  decoration: BoxDecoration(
+                                    color: p.card2,
+                                    borderRadius: R.rLg,
+                                  ),
+                                  child: const SizedBox(
+                                    width: double.infinity,
+                                    height: _TabBar.pillHeight,
+                                  ),
                                 ),
                               ),
                             ),
@@ -333,22 +368,23 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
                     ),
                   ),
                 ),
-              ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final d in ShellDomain.values)
-                    Expanded(
-                      child: _Tab(
-                        domain: d,
-                        on: d == widget.current,
-                        onTap: () => widget.onTap(d),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final d in ShellDomain.values)
+                      Expanded(
+                        child: _Tab(
+                          domain: d,
+                          on: d == widget.current,
+                          scaler: fit.scaler,
+                          onTap: () => widget.onTap(d),
+                        ),
                       ),
-                    ),
-                ],
-              ),
-            ],
-          ),
+                  ],
+                ),
+              ],
+            );
+          }),
         ),
       ),
     );
@@ -358,9 +394,15 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
 class _Tab extends StatelessWidget {
   final ShellDomain domain;
   final bool on;
+  final TextScaler scaler;
   final VoidCallback onTap;
 
-  const _Tab({required this.domain, required this.on, required this.onTap});
+  const _Tab({
+    required this.domain,
+    required this.on,
+    required this.scaler,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext c) {
@@ -373,8 +415,7 @@ class _Tab extends StatelessWidget {
       child: Pressable(
         onTap: onTap,
         semanticLabel: label,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: _TabBar.pillInset + 3),
+        child: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -388,24 +429,12 @@ class _Tab extends StatelessWidget {
                 accent: p.on(C.health),
               ),
               const SizedBox(height: 2),
-              // One line inside the pill in every language: large text grows
-              // to 1.3, and a long word ("Aujourd'hui", "Gesundheit") shrinks
-              // back to fit instead of wrapping out of the bar.
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  textScaler: MediaQuery.textScalerOf(c)
-                      .clamp(maxScaleFactor: 1.3),
-                  style: F.cap.copyWith(
-                    fontSize: 13,
-                    height: 18 / 13,
-                    color: ink,
-                    fontWeight: on ? FontWeight.w700 : FontWeight.w600,
-                  ),
-                ),
+              // One line, already sized to its pill by [_TabBar.fit].
+              Text(
+                label,
+                softWrap: false,
+                textScaler: scaler,
+                style: _TabBar.style(on: on).copyWith(color: ink),
               ),
             ],
           ),

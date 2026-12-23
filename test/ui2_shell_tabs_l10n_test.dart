@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import 'support/bundled_fonts.dart';
+
 Future<void> _pump(WidgetTester tester, Locale locale) =>
     tester.pumpWidget(MaterialApp(
       theme: buildTheme(Brightness.light),
@@ -43,7 +45,7 @@ void main() {
   });
 
   // The bar has a fixed height and a pill of fixed width: a long word in any
-  // language, at large text, must shrink into the pill and never wrap.
+  // language, at large text, must stay in it, on one line, and stay readable.
   for (final width in <double>[320, 360]) {
     for (final scale in <double>[1.0, 1.3, 2.0]) {
       testWidgets('every tab label sits in the pill: $width dp x$scale',
@@ -51,6 +53,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(width, 800);
         tester.platformDispatcher.textScaleFactorTestValue = scale;
+        await loadFonts();
         addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         final pill = find.byKey(const ValueKey('shell-tab-indicator'));
@@ -70,7 +73,11 @@ void main() {
             expect(text.left, greaterThanOrEqualTo(outer.left), reason: why);
             expect(text.right, lessThanOrEqualTo(outer.right), reason: why);
             expect(text.bottom, lessThanOrEqualTo(outer.bottom), reason: why);
-            expect(tester.widget<Text>(label).maxLines, 1, reason: why);
+            // One line, and never tiny: 12 or more on the narrowest phone.
+            final size =
+                tester.widget<Text>(label).textScaler!.scale(13);
+            expect(text.height, lessThan(size * 1.7), reason: why);
+            expect(size, greaterThanOrEqualTo(12), reason: '$why: $size');
           }
         }
         expect(tester.takeException(), isNull);
