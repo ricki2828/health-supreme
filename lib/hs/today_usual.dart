@@ -159,6 +159,8 @@ class _Tile extends StatelessWidget {
     final average = w?.averageLine ?? '';
     // A failed read says so once, in the line; the range stays empty.
     final range = failed ? '' : (w?.range ?? '');
+    // With both, two short lines: "7-day average 65", "in usual, 59–69".
+    final sits = average.isNotEmpty && _isRange(range);
     final body = HsHeroCard(
       color: _colour(t.key),
       padding: const EdgeInsets.all(S.x4),
@@ -204,15 +206,18 @@ class _Tile extends StatelessWidget {
           if (average.isNotEmpty)
             Text(
               average,
+              style: F.cap.copyWith(color: white, fontWeight: FontWeight.w700),
+            ),
+          if (sits)
+            _rangeLine(range, F.cap.copyWith(color: white), '${w!.words},')
+          else ...[
+            Text(
+              line,
               style: F.body.copyWith(color: white, fontWeight: FontWeight.w700),
             ),
-          Text(
-            line,
-            style: average.isEmpty
-                ? F.body.copyWith(color: white, fontWeight: FontWeight.w700)
-                : F.cap.copyWith(color: white, fontWeight: FontWeight.w700),
-          ),
-          if (range.isNotEmpty) _rangeLine(range, F.cap.copyWith(color: white)),
+            if (range.isNotEmpty)
+              _rangeLine(range, F.cap.copyWith(color: white)),
+          ],
         ],
       ),
     );
@@ -251,20 +256,23 @@ class _Tile extends StatelessWidget {
   }
 }
 
-/// "Usual 6h 58m–7h 45m": if it must wrap, it breaks after "Usual", never in
-/// the range.
-Widget _rangeLine(String range, TextStyle style) {
-  const lead = 'Usual ';
-  if (!range.startsWith(lead) || range.startsWith('Usual after')) {
-    return Text(range, style: style);
-  }
+const _usualLead = 'Usual ';
+
+/// A range ("Usual 59–69"), not what the usual still needs.
+bool _isRange(String range) =>
+    range.startsWith(_usualLead) && !range.startsWith('Usual after');
+
+/// "Usual 6h 58m–7h 45m", or [lead] in place of "Usual": if it must wrap, it
+/// breaks after the lead, never in the range.
+Widget _rangeLine(String range, TextStyle style, [String lead = 'Usual']) {
+  if (!_isRange(range)) return Text(range, style: style);
   return Wrap(
     spacing: 4,
     children: [
-      Text('Usual', style: style),
+      Text(lead, style: style),
       // Spaces inside each end stay together; a long range may break after the dash.
       Text(
-        range.substring(lead.length).replaceAll(' ', '\u00A0'),
+        range.substring(_usualLead.length).replaceAll(' ', '\u00A0'),
         style: style,
       ),
     ],
