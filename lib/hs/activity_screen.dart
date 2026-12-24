@@ -76,7 +76,8 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
           watch: hsImportedWorkouts,
           phone: hsPhoneSiblingSessions,
           serverFilter: hsDropSiblingCopies,
-          score: context.read<AppState>().repo?.windowScore);
+          score: context.read<AppState>().repo?.windowScore,
+          waiting: hsWaitingEfforts(context.read<AppState>()));
 
   @override
   void initState() {

@@ -41,12 +41,14 @@ void main() {
   setUp(() async {
     now = kNow;
     rows = CoachRows();
-    sports = HsSports()..on = true;
+    sports = HsSports()
+      ..known = true
+      ..on = true;
     server = CoachServer();
     deleted = [];
     w = HsWorkouts(source: rows, sports: sports, now: () => now);
     q = HsUploadQueue(transport: server, token: () => 'tok', onUnauthorized: () async {})
-      ..onSportsRefused = sports.clear;
+      ..onSportsRefused = sports.refused;
     await w.begin();
     now = kNow.add(const Duration(hours: 5));
   });
@@ -115,6 +117,41 @@ void main() {
     expect(server.stored.single['kind'], 'swim');
     await run();
     expect(server.stored, hasLength(1));
+  });
+
+  test('started offline: a swim waits until the server has said, and stays a swim', () async {
+    sports.clear();
+    rows.rows.add(row('swimming'));
+    await run();
+    expect(server.stored, isEmpty);
+    sports
+      ..known = true
+      ..on = true;
+    await run();
+    expect(server.stored.single['kind'], 'swim');
+    // A sport every server takes never waits.
+    sports.clear();
+    rows.rows.add({...row('hockey', id: 'suggestion:b'), 'start_ts': rows.rows.first['start_ts'], 'end_ts': rows.rows.first['end_ts']});
+    await run();
+    expect(server.stored.last['kind'], 'hockey');
+  });
+
+  test('changed while the switch was off: going on sends nothing again', () async {
+    sports.on = server.coach = false;
+    rows.rows.add(row('weight_training'));
+    await run();
+    rows.rows.single['type'] = 'swimming';
+    await w.setHard('suggestion:a', true, startTs: rows.rows.single['start_ts'] as int);
+    await run();
+    expect(server.stored, hasLength(1));
+    sports.on = server.coach = true;
+    await run();
+    expect(server.stored, hasLength(1));
+    expect(deleted, isEmpty);
+    // A change from now on does count.
+    rows.rows.single['type'] = 'weight_training';
+    await run();
+    expect(server.stored.last['kind'], 'gym');
   });
 
   test('how hard, told after it was sent, sends it again once', () async {

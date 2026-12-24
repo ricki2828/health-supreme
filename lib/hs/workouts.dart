@@ -268,6 +268,9 @@ class HsWorkouts {
       final sport = hsSportOf('${row['type']}'), kind = hsWireKind(sport, coach: coach);
       final told = _effort[e.key];
       final hard = coach && told != null ? told['hard'] : null;
+      // Not asked yet whether the server takes sports (started offline): sent
+      // now it would stay "other" for good.
+      if (sports?.known == false && (told != null || kHsCoachKinds.contains(sport))) continue;
       // Sent before sports had a name: what it is now is what it was. Only a
       // sport changed on the phone sends it again, never the server's switch.
       if (before != null && before['sport'] == null) {
@@ -283,7 +286,16 @@ class HsWorkouts {
               (hard != null && before['hard'] != hard) ||
               (hasHr && before['hr'] != true) ||
               (hasStrain && before['strain'] != true));
-      if (before != null && !changed && before['queued'] != false) continue;
+      if (before != null && !changed && before['queued'] != false) {
+        // Off: the server keeps "other" for what it is now, so its switch
+        // going on is no reason to send this again.
+        if (!coach && (before['sport'] != sport || (told != null && before['hard'] != told['hard']))) {
+          before['sport'] = sport;
+          if (told != null) before['hard'] = told['hard'];
+          await _persist();
+        }
+        continue;
+      }
       // A first send needs a start after the link; a change to one already
       // sent does not.
       if (before == null && start < _from!) continue;
@@ -300,7 +312,7 @@ class HsWorkouts {
         'sig': sig,
         'sport': sport,
         'kind': kind,
-        'hard': ?hard,
+        'hard': ?told?['hard'],
         'hr': hasHr,
         'strain': hasStrain,
         'queued': false,

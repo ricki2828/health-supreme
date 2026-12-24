@@ -1251,15 +1251,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     if (mounted) reload();
   }
 
-  /// The detector's unreviewed bouts, at the top of History where the sessions
-  /// they might become are listed.
-  ///
-  /// This is the surface that was missing, not a second copy of one: for the
-  /// whole time the notification was emitted on the `recovery` channel it was
-  /// dropped by `classOf` and never fired, so these rows accumulated unseen.
-  /// It fires now (reminders channel, NotifClass.prompt) and lands on the one
-  /// bout it is about — but only for a bout detected in the last ~2 h, so
-  /// everything drained later still has to be reviewable here.
   /// "What was that?": saves the effort as [type], with how hard it was.
   Future<void> _nameEffort(HsPlaced p, String type, bool hard) async {
     final repo = context.read<AppState>().repo;
@@ -1280,6 +1271,15 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     unawaited(host?.collect());
   }
 
+  /// The detector's unreviewed bouts, at the top of History where the sessions
+  /// they might become are listed.
+  ///
+  /// This is the surface that was missing, not a second copy of one: for the
+  /// whole time the notification was emitted on the `recovery` channel it was
+  /// dropped by `classOf` and never fired, so these rows accumulated unseen.
+  /// It fires now (reminders channel, NotifClass.prompt) and lands on the one
+  /// bout it is about — but only for a bout detected in the last ~2 h, so
+  /// everything drained later still has to be reviewable here.
   List<Widget> _suggestionCards(BuildContext c, _WorkoutData d) {
     // Health Supreme: each effort judged on four checks (H2), loud only when
     // the band is sure; hidden ones listed with why behind one link.

@@ -27,7 +27,12 @@ void main() {
   late HsOverlayHost host;
   late HsActivities model;
 
-  Future<void> start({Map<String, Object?>? day, bool coach = true, DateTime Function()? now}) async {
+  Future<void> start({
+    Map<String, Object?>? day,
+    bool coach = true,
+    DateTime Function()? now,
+    Future<List<HsPlaced>> Function()? waiting,
+  }) async {
     server = CoachServer()
       ..coach = coach
       ..fixed = [day ?? kMonday]
@@ -35,7 +40,7 @@ void main() {
     rows = CoachRows();
     host = hostFor(server, MemoryTokens('tok'));
     await host.load();
-    model = HsActivities(host: host, strap: rows, now: now ?? () => kNow);
+    model = HsActivities(host: host, strap: rows, waiting: waiting, now: now ?? () => kNow);
     await model.load();
   }
 
@@ -86,6 +91,41 @@ void main() {
         await start(now: () => DateTime(2026, 11, 23, 7, minute));
         expect(model.openSlots, hasLength(asked ? 1 : 0), reason: '$minute min in');
       }
+    });
+
+    List<HsPlaced> effort(DateTime at, int minutes) => hsPlace([
+          HsBoutFacts(
+            id: 'a', start: at, end: at.add(Duration(minutes: minutes)), covered: .97, elevated: .9,
+            avgBpm: 142, restingBpm: 55, maxBpm: 188, trace: [for (var i = 0; i < minutes; i++) 120.0 + i % 9],
+          ),
+        ], kNow);
+
+    test('not while the effort itself still asks what it was', () async {
+      for (final (hour, asked) in [(8, false), (12, true)]) {
+        await start(waiting: () async => effort(DateTime(2026, 11, 23, hour, 10), 85));
+        expect(model.openSlots, hasLength(asked ? 1 : 0), reason: 'effort at $hour:10');
+      }
+      await start(waiting: () async => throw StateError('locked'));
+      expect(model.openSlots, isEmpty, reason: 'cannot say the band saw nothing');
+    });
+
+    test('a swim typed in at another time answers a swim day', () async {
+      await start(day: {...kMonday, 'kind': 'swim', 'legs': null});
+      expect(model.openSlots, hasLength(1));
+      rows.rows.add(session('swimming', DateTime(2026, 11, 23, 18)));
+      await model.load();
+      expect(model.openSlots, isEmpty);
+    });
+
+    test('Sunday is still asked about on Monday and Tuesday, not on Wednesday', () async {
+      final sunday = {...kMonday, 'slot_id': 'club', 'weekday': 6, 'time': '19:00', 'kind': 'hockey', 'legs': null};
+      for (final (day, asked) in [(23, true), (24, true), (25, false)]) {
+        await start(day: sunday, now: () => DateTime(2026, 11, day, 8));
+        expect([for (final s in model.openSlots) if (s.slotId.startsWith('fx-club')) s.slotId],
+            [if (asked) 'fx-club-20261122'], reason: 'on the $day');
+      }
+      await start(day: {...sunday, 'missed': ['2026-11-22']}, now: () => DateTime(2026, 11, 23, 8));
+      expect(model.openSlots.where((s) => s.slotId.startsWith('fx-club')), isEmpty);
     });
 
     test('without the capability it is asked as before', () async {
@@ -202,6 +242,25 @@ void main() {
       await t.pumpAndSettle();
       slots = (jsonDecode(server.puts.last.body!) as Map)['slots'] as List;
       expect(slots, isEmpty);
+    });
+
+    testWidgets('a day added on another phone meanwhile is not lost', (t) async {
+      await t.runAsync(start);
+      await show(t, HsFixedDaysScreen(host: host));
+      server.fixed = [
+        kMonday,
+        {'slot_id': 'new', 'weekday': 5, 'time': '19:00', 'title': 'Hockey', 'match': false, 'kind': 'hockey'},
+      ];
+      await t.tap(find.text('Gym, legs'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Wed'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      expect(server.puts, isEmpty);
+      expect(find.textContaining('changed on another phone'), findsOneWidget);
+      expect(find.text('Sat 19:00'), findsOneWidget);
+      expect(find.text('Mon 07:00'), findsOneWidget);
     });
 
     for (final what in ['offline', 'a day that cannot be read']) {

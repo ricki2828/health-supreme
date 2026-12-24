@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -12,6 +13,7 @@ import 'package:supreme_overlay/supreme_overlay.dart' show WeekSlot;
 
 import '../state/app_state.dart';
 import '../ui2/profile/profile.dart' show SetRow, goto;
+import '../ui2/revision.dart';
 import '../ui2/ui2.dart';
 import 'activities.dart';
 import 'activity_changed.dart';
@@ -20,6 +22,7 @@ import 'overlay_host.dart';
 import 'session_detail.dart' show hsImportedWorkouts;
 import 'sibling_index.dart';
 import 'sports.dart';
+import 'suggest_policy.dart' show HsPlaced;
 import 'timeline.dart' show hsUuid4;
 
 const _dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -160,6 +163,16 @@ class _HsDidYouPlayCardState extends State<HsDidYouPlayCard> {
   }
 }
 
+/// The efforts on screen that ask "What was that?".
+Future<List<HsPlaced>> Function() hsWaitingEfforts(AppState app) => () async {
+      final repo = app.repo;
+      if (repo == null) throw StateError('not ready');
+      return [
+        for (final p in await repo.reviewedSuggestions())
+          if (p.shown && !hsPendingGone.contains(p.id)) p,
+      ];
+    };
+
 /// On the Activity tab: open questions, then the way into the fixed days.
 class HsCoachDays extends StatefulWidget {
   const HsCoachDays({super.key, this.host, this.model});
@@ -172,24 +185,28 @@ class HsCoachDays extends StatefulWidget {
   State<HsCoachDays> createState() => _HsCoachDaysState();
 }
 
-class _HsCoachDaysState extends State<HsCoachDays> {
+class _HsCoachDaysState extends State<HsCoachDays> with RevisionReload {
   HsActivities? _m;
   bool _loaded = false;
 
   @override
   void initState() {
     super.initState();
-    hsActivityChanged.addListener(_reload);
+    hsActivityChanged.addListener(reload);
   }
 
   @override
   void dispose() {
-    hsActivityChanged.removeListener(_reload);
+    hsActivityChanged.removeListener(reload);
     if (widget.model == null) _m?.dispose();
     super.dispose();
   }
 
-  void _reload() {
+  @override
+  bool get revisionReloads => widget.model == null;
+
+  @override
+  void reload() {
     if (_m != null) unawaited(_load());
   }
 
@@ -207,7 +224,8 @@ class _HsCoachDaysState extends State<HsCoachDays> {
             watch: hsImportedWorkouts,
             phone: hsPhoneSiblingSessions,
             serverFilter: hsDropSiblingCopies,
-            score: context.read<AppState>().repo?.windowScore);
+            score: context.read<AppState>().repo?.windowScore,
+            waiting: hsWaitingEfforts(context.read<AppState>()));
     unawaited(_load());
   }
 
@@ -291,6 +309,9 @@ class _HsFixedDaysScreenState extends State<HsFixedDaysScreen> {
     });
   }
 
+  static bool _same(List<HsFixedDay> a, List<HsFixedDay> b) =>
+      jsonEncode([for (final d in a) d.toJson()]) == jsonEncode([for (final d in b) d.toJson()]);
+
   Future<void> _edit(HsFixedDay? d) async {
     final before = _days;
     if (before == null || _busy) return;
@@ -310,6 +331,20 @@ class _HsFixedDaysScreenState extends State<HsFixedDaysScreen> {
       _busy = true;
       _problem = null;
     });
+    // A save replaces them all: one added on another phone since they were read
+    // here would be gone.
+    final now = await widget.host.fixedDays();
+    if (!mounted) return;
+    if (now == null || !_same(now, before)) {
+      setState(() {
+        _busy = false;
+        _days = now ?? before;
+        _problem = now == null
+            ? 'Could not reach your server. Nothing was changed.'
+            : 'These were changed on another phone. Your change was not saved: make it again.';
+      });
+      return;
+    }
     final saved = await widget.host.saveFixedDays(next);
     if (!mounted) return;
     if (saved) return _load();

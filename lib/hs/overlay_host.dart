@@ -153,7 +153,7 @@ class HsOverlayHost extends ChangeNotifier {
         await scores.clear();
       },
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
-    )..onSportsRefused = sports.clear;
+    )..onSportsRefused = sports.refused;
   }
 
   /// Planning runs around other sports, as the server last said.
@@ -312,6 +312,10 @@ class HsOverlayHost extends ChangeNotifier {
     if (controller.serverOff) {
       collector?.stop();
       workouts?.stop();
+      if (sports.on) {
+        sports.clear();
+        notifyListeners();
+      }
       await uploads.clear();
       await scores.clear();
       await collector?.gateOff();

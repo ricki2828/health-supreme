@@ -124,16 +124,26 @@ List<HsFixedDay>? hsFixedDays(Object? reply) {
 /// after a start, everything is as without the capability.
 class HsSports {
   bool on = false;
+
+  /// A reply has said on or off since this start.
+  bool known = false;
   List<HsFixedDay> fixed = const [];
 
   void read(Map reply) {
+    known = true;
     final caps = reply['caps'];
     on = caps is Map && caps['coach_sports'] == true;
     fixed = on ? hsFixedDays(reply) ?? const [] : const [];
   }
 
+  /// The server just refused a sport: it is off there.
+  void refused() {
+    clear();
+    known = true;
+  }
+
   void clear() {
-    on = false;
+    known = on = false;
     fixed = const [];
   }
 }
