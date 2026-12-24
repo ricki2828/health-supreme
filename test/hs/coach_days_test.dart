@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -107,6 +108,47 @@ void main() {
       }
       await start(waiting: () async => throw StateError('locked'));
       expect(model.openSlots, isEmpty, reason: 'cannot say the band saw nothing');
+    });
+
+    test('a read overtaken by a newer one, or a failed one, asks nothing meanwhile', () async {
+      final gates = <Completer<List<HsPlaced>>>[];
+      await start();
+      model = HsActivities(host: host, strap: rows, now: () => kNow, waiting: () {
+        gates.add(Completer());
+        return gates.last.future;
+      });
+      final first = model.load();
+      await pumpEventQueue();
+      final second = model.load();
+      await pumpEventQueue();
+      gates[0].complete(const []);
+      await first;
+      expect(model.loading, isTrue);
+      expect(model.openSlots, isEmpty);
+      gates[1].complete(effort(DateTime(2026, 11, 23, 8, 10), 85));
+      await second;
+      expect(model.loading, isFalse);
+      expect(model.openSlots, isEmpty);
+
+      await start();
+      server.noList = true;
+      await model.load();
+      expect(model.loadFailed, isTrue);
+      server.noList = false;
+      final again = model.load();
+      expect(model.loadFailed, isTrue, reason: 'not read yet');
+      await again;
+      expect(model.loadFailed, isFalse);
+    });
+
+    test('loaded before the switch was known: asks only after the next read', () async {
+      await start(coach: false, waiting: () async => effort(DateTime(2026, 11, 23, 8, 10), 85));
+      server.coach = true;
+      await host.resume();
+      expect(host.sports.on, isTrue);
+      expect(model.openSlots, isEmpty);
+      await model.load();
+      expect(model.openSlots, isEmpty);
     });
 
     test('a swim typed in at another time answers a swim day', () async {

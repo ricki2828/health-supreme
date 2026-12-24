@@ -186,7 +186,6 @@ class HsCoachDays extends StatefulWidget {
 
 class _HsCoachDaysState extends State<HsCoachDays> with RevisionReload {
   HsActivities? _m;
-  bool _loaded = false;
 
   @override
   void initState() {
@@ -209,10 +208,7 @@ class _HsCoachDaysState extends State<HsCoachDays> with RevisionReload {
     if (_m != null) unawaited(_load());
   }
 
-  Future<void> _load() async {
-    await _m!.load(takeRefused: false);
-    if (mounted) setState(() => _loaded = true);
-  }
+  Future<void> _load() => _m!.load(takeRefused: false);
 
   void _start(HsOverlayHost h) {
     if (_m != null) return;
@@ -247,7 +243,7 @@ class _HsCoachDaysState extends State<HsCoachDays> with RevisionReload {
             builder: (c, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               // Not before every source was read: "your band saw nothing"
               // must be true.
-              if (_loaded && !m.loadFailed)
+              if (!m.loading && !m.loadFailed)
                 for (final slot in m.openSlots) ...[
                   HsDidYouPlayCard(
                     key: ValueKey(slot.slotId),

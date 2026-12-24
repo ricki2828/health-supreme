@@ -46,8 +46,9 @@ class HsActivities extends ChangeNotifier {
   /// Efforts on screen that still ask "What was that?".
   final Future<List<HsPlaced>> Function()? waiting;
 
-  /// Null when they could not be read: then nothing is asked.
-  List<HsPlaced>? _waiting = const [];
+  /// Null until read with the switch on, or when unreadable: then nothing is
+  /// asked.
+  List<HsPlaced>? _waiting;
   int _loads = 0;
 
   /// Rows of Edge's `imported_workout`.
@@ -185,8 +186,10 @@ class HsActivities extends ChangeNotifier {
   /// [takeRefused] false leaves a refused upload for the screen that reports it.
   Future<void> load({bool takeRefused = true}) async {
     final mine = ++_loads;
-    problem = null;
-    loadFailed = false;
+    // Shown only when this read ends as the newest: until then the page keeps
+    // what the last one found, a failure included.
+    String? trouble;
+    var failed = false;
     final from = daysAgo(kHsActivityBackDays - 1);
     var local = <HsSession>[];
     // Typed by the person, or kept with "Keep both": never dropped for overlapping
@@ -204,8 +207,8 @@ class HsActivities extends ChangeNotifier {
       }
     } catch (_) {
       _rows = const [];
-      problem = 'Could not read the strap sessions.';
-      loadFailed = true;
+      trouble = 'Could not read the strap sessions.';
+      failed = true;
     }
     // What the phone was told, read first: where it answers, it owns Run's and
     // Gym's Health Connect rows (deleted and shortened ones included), so they
@@ -229,15 +232,15 @@ class HsActivities extends ChangeNotifier {
       ].where((s) => !s.start.isBefore(from)).toList();
     } catch (_) {
       _watchRows = const [];
-      problem ??= 'Could not read the imported workouts.';
-      loadFailed = true;
+      trouble ??= 'Could not read the imported workouts.';
+      failed = true;
     }
     var server = <HsSession>[];
     if (linked) {
       final rows = await host!.activities(from, daysAgo(0));
       if (rows == null) {
-        problem = 'Could not load from your server.';
-        loadFailed = true;
+        trouble = 'Could not load from your server.';
+        failed = true;
       } else {
         server = serverFilter == null ? rows : await serverFilter!(rows);
       }
@@ -260,8 +263,9 @@ class HsActivities extends ChangeNotifier {
       watch: imported,
     );
     final measured = await hsMeasuredTimeline(merged, score);
-    List<HsPlaced>? efforts = const [];
-    if (waiting != null && (host?.sports.on ?? false)) {
+    final on = host?.sports.on ?? false;
+    List<HsPlaced>? efforts = on ? const [] : null;
+    if (waiting != null && on) {
       try {
         efforts = await waiting!();
       } catch (_) {
@@ -270,6 +274,8 @@ class HsActivities extends ChangeNotifier {
     }
     // A newer read is out: what this one saw may be from before an answer.
     if (mine != _loads) return;
+    problem = trouble;
+    loadFailed = failed;
     sessions = measured;
     _waiting = efforts;
     if (host?.uploads.refused case final why? when takeRefused) {
