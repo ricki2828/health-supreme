@@ -6,13 +6,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openstrap_edge/compute/derivation_engine.dart' 
+import 'package:openstrap_edge/compute/derivation_engine.dart'
     show DerivationEngine, kAlgoVersion, kOwnInputsKey;
 import 'package:openstrap_edge/compute/strain_backfill.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository_impl.dart';
 import 'package:openstrap_edge/hs/collector.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
+import 'package:openstrap_edge/hs/upload_queue.dart';
 import 'package:openstrap_edge/hs/today_progress.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
