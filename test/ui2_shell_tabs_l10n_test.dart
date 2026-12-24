@@ -53,7 +53,8 @@ void main() {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(width, 800);
         tester.platformDispatcher.textScaleFactorTestValue = scale;
-        await loadFonts();
+        // Real files: outside the test clock, or it never finishes.
+        await tester.runAsync(loadFonts);
         addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         final pill = find.byKey(const ValueKey('shell-tab-indicator'));
