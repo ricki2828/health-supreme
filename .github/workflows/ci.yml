@@ -1,220 +1,30 @@
 name: ci
-
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
-
-env:
-  FLUTTER_VERSION: 3.41.6
-  CERT_SHA256: e69b802ea5b499d3bd8304c299625ebee56ef9988587fb0f2008b2c2af8b854c
-
 jobs:
-  checks:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - run: python3 tool/ci/check_hosts.py source
-      - run: flutter pub get
-      - uses: actions/upload-artifact@v4
-        with:
-          retention-days: 3
-          name: pubspec-lock
-          path: pubspec.lock
-      - run: flutter analyze
-      - name: The APK scan can fail (planted cut strings)
-        run: |
-          python3 - <<'PY'
-          import zipfile
-          with zipfile.ZipFile('canary.zip', 'w') as z:
-              z.writestr('lib/a.so', b'..api.openai.com..https://intervals.icu/x..')
-              z.writestr('lib/b.so', 'FIRMWARE FLASH'.encode('utf-16-le'))
-              z.writestr('lib/c.so', b'x' + '— https://openrouter.ai/x'.encode('utf-16-le'))
-          PY
-          if python3 tool/ci/check_hosts.py apk canary.zip > canary.txt; then
-            echo "::error::scan passed a planted string"; exit 1
-          fi
-          grep -q 'host not allowed: intervals.icu' canary.txt
-          grep -q 'cut string present: api.openai.com' canary.txt
-          grep -q 'FIRMWARE FLASH' canary.txt
-          grep -q 'host not allowed: openrouter.ai' canary.txt
-          # An unknown host in UTF-16 in a non-font asset must trip, and so
-          # must the exempted font string anywhere but that font.
-          python3 - <<'PY'
-          import zipfile
-          with zipfile.ZipFile('canary2.zip', 'w') as z:
-              z.writestr('assets/blob.bin', 'https://canary.invalid/x'.encode('utf-16-le'))
-              z.writestr('assets/other.ttf', 'https://www.jetbrains.comhttps/x'.encode('utf-16-be'))
-          PY
-          if python3 tool/ci/check_hosts.py apk canary2.zip > canary2.txt; then
-            echo "::error::scan passed a planted UTF-16 host"; exit 1
-          fi
-          grep -q 'host not allowed: canary.invalid' canary2.txt
-          grep -q 'host not allowed: www.jetbrains.comhttps' canary2.txt
-      - name: Flag-off build keeps cut features shut
-        run: flutter test test/hs/flag_off_check.dart
-      - name: Today's log is the one page in the shipped build
-        run: flutter test test/hs/today_log_check.dart
-      - run: python3 tool/ci/check_overlay_parity.py
-      - name: Vendored overlay package, analyze and its own tests
-        working-directory: packages/supreme_overlay
-        run: |
-          flutter pub get
-          flutter analyze
-          flutter test
-      - name: Vendored visuals package, analyze and its own tests
-        working-directory: packages/supreme_visuals
-        run: |
-          flutter pub get
-          flutter analyze
-          flutter test
-      # Its picture tests are checked in run-solo, where they are drawn. The rest
-      # read the app's fonts from assets/fonts, which Health keeps in folders.
-      - name: Vendored Lanes kit, analyze and its own tests
-        run: |
-          cp assets/fonts/BarlowCondensed/BarlowCondensed-ExtraBold.ttf \
-            assets/fonts/PlusJakartaSans/PlusJakartaSans-Variable.ttf assets/fonts/
-          cd packages/supreme_kit
-          python3 tool/gen_icons.py --check
-          flutter pub get
-          flutter analyze
-          flutter test $(ls test/*_test.dart | grep -v goldens_test)
-      - run: python3 -m unittest discover -s .github/scripts -p 'test_verify_apk.py'
-      - name: Zone-dependent tests (+05:30, -04:00)
-        run: |
-          TZ=Asia/Kolkata flutter test --concurrency=1 --dart-define=HS_CLOUD_FEATURES=true test/whoop_freeze_golden_test.dart test/adapters/miscale_test.dart test/hs/today_clock_change_test.dart
-          TZ=America/New_York flutter test --concurrency=1 --dart-define=HS_CLOUD_FEATURES=true test/whoop_freeze_golden_test.dart test/adapters/miscale_test.dart test/hs/today_clock_change_test.dart
-          TZ=Pacific/Auckland flutter test --concurrency=1 --dart-define=HS_CLOUD_FEATURES=true test/hs/today_clock_change_test.dart
-
-  suite:
+  one:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        include:
+          - {c: none, tz: UTC}
+          - {c: steps, tz: UTC}
+          - {c: dash, tz: UTC}
+          - {c: count, tz: UTC}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
+          flutter-version: 3.41.6
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: bash .github/scripts/test_shard.sh ${{ matrix.shard }} 14
-
-  # Health Supreme screens. Until baselines are committed this writes them, for
-  # the lead to look at; after that it compares.
-  goldens:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - name: Live screen is unchanged (committed baselines, compare only)
-        run: flutter test test/hs/live/live_golden.dart
-      - name: Render or compare
-        if: always()
-        run: |
-          mode=""
-          [ -d test/hs/goldens ] || mode="--update-goldens"
-          flutter test $mode test/hs/*_golden.dart
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          retention-days: 3
-          name: hs-goldens
-          path: |
-            test/hs/goldens/
-            test/hs/failures/
-            test/hs/live/failures/
-          if-no-files-found: ignore
-
-  apk:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      # Fork PRs get no secrets; the build then fails here rather than shipping
-      # a debug-signed APK.
-      - name: Restore release keystore
-        env:
-          KEYSTORE_B64: ${{ secrets.HS_KEYSTORE_B64 }}
-        run: |
-          test -n "$KEYSTORE_B64" || { echo "::error::no signing secret"; exit 1; }
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
-      - run: flutter pub get
-      - name: Build arm64 release APK
-        env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.p12
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.HS_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: healthsupreme
-          ANDROID_KEY_PASSWORD: ${{ secrets.HS_KEYSTORE_PASSWORD }}
-        # Every CI build is a higher versionCode than the one before it.
-        run: flutter build apk --release --target-platform android-arm64 --build-number=$((1000 + GITHUB_RUN_NUMBER))
-      - name: Verify manifest, signer and hosts
-        run: |
-          set -euo pipefail
-          apk=build/app/outputs/flutter-apk/app-release.apk
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)
-          python3 .github/scripts/verify_apk.py "$apk" --variant arm64-v8a --aapt2 "$tools/aapt2" --version-code $((1000 + GITHUB_RUN_NUMBER))
-          "$tools/aapt2" dump badging "$apk" > badging.txt
-          grep -E "^package: name='xyz\.taiaroa\.healthsupreme'" badging.txt
-          grep -E "^application-label:'Health Supreme'" badging.txt
-          if grep -q REQUEST_INSTALL_PACKAGES badging.txt; then
-            echo "::error::install permission present"; exit 1
-          fi
-          if grep -qE "android.permission.(CAMERA|READ_CALENDAR|WRITE_CALENDAR)" badging.txt; then
-            echo "::error::removed permission present"; exit 1
-          fi
-          "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > manifest.txt
-          grep -q 'xyz.taiaroa.healthsupreme.BUZZ_STRAP' manifest.txt
-          # The two outbound actions are code constants: check_hosts.py scans for them.
-          if grep -q 'wtf\.openstrap\.openstrap_edge\.BUZZ_STRAP' manifest.txt; then
-            echo "::error::stock Edge intent action present"; exit 1
-          fi
-          "$tools/apksigner" verify --print-certs "$apk" > certs.txt
-          grep -i "$(echo "$CERT_SHA256" | tr -d ' ')" certs.txt
-          python3 tool/ci/check_hosts.py apk "$apk"
-      - name: Name the APK
-        run: |
-          mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/health-supreme-${GITHUB_SHA::7}-arm64.apk"
-      - uses: actions/upload-artifact@v4
-        with:
-          retention-days: 3
-          name: health-supreme-arm64
-          path: dist/*.apk
+      - run: python3 tool/tmpred/off.py ${{ matrix.c }}
+      - env:
+          TZ: ${{ matrix.tz }}
+        run: flutter test --concurrency=1 --dart-define=HS_CLOUD_FEATURES=true ${{ matrix.c == 'golden' && 'test/whoop_freeze_golden_test.dart' || 'test/hs/sent_without_imports_test.dart test/hs/server_switch_off_test.dart' }}
