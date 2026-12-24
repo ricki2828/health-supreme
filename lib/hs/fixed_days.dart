@@ -13,7 +13,6 @@ import 'package:supreme_overlay/supreme_overlay.dart' show WeekSlot;
 
 import '../state/app_state.dart';
 import '../ui2/profile/profile.dart' show SetRow, goto;
-import '../ui2/revision.dart';
 import '../ui2/ui2.dart';
 import 'activities.dart';
 import 'activity_changed.dart';
