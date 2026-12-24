@@ -13,6 +13,7 @@ import 'dart:io';
 
 import '../data/whoop_source.dart';
 import 'activities.dart';
+import 'sports.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
 
@@ -34,7 +35,10 @@ String? hsUploadSource(Map<String, dynamic> row) {
 const Duration kHsWorkoutSettle = Duration(minutes: 10);
 
 class HsWorkouts {
-  HsWorkouts({required this.source, required this.now, this.file});
+  HsWorkouts({required this.source, required this.now, this.file, this.sports});
+
+  /// Null or off: a gym session, a swim and football go as "other".
+  final HsSports? sports;
 
   final HsSessionSource source;
   final DateTime Function() now;
@@ -52,6 +56,9 @@ class HsWorkouts {
   /// Session id to `{op, start, sig, hr, strain, queued}`. `queued` is false
   /// (not yet queued), true, or `'gate'`: cleared by the gate, never again.
   final Map<String, Map<String, Object?>> _sent = {};
+
+  /// Session id to `{hard, start}`: the runner's own word for how hard it was.
+  final Map<String, Map<String, Object?>> _effort = {};
 
   /// `op_id`s the server still has to tombstone. Kept across a re-link.
   final Set<String> _deletes = {};
@@ -75,12 +82,16 @@ class HsWorkouts {
         _sent['${e.key}'] = Map<String, Object?>.from(e.value as Map);
       }
       _deletes.addAll([for (final d in j['del'] as List) '$d']);
+      for (final e in (j['effort'] as Map? ?? const {}).entries) {
+        _effort['${e.key}'] = Map<String, Object?>.from(e.value as Map);
+      }
     } catch (_) {
       // Unreadable: send nothing until the user switches it on again.
       enabled = false;
       _from = null;
       _sent.clear();
       _deletes.clear();
+      _effort.clear();
     }
   }
 
@@ -97,7 +108,8 @@ class HsWorkouts {
     if (f == null) return;
     final tmp = File('${f.path}.tmp');
     await tmp.writeAsString(
-        jsonEncode({'on': enabled, 'from': _from, 'off': _off, 'sent': _sent, 'del': _deletes.toList()}),
+        jsonEncode({'on': enabled, 'from': _from, 'off': _off, 'sent': _sent, 'del': _deletes.toList(),
+          if (_effort.isNotEmpty) 'effort': _effort}),
         flush: true);
     await tmp.rename(f.path);
   }
@@ -116,6 +128,7 @@ class HsWorkouts {
   Future<void> reset() async {
     _epoch++;
     await load();
+    _effort.clear();
     _off = false;
     _from = null;
     _sent.clear();
@@ -181,6 +194,16 @@ class HsWorkouts {
     await _persist();
   }
 
+  /// How hard session [id] was; null takes the answer back. Kept before the
+  /// session itself is saved, so the first send already has it.
+  Future<void> setHard(String id, bool? hard, {required int startTs}) async {
+    await load();
+    final oldest = _nowSec - kHsActivityBackDays * 86400;
+    _effort.removeWhere((k, e) => k == id || (e['start'] as int? ?? 0) < oldest);
+    if (hard != null) _effort[id] = {'hard': hard, 'start': startTs};
+    await _persist();
+  }
+
   /// A delete that must reach the server, however long that takes.
   Future<void> tombstone(String op) async {
     await load();
@@ -241,11 +264,22 @@ class HsWorkouts {
       final start = row['start_ts'], end = row['end_ts'];
       if (session == null || start is! int || end is! int) continue;
       final before = _sent[e.key], sig = _signature(row);
+      final coach = sports?.on ?? false;
+      final sport = hsSportOf('${row['type']}'), kind = hsWireKind(sport, coach: coach);
+      final hard = coach ? _effort[e.key]?['hard'] : null;
+      // Sent before sports had a name: what it is now is what it was. Only a
+      // sport changed on the phone sends it again, never the server's switch.
+      if (before != null && before['sport'] == null) {
+        before['sport'] = sport;
+        before['kind'] = hsWireKind(sport, coach: false);
+      }
       // Only a figure appearing counts. One vanishing (Edge hides them when a
       // device flag is off) must not strip the server copy.
       final hasHr = row['avg_hr'] != null, hasStrain = row['strain'] != null;
       final changed = before != null &&
           (before['sig'] != sig ||
+              (before['sport'] != sport && before['kind'] != kind) ||
+              (hard != null && before['hard'] != hard) ||
               (hasHr && before['hr'] != true) ||
               (hasStrain && before['strain'] != true));
       if (before != null && !changed && before['queued'] != false) continue;
@@ -263,6 +297,9 @@ class HsWorkouts {
         'op': op,
         'start': start,
         'sig': sig,
+        'sport': sport,
+        'kind': kind,
+        'hard': ?hard,
         'hr': hasHr,
         'strain': hasStrain,
         'queued': false,
@@ -275,7 +312,8 @@ class HsWorkouts {
         'op_id': op,
         'start': session.start.toUtc().toIso8601String(),
         'end': session.end.toUtc().toIso8601String(),
-        'kind': _wireKind(session.kind),
+        'kind': kind,
+        'hard': ?hard,
         'source': hsUploadSource(row),
         if (hr is num && hr >= 30 && hr <= 230) 'avg_hr': hr.round(),
         if (strain is num && strain >= 0 && strain <= 21) 'strain': strain.toDouble(),
@@ -288,11 +326,7 @@ class HsWorkouts {
     }
   }
 
-  /// The times and kind of the server copy.
+  /// The times and plain kind of the server copy.
   static String _signature(Map<String, dynamic> r) =>
-      '${r['start_ts']}-${r['end_ts']}-${_wireKind(hsKindOf('${r['type']}'))}';
-
-  /// The server's kinds; a detected run or lift has no kind of its own there.
-  static String _wireKind(String kind) =>
-      const {'hockey', 'walk', 'cycle', 'padel'}.contains(kind) ? kind : 'other';
+      '${r['start_ts']}-${r['end_ts']}-${hsWireKind(hsKindOf('${r['type']}'), coach: false)}';
 }

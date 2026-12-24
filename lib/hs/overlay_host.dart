@@ -22,6 +22,7 @@ import 'detection_gate.dart';
 import 'health_age_tile.dart';
 import 'progress_inputs.dart';
 import 'progress_upload.dart';
+import 'sports.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
 import 'workouts.dart';
@@ -109,6 +110,7 @@ class HsOverlayHost extends ChangeNotifier {
         ? null
         : HsWorkouts(
             source: sessions,
+            sports: sports,
             now: now ?? DateTime.now,
             file: dataDir == null ? null : File('${dataDir.path}/workouts.json'),
           );
@@ -122,7 +124,8 @@ class HsOverlayHost extends ChangeNotifier {
           );
     controller = OverlayController(
       client: OverlayClient(
-        transport: _SourceTap(transport, () => _token, (on, sources) async {
+        transport: _SourceTap(transport, () => _token, (reply, on, sources) async {
+          sports.read(reply);
           await collector?.gateOn();
           await workouts?.gateOn();
           await _saveSources(on, sources);
@@ -140,6 +143,7 @@ class HsOverlayHost extends ChangeNotifier {
       token: () => _token,
       onUnauthorized: _unlink,
       onGateStop: () {
+        sports.clear();
         collector?.stop();
         workouts?.stop();
       },
@@ -149,8 +153,11 @@ class HsOverlayHost extends ChangeNotifier {
         await scores.clear();
       },
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
-    );
+    )..onSportsRefused = sports.clear;
   }
+
+  /// Planning runs around other sports, as the server last said.
+  final HsSports sports = HsSports();
 
   /// Null where there is no database to read (most tests).
   late final HsCollector? collector;
@@ -473,7 +480,7 @@ class HsOverlayHost extends ChangeNotifier {
         : HsServerDelete.unreachable;
   }
 
-  Future<OverlayReply?> _authed(String method, String path) async {
+  Future<OverlayReply?> _authed(String method, String path, [Map<String, Object?>? body]) async {
     final bearer = _token;
     if (bearer == null) return null;
     final OverlayReply reply;
@@ -481,7 +488,12 @@ class HsOverlayHost extends ChangeNotifier {
       reply = await transport.send(OverlayRequest(
         method: method,
         path: path,
-        headers: {'Authorization': 'Bearer $bearer', 'Accept': 'application/json'},
+        headers: {
+          'Authorization': 'Bearer $bearer',
+          'Accept': 'application/json',
+          if (body != null) 'Content-Type': 'application/json',
+        },
+        body: body == null ? null : jsonEncode(body),
       ));
     } on OverlayNetworkError {
       return null;
@@ -494,6 +506,35 @@ class HsOverlayHost extends ChangeNotifier {
   Future<List<HsSession>?> activities(DateTime from, DateTime to) async {
     final r = await _authed('GET', hsActivitiesPath(from, to));
     return r != null && r.ok ? hsParseActivities(r.json) : null;
+  }
+
+  /// The fixed days as the server has them now; null when they cannot be read,
+  /// and then they must not be saved either.
+  Future<List<HsFixedDay>?> fixedDays() async {
+    final r = await _authed('GET', '/v1/overlay');
+    return r != null && r.ok ? hsFixedDays(r.json) : null;
+  }
+
+  /// Replaces ALL fixed days. [days] must come from [fixedDays].
+  Future<bool> saveFixedDays(List<HsFixedDay> days) async {
+    final r = await _authed('PUT', '/v1/overlay/fixed-slots', {
+      'slots': [for (final d in days) d.toJson()],
+    });
+    final j = r != null && r.ok ? r.json : null;
+    if (j is! Map || j['status'] != 'ok') return false;
+    await controller.resume();
+    notifyListeners();
+    return true;
+  }
+
+  /// "No" to "Did you play?". Not queued: the question stays until it arrived.
+  Future<bool> slotMissed(String slotId) async {
+    final r = await _authed('PUT', '/v1/overlay/slot-missed', {'slot_id': slotId, 'missed': true});
+    final j = r != null && r.ok ? r.json : null;
+    if (j is! Map || j['status'] != 'applied') return false;
+    await controller.resume();
+    notifyListeners();
+    return true;
   }
 
   /// Sends what is queued.
@@ -543,6 +584,7 @@ class HsOverlayHost extends ChangeNotifier {
 
   Future<void> _unlink() async {
     _token = null;
+    sports.clear();
     controller.enabled = false;
     // The token first: if a file delete fails, the link must not come back.
     await tokens.delete();
@@ -569,7 +611,7 @@ class _SourceTap implements OverlayTransport {
   _SourceTap(this.inner, this.token, this.onSources);
   final OverlayTransport inner;
   final String? Function() token;
-  final Future<void> Function(String? computedOn, Map<String, String>) onSources;
+  final Future<void> Function(Map reply, String? computedOn, Map<String, String>) onSources;
 
   @override
   Future<OverlayReply> send(OverlayRequest request) async {
@@ -585,7 +627,7 @@ class _SourceTap implements OverlayTransport {
     final age = j['health_age'];
     final factors = age is Map ? age['factors'] : null;
     final on = age is Map ? age['computed_on'] : null;
-    await onSources(on is String ? on : null, {
+    await onSources(j, on is String ? on : null, {
       if (factors is List)
         for (final f in factors)
           if (f is Map && f['key'] is String) ...{
