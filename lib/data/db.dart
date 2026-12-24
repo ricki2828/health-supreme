@@ -33,6 +33,7 @@ import '../coach/coach_db.dart' show CoachDb;
 import '../compute/derivation_engine.dart'
     show
         kAlgoVersion,
+        kWhoopCleanAlgoVersion,
         runCancellableIsolate,
         kOvernightGiveUpSec,
         kPinWakeToleranceSec,
@@ -11221,6 +11222,39 @@ class LocalDb {
       '${json ? "AND json_valid(r.payload_json) AND json_extract(r.payload_json, '\$.source') = 'whoop_export'" : "AND r.payload_json LIKE '%\"source\":\"whoop_export\"%'"}',
     );
     return {for (final r in rows) r['d'] as String};
+  }
+
+  /// [whoopImportedDayIds] plus, on an install that holds any WHOOP import,
+  /// every day whose stored numbers predate [kWhoopCleanAlgoVersion]: before it
+  /// an imported workout could raise a band day's strain and imported nights
+  /// could steer its sleep window. A day the engine can score again leaves this
+  /// set by itself; one whose raw and archive are gone stays in it. The Health
+  /// Supreme server reads leave these days out (D3).
+  static Future<Set<String>> whoopInfluencedDayIds() async {
+    final imported = await whoopImportedDayIds();
+    final db = await instance;
+    if (imported.isEmpty) {
+      final any = await db.rawQuery(
+        'SELECT 1 FROM sessions WHERE source = ? '
+        'OR substr(id, 1, ?) = ? LIMIT 1',
+        [
+          kWhoopSessionSource,
+          kWhoopSessionIdPrefix.length,
+          kWhoopSessionIdPrefix,
+        ],
+      );
+      if (any.isEmpty) return imported;
+    }
+    // The series stamp AND the served bundle: a half-finished derive stores a
+    // bundle at the new version and leaves the old series values standing.
+    final rows = await db.rawQuery(
+      'SELECT date AS d FROM metric_series_version '
+      'WHERE date IS NOT NULL AND algo_version < $kWhoopCleanAlgoVersion '
+      'UNION '
+      'SELECT day_id AS d FROM ($_servedVersions) '
+      'WHERE day_id IS NOT NULL AND v < $kWhoopCleanAlgoVersion',
+    );
+    return {...imported, for (final r in rows) r['d'] as String};
   }
 
   /// True when a session of the user's own (not an imported WHOOP one, and not

@@ -31,7 +31,15 @@ class HsLocalDays implements HsDaySource {
       LocalDb.recentDayResultsMeta(limit);
 
   @override
-  Future<Map<String, dynamic>?> day(String dayId) => LocalDb.dayResult(dayId);
+  Future<Map<String, dynamic>?> day(String dayId) async {
+    final row = await LocalDb.dayResult(dayId);
+    if (row == null || row['imported'] == 1) return row;
+    // Scored while an imported WHOOP history could still move it: held like an
+    // imported day. A new score has a new `computed_at`, so it is read again.
+    return (await LocalDb.whoopInfluencedDayIds()).contains(dayId)
+        ? {...row, 'imported': 1}
+        : row;
+  }
 }
 
 /// `yyyy-mm-dd`, [back] calendar days before [now].

@@ -261,9 +261,10 @@ Future<HsProgressSeries?> hsReadProgressSeries(
 }
 
 /// The read the server's score is made from: [hsProgressSeriesOf] without the
-/// days that are a WHOOP export's, which never leave the app (D3).
+/// days that are a WHOOP export's, or were scored while one could still move
+/// them. Neither leaves the app (D3).
 Future<HsProgressSeries> hsServerProgressSeries(LocalRepository repo) async =>
-    hsProgressSeriesOf(repo, excludeDays: await LocalDb.whoopImportedDayIds());
+    hsProgressSeriesOf(repo, excludeDays: await LocalDb.whoopInfluencedDayIds());
 
 /// The score sent to the server reads this many days, and so does Progress.
 /// Today's tiles read the whole history ([days] null), like the trend page.

@@ -51,6 +51,7 @@ import '../data/coverage_resolver.dart';
 import '../data/db.dart';
 import '../data/day_label.dart';
 import '../data/series_codec.dart';
+import '../data/whoop_source.dart';
 import '../notify/fired_keys.dart';
 import '../notify/notification_center.dart';
 import '../notify/notification_event.dart';
@@ -2032,7 +2033,16 @@ import 'vendor_sleep.dart';
 //   - `substrate_archive` read support: past band days whose live 1 Hz/RR rows
 //     were pruned now re-derive from compressed archive buckets on upgrade
 //     (live rows win on boundary days; `imported=1` WHOOP days untouched).
-const int kAlgoVersion = 143;
+// 143 → 144 (no analytics change): imported WHOOP history no longer reaches a
+// band day. WHOOP workouts are left out of the strain floor and its curve, the
+// calorie credit, heart-rate recovery and the observed ceiling; imported
+// nights are left out of the habitual-midsleep prior. Band days move only on
+// installs that hold a WHOOP import. A day whose raw and archive are both gone
+// keeps its old row, so the server reads skip it ([kWhoopCleanAlgoVersion]).
+const int kAlgoVersion = 144;
+
+/// From this version on a band day holds nothing taken from a WHOOP import.
+const int kWhoopCleanAlgoVersion = 144;
 /// The sibling SHAs this version was derived against, asserted against
 /// pubspec.yaml in test/db_serve_version_and_reads_test.dart.
 ///
@@ -5606,6 +5616,12 @@ class DerivationEngine {
     return SleepProfilePolicy.usableProfileJson(raw);
   }
 
+  /// [_storedSleepHistory]'s day keys, for the test that no imported night
+  /// is among them.
+  @visibleForTesting
+  Future<Set<String>> debugSleepHistoryDays() async =>
+      {for (final h in await _storedSleepHistory()) h.dayKey};
+
   /// Stored sleep windows for the trailing [days] days, as the history the
   /// habitual-midsleep prior takes ([calendarDays]'s `priorSleep`).
   ///
@@ -5620,9 +5636,13 @@ class DerivationEngine {
   _storedSleepHistory({int days = 60, String? excludeDay}) async {
     final out = <({int startSec, int endSec, String dayKey})>[];
     try {
+      // Another vendor's imported nights must not steer which block of the
+      // band's own night is picked (same mask as every other baseline).
+      final imported = await LocalDb.importedDates();
       for (final r in await LocalDb.sleepWindowRows(days)) {
         final dayKey = r['day_id'] as String?;
         if (dayKey == null || dayKey.isEmpty || dayKey == excludeDay) continue;
+        if (imported.contains(dayKey)) continue;
         final span = storedWindowSpan(r['window_json']);
         if (span == null) continue;
         out.add((startSec: span.startSec, endSec: span.endSec, dayKey: dayKey));
@@ -8149,13 +8169,29 @@ class DerivationEngine {
       // entirely (zero HR samples at all, e.g. a wrist-gripping lift) can
       // fall outside them and never reach the zero-coverage credit below.
       final sessionRevision = await _sessionCeilingRevision();
-      final savedSessions = await LocalDb.sessionsInRange(
+      final daySessions = await LocalDb.sessionsInRange(
         _localDayLabelToSec(day.date),
         localNextMidnightSecForDayLabel(day.date) - 1,
         // A workout hidden because Run or Gym has it was still done: the
         // derive's session credit and ceilings read it as before.
         includeSuperseded: true,
       );
+      // An imported WHOOP workout can sit on a day the band measured. Nothing
+      // this day computes may come from it (D3): not the strain floor or its
+      // curve, not the calorie credit, not where heart-rate recovery and the
+      // observed ceiling are looked for. Taken out HERE, once, so a new
+      // consumer of [savedSessions] cannot forget it.
+      final savedSessions = [
+        for (final s in daySessions)
+          if (!isWhoopImportedSession(s)) s,
+      ];
+      // The only use left: not asking about a bout the import already lists.
+      final whoopSpans = [
+        for (final s in daySessions)
+          if (isWhoopImportedSession(s))
+            if ((s['start_ts'], s['end_ts']) case (final int a, final int b))
+              (start: a, end: b),
+      ];
       final ceilingSigs = debugDisableSessionReuse ? const <String, String>{}
           : await _ceilingSignatures(day, savedSessions, sessionRevision);
       final ceilingReuse = <String, _SessionCeiling>{};
@@ -8464,7 +8500,12 @@ class DerivationEngine {
       final activityStore = ActivityStore(await LocalDb.instance);
       // Less the bouts Run or Gym recorded, and those still waiting for them.
       final created = [
-        ...await activityStore.reconcile(ActivityKind.workout, blocks.suggestionsToPersist),
+        ...await activityStore.reconcile(ActivityKind.workout, [
+          for (final b in blocks.suggestionsToPersist)
+            if (!whoopSpans.any((w) =>
+                (b['start_ts'] as int) < w.end && (b['end_ts'] as int) > w.start))
+              b,
+        ]),
         ...await activityStore.reconcile(ActivityKind.nap, blocks.napSuggestions),
       ];
       // An import pass announces nothing, so it must not use up a held bout.
