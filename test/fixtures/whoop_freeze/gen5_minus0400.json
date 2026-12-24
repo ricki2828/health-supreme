@@ -26157,7 +26157,8 @@
       "density": 0.043
      }
     ],
-    "data_edge_sec": 1784167199
+    "data_edge_sec": 1784167199,
+    "own_inputs": true
    },
    "window_json": {
     "onset_idx": 18892,
@@ -52006,7 +52007,8 @@
       "density": 0.043
      }
     ],
-    "data_edge_sec": 1784167199
+    "data_edge_sec": 1784167199,
+    "own_inputs": true
    },
    "window_json": {
     "onset_idx": 40492,
@@ -76449,7 +76451,8 @@
       "density": 0.043
      }
     ],
-    "data_edge_sec": 1784167199
+    "data_edge_sec": 1784167199,
+    "own_inputs": true
    },
    "window_json": {
     "onset_idx": 40492,
