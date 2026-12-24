@@ -1,4 +1,5 @@
 // A server that plans around other sports, for the sports and screen tests.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:openstrap_edge/hs/activities.dart';
@@ -9,9 +10,11 @@ import '../../packages/supreme_overlay/test/fixtures.dart';
 
 class CoachRows implements HsSessionSource {
   final List<Map<String, dynamic>> rows = [];
+  bool fail = false;
   @override
-  Future<List<Map<String, dynamic>>> since(DateTime from) async =>
-      [for (final r in rows) if ((r['start_ts'] as int) >= from.millisecondsSinceEpoch ~/ 1000) r];
+  Future<List<Map<String, dynamic>>> since(DateTime from) async => fail
+      ? throw StateError('locked')
+      : [for (final r in rows) if ((r['start_ts'] as int) >= from.millisecondsSinceEpoch ~/ 1000) r];
 }
 
 /// Refuses what a server with the switch off, or an older one, refuses.
@@ -20,6 +23,12 @@ class CoachServer implements OverlayTransport {
 
   /// The list of sessions cannot be read; the rest can.
   bool noList = false;
+
+  /// A session cannot be deleted.
+  bool noDelete = false;
+
+  /// The next lists of sessions wait for this.
+  Completer<void>? hold;
   Object? fixed;
 
   /// Extra slots of this week.
@@ -40,7 +49,9 @@ class CoachServer implements OverlayTransport {
       stored.add(b);
       return const OverlayReply(200, '{"status":"applied"}');
     }
+    if (r.method == 'DELETE' && noDelete) return const OverlayReply(503, '');
     if (r.method == 'GET' && path.startsWith('v1/overlay/activities')) {
+      await hold?.future;
       return noList ? const OverlayReply(503, '') : const OverlayReply(200, '{"v":1,"sessions":[]}');
     }
     if (r.method == 'PUT') {

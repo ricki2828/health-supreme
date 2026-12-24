@@ -49,6 +49,11 @@ class HsActivities extends ChangeNotifier {
   /// Null until read with the switch on, or when unreadable: then nothing is
   /// asked.
   List<HsPlaced>? _waiting;
+
+  /// When the last finished [load] began. A day is asked about only if that
+  /// was late enough to have seen it, however late it is now.
+  DateTime? _readAt;
+  bool _notDeleted = false;
   int _loads = 0;
 
   /// Rows of Edge's `imported_workout`.
@@ -136,7 +141,7 @@ class HsActivities extends ChangeNotifier {
     if (d == null) return true;
     if (d.missed.contains(hsDay(slot.date))) return false;
     final at = d.startOn(slot.date);
-    if (now().isBefore(at.add(const Duration(hours: 1)))) return false;
+    if (_readAt!.isBefore(at.add(const Duration(hours: 1)))) return false;
     final from = at.subtract(const Duration(hours: 1)), to = at.add(const Duration(hours: 2));
     bool near(DateTime start, DateTime end) => start.isBefore(to) && end.isAfter(from);
     if (_waiting!.any((p) => near(p.verdict.facts.start, p.verdict.facts.end))) return false;
@@ -159,7 +164,7 @@ class HsActivities extends ChangeNotifier {
     final today = daysAgo(0);
     final taken = {for (final s in sessions) ?s.slotId};
     final on = host!.sports.on;
-    if (on && _waiting == null) return const [];
+    if (on && (_waiting == null || _readAt == null || loadFailed)) return const [];
     final week = host!.controller.snapshot?.week?.slots ?? const <WeekSlot>[];
     return [
       // The server lists this week only, and Sunday evening is asked about on
@@ -186,18 +191,20 @@ class HsActivities extends ChangeNotifier {
   /// [takeRefused] false leaves a refused upload for the screen that reports it.
   Future<void> load({bool takeRefused = true}) async {
     final mine = ++_loads;
+    final began = now();
     // Shown only when this read ends as the newest: until then the page keeps
     // what the last one found, a failure included.
     String? trouble;
     var failed = false;
     final from = daysAgo(kHsActivityBackDays - 1);
+    var own = const <Map<String, dynamic>>[], others = own;
     var local = <HsSession>[];
     // Typed by the person, or kept with "Keep both": never dropped for overlapping
     // a report, whichever source it came from.
     var kept = <HsSession>[];
     try {
       final rows = await strap.since(from);
-      _rows = rows;
+      own = rows;
       for (final r in rows) {
         final one = hsStrapSession(r);
         if (one == null) continue;
@@ -206,7 +213,6 @@ class HsActivities extends ChangeNotifier {
         (typed || r['superseded_by'] == '' ? kept : local).add(one);
       }
     } catch (_) {
-      _rows = const [];
       trouble = 'Could not read the strap sessions.';
       failed = true;
     }
@@ -225,13 +231,12 @@ class HsActivities extends ChangeNotifier {
     }
     var imported = <HsSession>[];
     try {
-      _watchRows = await watch?.call() ?? const [];
+      others = await watch?.call() ?? const [];
       imported = [
-        for (final r in _watchRows)
+        for (final r in others)
           if (!phoneOk || !hsSiblingPackage('${r['source']}')) ?hsWatchSession(r),
       ].where((s) => !s.start.isBefore(from)).toList();
     } catch (_) {
-      _watchRows = const [];
       trouble ??= 'Could not read the imported workouts.';
       failed = true;
     }
@@ -274,6 +279,9 @@ class HsActivities extends ChangeNotifier {
     }
     // A newer read is out: what this one saw may be from before an answer.
     if (mine != _loads) return;
+    _rows = own;
+    _watchRows = others;
+    _readAt = began;
     problem = trouble;
     loadFailed = failed;
     sessions = measured;
@@ -285,6 +293,10 @@ class HsActivities extends ChangeNotifier {
         'time' => 'Your server did not accept that time.',
         _ => 'Your server did not accept the last session.',
       };
+    }
+    if (_notDeleted) {
+      _notDeleted = false;
+      problem = 'Not deleted on your server yet. It will be tried again.';
     }
     loading = false;
     if (!_disposed) notifyListeners();
@@ -327,12 +339,9 @@ class HsActivities extends ChangeNotifier {
   Future<void> remove(HsSession s) async {
     final id = s.opId, h = host;
     if (id == null || h == null) return;
-    final gone = await h.deleteActivity(id);
+    // Said by the read that ends last, so an older one cannot wipe it.
+    if (!await h.deleteActivity(id)) _notDeleted = true;
     await load();
-    if (!gone) {
-      problem = 'Not deleted on your server yet. It will be tried again.';
-      if (!_disposed) notifyListeners();
-    }
   }
 
   @override

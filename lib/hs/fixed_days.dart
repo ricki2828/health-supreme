@@ -241,18 +241,15 @@ class _HsCoachDaysState extends State<HsCoachDays> with RevisionReload {
           return ListenableBuilder(
             listenable: m,
             builder: (c, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              // Not before every source was read: "your band saw nothing"
-              // must be true.
-              if (!m.loading && !m.loadFailed)
-                for (final slot in m.openSlots) ...[
-                  HsDidYouPlayCard(
-                    key: ValueKey(slot.slotId),
-                    question: hsDidYou(slot, m.fixedFor(slot), m.daysAgo(0)),
-                    onYes: () => hsShowAddSheet(c, m, slot),
-                    onNo: () => h.slotMissed(slot.slotId),
-                  ),
-                  const SizedBox(height: S.x3),
-                ],
+              for (final slot in m.openSlots) ...[
+                HsDidYouPlayCard(
+                  key: ValueKey(slot.slotId),
+                  question: hsDidYou(slot, m.fixedFor(slot), m.daysAgo(0)),
+                  onYes: () => hsShowAddSheet(c, m, slot),
+                  onNo: () => h.slotMissed(slot.slotId),
+                ),
+                const SizedBox(height: S.x3),
+              ],
               Surface(
                 pad: const EdgeInsets.symmetric(horizontal: S.x4),
                 child: SetRow(LucideIcons.calendarDays, C.purple, 'Fixed days',

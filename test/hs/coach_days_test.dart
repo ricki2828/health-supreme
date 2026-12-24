@@ -10,6 +10,7 @@ import 'package:openstrap_edge/hs/overlay_host.dart';
 import 'package:openstrap_edge/hs/sports.dart';
 import 'package:openstrap_edge/hs/suggest_policy.dart';
 import 'package:openstrap_edge/hs/suggestion_cards.dart';
+import 'package:openstrap_edge/hs/timeline.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
@@ -149,6 +150,50 @@ void main() {
       expect(model.openSlots, isEmpty);
       await model.load();
       expect(model.openSlots, isEmpty);
+    });
+
+    test('a read from before the day asks nothing the next morning', () async {
+      var clock = DateTime(2026, 11, 23, 5, 30);
+      await start(now: () => clock);
+      expect(model.openSlots, isEmpty);
+      clock = kNow;
+      expect(model.openSlots, isEmpty, reason: 'nobody has looked since');
+      await model.load();
+      expect(model.openSlots, hasLength(1));
+    });
+
+    test('a reload that cannot read the band asks nothing, before and after it ends', () async {
+      await start(day: {...kMonday, 'kind': 'swim', 'legs': null});
+      rows.rows.add(session('swimming', DateTime(2026, 11, 23, 18)));
+      await model.load();
+      expect(model.openSlots, isEmpty);
+      rows.fail = true;
+      final gate = server.hold = Completer<void>();
+      final again = model.load();
+      await pumpEventQueue();
+      expect(model.openSlots, isEmpty, reason: 'still what the last read found');
+      gate.complete();
+      await again;
+      expect(model.loadFailed, isTrue);
+      expect(model.openSlots, isEmpty);
+    });
+
+    test('a delete that failed is still said when another read ends later', () async {
+      await start();
+      server.noDelete = true;
+      final gate = server.hold = Completer<void>();
+      final at = DateTime(2026, 11, 23, 12);
+      final deleting = model.remove(HsSession(
+          start: at, end: at.add(const Duration(hours: 1)), kind: 'padel', from: HsFrom.manual, opId: 'op-1'));
+      await pumpEventQueue();
+      final other = model.load();
+      await pumpEventQueue();
+      gate.complete();
+      await deleting;
+      await other;
+      expect(model.problem, startsWith('Not deleted on your server yet'));
+      await model.load();
+      expect(model.problem, isNull);
     });
 
     test('a swim typed in at another time answers a swim day', () async {
