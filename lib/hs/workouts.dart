@@ -266,7 +266,8 @@ class HsWorkouts {
       final before = _sent[e.key], sig = _signature(row);
       final coach = sports?.on ?? false;
       final sport = hsSportOf('${row['type']}'), kind = hsWireKind(sport, coach: coach);
-      final hard = coach ? _effort[e.key]?['hard'] : null;
+      final told = _effort[e.key];
+      final hard = coach && told != null ? told['hard'] : null;
       // Sent before sports had a name: what it is now is what it was. Only a
       // sport changed on the phone sends it again, never the server's switch.
       if (before != null && before['sport'] == null) {
