@@ -2036,7 +2036,8 @@ import 'vendor_sleep.dart';
 // 143 → 144 (no analytics change): imported WHOOP history no longer reaches a
 // band day. WHOOP workouts are left out of the strain floor and its curve, the
 // calorie credit, heart-rate recovery and the observed ceiling; imported
-// nights are left out of the habitual-midsleep prior. Band days move only on
+// nights are left out of the habitual-midsleep prior and no longer end the
+// waking hours of the day before them. Band days move only on
 // installs that hold a WHOOP import. A day whose raw and archive are both gone
 // keeps its old row, so the server reads skip it ([kWhoopCleanAlgoVersion]).
 const int kAlgoVersion = 144;
@@ -4801,7 +4802,11 @@ class DerivationEngine {
     // ([PreparedDerivationDay.tonightPending]), or which of the two finished
     // first would decide its stored result for good.
     final nextDayId = localDateLabel(dayEnd);
-    final nextWindowJson = await LocalDb.sleepWindowJsonFor(nextDayId);
+    // Not from an imported night: another vendor's bedtime would decide where
+    // this day's waking hours end, and with them its load and its quiet level.
+    final nextWindowJson = (await LocalDb.importedDates()).contains(nextDayId)
+        ? null
+        : await LocalDb.sleepWindowJsonFor(nextDayId);
     final nextSpan = storedWindowSpan(nextWindowJson);
     final tonight = tonightSleep(
       nextSpan,

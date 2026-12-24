@@ -28,7 +28,8 @@ import 'support/synthetic_day.dart';
 
 const _profile = Profile(ageYears: 32, weightKg: 72, heightCm: 176, sex: 'm');
 
-/// The band's days, oldest first, ending the day before yesterday. Strain
+/// The band's days, oldest first, ending the day before yesterday; yesterday
+/// has band samples AND, in the second run, an imported night. Strain
 /// needs three earlier quiet levels, so the last two carry one.
 const _bandDays = 5;
 
@@ -50,6 +51,7 @@ void main() {
   DateTime back(int d) => DateTime(now.year, now.month, now.day - d);
   final days = [for (var b = _bandDays + 1; b >= 2; b--) back(b)];
   final last = days.last;
+  final shared = back(1);
   String stamp(DateTime t) => t.toString().substring(0, 19);
   // The importer reads the export's own zone column.
   String zone(DateTime t) {
@@ -85,8 +87,10 @@ void main() {
                   zone: zone(back(b)),
                   onsetClock: '20:00:00',
                   wakeClock: '03:00:00'),
-            // And one on a day the band measured.
-            SynthNight(hsDay(last), zone: zone(last)),
+            // And one the morning after the band's last day, on a day it has
+            // samples for too: the import owns that day, the band's own days
+            // around it must not notice.
+            SynthNight(hsDay(shared), zone: zone(shared), onsetClock: '21:00:00'),
           ]),
         ).path,
         file(
@@ -112,10 +116,20 @@ void main() {
         await LocalDb.commitSyncBatch(raws, samples);
       }
     }
+    for (final (raws, samples) in SyntheticDay(shared).primaryBatches()) {
+      await LocalDb.commitSyncBatch(raws, samples);
+    }
     // Before the first derive, so nothing measured stands in its way yet.
     if (withImport) await importWhoop();
     for (final d in days) {
       await DerivationEngine().runDays(_profile, {hsDay(d)}, force: true);
+    }
+    if (withImport) {
+      // The import owns the shared day: deriving it changes nothing, and
+      // nothing of it is sent.
+      await DerivationEngine().runDays(_profile, {hsDay(shared)}, force: true);
+      final row = (await const HsLocalDays().day(hsDay(shared)))!;
+      expect(hsMeasuredFromDay(row, today: hsDay(now), now: now), isNull);
     }
     final scalars = <String, String>{}, curve = <String, String>{};
     final nights = <String, String>{};
@@ -169,6 +183,12 @@ void main() {
     expect(alone.load.whereType<double>(), isNotEmpty,
         reason: 'a day without strain would prove nothing');
     expect(alone.nights[hsDay(last)], isNot(startsWith('null')));
+  });
+
+  test('the import would show if it leaked: the strain it carries is higher',
+      () {
+    final own = alone.load.whereType<double>();
+    expect(own.every((v) => v < 20.5), isTrue);
   });
 
   test('every number of every band day is the same', () {
