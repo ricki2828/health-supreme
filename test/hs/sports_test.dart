@@ -2,69 +2,22 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openstrap_edge/hs/activities.dart';
 import 'package:openstrap_edge/hs/sports.dart';
 import 'package:openstrap_edge/hs/timeline.dart';
 import 'package:openstrap_edge/hs/upload_queue.dart';
 import 'package:openstrap_edge/hs/workouts.dart';
 import 'package:openstrap_edge/ui2/activity/catalogue.dart';
-import 'package:supreme_overlay/supreme_overlay.dart';
 
-import '../../packages/supreme_overlay/test/fixtures.dart';
+import 'coach_fakes.dart';
 import 'hs_fakes.dart';
-
-class _Rows implements HsSessionSource {
-  final List<Map<String, dynamic>> rows = [];
-  @override
-  Future<List<Map<String, dynamic>>> since(DateTime from) async =>
-      [for (final r in rows) if ((r['start_ts'] as int) >= from.millisecondsSinceEpoch ~/ 1000) r];
-}
-
-/// Refuses what a server with the switch off, or an older one, refuses.
-class _Server implements OverlayTransport {
-  bool coach = true, old = false, offline = false;
-  Object? fixed;
-  final List<Map<String, Object?>> stored = [];
-  final List<OverlayRequest> puts = [];
-
-  @override
-  Future<OverlayReply> send(OverlayRequest r) async {
-    if (offline) throw const OverlayNetworkError();
-    final path = r.path.replaceFirst(RegExp('^/'), '');
-    if (r.method == 'POST' && path == 'v1/overlay/activities') {
-      final b = Map<String, Object?>.from(jsonDecode(r.body!) as Map);
-      if (old && (b.containsKey('hard') || kHsCoachKinds.contains(b['kind']))) return const OverlayReply(422, '{}');
-      if (!coach && kHsCoachKinds.contains(b['kind'])) {
-        return const OverlayReply(200, '{"status":"rejected","reason":"kind"}');
-      }
-      stored.add(b);
-      return const OverlayReply(200, '{"status":"applied"}');
-    }
-    if (r.method == 'PUT') {
-      puts.add(r);
-      if (!coach) return const OverlayReply(200, '{"status":"rejected","reason":"off"}');
-      return OverlayReply(200, jsonEncode({'status': path.endsWith('fixed-slots') ? 'ok' : 'applied'}));
-    }
-    return OverlayReply(200, jsonEncode({
-      ...overlayJson(),
-      if (coach) 'caps': {'plan_ownership': true, 'coach_sports': true},
-      'fixed_slots': ?fixed,
-    }));
-  }
-}
-
-const _day = {
-  'slot_id': 'legs', 'weekday': 0, 'time': '07:00', 'title': 'Gym', 'match': false,
-  'kind': 'gym', 'hard': null, 'legs': true, 'missed': ['2026-11-23'],
-};
 
 void main() {
   late DateTime now;
-  late _Rows rows;
+  late CoachRows rows;
   late HsSports sports;
   late HsWorkouts w;
   late HsUploadQueue q;
-  late _Server server;
+  late CoachServer server;
   late List<String> deleted;
 
   Map<String, dynamic> row(String type, {String id = 'suggestion:a'}) {
@@ -87,9 +40,9 @@ void main() {
 
   setUp(() async {
     now = kNow;
-    rows = _Rows();
+    rows = CoachRows();
     sports = HsSports()..on = true;
-    server = _Server();
+    server = CoachServer();
     deleted = [];
     w = HsWorkouts(source: rows, sports: sports, now: () => now);
     q = HsUploadQueue(transport: server, token: () => 'tok', onUnauthorized: () async {})
@@ -207,7 +160,7 @@ void main() {
   }
 
   test('a fixed day goes back the way it came, and "missed" stays out', () {
-    final d = hsFixedDays({'fixed_slots': [_day]})!.single;
+    final d = hsFixedDays({'fixed_slots': [kCoachDay]})!.single;
     expect(d.toJson(), {
       'slot_id': 'legs', 'weekday': 0, 'time': '07:00', 'title': 'Gym', 'match': false, 'kind': 'gym', 'legs': true,
     });
@@ -218,12 +171,12 @@ void main() {
 
   test('a list that cannot be read in full is no list', () {
     expect(hsFixedDays({'v': 1}), isNull);
-    expect(hsFixedDays({'fixed_slots': [_day, {..._day, 'time': '7 pm'}]}), isNull);
+    expect(hsFixedDays({'fixed_slots': [kCoachDay, {...kCoachDay, 'time': '7 pm'}]}), isNull);
     expect(hsFixedDays({'fixed_slots': []}), isEmpty);
   });
 
   test('the host reads the capability and the fixed days, and forgets them when unlinked', () async {
-    server.fixed = [_day];
+    server.fixed = [kCoachDay];
     final host = hostFor(server, MemoryTokens('tok'));
     await host.load();
     expect(host.sports.on, isTrue);
@@ -237,7 +190,7 @@ void main() {
   });
 
   test('"No" is only done when the server took it', () async {
-    server.fixed = [_day];
+    server.fixed = [kCoachDay];
     final host = hostFor(server, MemoryTokens('tok'));
     await host.load();
     expect(await host.slotMissed('fx-legs-20261123'), isTrue);

@@ -30,6 +30,8 @@ import '../../data/whoop_source.dart';
 import '../../hs/activity_changed.dart';
 import '../../hs/activity_one.dart';
 import '../../hs/detection_gate.dart';
+import '../../hs/fixed_days.dart';
+import '../../hs/overlay_host.dart';
 import '../../hs/sibling_index.dart';
 import '../../hs/sibling_sync.dart';
 import '../../hs/run_handoff.dart';
@@ -529,6 +531,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       // ends with its own gap; the one above is here.
       if (suggestions.isNotEmpty) const SizedBox(height: S.x4),
       ...suggestions,
+      const HsCoachDays(),
       for (final w in doubles) ...[
         const SizedBox(height: S.x3),
         _doubleCardFor(d, w),
@@ -1257,6 +1260,26 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// It fires now (reminders channel, NotifClass.prompt) and lands on the one
   /// bout it is about — but only for a bout detected in the last ~2 h, so
   /// everything drained later still has to be reviewable here.
+  /// "What was that?": saves the effort as [type], with how hard it was.
+  Future<void> _nameEffort(HsPlaced p, String type, bool hard) async {
+    final repo = context.read<AppState>().repo;
+    final s = p.verdict.facts.suggestion;
+    final host = HsOverlayHost.instance.value;
+    if (repo == null || s == null) throw StateError('nothing to save');
+    final id = 'suggestion:${s.id}';
+    // First, so that the first send already has it.
+    await host?.workouts?.setHard(id, hard, startTs: s.startTs);
+    try {
+      await repo.confirmActivity(s, workoutType: type);
+    } catch (_) {
+      await host?.workouts?.setHard(id, null, startTs: s.startTs);
+      rethrow;
+    }
+    hsActivityChanged.value++;
+    if (mounted) bumpInsights(context);
+    unawaited(host?.collect());
+  }
+
   List<Widget> _suggestionCards(BuildContext c, _WorkoutData d) {
     // Health Supreme: each effort judged on four checks (H2), loud only when
     // the band is sure; hidden ones listed with why behind one link.
@@ -1279,6 +1302,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             hsActivityChanged.value++;
           },
           onLabel: (id) => _push(c, WorkoutSuggestionScreen(focusId: id)),
+          // Only where the coach plans around it is the sport asked here.
+          onName: HsOverlayHost.instance.value?.sports.on ?? false ? _nameEffort : null,
           onDiscard: (id) async {
             try {
               await LocalDb.dismissWorkoutSuggestion(id);

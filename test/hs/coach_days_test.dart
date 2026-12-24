@@ -1,0 +1,273 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/activities.dart';
+import 'package:openstrap_edge/hs/activity_screen.dart';
+import 'package:openstrap_edge/hs/fixed_days.dart';
+import 'package:openstrap_edge/hs/overlay_host.dart';
+import 'package:openstrap_edge/hs/sports.dart';
+import 'package:openstrap_edge/hs/suggest_policy.dart';
+import 'package:openstrap_edge/hs/suggestion_cards.dart';
+import 'package:openstrap_edge/ui2/theme.dart';
+import 'package:openstrap_edge/ui2/ui2.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supreme_overlay/supreme_overlay.dart';
+
+import '../../packages/supreme_overlay/test/fixtures.dart';
+import 'coach_fakes.dart';
+import 'hs_fakes.dart';
+
+/// Monday 23 November, seen from Tuesday 08:30.
+final Map<String, Object?> kMonday = {...kCoachDay, 'missed': <String>[]};
+const kMondaySlot = 'fx-legs-20261123';
+
+void main() {
+  late CoachServer server;
+  late CoachRows rows;
+  late HsOverlayHost host;
+  late HsActivities model;
+
+  Future<void> start({Map<String, Object?>? day, bool coach = true, DateTime Function()? now}) async {
+    server = CoachServer()
+      ..coach = coach
+      ..fixed = [day ?? kMonday]
+      ..slots = [slot(kMondaySlot, '2026-11-23', 'fixed', 'Gym', '60 min')];
+    rows = CoachRows();
+    host = hostFor(server, MemoryTokens('tok'));
+    await host.load();
+    model = HsActivities(host: host, strap: rows, now: now ?? () => kNow);
+    await model.load();
+  }
+
+  Map<String, dynamic> session(String type, DateTime at, {int minutes = 60}) => {
+        'source': 'auto', 'id': 'suggestion:x', 'status': 'done', 'type': type, 'strain': 8.5, 'avg_hr': 131,
+        'start_ts': at.millisecondsSinceEpoch ~/ 1000,
+        'end_ts': at.add(Duration(minutes: minutes)).millisecondsSinceEpoch ~/ 1000,
+      };
+
+  Future<void> show(WidgetTester t, Widget child) async {
+    t.view.physicalSize = const Size(412 * 2, 1400 * 2);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(theme: buildTheme(Brightness.light), home: child));
+    await t.pumpAndSettle();
+  }
+
+  Widget section() => Scaffold(body: ListView(children: [HsCoachDays(host: host, model: model)]));
+
+  group('when it is asked', () {
+    test('the band saw nothing: asked', () async {
+      await start();
+      expect([for (final s in model.openSlots) s.slotId], [kMondaySlot]);
+    });
+
+    test('answered "No": not asked', () async {
+      await start(day: kCoachDay);
+      expect(model.openSlots, isEmpty);
+    });
+
+    for (final (what, type, hour, asked) in [
+      ('that sport, another time of the day', 'weight_training', 18, false),
+      ('an effort nobody named, at that time', 'other', 7, false),
+      ('an effort at another time', 'other', 15, true),
+      ('a walk at that time', 'walking', 7, true),
+      ('an effort that ran into the hour before', 'other', 5, true),
+    ]) {
+      test('$what: ${asked ? 'asked' : 'not asked'}', () async {
+        await start();
+        rows.rows.add(session(type, DateTime(2026, 11, 23, hour)));
+        await model.load();
+        expect(model.openSlots, hasLength(asked ? 1 : 0));
+      });
+    }
+
+    test('not before it can have happened', () async {
+      for (final (minute, asked) in [(59, false), (60, true)]) {
+        await start(now: () => DateTime(2026, 11, 23, 7, minute));
+        expect(model.openSlots, hasLength(asked ? 1 : 0), reason: '$minute min in');
+      }
+    });
+
+    test('without the capability it is asked as before', () async {
+      await start(coach: false);
+      rows.rows.add(session('weight_training', DateTime(2026, 11, 23, 7)));
+      await model.load();
+      expect(model.openSlots, hasLength(1));
+    });
+  });
+
+  test('the question names the sport and the day', () {
+    WeekSlot on(DateTime d) =>
+        WeekSlot(slotId: 'x', date: d, kind: SlotKind.fixed, title: 'Club night', size: '', state: SlotState.planned);
+    HsFixedDay day(String? kind) => HsFixedDay(id: 'a', weekday: 0, time: '19:00', title: 'Club night', kind: kind);
+    final today = DateTime(2026, 11, 25);
+    expect(hsDidYou(on(DateTime(2026, 11, 24)), day('hockey'), today), 'Did you play hockey yesterday?');
+    expect(hsDidYou(on(DateTime(2026, 11, 23)), day('gym'), today), 'Did you go to the gym on Monday?');
+    expect(hsDidYou(on(today), day('swim'), today), 'Did you swim today?');
+    expect(hsDidYou(on(today), day(null), today), 'Did "Club night" happen today?');
+  });
+
+  testWidgets('switched off nothing shows', (t) async {
+    await t.runAsync(() => start(coach: false));
+    await show(t, section());
+    expect(find.byType(Surface), findsNothing);
+    expect(find.text('Fixed days'), findsNothing);
+  });
+
+  testWidgets('"No" goes to the server; not taken says so', (t) async {
+    await t.runAsync(start);
+    await show(t, section());
+    expect(find.text('Did you go to the gym yesterday?'), findsOneWidget);
+    server.offline = true;
+    await t.tap(find.text('No'));
+    await t.pumpAndSettle();
+    expect(find.text('Your server did not get that. Try again.'), findsOneWidget);
+    server.offline = false;
+    await t.tap(find.text('No'));
+    await t.pumpAndSettle();
+    expect(jsonDecode(server.puts.single.body!), {'slot_id': kMondaySlot, 'missed': true});
+    expect(find.text('Your server did not get that. Try again.'), findsNothing);
+  });
+
+  testWidgets('"Yes" confirms that day with its own sport and time', (t) async {
+    await t.runAsync(start);
+    await show(t, section());
+    await t.tap(find.text('Yes'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Save').last);
+    await t.pumpAndSettle();
+    final sent = server.stored.single;
+    expect([sent['kind'], sent['source'], sent['slot_id']], ['gym', 'slot_confirm', kMondaySlot]);
+    expect(DateTime.parse('${sent['start']}').toLocal(), DateTime(2026, 11, 23, 7));
+  });
+
+  testWidgets('the activity screen asks the same way', (t) async {
+    await t.runAsync(start);
+    await show(t, HsActivityScreen(model: model));
+    expect(find.text('Did you go to the gym yesterday?'), findsOneWidget);
+    expect(find.text('No'), findsOneWidget);
+  });
+
+  group('fixed days', () {
+    testWidgets('adding one keeps the others', (t) async {
+      await t.runAsync(start);
+      await show(t, HsFixedDaysScreen(host: host));
+      expect(find.text('Gym, legs'), findsOneWidget);
+      expect(find.text('Mon 07:00'), findsOneWidget);
+      await t.tap(find.text('Add a day'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      expect(server.puts, isEmpty, reason: 'nothing chosen yet');
+      await t.tap(find.text('Hockey'));
+      await t.tap(find.text('Sun'));
+      await t.pumpAndSettle();
+      expect(find.text('Hockey always counts as hard.'), findsOneWidget);
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      final slots = (jsonDecode(server.puts.single.body!) as Map)['slots'] as List;
+      expect(slots.first, {
+        'slot_id': 'legs', 'weekday': 0, 'time': '07:00', 'title': 'Gym', 'match': false, 'kind': 'gym', 'legs': true,
+      });
+      expect(slots.last, {
+        'slot_id': matches(r'^[a-z0-9]{1,12}$'), 'weekday': 6, 'time': '19:00', 'title': 'Hockey', 'match': false,
+        'kind': 'hockey',
+      });
+      expect(find.text('Sun 19:00'), findsOneWidget);
+    });
+
+    testWidgets('changing one keeps its id; removing it removes only it', (t) async {
+      await t.runAsync(start);
+      await show(t, HsFixedDaysScreen(host: host));
+      await t.tap(find.text('Gym, legs'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Wed'));
+      await t.tap(find.text('Leg day'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      var slots = (jsonDecode(server.puts.last.body!) as Map)['slots'] as List;
+      expect([for (final s in slots) '${s['slot_id']} ${s['weekday']} ${s['legs']}'], ['legs 2 false']);
+      await t.tap(find.text('Gym'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Remove this day'));
+      await t.pumpAndSettle();
+      slots = (jsonDecode(server.puts.last.body!) as Map)['slots'] as List;
+      expect(slots, isEmpty);
+    });
+
+    for (final what in ['offline', 'a day that cannot be read']) {
+      testWidgets('$what: nothing can be saved over them', (t) async {
+        await t.runAsync(start);
+        what == 'offline' ? server.offline = true : server.fixed = [{...kMonday, 'time': 'late'}];
+        await show(t, HsFixedDaysScreen(host: host));
+        expect(find.text('Could not read your fixed days. Nothing was changed.'), findsOneWidget);
+        expect(find.text('Add a day'), findsNothing);
+        server
+          ..offline = false
+          ..fixed = [kMonday];
+        await t.tap(find.text('Try again'));
+        await t.pumpAndSettle();
+        expect(find.text('Gym, legs'), findsOneWidget);
+      });
+    }
+  });
+
+  group('What was that?', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+    final at = DateTime(2026, 11, 23, 19, 5);
+    final placed = hsPlace([
+      HsBoutFacts(
+        id: 'a', start: at, end: at.add(const Duration(minutes: 70)), covered: .97, elevated: .9,
+        avgBpm: 142, restingBpm: 55, maxBpm: 188, trace: [for (var i = 0; i < 70; i++) 120.0 + i % 9],
+      ),
+    ], kNow);
+
+    Future<void> ask(WidgetTester t, Future<void> Function(HsPlaced, String, bool)? onName) => show(
+          t,
+          Scaffold(
+            body: ListView(children: [
+              HsSuggestionSection(placed: placed, onLabel: (_) {}, onDiscard: (_) async {}, onName: onName),
+            ]),
+          ),
+        );
+
+    testWidgets('sport and how hard, then Save', (t) async {
+      final said = <String>[];
+      await ask(t, (p, type, hard) async => said.add('${p.id} $type $hard'));
+      expect(find.text('MON 19:05 TO 20:15, 70 MIN'), findsOneWidget);
+      await t.tap(find.text('Gym'));
+      await t.pumpAndSettle();
+      expect(find.text('Save'), findsNothing);
+      await t.tap(find.text('Medium'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Save'));
+      await t.pump();
+      expect(said, ['a weight_training false']);
+    });
+
+    testWidgets('not saved: says so and can be tried again', (t) async {
+      var tries = 0;
+      await ask(t, (p, type, hard) async {
+        tries++;
+        throw StateError('full');
+      });
+      await t.tap(find.text('Hockey'));
+      await t.tap(find.text('Hard'));
+      await t.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        await t.tap(find.text('Save'));
+        await t.pumpAndSettle();
+        expect(find.text('Could not save that. Try again.'), findsOneWidget);
+      }
+      expect(tries, 2);
+    });
+
+    testWidgets('without the coach the card is the old one', (t) async {
+      await ask(t, null);
+      expect(find.text('What was that?'), findsNothing);
+      expect(find.text('Label sport'), findsOneWidget);
+    });
+  });
+}

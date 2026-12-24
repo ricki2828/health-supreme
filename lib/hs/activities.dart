@@ -8,9 +8,11 @@ import 'package:flutter/foundation.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../data/db.dart';
+import 'collector.dart' show hsDay;
 import 'overlay_host.dart';
 import 'run_strain.dart';
 import 'sibling_index.dart';
+import 'sports.dart';
 import 'timeline.dart';
 
 const int kHsActivityBackDays = 35;
@@ -107,6 +109,29 @@ class HsActivities extends ChangeNotifier {
     return [for (final s in sessions) if (!s.start.isBefore(from)) s];
   }
 
+  /// The fixed day behind [slot]; null where the server does not give them.
+  HsFixedDay? fixedFor(WeekSlot slot) {
+    for (final d in host?.sports.fixed ?? const <HsFixedDay>[]) {
+      if (d.slotOn(slot.date) == slot.slotId) return d;
+    }
+    return null;
+  }
+
+  /// Whether [slot] still needs an answer where the coach plans around it: it
+  /// has started, was not answered "No", and nothing was seen: no session of
+  /// that sport that day, and none from an hour before to two hours after.
+  bool _unanswered(WeekSlot slot) {
+    final d = fixedFor(slot);
+    if (d == null) return true;
+    if (d.missed.contains(hsDay(slot.date))) return false;
+    final at = d.startOn(slot.date);
+    if (now().isBefore(at.add(const Duration(hours: 1)))) return false;
+    final from = at.subtract(const Duration(hours: 1)), to = at.add(const Duration(hours: 2));
+    return !sessions.any((s) =>
+        (s.kind == d.kind && d.kind != 'other' && hsDay(s.start) == hsDay(slot.date)) ||
+        (s.from != HsFrom.run && s.kind != 'walk' && s.start.isBefore(to) && s.end.isAfter(from)));
+  }
+
   /// Fixed slots up to today with nothing confirming them.
   List<WeekSlot> get openSlots {
     if (!linked) return const [];
@@ -117,7 +142,8 @@ class HsActivities extends ChangeNotifier {
         if (s.kind == SlotKind.fixed &&
             s.state == SlotState.planned &&
             !s.date.isAfter(today) &&
-            !taken.contains(s.slotId))
+            !taken.contains(s.slotId) &&
+            (!host!.sports.on || _unanswered(s)))
           s,
     ];
   }
