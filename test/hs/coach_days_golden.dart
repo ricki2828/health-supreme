@@ -69,6 +69,7 @@ void main() {
           await t.tap(find.text('Gym, legs'));
         }
         await t.pumpAndSettle();
+        if (screen == 'played') expect(find.text('Did you go to the gym yesterday?'), findsOneWidget);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
       });
     }

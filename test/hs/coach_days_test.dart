@@ -129,6 +129,14 @@ void main() {
     expect(find.text('Your server did not get that. Try again.'), findsNothing);
   });
 
+  testWidgets('not asked while a source could not be read', (t) async {
+    await t.runAsync(start);
+    server.noList = true;
+    await show(t, section());
+    expect(find.text('Fixed days'), findsOneWidget);
+    expect(find.text('Did you go to the gym yesterday?'), findsNothing);
+  });
+
   testWidgets('"Yes" confirms that day with its own sport and time', (t) async {
     await t.runAsync(start);
     await show(t, section());

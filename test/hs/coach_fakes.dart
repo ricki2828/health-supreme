@@ -17,6 +17,9 @@ class CoachRows implements HsSessionSource {
 /// Refuses what a server with the switch off, or an older one, refuses.
 class CoachServer implements OverlayTransport {
   bool coach = true, old = false, offline = false;
+
+  /// The list of sessions cannot be read; the rest can.
+  bool noList = false;
   Object? fixed;
 
   /// Extra slots of this week.
@@ -36,6 +39,9 @@ class CoachServer implements OverlayTransport {
       }
       stored.add(b);
       return const OverlayReply(200, '{"status":"applied"}');
+    }
+    if (r.method == 'GET' && path.startsWith('v1/overlay/activities')) {
+      return noList ? const OverlayReply(503, '') : const OverlayReply(200, '{"v":1,"sessions":[]}');
     }
     if (r.method == 'PUT') {
       puts.add(r);

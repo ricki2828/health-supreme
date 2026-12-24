@@ -245,7 +245,7 @@ class _HsCoachDaysState extends State<HsCoachDays> {
                 child: SetRow(LucideIcons.calendarDays, C.purple, 'Fixed days',
                     sub: h.sports.fixed.isEmpty
                         ? 'Hockey, gym or a swim you do every week'
-                        : [for (final d in h.sports.fixed) '${hsFixedName(d)} ${_short[d.weekday]}'].join(' · '),
+                        : [for (final d in h.sports.fixed) '${_short[d.weekday]} ${hsFixedName(d)}'].join(' · '),
                     onTap: () => goto(c, HsFixedDaysScreen(host: h))),
               ),
               const SizedBox(height: S.x3),
