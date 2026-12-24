@@ -22,8 +22,8 @@ void main() {
   testWidgets('says that some days are not sent, and only then', (t) async {
     for (final (held, text) in [
       (0, null),
-      (1, '1 of your last 35 days is not sent.'),
-      (12, '12 of your last 35 days are not sent.'),
+      (1, '1 of the last 35 days is not sent now'),
+      (12, '12 of the last 35 days are not sent now'),
     ]) {
       final host = hostFor(FakeServer(), MemoryTokens('tok'), heldDays: () async => held);
       await t.runAsync(host.load);

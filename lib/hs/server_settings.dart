@@ -156,9 +156,10 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                 if (h.heldDays > 0) ...[
                   const SizedBox(height: S.x5),
                   Text(
-                    '${h.heldDays} of your last $kHsMaxBackfillDays days '
-                    '${h.heldDays == 1 ? 'is' : 'are'} not sent. '
-                    'They were imported, or scored before the app kept imports apart from your band.',
+                    '${h.heldDays} of the last $kHsMaxBackfillDays days '
+                    '${h.heldDays == 1 ? 'is' : 'are'} not sent now: imported, or '
+                    'scored before the app kept imports apart from your band. '
+                    'A day the app can score again is sent after that.',
                     style: t.label,
                   ),
                 ],

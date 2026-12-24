@@ -11241,6 +11241,20 @@ class LocalDb {
     return {for (final r in rows) r['d'] as String};
   }
 
+  /// Whether [day]'s stored night is another app's: an imported day, or one
+  /// worked out from a file of raw readings (`import_snapshot`), which is
+  /// stamped `band` and so is not in [importedDates].
+  static Future<bool> isImportedNight(String day) async {
+    if ((await importedDates()).contains(day)) return true;
+    final db = await instance;
+    return (await db.rawQuery(
+      'SELECT 1 FROM day_result r $_servedDayJoin WHERE r.day_id = ? '
+      "AND instr(r.payload_json, '\"import_snapshot\":true') > 0 LIMIT 1",
+      [day],
+    ))
+        .isNotEmpty;
+  }
+
   /// Of the newest [limit] days, the ones whose stored numbers may leave the
   /// phone (D3): scored by this band alone. Everything else is held: another
   /// vendor's imported day, and every day no full derive of

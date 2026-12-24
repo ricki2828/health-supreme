@@ -4809,7 +4809,7 @@ class DerivationEngine {
     final nextDayId = localDateLabel(dayEnd);
     // Not from an imported night: another vendor's bedtime would decide where
     // this day's waking hours end, and with them its load and its quiet level.
-    final nextWindowJson = (await LocalDb.importedDates()).contains(nextDayId)
+    final nextWindowJson = await LocalDb.isImportedNight(nextDayId)
         ? null
         : await LocalDb.sleepWindowJsonFor(nextDayId);
     final nextSpan = storedWindowSpan(nextWindowJson);
@@ -8195,19 +8195,19 @@ class DerivationEngine {
         // derive's session credit and ceilings read it as before.
         includeSuperseded: true,
       );
-      // An imported WHOOP workout can sit on a day the band measured. Nothing
+      // An imported workout can sit on a day the band measured. Nothing
       // this day computes may come from it (D3): not the strain floor or its
       // curve, not the calorie credit, not where heart-rate recovery and the
       // observed ceiling are looked for. Taken out HERE, once, so a new
       // consumer of [savedSessions] cannot forget it.
       final savedSessions = [
         for (final s in daySessions)
-          if (!isWhoopImportedSession(s)) s,
+          if (!isImportedSession(s)) s,
       ];
       // The only use left: not asking about a bout the import already lists.
       final whoopSpans = [
         for (final s in daySessions)
-          if (isWhoopImportedSession(s))
+          if (isImportedSession(s))
             if ((s['start_ts'], s['end_ts']) case (final int a, final int b))
               (start: a, end: b),
       ];

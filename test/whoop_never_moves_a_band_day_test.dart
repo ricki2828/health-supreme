@@ -109,7 +109,35 @@ void main() {
         ).path,
       ]);
 
-  Future<_Sent> derive({required bool withImport}) async {
+  /// The next night from a file of raw readings (stored as `band`), and a
+  /// workout the cloud import left on a day the band measured.
+  Future<void> importOthers() async {
+    final onset = DateTime(last.year, last.month, last.day, 20);
+    await LocalDb.putDayResult(
+      dayId: hsDay(shared),
+      algoVersion: kAlgoVersion,
+      payloadJson: jsonEncode({'scalars': {}, 'import_snapshot': true}),
+      windowJson: jsonEncode({
+        'onset_ms': onset.millisecondsSinceEpoch,
+        'offset_ms': onset.add(const Duration(hours: 9)).millisecondsSinceEpoch,
+      }),
+      source: 'band',
+      series: const {},
+    );
+    await LocalDb.putSession({
+      'id': 'c1',
+      'start_ts': SyntheticDay.sec(DateTime(last.year, last.month, last.day, 12)),
+      'end_ts': SyntheticDay.sec(DateTime(last.year, last.month, last.day, 13)),
+      'type': 'run',
+      'status': 'done',
+      'source': 'cloud',
+      'strain': 20.5,
+      'calories': 900.0,
+      'created_at': 0,
+    });
+  }
+
+  Future<_Sent> derive({required bool withImport, bool others = false}) async {
     await freshDb();
     for (final d in days) {
       for (final (raws, samples) in SyntheticDay(d).primaryBatches()) {
@@ -121,6 +149,7 @@ void main() {
     }
     // Before the first derive, so nothing measured stands in its way yet.
     if (withImport) await importWhoop();
+    if (others) await importOthers();
     for (final d in days) {
       await DerivationEngine().runDays(_profile, {hsDay(d)}, force: true);
     }
@@ -159,13 +188,14 @@ void main() {
     );
   }
 
-  late _Sent alone, beside;
+  late _Sent alone, beside, besideOthers;
 
   setUpAll(() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
     tmp = Directory.systemTemp.createTempSync('whoop_band_day');
     alone = await derive(withImport: false);
+    besideOthers = await derive(withImport: false, others: true);
     beside = await derive(withImport: true);
   });
 
@@ -197,6 +227,16 @@ void main() {
       expect(beside.scalars[id], alone.scalars[id], reason: id);
       expect(beside.strainCurve[id], alone.strainCurve[id], reason: id);
     }
+  });
+
+  test('nor does a raw-readings night or a cloud workout change a band day', () {
+    for (final d in days) {
+      final id = hsDay(d);
+      expect(besideOthers.scalars[id], alone.scalars[id], reason: id);
+      expect(besideOthers.strainCurve[id], alone.strainCurve[id], reason: id);
+    }
+    expect(besideOthers.nights, alone.nights);
+    expect(besideOthers.series, alone.series);
   });
 
   test('what the server gets is the same: nights, score inputs, workouts', () {

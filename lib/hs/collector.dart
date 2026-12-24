@@ -50,13 +50,18 @@ class HsSendableDays extends HsLocalDays {
         : {...row, 'imported': 1};
   }
 
-  /// How many of the last [kHsMaxBackfillDays] stored days are held for good:
-  /// a skipped or half-scored one is only waiting.
-  static Future<int> heldCount() async {
+  /// How many of the last [kHsMaxBackfillDays] calendar days have figures that
+  /// are not sent now. A skipped or half-scored day has none yet.
+  static Future<int> heldCount([DateTime? now]) async {
     final own = await LocalDb.ownDayIds();
+    final from = hsDay(now ?? DateTime.now(), kHsMaxBackfillDays - 1);
     return [
       for (final r in await LocalDb.recentDayResultsMeta(kHsMaxBackfillDays))
-        if (r['skipped'] != 1 && r['partial'] != 1 && !own.contains(r['day_id'])) r,
+        if ('${r['day_id']}'.compareTo(from) >= 0 &&
+            r['skipped'] != 1 &&
+            r['partial'] != 1 &&
+            !own.contains(r['day_id']))
+          r,
     ].length;
   }
 }
@@ -130,7 +135,13 @@ HsMeasured? hsMeasuredFromDay(
   final dayOver = date != null &&
       day.compareTo(today) < 0 &&
       computedAt >= DateTime(date.year, date.month, date.day + 1).millisecondsSinceEpoch;
-  final steps = dayOver ? n(scalars?['steps']) : null;
+  // Steps an importer banked carry the band's own label, on every phone that
+  // ever imported any, so a count resting on them cannot be told from one the
+  // band made. The strap's chip counter, the phone and another wearable can.
+  final stepSources = map(map(payload['steps'])?['by_source']);
+  final steps = dayOver && stepSources?['strap'] == null
+      ? n(scalars?['steps'])
+      : null;
   if (!night && steps == null) return null;
 
   return HsMeasured(

@@ -199,6 +199,48 @@ void main() {
     expect(bodies(sent, progress).where((b) => b['score'] == 12.0), isEmpty);
   });
 
+  test('right after the update a dash does not replace the number the server has',
+      () async {
+    for (var b = 30; b >= 0; b--) {
+      await day(b, proven: false);
+    }
+    Map<String, Object?> before(Object? score) => {
+          'progress_queue.json': {
+            'pending': <String, Object?>{},
+            'sent': {
+              id(0): jsonEncode(
+                  {'day': id(0), 'score': score, 'parts': 3, 'of': 3, 'formula_v': 1}),
+            },
+          },
+        };
+    expect(bodies(await send(files: before(71.0)), progress), isEmpty);
+    // Still so after a restart: the note about it is saved with the queue.
+    final dir = Directory(p.join(tmp.path, 'hub${n - 1}'));
+    final kept = jsonDecode(
+        File(p.join(dir.path, 'progress_queue.json')).readAsStringSync()) as Map;
+    expect(bodies(await send(files: {'progress_queue.json': kept}), progress), isEmpty);
+    // Scored again: the new number goes.
+    for (var b = 30; b >= 0; b--) {
+      await day(b);
+    }
+    expect(score(await send(files: {'progress_queue.json': kept})), isNotNull);
+  });
+
+  test('steps an importer may have banked are not sent, other counts are', () {
+    HsMeasured? sent(Map<String, int> bySource) {
+      final row = fakeDayRow(id(2), steps: 9000);
+      final payload = jsonDecode(row['payload_json'] as String) as Map<String, dynamic>;
+      payload['steps'] = {'value': 9000, 'by_source': bySource};
+      return hsMeasuredFromDay({...row, 'payload_json': jsonEncode(payload)},
+          today: id(0), now: now);
+    }
+
+    expect(sent({'strap': 9000})?.steps, isNull);
+    expect(sent({'strap': 10, 'phone': 8990})?.steps, isNull);
+    expect(sent({'phone': 9000})?.steps, 9000);
+    expect(sent({'strap_counter': 9000})?.steps, 9000);
+  });
+
   test('a queue from before the update keeps the entries the runner made, and '
       'sends a proven night again', () async {
     await day(2);
@@ -264,6 +306,9 @@ void main() {
     }
     await send();
     expect(host.heldDays, 2);
+    // Older than the last 35 days: not counted, however few days are stored.
+    await day(60, proven: false);
+    expect(await HsSendableDays.heldCount(), 2);
     // What the phone's own screens and sleep model read is not touched.
     expect((await const HsLocalDays().day(id(1)))!['imported'], isNot(1));
     expect((await const HsSendableDays().day(id(1)))!['imported'], 1);
