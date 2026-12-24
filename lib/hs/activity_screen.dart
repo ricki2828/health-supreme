@@ -320,11 +320,11 @@ class _AddSheetState extends State<_AddSheet> {
   late final bool _coach = widget.model.host?.sports.on ?? false;
   late String _kind = widget.slot == null
       ? 'walk'
-      : hsWireKind(_fixed == null ? 'hockey' : _fixed?.kind ?? 'other', coach: _coach);
+      : hsWireKind(_fixed == null ? 'hockey' : _fixed.kind ?? 'other', coach: _coach);
   late DateTime _day = widget.slot?.date ?? widget.model.daysAgo(1);
   late TimeOfDay _time = _fixed == null
       ? const TimeOfDay(hour: 11, minute: 0)
-      : TimeOfDay.fromDateTime(_fixed!.startOn(_day));
+      : TimeOfDay.fromDateTime(_fixed.startOn(_day));
   int _minutes = 60;
   String? _problem;
   bool _saving = false;

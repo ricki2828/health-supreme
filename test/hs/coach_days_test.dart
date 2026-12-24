@@ -9,7 +9,6 @@ import 'package:openstrap_edge/hs/overlay_host.dart';
 import 'package:openstrap_edge/hs/sports.dart';
 import 'package:openstrap_edge/hs/suggest_policy.dart';
 import 'package:openstrap_edge/hs/suggestion_cards.dart';
-import 'package:openstrap_edge/ui2/theme.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';

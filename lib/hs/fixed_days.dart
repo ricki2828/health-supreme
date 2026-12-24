@@ -17,6 +17,7 @@ import 'activities.dart';
 import 'activity_changed.dart';
 import 'activity_screen.dart' show hsShowAddSheet;
 import 'overlay_host.dart';
+import 'session_detail.dart' show hsImportedWorkouts;
 import 'sibling_index.dart';
 import 'sports.dart';
 import 'timeline.dart' show hsUuid4;
@@ -331,7 +332,7 @@ class _HsFixedDaysScreenState extends State<HsFixedDaysScreen> {
               Text('The coach plans your runs around these.', style: F.body.copyWith(color: p.ink2)),
               const SizedBox(height: S.x4),
               if (_problem != null) ...[
-                StatusCard('Fixed days', _problem!, fix: days == null ? 'Try again' : null, onFix: days == null ? _load : null),
+                StatusCard('Fixed days', _problem!, fix: days == null ? 'Try again' : '', onFix: days == null ? _load : null),
                 const SizedBox(height: S.x3),
               ],
               if (days == null && _busy) const LoadingCards(),
