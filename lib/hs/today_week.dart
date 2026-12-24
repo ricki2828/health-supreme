@@ -13,6 +13,7 @@ const int kTileSparkDays = 28;
 class HsTileWeek {
   const HsTileWeek({
     required this.words,
+    this.average = '',
     required this.range,
     required this.side,
     required this.line7,
@@ -26,6 +27,17 @@ class HsTileWeek {
   /// by the tiles and by Progress.
   final String words;
   String get line => 'Week: $words';
+
+  /// "65": the 7-night average [words] is about, written as the measure is
+  /// everywhere else. Empty with too few nights, so nothing is ever made up.
+  final String average;
+
+  /// What the tile writes: the average, then where it sits. The big number
+  /// above is last night's, so the average has to be named.
+  /// Its spaces do not break, so "7h 12m" stays in one piece.
+  String get averageLine => average.isEmpty
+      ? ''
+      : '7-day average ${average.replaceAll(' ', '\u00A0')}';
 
   /// "Usual 61–66", or what the usual needs; empty when there is nothing to say.
   final String range;
@@ -55,6 +67,7 @@ HsTileWeek hsTileWeekOf(String key, List<double?> slots) {
   final dots = [for (var i = from; i <= last; i++) i < 0 ? null : slots[i]];
   final u = r.usual;
   final String words, range;
+  final average = r.headline == null ? '' : m.format(r.headline!);
   if (r.headline == null) {
     words = 'not enough nights';
     range = '';
@@ -75,6 +88,7 @@ HsTileWeek hsTileWeekOf(String key, List<double?> slots) {
   }
   return HsTileWeek(
     words: words,
+    average: average,
     range: range,
     side: r.side,
     line7: [for (final e in reads) e.headline],

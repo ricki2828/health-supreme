@@ -117,7 +117,7 @@ void main() {
   });
 
   testWidgets(
-    'shell: hairline glides to the tapped slot, instant when reduced',
+    'shell: the pill glides to the tapped slot, instant when reduced',
     (t) async {
       await t.pumpWidget(_shell());
       final w = t.getSize(find.byType(AppShell)).width;
@@ -165,7 +165,7 @@ void main() {
     expect(icon(LaneIcons.strength).lap, 1);
   });
 
-  testWidgets('shell: hairline mirrors under RTL', (t) async {
+  testWidgets('shell: the pill mirrors under RTL', (t) async {
     await t.pumpWidget(_shell(rtl: true));
     final w = t.getSize(find.byType(AppShell)).width;
     expect(t.getCenter(_indicator).dx, closeTo(w * 7 / 8, 1));

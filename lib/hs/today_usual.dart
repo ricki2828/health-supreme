@@ -156,8 +156,11 @@ class _Tile extends StatelessWidget {
     // A read that failed says so in place of the usual line.
     final failed = t.building != null && t.building!.contains("ouldn't");
     final line = w?.line ?? (t.building ?? 'No reading');
+    final average = w?.averageLine ?? '';
     // A failed read says so once, in the line; the range stays empty.
     final range = failed ? '' : (w?.range ?? '');
+    // With both, two short lines: "7-day average 65", "in usual, 59–69".
+    final sits = average.isNotEmpty && _isRange(range);
     final body = HsHeroCard(
       color: _colour(t.key),
       padding: const EdgeInsets.all(S.x4),
@@ -198,11 +201,23 @@ class _Tile extends StatelessWidget {
           const SizedBox(height: S.x2),
           if (t.provisional)
             Text('Still arriving', style: F.cap.copyWith(color: white)),
-          Text(
-            line,
-            style: F.body.copyWith(color: white, fontWeight: FontWeight.w700),
-          ),
-          if (range.isNotEmpty) _rangeLine(range, F.cap.copyWith(color: white)),
+          // The average first: the verdict is about it, not about the big
+          // number, which is one night.
+          if (average.isNotEmpty)
+            Text(
+              average,
+              style: F.cap.copyWith(color: white, fontWeight: FontWeight.w700),
+            ),
+          if (sits)
+            _rangeLine(range, F.cap.copyWith(color: white), '${w!.words},')
+          else ...[
+            Text(
+              line,
+              style: F.body.copyWith(color: white, fontWeight: FontWeight.w700),
+            ),
+            if (range.isNotEmpty)
+              _rangeLine(range, F.cap.copyWith(color: white)),
+          ],
         ],
       ),
     );
@@ -219,7 +234,10 @@ class _Tile extends StatelessWidget {
           'stages approximate: deep ${stages!.deep} min, REM ${stages!.rem} min, light ${stages!.light} min',
         // The rule's week only: the old stored band is not read out as well.
         if (w != null)
-          w.line.toLowerCase()
+          [
+            if (average.isNotEmpty) average.toLowerCase(),
+            w.line.toLowerCase(),
+          ].join(', ')
         // A failed read with no number is said once, by the head ("couldn't be
         // read"). With a number the head is the number, so the line is read too.
         else if (t.building != null && !(failed && t.value == null))
@@ -238,20 +256,23 @@ class _Tile extends StatelessWidget {
   }
 }
 
-/// "Usual 6h 58m–7h 45m": if it must wrap, it breaks after "Usual", never in
-/// the range.
-Widget _rangeLine(String range, TextStyle style) {
-  const lead = 'Usual ';
-  if (!range.startsWith(lead) || range.startsWith('Usual after')) {
-    return Text(range, style: style);
-  }
+const _usualLead = 'Usual ';
+
+/// A range ("Usual 59–69"), not what the usual still needs.
+bool _isRange(String range) =>
+    range.startsWith(_usualLead) && !range.startsWith('Usual after');
+
+/// "Usual 6h 58m–7h 45m", or [lead] in place of "Usual": if it must wrap, it
+/// breaks after the lead, never in the range.
+Widget _rangeLine(String range, TextStyle style, [String lead = 'Usual']) {
+  if (!_isRange(range)) return Text(range, style: style);
   return Wrap(
     spacing: 4,
     children: [
-      Text('Usual', style: style),
+      Text(lead, style: style),
       // Spaces inside each end stay together; a long range may break after the dash.
       Text(
-        range.substring(lead.length).replaceAll(' ', '\u00A0'),
+        range.substring(_usualLead.length).replaceAll(' ', '\u00A0'),
         style: style,
       ),
     ],

@@ -11,6 +11,8 @@
 // a screen can do on its own. Anything that feels like another destination is
 // a section or a pushed screen inside the domain that owns it.
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:supreme_kit/supreme_kit.dart'
     show LaneIconData, LaneIconLap, LaneIcons;
@@ -238,25 +240,62 @@ class _AppShellState extends State<AppShell>
   }
 }
 
+/// The bottom bar Run, Gym and Health share (the owner's choice, card
+/// b_12ede96f2764): a grey pill behind the picked tab, ordinary letters, and
+/// the app's colour in the icon only. Sizes are Gym's (its tab_glide.dart).
 class _TabBar extends StatefulWidget {
   final ShellDomain current;
   final ValueChanged<ShellDomain> onTap;
 
   const _TabBar({required this.current, required this.onTap});
 
+  static const double height = 80;
+  static const double pillHeight = 56;
+  static const double pillInset = 10;
+
+  static TextStyle style({required bool on}) =>
+      F.cap.copyWith(
+          letterSpacing: 0,
+          fontWeight: on ? FontWeight.w700 : FontWeight.w600);
+
+  /// Room for the words: Gym's pill where they fit, a wider one where the
+  /// language or the text size needs it, and only then smaller letters, the
+  /// same size on all four tabs. Large text grows to 1.3.
+  static ({double inset, TextScaler scaler}) fit(BuildContext c, double slot) {
+    const clear = 2.0, least = 2.0;
+    final full = MediaQuery.textScalerOf(c).clamp(maxScaleFactor: 1.3);
+    // Measured as Text will draw it, inherited spacing included.
+    final drawn = DefaultTextStyle.of(c).style.merge(style(on: true));
+    var widest = 0.0;
+    for (final d in ShellDomain.values) {
+      final word = TextPainter(
+        text: TextSpan(text: d.title(c), style: drawn),
+        textDirection: Directionality.of(c),
+        textScaler: full,
+      )..layout();
+      if (word.width > widest) widest = word.width;
+      word.dispose();
+    }
+    final inset = ((slot - widest) / 2 - clear).clamp(least, pillInset);
+    final room = math.max(0.0, slot - 2 * (inset + clear));
+    final size = F.cap.fontSize!;
+    return (
+      inset: inset,
+      scaler: widest <= room
+          ? full
+          : TextScaler.linear(full.scale(size) / size * room / widest),
+    );
+  }
+
   @override
   State<_TabBar> createState() => _TabBarState();
 }
 
 class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
-  // The top hairline glides between tab slots as a paint translation (no
-  // layout), tinted from the old domain's accent to the new one's.
+  // The pill glides between tab slots as a paint translation (no layout).
   late final AnimationController _glide =
       AnimationController(vsync: this, value: 1);
   late double _from = widget.current.index.toDouble(), _to = _from;
-  // Solved (AA-safe) inks, not raw accents: `p.on` is only ever fed the four
-  // constant domain accents, never a per-frame lerp.
-  Color? _fromInk, _toInk;
   static const _curve = Curves.easeOutCubic;
 
   double get _pos => _from + (_to - _from) * _curve.transform(_glide.value);
@@ -266,12 +305,7 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
     super.didUpdateWidget(old);
     if (old.current == widget.current) return;
     _from = _pos;
-    final p = P.of(context);
-    _toInk ??= p.on(old.current.accent);
-    _fromInk = Color.lerp(
-        _fromInk ?? _toInk, _toInk, _curve.transform(_glide.value))!;
     _to = widget.current.index.toDouble();
-    _toInk = p.on(widget.current.accent);
     if (Motion.enabled(context)) {
       _glide.duration = Motion.tab;
       _glide.forward(from: 0);
@@ -291,78 +325,71 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
     final p = P.of(c);
     final n = ShellDomain.values.length;
     final rtl = Directionality.of(c) == TextDirection.rtl;
-    // Always solve the target against the live theme; at rest, drop the
-    // start too, so a day/night flip never leaves a stale ink behind.
-    _toInk = p.on(widget.current.accent);
-    if (_glide.value == 1) _fromInk = _toInk;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: p.supreme ? p.card : p.bg,
-        border: p.supreme ? Border(top: BorderSide(color: p.line)) : null,
-      ),
+    return ColoredBox(
+      color: p.card,
       child: SafeArea(
         top: false,
-        child: Stack(
-        children: [
-          IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final d in ShellDomain.values)
-                    Expanded(
-                      child: _Tab(
-                        domain: d,
-                        on: d == widget.current,
-                        onTap: () => widget.onTap(d),
-                      ),
-                    ),
-                ],
-              ),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 2,
-            child: ExcludeSemantics(
-              child: IgnorePointer(
-                child: RepaintBoundary(
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: 1 / n,
-                      child: AnimatedBuilder(
-                        animation: _glide,
-                        builder: (_, _) {
-                          final slot = rtl ? (n - 1) - _pos : _pos;
-                          final ink = Color.lerp(_fromInk, _toInk,
-                              _curve.transform(_glide.value))!;
-                          return FractionalTranslation(
-                            translation: Offset(slot, 0),
-                            child: Center(
-                              child: FractionallySizedBox(
-                                widthFactor: .4,
+        child: SizedBox(
+          height: _TabBar.height,
+          child: LayoutBuilder(builder: (c, box) {
+            final fit = _TabBar.fit(c, box.maxWidth / n);
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: RepaintBoundary(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: 1 / n,
+                            child: AnimatedBuilder(
+                              animation: _glide,
+                              builder: (_, pill) => FractionalTranslation(
+                                translation:
+                                    Offset(rtl ? (n - 1) - _pos : _pos, 0),
+                                child: pill,
+                              ),
+                              child: Padding(
+                                padding:
+                                    EdgeInsets.symmetric(horizontal: fit.inset),
                                 child: DecoratedBox(
                                   key: const ValueKey('shell-tab-indicator'),
                                   decoration: BoxDecoration(
-                                    color: ink,
-                                    borderRadius: R.rPill,
+                                    color: p.card2,
+                                    borderRadius: R.rLg,
                                   ),
-                                  child: const SizedBox(height: 2),
+                                  child: const SizedBox(
+                                    width: double.infinity,
+                                    height: _TabBar.pillHeight,
+                                  ),
                                 ),
                               ),
                             ),
-                          );
-                        },
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ),
-        ],
-      ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final d in ShellDomain.values)
+                      Expanded(
+                        child: _Tab(
+                          domain: d,
+                          on: d == widget.current,
+                          scaler: fit.scaler,
+                          onTap: () => widget.onTap(d),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            );
+          }),
+        ),
       ),
     );
   }
@@ -371,47 +398,47 @@ class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
 class _Tab extends StatelessWidget {
   final ShellDomain domain;
   final bool on;
+  final TextScaler scaler;
   final VoidCallback onTap;
 
-  const _Tab({required this.domain, required this.on, required this.onTap});
+  const _Tab({
+    required this.domain,
+    required this.on,
+    required this.scaler,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
-    // Ledger: no pill and no domain colour; the active item is plain text ink.
-    final ink = on ? (p.supreme ? p.on(C.health) : p.ink) : p.ink3;
+    // The app's colour is in the icon's inner lane only; the word is ink.
+    final ink = on ? p.ink : p.ink3;
     final label = domain.title(c);
     return Semantics(
       selected: on,
       child: Pressable(
         onTap: onTap,
         semanticLabel: label,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+        child: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                // The outer lane stays in the page's ink; the inner one runs a
-                // lap in the accent when the tab is chosen (none under reduced
-                // motion). 26 + 2 + 2 keeps the bar's height.
-                child: LaneIconLap(
-                  domain.icon,
-                  on: on,
-                  size: 26,
-                  color: on ? p.ink : p.ink3,
-                  accent: ink,
-                ),
+              // The inner lane runs a lap in the accent when the tab is chosen
+              // (none under reduced motion).
+              LaneIconLap(
+                domain.icon,
+                on: on,
+                size: 28,
+                color: ink,
+                accent: p.on(C.health),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 2),
+              // One line, already sized to its pill by [_TabBar.fit].
               Text(
                 label,
-                textAlign: TextAlign.center,
-                style: F.cap.copyWith(
-                  color: ink,
-                  fontWeight: on ? FontWeight.w600 : FontWeight.w500,
-                ),
+                softWrap: false,
+                textScaler: scaler,
+                style: _TabBar.style(on: on).copyWith(color: ink),
               ),
             ],
           ),
