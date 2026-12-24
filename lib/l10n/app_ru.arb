@@ -6999,11 +6999,11 @@
       }
     }
   },
-  "activityZonesNameWarmUp": "Разминка",
-  "activityZonesNameEasy": "Лёгкая нагрузка",
-  "activityZonesNameAerobic": "Аэробная нагрузка",
-  "activityZonesNameThreshold": "Пороговая нагрузка",
-  "activityZonesNameMaxEffort": "Максимальная нагрузка",
+  "activityZonesNameEasy": "Легко",
+  "activityZonesNameSteady": "Ровно",
+  "activityZonesNameTempo": "Умеренно",
+  "activityZonesNameHard": "Тяжело",
+  "activityZonesNameMax": "Максимум",
   "actionUpdateApp": "Обновить приложение",
   "alarmGlanceInThePast": "Сработал или пропущен",
   "devicesBatteryPack": "Батарейный блок",

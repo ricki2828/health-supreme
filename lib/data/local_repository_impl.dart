@@ -14,6 +14,7 @@
 // Profile-gated metrics are null when the profile field is missing.
 
 import '../hs/suggest_policy.dart' show HsPlaced;
+import '../hs_zone_colors.dart' show kHsZoneNames;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
@@ -2856,7 +2857,7 @@ class LocalRepositoryImpl extends LocalRepository {
   /// oxidised there needs respiratory exchange, which no wrist sensor produces
   /// (TS-04a). Never "aerobic threshold" either — a %HRR band is a convention,
   /// not a measurement of anyone's threshold.
-  static const zoneNames = ['Warm-up', 'Easy', 'Aerobic', 'Threshold', 'Max effort'];
+  static const zoneNames = kHsZoneNames;
 
   /// Time-in-zone bands Z1..Z5 over the session's 1 Hz HR — the shape the zones
   /// card + summary bar parse.

@@ -8,6 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:openstrap_edge/compute/hr_max.dart';
 import 'package:openstrap_edge/compute/profile.dart';
+import 'package:openstrap_edge/data/local_repository_impl.dart'
+    show LocalRepositoryImpl;
+import 'package:openstrap_edge/hs_zone_colors.dart' show kHsZoneNames;
+import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/l10n/display_text.dart' show localizedText;
 import 'package:openstrap_edge/ui2/charts.dart' show ZoneRows;
 
 List<double> _lowers(dynamic set) => [
@@ -15,6 +20,25 @@ List<double> _lowers(dynamic set) => [
 ];
 
 void main() {
+  // Run's own words, zone 1 first (run-solo lib/theme/zones.dart). "Easy" used
+  // to be zone 1 in Run and zone 2 here.
+  test('the zones have Run\'s names, in every language', () {
+    expect(kHsZoneNames, ['Easy', 'Steady', 'Tempo', 'Hard', 'Max']);
+    expect(LocalRepositoryImpl.zoneNames, kHsZoneNames);
+    for (final locale in AppLocalizations.supportedLocales) {
+      final l = lookupAppLocalizations(locale);
+      final words = [for (final n in kHsZoneNames) localizedText(l, n)];
+      expect(words, [
+        l.activityZonesNameEasy,
+        l.activityZonesNameSteady,
+        l.activityZonesNameTempo,
+        l.activityZonesNameHard,
+        l.activityZonesNameMax,
+      ], reason: '$locale');
+      expect(words.toSet(), hasLength(5), reason: '$locale: five words');
+    }
+  });
+
   group('the three methods give Run\'s bounds', () {
     test('reserve, rest 54 / max 188: 108, 134, 148, 161, 175', () {
       final z = trainingZones(

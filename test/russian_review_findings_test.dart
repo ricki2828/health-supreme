@@ -133,13 +133,13 @@ void main() {
     addTearDown(t.view.reset);
     final app = AppState.forTesting();
     addTearDown(app.dispose);
-    const names = ['Warm-up', 'Easy', 'Aerobic', 'Threshold', 'Max effort'];
+    const names = ['Easy', 'Steady', 'Tempo', 'Hard', 'Max'];
     const expected = [
-      'Разминка',
-      'Лёгкая нагрузка',
-      'Аэробная нагрузка',
-      'Пороговая нагрузка',
-      'Максимальная нагрузка',
+      'Легко',
+      'Ровно',
+      'Умеренно',
+      'Тяжело',
+      'Максимум',
     ];
     for (var i = 0; i < names.length; i++) {
       expect(localizedText(ru, names[i]), expected[i]);
