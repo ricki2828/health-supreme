@@ -11,6 +11,8 @@
 // a screen can do on its own. Anything that feels like another destination is
 // a section or a pushed screen inside the domain that owns it.
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:supreme_kit/supreme_kit.dart'
     show LaneIconData, LaneIconLap, LaneIcons;
@@ -252,7 +254,9 @@ class _TabBar extends StatefulWidget {
   static const double pillInset = 10;
 
   static TextStyle style({required bool on}) =>
-      F.cap.copyWith(fontWeight: on ? FontWeight.w700 : FontWeight.w600);
+      F.cap.copyWith(
+          letterSpacing: 0,
+          fontWeight: on ? FontWeight.w700 : FontWeight.w600);
 
   /// Room for the words: Gym's pill where they fit, a wider one where the
   /// language or the text size needs it, and only then smaller letters, the
@@ -273,7 +277,7 @@ class _TabBar extends StatefulWidget {
       word.dispose();
     }
     final inset = ((slot - widest) / 2 - clear).clamp(least, pillInset);
-    final room = slot - 2 * (inset + clear);
+    final room = math.max(0.0, slot - 2 * (inset + clear));
     final size = F.cap.fontSize!;
     return (
       inset: inset,
