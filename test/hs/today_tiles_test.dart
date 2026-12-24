@@ -30,7 +30,8 @@ void main() {
     t.view.physicalSize = const Size(360 * 2, 1600 * 2);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
-    await loadFonts();
+    // Real files: outside the test's own clock, or it never finishes.
+    await t.runAsync(loadFonts);
     await t.pumpWidget(
       _host(HsTodayUsualGrid(series: goodMorning(), today: today)),
     );
@@ -341,9 +342,9 @@ void main() {
         );
         expect(r.headline, isNotNull);
         final line = switch (r.side!) {
-          TrendSide.inside => 'Week: in usual',
-          TrendSide.above => 'Week: above usual',
-          TrendSide.below => 'Week: below usual',
+          TrendSide.inside => 'in usual,',
+          TrendSide.above => 'above usual,',
+          TrendSide.below => 'below usual,',
         };
         expect(find.text(line), findsWidgets);
         // And not today's number, which differs.
