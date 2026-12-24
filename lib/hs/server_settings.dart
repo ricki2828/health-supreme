@@ -159,10 +159,15 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                     '${h.heldDays} of the last $kHsMaxBackfillDays days '
                     '${h.heldDays == 1 ? 'is' : 'are'} not sent now: imported, or '
                     'scored before the app kept imports apart from your band. '
-                    'A day the app can score again is sent after that.',
+                    'Nights it can score again may be sent later.',
                     style: t.label,
                   ),
                 ],
+                const SizedBox(height: S.x5),
+                Text(
+                  'If any of a day\'s steps were counted live by your band, that day\'s steps stay on this phone.',
+                  style: t.label,
+                ),
               ],
               const SizedBox(height: S.x5),
               Text('Gym workouts arrive through Health Connect, when the Health Connect switch in Gym Supreme is on.',

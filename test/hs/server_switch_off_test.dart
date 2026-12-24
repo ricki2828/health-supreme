@@ -32,6 +32,7 @@ void main() {
         theme: buildTheme(Brightness.light),
         home: HsServerScreen(key: ValueKey(held), host: host, open: (_) async {}),
       ));
+      expect(find.textContaining('steps stay on this phone'), findsOneWidget);
       if (text == null) {
         expect(find.textContaining('not sent'), findsNothing);
       } else {

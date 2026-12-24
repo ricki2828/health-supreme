@@ -5647,7 +5647,9 @@ class DerivationEngine {
     final out = <({int startSec, int endSec, String dayKey})>[];
     try {
       // Another vendor's imported nights must not steer which block of the
-      // band's own night is picked (same mask as every other baseline).
+      // band's own night is picked (same mask as every other baseline). Nights
+      // worked out from a file of raw readings are still in here: they are
+      // stamped `band`, and the privacy page says older days can count.
       final imported = await LocalDb.importedDates();
       for (final r in await LocalDb.sleepWindowRows(days)) {
         final dayKey = r['day_id'] as String?;
