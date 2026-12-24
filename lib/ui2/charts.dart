@@ -995,12 +995,16 @@ class ZoneRows extends StatelessWidget {
       {super.key, this.lowerBpm, this.title, this.footnote, this.compact = false});
 
   /// The zone ramp the live screen floods with, so zone 2 is green in both
-  /// places. [cols] darkens it for a light card: gold is drawn olive brown
-  /// there and orange rust, darker than Run Supreme's own bars.
+  /// places.
   static const pigment = kHsZoneColors;
 
-  /// The bar colours as drawn, solved against the surface like every mark.
-  static List<Color> cols(P p) => [for (final c in pigment) p.on(c)];
+  /// The bar colours as drawn: the full ramp, as Run Supreme draws it, so
+  /// gold looks gold (the owner's choice, card b_12ede96f2764). Not solved to
+  /// the text floor like other marks: every row is labelled, and gold and
+  /// orange measure 3.2:1 on a card. On a page already flooded with a zone
+  /// colour the bars take its ink, or a zone's own bar would vanish.
+  static List<Color> cols(P p) =>
+      p.zone == null ? pigment : [for (final c in pigment) p.on(c)];
 
   /// "95–114 bpm" when zone 2 starts at 115, "171+ bpm", or null when the
   /// edges are unknown. Each row stops one beat below the next one's lower
