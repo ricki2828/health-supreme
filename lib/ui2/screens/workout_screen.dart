@@ -195,11 +195,12 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   /// Run and Gym may still be sending the session as this page opens or comes
   /// back, and the server is asked at most every two minutes (Today may have
-  /// asked just before). One more look once that window has passed.
+  /// asked just before). One more look once that window has passed, by the
+  /// "Did you play?" card too: without new band data nothing else tells it.
   void _armLateCheck() {
     _lateCheck?.cancel();
     _lateCheck = Timer(Motion.tick * 125, () {
-      if (mounted) reload();
+      if (mounted) hsActivityChanged.value++;
     });
   }
 
