@@ -2033,17 +2033,22 @@ import 'vendor_sleep.dart';
 //   - `substrate_archive` read support: past band days whose live 1 Hz/RR rows
 //     were pruned now re-derive from compressed archive buckets on upgrade
 //     (live rows win on boundary days; `imported=1` WHOOP days untouched).
-// 143 → 144 (no analytics change): imported WHOOP history no longer reaches a
+// 143 → 144 (no analytics change): imported history no longer reaches a
 // band day. WHOOP workouts are left out of the strain floor and its curve, the
 // calorie credit, heart-rate recovery and the observed ceiling; imported
 // nights are left out of the habitual-midsleep prior and no longer end the
 // waking hours of the day before them. Band days move only on
-// installs that hold a WHOOP import. A day whose raw and archive are both gone
-// keeps its old row, so the server reads skip it ([kWhoopCleanAlgoVersion]).
+// installs that hold an import. A day whose raw and archive are both gone
+// keeps its old row, so nothing of it is sent ([kOwnInputsAlgoVersion]).
 const int kAlgoVersion = 144;
 
-/// From this version on a band day holds nothing taken from a WHOOP import.
-const int kWhoopCleanAlgoVersion = 144;
+/// From this version on a full derive takes nothing straight from an import.
+const int kOwnInputsAlgoVersion = 144;
+
+/// The bundle key a full derive of [kOwnInputsAlgoVersion] or later leaves, and
+/// nothing else may write: see `LocalDb.ownDayIds`.
+const String kOwnInputsKey = 'own_inputs';
+
 /// The sibling SHAs this version was derived against, asserted against
 /// pubspec.yaml in test/db_serve_version_and_reads_test.dart.
 ///
@@ -7465,6 +7470,15 @@ class DerivationEngine {
   @visibleForTesting
   static Set<String> debugFailSecondHalfDays = {};
 
+  /// Whether the row a derive is about to store may carry [kOwnInputsKey].
+  /// Detail carried over from [prev] is that row's, imports and all, so it
+  /// passes only when [prev] had the mark itself.
+  static bool ownInputsAfter({
+    required bool secondHalfOk,
+    Map<String, dynamic>? prev,
+  }) =>
+      secondHalfOk || prev?[kOwnInputsKey] == true;
+
   /// Days whose last derive's second half failed. A carried-forward row can
   /// be filed non-partial ([recoveryOutcome]), so [rescanRecent] reads this,
   /// not the row, to know the day still sits on the old baseline.
@@ -8594,11 +8608,13 @@ class DerivationEngine {
     // _markDaySkipped: never let a thinner result overwrite a richer one.
     var effectiveFinalized = finalized;
     var effectivePartial = !secondHalfOk;
+    var ownInputs = secondHalfOk;
     if (!secondHalfOk) {
       final existing = await LocalDb.dayResult(day.date);
       if (_isRealDayResult(existing)) {
         final prev = _decodeBundle(existing!['payload_json']);
         if (prev != null) {
+          ownInputs = ownInputsAfter(secondHalfOk: false, prev: prev);
           final sleepMoved = sleepWindowChanged(prev, bundle);
           final recovered =
               carryForwardDetail(prev, bundle, carrySleep: !sleepMoved);
@@ -8698,7 +8714,10 @@ class DerivationEngine {
         // An import's snapshot of however much its file held: a later import
         // reaching further into the day may replace it
         // ([importReachesFurther]). Only deriveImportedDays force-finalizes.
-        if (forceFinalize && suppliedSubstrate) 'import_snapshot': true,
+        if (forceFinalize && suppliedSubstrate)
+          'import_snapshot': true
+        else if (ownInputs)
+          kOwnInputsKey: true,
       }),
       windowJson: jsonEncode({
         ...((day.sleepJson['window'] as Map?) ?? const {}).cast<String, dynamic>(),

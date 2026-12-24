@@ -153,6 +153,15 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                 if (h.problem != null) Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
                 const SizedBox(height: S.x3),
                 _switchOff(c, h, t),
+                if (h.heldDays > 0) ...[
+                  const SizedBox(height: S.x5),
+                  Text(
+                    '${h.heldDays} of your last $kHsMaxBackfillDays days '
+                    '${h.heldDays == 1 ? 'is' : 'are'} not sent. '
+                    'They were imported, or scored before the app kept imports apart from your band.',
+                    style: t.label,
+                  ),
+                ],
               ],
               const SizedBox(height: S.x5),
               Text('Gym workouts arrive through Health Connect, when the Health Connect switch in Gym Supreme is on.',

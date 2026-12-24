@@ -6,7 +6,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openstrap_edge/compute/derivation_engine.dart' show kAlgoVersion;
+import 'package:openstrap_edge/compute/derivation_engine.dart' 
+    show DerivationEngine, kAlgoVersion, kOwnInputsKey;
 import 'package:openstrap_edge/compute/strain_backfill.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository_impl.dart';
@@ -57,6 +58,7 @@ void main() {
       payload['imported'] = true;
       payload['source'] = 'whoop_export';
     }
+    if (proven && !imported) payload[kOwnInputsKey] = true;
     await LocalDb.putDayResult(
       dayId: id(back),
       algoVersion: proven || imported ? kAlgoVersion : 143,
@@ -70,13 +72,13 @@ void main() {
       series: {
         'strain': strain, 'rhr': rhr, 'rmssd': rmssd, 'readiness': recovery,
         'tst_min': 430, 'trimp': 90, 'quiet_hrr': quiet,
-        if (proven && !imported) 'own_inputs': 1,
       },
     );
   }
 
   /// A linked hub over the real database, sending to [server]. [files] are
   /// what an earlier version of the app left on disk.
+  late HsOverlayHost host;
   Future<List<OverlayRequest>> send({Map<String, Object?> files = const {}}) async {
     final dir = Directory(p.join(tmp.path, 'hub${n++}'))..createSync();
     // Linked long ago, so earlier nights are sent too.
@@ -85,12 +87,13 @@ void main() {
     files.forEach((name, body) =>
         File(p.join(dir.path, name)).writeAsStringSync(jsonEncode(body)));
     final server = FakeServer();
-    final host = HsOverlayHost(
+    host = HsOverlayHost(
       transport: server,
       tokens: MemoryTokens('tok'),
       dataDir: dir,
       stateStore: MemoryOverlayStateStore(),
-      days: const HsLocalDays(),
+      days: const HsSendableDays(),
+      heldDays: HsSendableDays.heldCount,
       progress: () => hsServerProgressSeries(
           LocalRepositoryImpl(getProfileMap: () => const {})),
       now: () => now,
@@ -194,5 +197,114 @@ void main() {
     });
     expect(nights(sent), isEmpty);
     expect(bodies(sent, progress).where((b) => b['score'] == 12.0), isEmpty);
+  });
+
+  test('a queue from before the update keeps the entries the runner made, and '
+      'sends a proven night again', () async {
+    await day(2);
+    final sent = await send(files: {
+      'upload_ledger.json': {
+        // Already marked as sent, but it was still in the queue.
+        'since': id(34), 'offer': 0, 'off': false,
+        'sent': {
+          id(2): '${(await LocalDb.dayResult(id(2)))!['computed_at']}|true',
+        },
+      },
+      'uploads.json': [
+        {
+          'key': 'measured:${id(2)}:strap',
+          'path': measured,
+          'body': {'day': id(2), 'source': 'strap', 'coverage_pct': 90, 'rhr': 80},
+        },
+        {
+          'key': 'activity:mine',
+          'path': '/v1/overlay/activities',
+          'body': {'op_id': 'mine'},
+        },
+      ],
+    });
+    expect(bodies(sent, '/v1/overlay/activities').single['op_id'], 'mine');
+    expect([for (final b in bodies(sent, measured)) b['rhr']], [55]);
+  });
+
+  test("this morning's pin from before the update does not reach the score",
+      () async {
+    for (var b = 30; b >= 0; b--) {
+      await day(b);
+    }
+    final own = score(await send());
+    final wake = DateTime.parse('${id(0)}T07:00:00');
+    final db = await LocalDb.instance;
+    await db.update('day_result', {
+      'window_json': jsonEncode({
+        'onset_ms': wake.subtract(const Duration(hours: 8)).millisecondsSinceEpoch,
+        'offset_ms': wake.millisecondsSinceEpoch,
+      }),
+    }, where: 'day_id = ?', whereArgs: [id(0)]);
+    final sec = wake.millisecondsSinceEpoch ~/ 1000;
+    Future<double?> last() async => (await hsServerProgressSeries(
+            LocalRepositoryImpl(getProfileMap: () => const {})))
+        .recovery
+        .last;
+    // As the version before this one wrote it.
+    await LocalDb.setCursor(LocalDb.kFrozenHeadlineCursor,
+        jsonEncode({'day': id(0), 'value': 5, 'wake_sec': sec}));
+    expect(await LocalDb.headlinePinFor(id(0)), 5,
+        reason: 'the pin has to apply, or this proves nothing');
+    expect(await last(), 70);
+    expect(score(await send()), own);
+    // One this version takes is the number the phone shows, and is used.
+    await LocalDb.setFrozenHeadline(id(0), 66, wakeSec: sec);
+    expect(await last(), 66);
+  });
+
+  test('held days stay on the phone, and the app counts them', () async {
+    for (var b = 6; b >= 1; b--) {
+      await day(b, proven: b > 2);
+    }
+    await send();
+    expect(host.heldDays, 2);
+    // What the phone's own screens and sleep model read is not touched.
+    expect((await const HsLocalDays().day(id(1)))!['imported'], isNot(1));
+    expect((await const HsSendableDays().day(id(1)))!['imported'], 1);
+  });
+
+  test('detail carried over from an unproven row does not get the mark', () {
+    bool after(bool ok, Map<String, dynamic>? prev) =>
+        DerivationEngine.ownInputsAfter(secondHalfOk: ok, prev: prev);
+    expect(after(true, {}), isTrue);
+    expect(after(false, {kOwnInputsKey: true}), isTrue);
+    expect(after(false, {'scalars': {}}), isFalse);
+    expect(after(false, null), isFalse);
+    // And the derive asks.
+    final src = File('lib/compute/derivation_engine.dart').readAsStringSync();
+    expect(src, contains('ownInputs = ownInputsAfter(secondHalfOk: false, prev: prev);'));
+    expect(src, matches(RegExp(r'else if \(ownInputs\)\s+kOwnInputsKey: true')));
+  });
+
+  test('only the full derive leaves the mark, and every writer is known', () {
+    final writers = <String, int>{}, marks = <String>{};
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      if (!f.path.endsWith('.dart')) continue;
+      final src = f.readAsStringSync();
+      final n = 'LocalDb.putDayResult('.allMatches(src).length;
+      if (n > 0) writers[f.path] = n;
+      if (src.contains('kOwnInputsKey') || src.contains("'own_inputs'")) {
+        marks.add(f.path);
+      }
+    }
+    // A new writer has to be read for this: does it store old numbers again?
+    expect(writers, {
+      'lib/compute/derivation_engine.dart': 2,
+      'lib/compute/strain_backfill.dart': 1,
+      'lib/compute/readiness_calibration_backfill.dart': 1,
+      'lib/import/whoop_import.dart': 1,
+      'lib/cloud/cloud_import.dart': 1,
+    });
+    expect(marks, {'lib/compute/derivation_engine.dart', 'lib/data/db.dart'});
+    // What is sent goes through the gate.
+    final start = File('lib/hs/start.dart').readAsStringSync();
+    expect(start, contains('days: const HsSendableDays()'));
+    expect(start, contains('hsServerProgressSeries('));
   });
 }

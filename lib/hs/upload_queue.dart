@@ -89,14 +89,26 @@ class HsUploadQueue {
 
   int get length => _items.length;
 
-  /// The saved queue could not be read.
+  /// What the queue held is gone or not to be trusted: the collectors must
+  /// send it again, then [save] says so on disk.
   bool damaged = false;
+
+  /// The file says how it was written. A bare list is from before imports were
+  /// kept out of what is sent: its nights are dropped and collected again under
+  /// today's rule. Activities are the runner's own entries and stay.
+  static const int _kFormat = 2;
 
   Future<void> load() async {
     try {
       final f = file;
       if (f == null || !await f.exists()) return;
-      for (final e in (jsonDecode(await f.readAsString()) as List)) {
+      final saved = jsonDecode(await f.readAsString());
+      final old = saved is List;
+      for (final e in (old ? saved : (saved as Map)['items'] as List)) {
+        if (old && '${e['key']}'.startsWith('measured:')) {
+          damaged = true;
+          continue;
+        }
         _items['${e['key']}'] =
             (path: '${e['path']}', body: Map<String, Object?>.from(e['body'] as Map));
       }
@@ -118,11 +130,17 @@ class HsUploadQueue {
       await hsDelete(f);
       return;
     }
-    await hsReplace(f, jsonEncode([
-      for (final e in _items.entries)
-        {'key': e.key, 'path': e.value.path, 'body': e.value.body},
-    ]));
+    await hsReplace(f, jsonEncode({
+      'format': _kFormat,
+      'items': [
+        for (final e in _items.entries)
+          {'key': e.key, 'path': e.value.path, 'body': e.value.body},
+      ],
+    }));
   }
+
+  /// Writes the queue as it now is.
+  Future<void> save() => _persist();
 
   /// Queued only while linked: nothing is collected for later backfill.
   Future<bool> addMeasured(HsMeasured m) async {

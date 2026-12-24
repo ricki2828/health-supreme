@@ -33,7 +33,8 @@ import '../coach/coach_db.dart' show CoachDb;
 import '../compute/derivation_engine.dart'
     show
         kAlgoVersion,
-        kWhoopCleanAlgoVersion,
+        kOwnInputsAlgoVersion,
+        kOwnInputsKey,
         runCancellableIsolate,
         kOvernightGiveUpSec,
         kPinWakeToleranceSec,
@@ -5194,8 +5195,24 @@ class LocalDb {
           'day': day,
           'value': value,
           'wake_sec': ?wakeSec,
+          // Whose maths: a pin from before [kOwnInputsAlgoVersion] may hold
+          // something an import moved ([headlinePinIsOwn]).
+          'algo': kAlgoVersion,
         }),
       );
+
+  /// Whether the pin was taken by a build that keeps imports out of a band day.
+  /// The phone shows an older pin all the same; the server's score must not use
+  /// it.
+  static Future<bool> headlinePinIsOwn() async {
+    try {
+      final d = jsonDecode(await getCursor(kFrozenHeadlineCursor) ?? 'null');
+      final v = d is Map ? d['algo'] : null;
+      return v is num && v >= kOwnInputsAlgoVersion;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Persist a sync batch atomically: the raw records, their samples, AND the
   /// continuation cursor in ONE transaction. This is the durable half of the
@@ -11224,37 +11241,37 @@ class LocalDb {
     return {for (final r in rows) r['d'] as String};
   }
 
-  /// [whoopImportedDayIds] plus, on an install that holds any WHOOP import,
-  /// every day whose stored numbers predate [kWhoopCleanAlgoVersion]: before it
-  /// an imported workout could raise a band day's strain and imported nights
-  /// could steer its sleep window. A day the engine can score again leaves this
-  /// set by itself; one whose raw and archive are gone stays in it. The Health
-  /// Supreme server reads leave these days out (D3).
-  static Future<Set<String>> whoopInfluencedDayIds() async {
-    final imported = await whoopImportedDayIds();
+  /// Of the newest [limit] days, the ones whose stored numbers may leave the
+  /// phone (D3): scored by this band alone. Everything else is held: another
+  /// vendor's imported day, and every day no full derive of
+  /// [kOwnInputsAlgoVersion] or later has written, because before it an import
+  /// (deleted since or not) could move a band day.
+  ///
+  /// The proof is the [kOwnInputsKey] mark only a full derive writes into the
+  /// bundle. The version alone proves nothing: the backfills store old numbers
+  /// again under the running version. The series stamp is asked too, because a
+  /// half-finished derive stores a new bundle and leaves the old series values.
+  /// A text match, not JSON1: some phones' SQLite has none, and this one must
+  /// not fail open.
+  static Future<Set<String>> ownDayIds({int limit = 45, String? day}) async {
     final db = await instance;
-    if (imported.isEmpty) {
-      final any = await db.rawQuery(
-        'SELECT 1 FROM sessions WHERE source = ? '
-        'OR substr(id, 1, ?) = ? LIMIT 1',
-        [
-          kWhoopSessionSource,
-          kWhoopSessionIdPrefix.length,
-          kWhoopSessionIdPrefix,
-        ],
-      );
-      if (any.isEmpty) return imported;
-    }
-    // The series stamp AND the served bundle: a half-finished derive stores a
-    // bundle at the new version and leaves the old series values standing.
     final rows = await db.rawQuery(
-      'SELECT date AS d FROM metric_series_version '
-      'WHERE date IS NOT NULL AND algo_version < $kWhoopCleanAlgoVersion '
-      'UNION '
-      'SELECT day_id AS d FROM ($_servedVersions) '
-      'WHERE day_id IS NOT NULL AND v < $kWhoopCleanAlgoVersion',
+      'SELECT r.day_id AS d FROM day_result r '
+      '${day == null ? _servedNewestDaysJoin : _servedDayJoin} '
+      'JOIN metric_series_version v ON v.date = r.day_id '
+      'WHERE ${day == null ? '' : 'r.day_id = ? AND '}'
+      'r.skipped = 0 AND r.partial = 0 '
+      'AND r.algo_version >= $kOwnInputsAlgoVersion '
+      'AND v.algo_version >= $kOwnInputsAlgoVersion '
+      "AND instr(r.payload_json, '\"$kOwnInputsKey\":true') > 0",
+      [day ?? limit],
     );
-    return {...imported, for (final r in rows) r['d'] as String};
+    if (rows.isEmpty) return const {};
+    final imported = {...await importedDates(), ...await whoopImportedDayIds()};
+    return {
+      for (final r in rows)
+        if (!imported.contains(r['d'])) r['d'] as String,
+    };
   }
 
   /// True when a session of the user's own (not an imported WHOOP one, and not

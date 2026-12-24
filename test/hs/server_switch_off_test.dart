@@ -19,6 +19,27 @@ void main() {
     expect(find.text('Turn on'), findsOneWidget);
   });
 
+  testWidgets('says that some days are not sent, and only then', (t) async {
+    for (final (held, text) in [
+      (0, null),
+      (1, '1 of your last 35 days is not sent.'),
+      (12, '12 of your last 35 days are not sent.'),
+    ]) {
+      final host = hostFor(FakeServer(), MemoryTokens('tok'), heldDays: () async => held);
+      await t.runAsync(host.load);
+      expect(host.controller.visible, isTrue);
+      await t.pumpWidget(MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: HsServerScreen(key: ValueKey(held), host: host, open: (_) async {}),
+      ));
+      if (text == null) {
+        expect(find.textContaining('not sent'), findsNothing);
+      } else {
+        expect(find.textContaining(text), findsOneWidget);
+      }
+    }
+  });
+
   testWidgets('not linked offers Link and no Switch off', (t) async {
     final host = hostFor(FakeServer(), MemoryTokens());
     await t.runAsync(host.load);

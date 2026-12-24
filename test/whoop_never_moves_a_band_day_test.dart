@@ -128,14 +128,14 @@ void main() {
       // The import owns the shared day: deriving it changes nothing, and
       // nothing of it is sent.
       await DerivationEngine().runDays(_profile, {hsDay(shared)}, force: true);
-      final row = (await const HsLocalDays().day(hsDay(shared)))!;
+      final row = (await const HsSendableDays().day(hsDay(shared)))!;
       expect(hsMeasuredFromDay(row, today: hsDay(now), now: now), isNull);
     }
     final scalars = <String, String>{}, curve = <String, String>{};
     final nights = <String, String>{};
     for (final d in days) {
       final id = hsDay(d);
-      final row = (await const HsLocalDays().day(id))!;
+      final row = (await const HsSendableDays().day(id))!;
       final full = jsonDecode(row['payload_json'] as String) as Map;
       scalars[id] = jsonEncode([full['scalars'], full['baselines'], full['hr_ceiling']]);
       curve[id] = jsonEncode((full['series'] as Map?)?['strain_curve']);
@@ -210,7 +210,7 @@ void main() {
   });
 
   test('no prompt about a bout the import already lists', () async {
-    final rows = await (await LocalDb.instance).query('workout_suggestions');
+    final rows = await (await LocalDb.instance).query('activity_suggestions');
     final from = SyntheticDay.sec(
         DateTime(last.year, last.month, last.day, 17, 35));
     final to = SyntheticDay.sec(
@@ -223,11 +223,15 @@ void main() {
   });
 
   group('days scored before the fix', () {
-    Future<void> oldDay(DateTime d, {int version = kAlgoVersion - 1}) =>
+    Future<void> oldDay(DateTime d,
+            {int version = kAlgoVersion - 1, bool own = false}) =>
         LocalDb.putDayResult(
           dayId: hsDay(d),
           algoVersion: version,
-          payloadJson: '{"scalars":{"strain":20.5}}',
+          payloadJson: jsonEncode({
+            'scalars': {'strain': 20.5},
+            if (own) kOwnInputsKey: true,
+          }),
           windowJson: '{}',
           source: 'band',
           series: const {'strain': 20.5},
@@ -237,10 +241,11 @@ void main() {
         .strain
         .whereType<double>();
 
-    test('stay out of the score while a WHOOP import is there', () async {
+    test('stay out of what is sent, import or no import', () async {
       await freshDb();
       await oldDay(back(3));
-      expect(await load(), [20.5], reason: 'no import: nothing to hold');
+      expect(await load(), isEmpty,
+          reason: 'an import could have been there and be deleted since');
       await WhoopImporter.importFiles([
         file(
           'workouts.csv',
@@ -251,11 +256,14 @@ void main() {
         ).path,
       ]);
       expect(await load(), isEmpty);
-      expect((await const HsLocalDays().day(hsDay(back(3))))!['imported'], 1);
-      // Scored again: it counts again.
+      expect((await const HsSendableDays().day(hsDay(back(3))))!['imported'], 1);
+      // Stored again under the new version, as a backfill does: still held.
       await oldDay(back(3), version: kAlgoVersion);
+      expect(await load(), isEmpty);
+      // Scored again: it counts again.
+      await oldDay(back(3), version: kAlgoVersion, own: true);
       expect(await load(), [20.5]);
-      expect((await const HsLocalDays().day(hsDay(back(3))))!['imported'],
+      expect((await const HsSendableDays().day(hsDay(back(3))))!['imported'],
           isNot(1));
     });
 
@@ -267,7 +275,7 @@ void main() {
       await LocalDb.putDayResult(
         dayId: hsDay(back(3)),
         algoVersion: kAlgoVersion,
-        payloadJson: '{"scalars":{}}',
+        payloadJson: '{"scalars":{},"own_inputs":true}',
         windowJson: '{}',
         source: 'band',
         partial: true,

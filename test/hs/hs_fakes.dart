@@ -94,10 +94,11 @@ class FakeDays implements HsDaySource {
 }
 
 HsOverlayHost hostFor(OverlayTransport server, HsTokenStore tokens,
-        {HsDaySource? days, HsProgressSource? progress, DateTime Function()? now}) =>
+        {HsDaySource? days, HsProgressSource? progress, DateTime Function()? now, Future<int> Function()? heldDays}) =>
     HsOverlayHost(
       days: days,
       progress: progress,
+      heldDays: heldDays,
       transport: server,
       tokens: tokens,
       dataDir: null,

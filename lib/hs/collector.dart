@@ -31,14 +31,33 @@ class HsLocalDays implements HsDaySource {
       LocalDb.recentDayResultsMeta(limit);
 
   @override
+  Future<Map<String, dynamic>?> day(String dayId) => LocalDb.dayResult(dayId);
+}
+
+/// [HsLocalDays] for everything that is SENT. A day an import could have moved
+/// is held like an imported one ([LocalDb.ownDayIds]); a new score has a new
+/// `computed_at`, so it is read again. The phone's own screens and its sleep
+/// model keep [HsLocalDays].
+class HsSendableDays extends HsLocalDays {
+  const HsSendableDays();
+
+  @override
   Future<Map<String, dynamic>?> day(String dayId) async {
-    final row = await LocalDb.dayResult(dayId);
+    final row = await super.day(dayId);
     if (row == null || row['imported'] == 1) return row;
-    // Scored while an imported WHOOP history could still move it: held like an
-    // imported day. A new score has a new `computed_at`, so it is read again.
-    return (await LocalDb.whoopInfluencedDayIds()).contains(dayId)
-        ? {...row, 'imported': 1}
-        : row;
+    return (await LocalDb.ownDayIds(day: dayId)).contains(dayId)
+        ? row
+        : {...row, 'imported': 1};
+  }
+
+  /// How many of the last [kHsMaxBackfillDays] stored days are held for good:
+  /// a skipped or half-scored one is only waiting.
+  static Future<int> heldCount() async {
+    final own = await LocalDb.ownDayIds();
+    return [
+      for (final r in await LocalDb.recentDayResultsMeta(kHsMaxBackfillDays))
+        if (r['skipped'] != 1 && r['partial'] != 1 && !own.contains(r['day_id'])) r,
+    ].length;
   }
 }
 

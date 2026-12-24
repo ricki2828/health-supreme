@@ -15,6 +15,9 @@ import 'progress_score.dart';
 /// The server takes days this far back.
 const int _kKeepDays = 35;
 
+/// How the queue file was written; without it, before imports were kept out.
+const int _kFormat = 2;
+
 class HsProgressQueue {
   HsProgressQueue({
     required this.transport,
@@ -47,8 +50,11 @@ class HsProgressQueue {
       final f = file;
       if (f == null || !await f.exists()) return;
       final j = jsonDecode(await f.readAsString()) as Map;
+      // A score waiting from before imports were kept out of what is sent is
+      // dropped: today's is worked out again, an earlier day's is not sent.
+      final own = j['format'] == _kFormat;
       for (final e in (j['pending'] as Map).entries) {
-        _pending['${e.key}'] = Map<String, Object?>.from(e.value as Map);
+        if (own) _pending['${e.key}'] = Map<String, Object?>.from(e.value as Map);
       }
       _sent.addAll(Map<String, String>.from(j['sent'] as Map));
     } catch (_) {
@@ -65,7 +71,8 @@ class HsProgressQueue {
       // Written empty, not deleted: a delete that fails would bring a cleared
       // queue back after a restart.
       if (_pending.isEmpty && _sent.isEmpty && !await f.exists()) return;
-      await f.writeAsString(jsonEncode({'pending': _pending, 'sent': _sent}));
+      await f.writeAsString(jsonEncode(
+          {'format': _kFormat, 'pending': _pending, 'sent': _sent}));
     } on FileSystemException {
       // Still right in memory.
     }
