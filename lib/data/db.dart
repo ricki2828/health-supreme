@@ -33,6 +33,8 @@ import '../coach/coach_db.dart' show CoachDb;
 import '../compute/derivation_engine.dart'
     show
         kAlgoVersion,
+        kOwnInputsAlgoVersion,
+        kOwnInputsKey,
         runCancellableIsolate,
         kOvernightGiveUpSec,
         kPinWakeToleranceSec,
@@ -5193,8 +5195,24 @@ class LocalDb {
           'day': day,
           'value': value,
           'wake_sec': ?wakeSec,
+          // Whose maths: a pin from before [kOwnInputsAlgoVersion] may hold
+          // something an import moved ([headlinePinIsOwn]).
+          'algo': kAlgoVersion,
         }),
       );
+
+  /// Whether the pin was taken by a build that keeps imports out of a band day.
+  /// The phone shows an older pin all the same; the server's score must not use
+  /// it.
+  static Future<bool> headlinePinIsOwn() async {
+    try {
+      final d = jsonDecode(await getCursor(kFrozenHeadlineCursor) ?? 'null');
+      final v = d is Map ? d['algo'] : null;
+      return v is num && v >= kOwnInputsAlgoVersion;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Persist a sync batch atomically: the raw records, their samples, AND the
   /// continuation cursor in ONE transaction. This is the durable half of the
@@ -11221,6 +11239,53 @@ class LocalDb {
       '${json ? "AND json_valid(r.payload_json) AND json_extract(r.payload_json, '\$.source') = 'whoop_export'" : "AND r.payload_json LIKE '%\"source\":\"whoop_export\"%'"}',
     );
     return {for (final r in rows) r['d'] as String};
+  }
+
+  /// Whether [day]'s stored night is another app's: an imported day, or one
+  /// worked out from a file of raw readings (`import_snapshot`), which is
+  /// stamped `band` and so is not in [importedDates].
+  static Future<bool> isImportedNight(String day) async {
+    if ((await importedDates()).contains(day)) return true;
+    final db = await instance;
+    return (await db.rawQuery(
+      'SELECT 1 FROM day_result r $_servedDayJoin WHERE r.day_id = ? '
+      "AND instr(r.payload_json, '\"import_snapshot\":true') > 0 LIMIT 1",
+      [day],
+    ))
+        .isNotEmpty;
+  }
+
+  /// Of the newest [limit] days, the ones whose stored numbers may leave the
+  /// phone (D3): scored by this band alone. Everything else is held: another
+  /// vendor's imported day, and every day no full derive of
+  /// [kOwnInputsAlgoVersion] or later has written, because before it an import
+  /// (deleted since or not) could move a band day.
+  ///
+  /// The proof is the [kOwnInputsKey] mark only a full derive writes into the
+  /// bundle. The version alone proves nothing: the backfills store old numbers
+  /// again under the running version. The series stamp is asked too, because a
+  /// half-finished derive stores a new bundle and leaves the old series values.
+  /// A text match, not JSON1: some phones' SQLite has none, and this one must
+  /// not fail open.
+  static Future<Set<String>> ownDayIds({int limit = 45, String? day}) async {
+    final db = await instance;
+    final rows = await db.rawQuery(
+      'SELECT r.day_id AS d FROM day_result r '
+      '${day == null ? _servedNewestDaysJoin : _servedDayJoin} '
+      'JOIN metric_series_version v ON v.date = r.day_id '
+      'WHERE ${day == null ? '' : 'r.day_id = ? AND '}'
+      'r.skipped = 0 AND r.partial = 0 '
+      'AND r.algo_version >= $kOwnInputsAlgoVersion '
+      'AND v.algo_version >= $kOwnInputsAlgoVersion '
+      "AND instr(r.payload_json, '\"$kOwnInputsKey\":true') > 0",
+      [day ?? limit],
+    );
+    if (rows.isEmpty) return const {};
+    final imported = {...await importedDates(), ...await whoopImportedDayIds()};
+    return {
+      for (final r in rows)
+        if (!imported.contains(r['d'])) r['d'] as String,
+    };
   }
 
   /// True when a session of the user's own (not an imported WHOOP one, and not

@@ -95,7 +95,9 @@ class HsOverlayHost extends ChangeNotifier {
     HsApproxNight? approx,
     HsSessionSource? sessions,
     HsProgressSource? progress,
+    Future<int> Function()? heldDays,
   }) : _progress = progress,
+       _heldDays = heldDays,
        _now = now ?? DateTime.now {
     scores = HsProgressQueue(
       transport: transport,
@@ -175,7 +177,22 @@ class HsOverlayHost extends ChangeNotifier {
   Future<void> collect() async {
     if (!loaded || !linked) return;
     await _sendUploads();
+    await _countHeld();
     notifyListeners();
+  }
+
+  final Future<int> Function()? _heldDays;
+
+  /// Recent days that are not sent because an import made or could have moved
+  /// them. The server page says so.
+  int heldDays = 0;
+
+  Future<void> _countHeld() async {
+    try {
+      heldDays = await _heldDays?.call() ?? 0;
+    } catch (_) {
+      // Unreadable now: the last count stands.
+    }
   }
 
   /// Set by main() once storage is ready, so screens listen for it. Null in
@@ -260,12 +277,16 @@ class HsOverlayHost extends ChangeNotifier {
     if (uploads.damaged) {
       await collector?.forgetSent();
       await workouts?.requeue();
+      // Last: until then a restart must ask for it all again.
+      await uploads.save();
     }
     if (linked) await _loadSources();
     notifyListeners();
     if (linked) {
       await controller.open();
       await _sendUploads();
+      await _countHeld();
+      notifyListeners();
     }
   }
 

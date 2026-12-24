@@ -25,6 +25,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../compute/derivation_engine.dart' show kAlgoVersion;
 import '../data/day_label.dart' show dayLabelOf;
 import '../data/db.dart';
+import '../data/whoop_source.dart' show kCloudSessionSource;
 import 'backend_client.dart';
 
 class CloudImportResult {
@@ -297,7 +298,7 @@ class CloudImporter {
       'end_ts': end,
       'type': (w['type'] ?? w['detected_type'] ?? 'other').toString(),
       'status': (w['status'] ?? 'done').toString(),
-      'source': 'cloud',
+      'source': kCloudSessionSource,
       'calories': n(w['calories'])?.toDouble(),
       'strain': n(w['strain'])?.toDouble(),
       'max_hr': n(w['max_hr'])?.toInt(),

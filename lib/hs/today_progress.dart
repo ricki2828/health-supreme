@@ -11,9 +11,10 @@ import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 import '../ui2/kit_icon.dart';
 import 'package:supreme_visuals/supreme_visuals.dart';
 
-import '../data/day_label.dart' show calendarDaysBetween, dayLabelOf;
+import '../data/day_label.dart' show calendarDaysBetween, dayLabelOf, todayLabel;
 import '../data/db.dart' show LocalDb;
 import '../data/local_repository.dart';
+import '../data/series_codec.dart';
 import '../theme/hs_visual_look.dart';
 import '../theme/supreme_theme.dart';
 import '../ui2/sleep_ring_model.dart' show SleepStageMin;
@@ -260,10 +261,44 @@ Future<HsProgressSeries?> hsReadProgressSeries(
   return repo == null ? null : hsProgressSeriesOf(repo, days: days);
 }
 
-/// The read the server's score is made from: [hsProgressSeriesOf] without the
-/// days that are a WHOOP export's, which never leave the app (D3).
-Future<HsProgressSeries> hsServerProgressSeries(LocalRepository repo) async =>
-    hsProgressSeriesOf(repo, excludeDays: await LocalDb.whoopImportedDayIds());
+/// The read the server's score is made from: [hsProgressSeriesOf] over the days
+/// that may be sent ([LocalDb.ownDayIds]) and nothing else. The usual ranges and
+/// today's pinned recovery must come from such a day too: on the phone they fall
+/// back to the newest day there is, imported or held (D3).
+Future<HsProgressSeries> hsServerProgressSeries(LocalRepository repo) async {
+  final own = await LocalDb.ownDayIds();
+  final today = todayLabel();
+  final pinned = own.contains(today) && !await LocalDb.headlinePinIsOwn();
+  return hsProgressSeriesOf(
+    repo,
+    onlyDays: own,
+    baselines: (await _ownBaselines(own, today),),
+    todayRecovery: pinned
+        ? ((await LocalDb.dayResult(today))?['readiness'] as num?)?.toDouble()
+        : null,
+  );
+}
+
+/// The baselines the phone's own fallback would pick (today's row, else the
+/// newest night, else the newest day), chosen among [own] alone.
+Future<Map<String, dynamic>?> _ownBaselines(Set<String> own, String today) async {
+  Map<String, dynamic>? newest;
+  for (final id in (own.toList()..sort((a, b) => b.compareTo(a))).take(14)) {
+    final b = SeriesCodec.decodePayloadJson(
+        (await LocalDb.dayResult(id))?['payload_json']);
+    final found = b?['baselines'];
+    if (b == null || found is! Map) continue;
+    final baselines = found.cast<String, dynamic>();
+    final sleep = b['sleep'];
+    final acct = sleep is Map ? sleep['accounting'] : null;
+    final value = acct is Map ? acct['value'] : null;
+    if (id == today || (value is Map && value['tst_sec'] != null)) {
+      return baselines;
+    }
+    newest ??= baselines;
+  }
+  return newest;
+}
 
 /// The score sent to the server reads this many days, and so does Progress.
 /// Today's tiles read the whole history ([days] null), like the trend page.
@@ -274,14 +309,19 @@ const int kHsScoreDays = 40;
 /// (at least 40), the way the trend page does, so a past day or a long gap says
 /// what the trend page says.
 ///
-/// [excludeDays] are day labels left out of every series and of the usual
-/// bands: the score that goes to the server passes the days that are a WHOOP
-/// export's, which never leave the app (D3).
+/// [excludeDays] are day labels left out of every series; with [onlyDays] every
+/// other day is. [baselines] replaces the bundle the usual ranges are read from
+/// (a record, so "none" is an answer), and [todayRecovery] today's recovery: see
+/// [hsServerProgressSeries].
 Future<HsProgressSeries> hsProgressSeriesOf(
   LocalRepository repo, {
   int? days = kHsScoreDays,
   Set<String> excludeDays = const {},
+  Set<String>? onlyDays,
+  (Map<String, dynamic>?,)? baselines,
+  double? todayRecovery,
 }) async {
+  final today = todayLabel();
   final failed = <String>{};
   Future<(List<double?>, MetricData?, List<ChartPoint>)> one(String key) async {
     try {
@@ -290,14 +330,21 @@ Future<HsProgressSeries> hsProgressSeriesOf(
       // (WHOOP import PR 2), and the days a caller excludes are not read either
       // (PR 3). The span still counts the imported stretch, so its slots stay
       // empty rather than the history shrinking.
-      List<ChartPoint> keep(List<ChartPoint> xs) => excludeDays.isEmpty
-          ? xs
-          : [
-              for (final p in xs)
-                if (!excludeDays.contains(dayLabelOf(
-                    DateTime.fromMillisecondsSinceEpoch(p.t * 1000))))
-                  p,
-            ];
+      String dayOf(ChartPoint p) =>
+          dayLabelOf(DateTime.fromMillisecondsSinceEpoch(p.t * 1000));
+      List<ChartPoint> keep(List<ChartPoint> xs) =>
+          excludeDays.isEmpty && onlyDays == null
+              ? xs
+              : [
+                  for (final p in xs)
+                    if (!excludeDays.contains(dayOf(p)) &&
+                        (onlyDays?.contains(dayOf(p)) ?? true))
+                      key == 'readiness' &&
+                              todayRecovery != null &&
+                              dayOf(p) == today
+                          ? (t: p.t, v: todayRecovery)
+                          : p,
+                ];
       final pts = keep(d.ownSeries);
       final span = hsSpanOf(keep(d.series));
       final n = days ?? (span > kHsScoreDays ? span : kHsScoreDays);
@@ -324,11 +371,12 @@ Future<HsProgressSeries> hsProgressSeriesOf(
         : usualRangeFor(
             'resting_hr',
             valuesOf(rhr.$3),
-            rhr.$2!.baselines,
+            baselines == null ? rhr.$2!.baselines : baselines.$1,
           ),
     hrvBand: hrv.$2 == null
         ? null
-        : usualRangeFor('hrv', valuesOf(hrv.$3), hrv.$2!.baselines),
+        : usualRangeFor('hrv', valuesOf(hrv.$3),
+            baselines == null ? hrv.$2!.baselines : baselines.$1),
   );
 }
 

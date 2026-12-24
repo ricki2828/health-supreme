@@ -51,6 +51,7 @@ import '../data/coverage_resolver.dart';
 import '../data/db.dart';
 import '../data/day_label.dart';
 import '../data/series_codec.dart';
+import '../data/whoop_source.dart';
 import '../notify/fired_keys.dart';
 import '../notify/notification_center.dart';
 import '../notify/notification_event.dart';
@@ -2032,7 +2033,22 @@ import 'vendor_sleep.dart';
 //   - `substrate_archive` read support: past band days whose live 1 Hz/RR rows
 //     were pruned now re-derive from compressed archive buckets on upgrade
 //     (live rows win on boundary days; `imported=1` WHOOP days untouched).
-const int kAlgoVersion = 143;
+// 143 → 144 (no analytics change): imported history no longer reaches a
+// band day. WHOOP workouts are left out of the strain floor and its curve, the
+// calorie credit, heart-rate recovery and the observed ceiling; imported
+// nights are left out of the habitual-midsleep prior and no longer end the
+// waking hours of the day before them. Band days move only on
+// installs that hold an import. A day whose raw and archive are both gone
+// keeps its old row, so nothing of it is sent ([kOwnInputsAlgoVersion]).
+const int kAlgoVersion = 144;
+
+/// From this version on a full derive takes nothing straight from an import.
+const int kOwnInputsAlgoVersion = 144;
+
+/// The bundle key a full derive of [kOwnInputsAlgoVersion] or later leaves, and
+/// nothing else may write: see `LocalDb.ownDayIds`.
+const String kOwnInputsKey = 'own_inputs';
+
 /// The sibling SHAs this version was derived against, asserted against
 /// pubspec.yaml in test/db_serve_version_and_reads_test.dart.
 ///
@@ -4791,7 +4807,11 @@ class DerivationEngine {
     // ([PreparedDerivationDay.tonightPending]), or which of the two finished
     // first would decide its stored result for good.
     final nextDayId = localDateLabel(dayEnd);
-    final nextWindowJson = await LocalDb.sleepWindowJsonFor(nextDayId);
+    // Not from an imported night: another vendor's bedtime would decide where
+    // this day's waking hours end, and with them its load and its quiet level.
+    final nextWindowJson = await LocalDb.isImportedNight(nextDayId)
+        ? null
+        : await LocalDb.sleepWindowJsonFor(nextDayId);
     final nextSpan = storedWindowSpan(nextWindowJson);
     final tonight = tonightSleep(
       nextSpan,
@@ -5606,6 +5626,12 @@ class DerivationEngine {
     return SleepProfilePolicy.usableProfileJson(raw);
   }
 
+  /// [_storedSleepHistory]'s day keys, for the test that no imported night
+  /// is among them.
+  @visibleForTesting
+  Future<Set<String>> debugSleepHistoryDays() async =>
+      {for (final h in await _storedSleepHistory()) h.dayKey};
+
   /// Stored sleep windows for the trailing [days] days, as the history the
   /// habitual-midsleep prior takes ([calendarDays]'s `priorSleep`).
   ///
@@ -5620,9 +5646,15 @@ class DerivationEngine {
   _storedSleepHistory({int days = 60, String? excludeDay}) async {
     final out = <({int startSec, int endSec, String dayKey})>[];
     try {
+      // Another vendor's imported nights must not steer which block of the
+      // band's own night is picked (same mask as every other baseline). Nights
+      // worked out from a file of raw readings are still in here: they are
+      // stamped `band`, and the privacy page says older days can count.
+      final imported = await LocalDb.importedDates();
       for (final r in await LocalDb.sleepWindowRows(days)) {
         final dayKey = r['day_id'] as String?;
         if (dayKey == null || dayKey.isEmpty || dayKey == excludeDay) continue;
+        if (imported.contains(dayKey)) continue;
         final span = storedWindowSpan(r['window_json']);
         if (span == null) continue;
         out.add((startSec: span.startSec, endSec: span.endSec, dayKey: dayKey));
@@ -7440,6 +7472,15 @@ class DerivationEngine {
   @visibleForTesting
   static Set<String> debugFailSecondHalfDays = {};
 
+  /// Whether the row a derive is about to store may carry [kOwnInputsKey].
+  /// Detail carried over from [prev] is that row's, imports and all, so it
+  /// passes only when [prev] had the mark itself.
+  static bool ownInputsAfter({
+    required bool secondHalfOk,
+    Map<String, dynamic>? prev,
+  }) =>
+      secondHalfOk || prev?[kOwnInputsKey] == true;
+
   /// Days whose last derive's second half failed. A carried-forward row can
   /// be filed non-partial ([recoveryOutcome]), so [rescanRecent] reads this,
   /// not the row, to know the day still sits on the old baseline.
@@ -8149,13 +8190,29 @@ class DerivationEngine {
       // entirely (zero HR samples at all, e.g. a wrist-gripping lift) can
       // fall outside them and never reach the zero-coverage credit below.
       final sessionRevision = await _sessionCeilingRevision();
-      final savedSessions = await LocalDb.sessionsInRange(
+      final daySessions = await LocalDb.sessionsInRange(
         _localDayLabelToSec(day.date),
         localNextMidnightSecForDayLabel(day.date) - 1,
         // A workout hidden because Run or Gym has it was still done: the
         // derive's session credit and ceilings read it as before.
         includeSuperseded: true,
       );
+      // An imported workout can sit on a day the band measured. Nothing
+      // this day computes may come from it (D3): not the strain floor or its
+      // curve, not the calorie credit, not where heart-rate recovery and the
+      // observed ceiling are looked for. Taken out HERE, once, so a new
+      // consumer of [savedSessions] cannot forget it.
+      final savedSessions = [
+        for (final s in daySessions)
+          if (!isImportedSession(s)) s,
+      ];
+      // The only use left: not asking about a bout the import already lists.
+      final whoopSpans = [
+        for (final s in daySessions)
+          if (isImportedSession(s))
+            if ((s['start_ts'], s['end_ts']) case (final int a, final int b))
+              (start: a, end: b),
+      ];
       final ceilingSigs = debugDisableSessionReuse ? const <String, String>{}
           : await _ceilingSignatures(day, savedSessions, sessionRevision);
       final ceilingReuse = <String, _SessionCeiling>{};
@@ -8464,7 +8521,12 @@ class DerivationEngine {
       final activityStore = ActivityStore(await LocalDb.instance);
       // Less the bouts Run or Gym recorded, and those still waiting for them.
       final created = [
-        ...await activityStore.reconcile(ActivityKind.workout, blocks.suggestionsToPersist),
+        ...await activityStore.reconcile(ActivityKind.workout, [
+          for (final b in blocks.suggestionsToPersist)
+            if (!whoopSpans.any((w) =>
+                (b['start_ts'] as int) < w.end && (b['end_ts'] as int) > w.start))
+              b,
+        ]),
         ...await activityStore.reconcile(ActivityKind.nap, blocks.napSuggestions),
       ];
       // An import pass announces nothing, so it must not use up a held bout.
@@ -8548,11 +8610,13 @@ class DerivationEngine {
     // _markDaySkipped: never let a thinner result overwrite a richer one.
     var effectiveFinalized = finalized;
     var effectivePartial = !secondHalfOk;
+    var ownInputs = secondHalfOk;
     if (!secondHalfOk) {
       final existing = await LocalDb.dayResult(day.date);
       if (_isRealDayResult(existing)) {
         final prev = _decodeBundle(existing!['payload_json']);
         if (prev != null) {
+          ownInputs = ownInputsAfter(secondHalfOk: false, prev: prev);
           final sleepMoved = sleepWindowChanged(prev, bundle);
           final recovered =
               carryForwardDetail(prev, bundle, carrySleep: !sleepMoved);
@@ -8652,7 +8716,10 @@ class DerivationEngine {
         // An import's snapshot of however much its file held: a later import
         // reaching further into the day may replace it
         // ([importReachesFurther]). Only deriveImportedDays force-finalizes.
-        if (forceFinalize && suppliedSubstrate) 'import_snapshot': true,
+        if (forceFinalize && suppliedSubstrate)
+          'import_snapshot': true
+        else if (ownInputs)
+          kOwnInputsKey: true,
       }),
       windowJson: jsonEncode({
         ...((day.sleepJson['window'] as Map?) ?? const {}).cast<String, dynamic>(),
