@@ -326,6 +326,13 @@ bool lateWindowProtectionActive({
   return (currentHr - baselineHr) <= arousalBpm + 2.0;
 }
 
+/// The readings that can be a heart rate: 0 (band off the skin) and spikes of
+/// 200 and up are left out.
+List<double> _validHr(List<SmartWakeSample> samples) => [
+      for (final s in samples)
+        if (s.hr > 30.0 && s.hr < 200.0) s.hr,
+    ];
+
 // ── percentileHr (10th-percentile nightly HR baseline) ───────────────────────
 
 /// The [p]-quantile (0<p<1) of valid HR values in [samples], or null when
@@ -340,10 +347,7 @@ bool lateWindowProtectionActive({
 /// Tsai 2022 — confidence A) grounds the direction; the 10th-percentile
 /// choice matches the HMM baseline methodology in #628.
 double? percentileHr(List<SmartWakeSample> samples, double p) {
-  final valid = [
-    for (final s in samples)
-      if (s.hr > 30.0 && s.hr < 200.0) s.hr,
-  ];
+  final valid = _validHr(samples);
   // A percentile from a handful of values is one artifact away from a wrong
   // nightly floor — require a minimum count of VALID HR values (not rows) so a
   // single corrupted low reading cannot set the baseline (CodeRabbit, #630).
@@ -358,10 +362,7 @@ double? percentileHr(List<SmartWakeSample> samples, double p) {
 /// there. The same floor [percentileHr] holds, so rows that function refused
 /// cannot come back through the fallback as a median of zeros.
 double? medianValidHr(List<SmartWakeSample> samples) {
-  final hrs = [
-    for (final s in samples)
-      if (s.hr > 30.0 && s.hr < 200.0) s.hr,
-  ];
+  final hrs = _validHr(samples);
   if (hrs.length < 30) return null;
   return _median(hrs);
 }
@@ -394,7 +395,7 @@ bool smartWakeStillCurrent({
 ///   - [windowEnd]/[now]/[baselineHr] enable late-window protection (Q3)
 ///
 /// Never guesses on a thin window: returns false whenever [baseline] or
-/// [recent] is shorter than its minimum sample count, which is the same as
+/// [recent] has fewer valid HR readings than its minimum sample count, which is the same as
 /// "no light sleep detected" — the caller's fallback path (fire at window end
 /// regardless) is what actually protects the user, not this function
 /// returning true.
@@ -418,7 +419,8 @@ bool likelyLightSleep({
 
   // The caller may pass a baseline computed from a wider window via
   // [baselineHrOverride]; the in-pipeline median still needs the full list.
-  if (baselineHrOverride == null && baseline.length < minBaselineSamples) {
+  final baselineHrs = _validHr(baseline);
+  if (baselineHrOverride == null && baselineHrs.length < minBaselineSamples) {
     return false;
   }
 
@@ -429,12 +431,14 @@ bool likelyLightSleep({
   // 3 minutes, exactly as they were before the trend window existed — a
   // longer fetch must not quietly move them.
   final hrWindow = trailingSamples(recent, 180, now: now);
-  if (hrWindow.length < minRecentSamples) return false;
+  // Counted in valid readings, not rows: a band that came off gives rows of 0.
+  final recentHrs = _validHr(hrWindow);
+  if (recentHrs.length < minRecentSamples) return false;
 
   // Baseline HR: caller-supplied (10th percentile from a wider window) or
   // computed here as median (v1 behavior).
-  final baseHr = baselineHrOverride ?? _median([for (final s in baseline) s.hr]);
-  final recentHr = _mean([for (final s in hrWindow) s.hr]);
+  final baseHr = baselineHrOverride ?? _median(baselineHrs);
+  final recentHr = _mean(recentHrs);
   final recentMotion = _mean([for (final s in hrWindow) enmo(s)]);
 
   // Q3: late-window deep-sleep protection — if we're in the last few minutes

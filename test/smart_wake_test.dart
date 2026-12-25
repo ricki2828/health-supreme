@@ -43,6 +43,39 @@ void main() {
       expect(likelyLightSleep(baseline: baseline, recent: recent), isFalse);
     });
 
+    // Same rule as the nightly baseline: 0 is "band off", 200 and up a spike.
+    test('spikes in deep sleep do not look like waking up', () {
+      final recent = [..._still(52, 170), ..._still(245, 10)];
+      expect(
+          likelyLightSleep(
+              baseline: const [], baselineHrOverride: 52, recent: recent),
+          isFalse);
+      expect(
+          likelyLightSleep(baseline: _still(52, 90), recent: recent), isFalse);
+    });
+
+    test('a short drop-out does not hide light sleep', () {
+      final recent = [..._still(58, 80), ..._still(0, 20), ..._still(58, 80)];
+      expect(
+          likelyLightSleep(
+              baseline: const [], baselineHrOverride: 52, recent: recent),
+          isTrue);
+    });
+
+    test('mostly drop-out is too thin to call', () {
+      final recent = [..._still(0, 151), ..._still(70, 29)];
+      expect(
+          likelyLightSleep(
+              baseline: const [], baselineHrOverride: 5, recent: recent),
+          isFalse);
+    });
+
+    test('a baseline of drop-outs is no baseline', () {
+      expect(
+          likelyLightSleep(baseline: _still(0, 90), recent: _still(58, 60)),
+          isFalse);
+    });
+
     test('HR elevated BUT with wake-level movement → false (moving, not '
         'lightening sleep)', () {
       final baseline = _still(52, 90);
