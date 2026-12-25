@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'atomic_file.dart';
+import 'sports.dart';
 
 /// One day from one source (`POST /v1/overlay/measured`). A value that is
 /// unknown or out of the contract's bounds is left OUT of the body: the server
@@ -151,6 +152,9 @@ class HsUploadQueue {
     return true;
   }
 
+  /// The server no longer takes a sport or "how hard" (its switch went off).
+  void Function()? onSportsRefused;
+
   /// Why the server last refused an activity; the screen reads and clears it.
   String? refused;
 
@@ -175,7 +179,9 @@ class HsUploadQueue {
 
   Future<void> _flush() async {
     final epoch = _epoch;
-    for (final key in _items.keys.toList()) {
+    final keys = _items.keys.toList();
+    for (var i = 0; i < keys.length; i++) {
+      final key = keys[i];
       final item = _items[key];
       final bearer = token();
       if (_stopped || epoch != _epoch || item == null || bearer == null) return;
@@ -199,6 +205,18 @@ class HsUploadQueue {
         case 200 || 400 || 422:
           if (key.startsWith('activity:')) {
             final j = reply.status == 200 ? reply.json : null;
+            final plain = reply.status != 200 || (j is Map && j['status'] == 'rejected' && j['reason'] == 'kind')
+                ? hsPlainActivity(item.body)
+                : null;
+            // The workout itself must not be lost with its sport: once more,
+            // the way every server takes it. Nothing was stored under this id.
+            if (plain != null && identical(_items[key]?.body, item.body)) {
+              onSportsRefused?.call();
+              _items[key] = (path: item.path, body: plain);
+              await _persist();
+              i--;
+              continue;
+            }
             if (reply.status != 200) refused = 'invalid';
             if (j is Map && j['status'] == 'rejected') refused = '${j['reason']}';
           }

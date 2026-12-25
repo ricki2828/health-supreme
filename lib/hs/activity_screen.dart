@@ -17,7 +17,9 @@ import 'session_detail.dart';
 import 'session_screen.dart';
 import 'activities.dart';
 import 'sibling_index.dart';
+import 'sports.dart';
 import 'launch.dart';
+import 'fixed_days.dart';
 import 'overlay_host.dart';
 import 'recap_screen.dart';
 import 'timeline.dart';
@@ -26,7 +28,9 @@ import 'today_section.dart' show hsOverlayTheme;
 
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const _manualKinds = ['hockey', 'walk', 'cycle', 'padel', 'other'];
+const _coachKinds = ['hockey', 'gym', 'swim', 'football', 'walk', 'cycle', 'padel', 'other'];
 const _names = {
+  'swim': 'Swim', 'football': 'Football',
   'run': 'Run', 'gym': 'Gym', 'hockey': 'Hockey', 'walk': 'Walk',
   'cycle': 'Cycle', 'padel': 'Padel', 'other': 'Other',
 };
@@ -44,6 +48,14 @@ const _tags = {
 
 String hsLength(Duration d) =>
     d.inMinutes < 60 ? '${d.inMinutes}m' : '${d.inHours}h ${d.inMinutes % 60}m';
+
+/// Adds a past session, or confirms [slot].
+Future<void> hsShowAddSheet(BuildContext context, HsActivities model, WeekSlot? slot) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _AddSheet(model: model, slot: slot),
+    );
 
 class HsActivityScreen extends StatefulWidget {
   const HsActivityScreen({super.key, this.model, this.launcher = const HsAndroidLauncher()});
@@ -64,7 +76,8 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
           watch: hsImportedWorkouts,
           phone: hsPhoneSiblingSessions,
           serverFilter: hsDropSiblingCopies,
-          score: context.read<AppState>().repo?.windowScore);
+          score: context.read<AppState>().repo?.windowScore,
+          waiting: hsWaitingEfforts(context.read<AppState>()));
 
   @override
   void initState() {
@@ -89,12 +102,7 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
         MaterialPageRoute(builder: (_) => const HsRecapScreen()),
       );
 
-  Future<void> _add({WeekSlot? slot}) => showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (_) => _AddSheet(model: _m, slot: slot),
-      );
+  Future<void> _add({WeekSlot? slot}) => hsShowAddSheet(context, _m, slot);
 
   Future<void> _confirmDelete(HsSession s) async {
     final yes = await showDialog<bool>(
@@ -131,7 +139,19 @@ class _HsActivityScreenState extends State<HsActivityScreen> {
               _strip(t, week),
               for (final slot in _m.openSlots) ...[
                 const SizedBox(height: S.x3),
-                _card(t, Row(children: [
+                if (_m.host?.sports.on ?? false)
+                  HsDidYouPlayCard(
+                    key: ValueKey(slot.slotId),
+                    question: hsDidYou(slot, _m.fixedFor(slot), _m.daysAgo(0)),
+                    onYes: () => _add(slot: slot),
+                    onNo: () async {
+                      final ok = await _m.host!.slotMissed(slot.slotId);
+                      if (ok) await _m.load();
+                      return ok;
+                    },
+                  )
+                else
+                  _card(t, Row(children: [
                   Expanded(child: Text('${slot.title} · ${_days[slot.date.weekday - 1]}: did you play?', style: t.label)),
                   FilledButton(
                     style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: t.onAccent),
@@ -297,9 +317,15 @@ class _AddSheet extends StatefulWidget {
 }
 
 class _AddSheetState extends State<_AddSheet> {
-  late String _kind = widget.slot == null ? 'walk' : 'hockey';
+  late final _fixed = widget.slot == null ? null : widget.model.fixedFor(widget.slot!);
+  late final bool _coach = widget.model.host?.sports.on ?? false;
+  late String _kind = widget.slot == null
+      ? 'walk'
+      : hsWireKind(_fixed == null ? 'hockey' : _fixed.kind ?? 'other', coach: _coach);
   late DateTime _day = widget.slot?.date ?? widget.model.daysAgo(1);
-  TimeOfDay _time = const TimeOfDay(hour: 11, minute: 0);
+  late TimeOfDay _time = _fixed == null
+      ? const TimeOfDay(hour: 11, minute: 0)
+      : TimeOfDay.fromDateTime(_fixed.startOn(_day));
   int _minutes = 60;
   String? _problem;
   bool _saving = false;
@@ -333,7 +359,7 @@ class _AddSheetState extends State<_AddSheet> {
           const SizedBox(height: S.x3),
           if (slot == null)
             Wrap(spacing: S.x2, children: [
-              for (final k in _manualKinds)
+              for (final k in _coach ? _coachKinds : _manualKinds)
                 ChoiceChip(label: Text(_names[k]!), selected: _kind == k, onSelected: (_) => setState(() => _kind = k)),
             ]),
           const SizedBox(height: S.x3),
