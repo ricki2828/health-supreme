@@ -85,6 +85,7 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
   List<Widget> _sections(OverlayTheme t, HsSessionDetail d) => [
         Text('${hsShortDay(d.start)} · ${_hhmm(d.start)}-${_hhmm(d.end)}', style: t.label),
         Text(_title(d.kind), style: t.title),
+        if (d.recordedBy case final app?) Text('Recorded in $app. Heart rate and strain are from your band.', style: t.label),
         if (d.fromWatch) Text('Imported from another app or watch. Strain is only worked out for strap sessions.', style: t.label),
         const SizedBox(height: S.x3),
         Container(
@@ -102,7 +103,7 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
                 crossAxisAlignment: WrapCrossAlignment.end,
                 spacing: S.x4,
                 children: [
-                  if (!d.fromWatch) _hero(t, d.figures.strain?.toStringAsFixed(1) ?? '—', 'strain (0-21)', 48),
+                  if (!d.fromWatch) _hero(t, d.figures.strain == null ? '—' : '${d.strainApprox ? '~' : ''}${d.figures.strain!.toStringAsFixed(1)}', 'strain (0-21)', 48),
                   _hero(t, '${d.end.difference(d.start).inMinutes} min', 'recorded', 24),
                 ],
               ),
@@ -115,7 +116,9 @@ class _HsSessionScreenState extends State<HsSessionScreen> {
                   ? 'Reading heart rate is not allowed. You can allow it for this app in Health Connect.'
                   : d.fromWatch
                       ? 'No heart rate came with this workout.'
-                      : 'No heart rate is stored for this session.',
+                      : d.recordedBy != null
+                          ? 'The band has no heart rate stored for this session. It is kept for a few days only.'
+                          : 'No heart rate is stored for this session.',
               style: t.label),
           if (d.move case final m?) ..._gps(t, d, m),
         ] else ...[

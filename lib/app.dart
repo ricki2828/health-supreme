@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'hs/deep_link.dart';
 import 'hs/locales.dart';
+import 'hs/session_link.dart';
 import 'hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -15,6 +16,7 @@ import 'l10n/app_localizations.dart';
 import 'notify/notification_service.dart';
 import 'notify/tap_router.dart';
 import 'platform/activity_relaunch.dart';
+import 'sync/reset_gate.dart';
 import 'state/app_state.dart';
 import 'state/clock_format.dart';
 import 'state/locale_controller.dart';
@@ -652,12 +654,30 @@ class _ShellState extends State<AppMainShell> implements GuideShellLink {
     Navigator.of(context).popUntil((route) =>
         route.isFirst || route.popDisposition == RoutePopDisposition.doNotPop);
     _go(switch (link.kind) {
-      // The session's own screen needs a loader the shell does not have; the
-      // Activity tab is where it is listed (the contract's fallback).
+      // The tab it is listed on, under its own screen when the phone knows it.
       HsLinkKind.session => ShellDomain.activity,
       HsLinkKind.trajectory => ShellDomain.health,
       HsLinkKind.home || HsLinkKind.none => ShellDomain.today,
     });
+    final seq = ++_linkSeq;
+    if (link.id case final id?) unawaited(_openLinkedSession(id, seq));
+  }
+
+  /// Bumped by every link, so a slow lookup never opens over a newer one.
+  int _linkSeq = 0;
+
+  Future<void> _openLinkedSession(String id, int seq) async {
+    final gen = ResetGate.generation;
+    final screen = await hsSessionLinkScreen(id, _app?.repo);
+    if (screen == null || !mounted || seq != _linkSeq || ResetGate.changedSince(gen)) return;
+    // Not over a screen opened meanwhile, nor over a recording.
+    var atShell = false;
+    Navigator.of(context).popUntil((route) {
+      atShell = route.isFirst;
+      return true;
+    });
+    if (!atShell) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
   }
 
   bool _pending = false;

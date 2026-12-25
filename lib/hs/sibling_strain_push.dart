@@ -52,6 +52,10 @@ const double _kWhole = 0.98;
 const int _kSkewSec = 300;
 const int _kMaxWindowSec = 86400;
 const int _kLookBackSec = 31 * 86400;
+
+/// How long a sent figure is kept: as long as Run shows it, so a link from an
+/// older run opens on the same number.
+const int _kKeepSec = 120 * 86400;
 // Keys of non-send state in the same map: a settled window, a refused figure.
 const String _kSettled = '*';
 const String _kRefused = 'x';
@@ -131,6 +135,25 @@ bool hsStrainShouldPush({
   if (isFinal) return true;
   // 9.1 - 9.0 is 0.0999999...: allow for it.
   return (strain - lastStrain).abs() >= 0.1 - 1e-9;
+}
+
+/// The figure session [id] of [app] was last sent, with its cover; null when it
+/// was sent none for these times. Outlives the heart rate it came from.
+Future<({double strain, double cover})?> hsSentStrain(String app, String id, {required int start, required int end}) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = jsonDecode(prefs.getString(kHsStrainPushPref) ?? '{}') as Map;
+    ({double strain, double cover})? best;
+    for (final p in kHsStrainTargets[app] ?? const <String>[]) {
+      final v = saved['$p|$app:$id'];
+      if (v is! Map || v['st'] != start || v['e'] != end) continue;
+      final s = v['s'], c = v['c'];
+      if (s is num && c is num && (best == null || c > best.cover)) best = (strain: s.toDouble(), cover: c.toDouble());
+    }
+    return best;
+  } catch (_) {
+    return null;
+  }
 }
 
 class HsStrainPush {
@@ -230,9 +253,8 @@ class HsStrainPush {
         if (e.value is Map) '${e.key}': Map<String, Object?>.from(e.value as Map),
     };
     var changed = false;
-    // The lists look back 31 days; so does this.
     final before = saved.length;
-    saved.removeWhere((_, v) => ((v['e'] as num?)?.toInt() ?? 0) < now - _kLookBackSec - 86400);
+    saved.removeWhere((_, v) => ((v['e'] as num?)?.toInt() ?? 0) < now - _kKeepSec - 86400);
     if (saved.length != before) changed = true;
 
     final rows = await db.query(

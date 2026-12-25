@@ -426,6 +426,13 @@ class HsSynthesisPush {
     return (zones: trainingZones(age: age, observedCeilingBpm: ceiling, profile: p), age: age, ready: ready);
   }
 
+  /// Zones 1..5's lowest bpm in Health's own zones, as [_appZones]; null
+  /// without a profile.
+  static Future<List<int>?> appZoneLower() async {
+    final z = (await _appZones()).zones?.zones;
+    return z == null || z.length != 5 ? null : [for (final e in z) e.lower.ceil()];
+  }
+
   static Future<Set<String>> _nativeInstalled() async {
     try {
       final got = await _channel.invokeMethod<List<Object?>>('installed');

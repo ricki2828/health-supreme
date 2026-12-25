@@ -77,7 +77,14 @@ Future<List<HsSession>> hsMeasuredTimeline(List<HsSession> sessions, HsWindowSco
   ];
 }
 
-typedef _Measured = ({double strain, bool estimated});
+typedef _Measured = ({double strain, double cover, bool estimated});
+
+/// The strain of one window and the share of it with heart rate: the kept figure
+/// once its heart rate is pruned, as the lists show it. Null when never scored.
+Future<({double strain, double cover})?> hsMeasuredWindow(int start, int end, HsWindowScorer? score) async {
+  final m = (await _measure([(start: start, end: end)], score))['$start-$end'];
+  return m == null ? null : (strain: m.strain, cover: m.cover);
+}
 
 /// Window to strain. Kept as `{s: strain or null, c: cover, f: final}`: the raw
 /// heart rate is pruned after a few days. A figure is scored again while the
@@ -128,6 +135,7 @@ Future<Map<String, _Measured>> _measure(List<HsSpan> runs, HsWindowScorer? score
         if (e.value['s'] != null)
           e.key: (
             strain: (e.value['s'] as num).toDouble(),
+            cover: (e.value['c'] as num).toDouble(),
             estimated: (e.value['c'] as num) < _kUnmarked,
           ),
     };

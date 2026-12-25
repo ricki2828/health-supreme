@@ -11,14 +11,22 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../compute/derivation_engine.dart' show kAlgoVersion;
+import '../compute/hr_max.dart' show HrZoneSettings, MaxHrSource, resolveMaxHr;
 import '../data/day_label.dart';
 import '../data/db.dart';
+import '../data/local_repository.dart';
 import '../sync/reset_gate.dart';
+import 'progress_inputs.dart';
+import 'progress_score.dart' show hsProgressDelta;
 import 'start.dart' show hsRepository;
+import 'today_progress.dart' show hsServerProgressSeries;
 
 /// The derivation version the numbers came from: the app's own constant, read
 /// and never set here.
@@ -54,6 +62,8 @@ Map<String, Object>? hsBuildReadinessBrief({
   bool? illnessWatch,
   double? maxHrUsed,
   double? restingHr,
+  HsBriefScore? score,
+  String? readinessDay,
 }) {
   if (nowSec < 1000000000 || nowSec > 4000000000 || deriveVersion < 0 || deriveVersion > 0x7fffffff) return null;
   bool fin(double? x) => x != null && x.isFinite;
@@ -92,7 +102,30 @@ Map<String, Object>? hsBuildReadinessBrief({
     if (max != null) out['max_hr_used'] = max;
     if (rest != null) out['resting_hr'] = rest;
   }
+  if (readinessDay != null && _isDay(readinessDay)) out['readiness_day'] = readinessDay;
+  if (score != null && _isDay(score.day)) {
+    out['score_day'] = score.day;
+    final n = score.score;
+    if (n != null && n >= 0 && n <= 100) {
+      out['score'] = n;
+      final d = score.delta;
+      if (d != null && d >= -100 && d <= 100) out['score_delta'] = d;
+    }
+    if (score.of >= 1 && score.of <= 10 && score.parts >= 0 && score.parts <= score.of) {
+      out['score_parts'] = score.parts;
+      out['score_of'] = score.of;
+    }
+  }
   return out;
+}
+
+final RegExp _dayPattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+/// A real calendar day written yyyy-mm-dd (2025-02-30 is not one).
+bool _isDay(String s) {
+  if (!_dayPattern.hasMatch(s)) return false;
+  final d = DateTime.tryParse('${s}T00:00:00Z');
+  return d != null && d.toIso8601String().startsWith(s);
 }
 
 /// What a receiver does with a reply, as a check: true when the reply is a
@@ -133,6 +166,16 @@ bool hsReadinessBriefValid(Object? reply) {
     if (ill != null && ill is! bool) return false;
     final max = i('max_hr_used', 100, 230), rest = i('resting_hr', 25, 120);
     if (max != null && rest != null && rest >= max) return false;
+    final morning = reply['readiness_day'];
+    if (morning != null && (morning is! String || !_isDay(morning))) return false;
+    final day = reply['score_day'];
+    if (day != null && (day is! String || !_isDay(day))) return false;
+    final score = i('score', 0, 100), delta = i('score_delta', -100, 100);
+    final parts = i('score_parts', 0, 10), of = i('score_of', 1, 10);
+    if (score != null && day == null) return false;
+    if (delta != null && score == null) return false;
+    if ((parts == null) != (of == null)) return false;
+    if (parts != null && (day == null || parts > of!)) return false;
     return true;
   } catch (_) {
     return false;
@@ -145,6 +188,43 @@ bool hsReadinessBriefStale(Map reply, int nowSec) {
   final at = reply['as_of'];
   if (at is! int) return true;
   return nowSec - at > kHsBriefMaxAgeSec || at > nowSec + _kFutureSkewSec;
+}
+
+/// The Progress score as the brief carries it. [score] null: [day] has none.
+class HsBriefScore {
+  const HsBriefScore({required this.day, this.score, this.delta, required this.parts, required this.of});
+
+  /// yyyy-mm-dd, the phone's local day the score belongs to.
+  final String day;
+  final int? score, delta;
+  final int parts, of;
+}
+
+/// Today's score from the stored series, or null when they could not all be
+/// read (an unread series would pass for a missing part) or the day turned
+/// while they were.
+HsBriefScore? hsBriefScoreOf(HsProgressSeries? series, {required String day, required String dayAfterRead}) {
+  if (series == null || series.failed.isNotEmpty || day != dayAfterRead) return null;
+  final now = hsProgressAt(series, 0);
+  return HsBriefScore(
+    day: day,
+    score: now.score,
+    delta: hsProgressDelta(now, hsProgressAt(series, 7)),
+    parts: now.parts,
+    of: now.of,
+  );
+}
+
+/// The max heart rate Health's own zones use, or null when it is only the
+/// 190 default: that is not something anyone knows about this person.
+double? hsBriefMaxHr(Map<String, dynamic>? profile, {double? observedCeilingBpm}) {
+  if (profile == null) return null;
+  final r = resolveMaxHr(
+    age: profile['age'] as num?,
+    typedMaxHr: HrZoneSettings.fromProfile(profile).typedMaxHr,
+    observedCeilingBpm: observedCeilingBpm,
+  );
+  return r.source == MaxHrSource.fallback ? null : r.maxHr.toDouble();
 }
 
 /// The stored figures a brief is made from. Absent is null.
@@ -160,8 +240,17 @@ class HsBriefInputs {
     this.strainHi,
     this.illness,
     this.restingHr,
+    this.maxHr,
+    this.score,
+    this.readinessDay,
   });
 
+  final double? maxHr;
+  final HsBriefScore? score;
+
+  /// The day whose morning the figures are about: yesterday until last night
+  /// has settled.
+  final String? readinessDay;
   final double? recovery, hrvMs, hrvDeltaPct, sleepMin, sleepDebtMin, strainToday, strainLo, strainHi, restingHr;
   final bool? illness;
 }
@@ -184,6 +273,8 @@ HsBriefInputs hsBriefInputsFromSeries(
   double? strainHi,
   double? sleepDebtMin,
   bool? illness,
+  double? maxHr,
+  HsBriefScore? score,
 }) {
   double? at(String key) => series[key]?[anchor];
   double? usualDelta(double? now) {
@@ -213,6 +304,9 @@ HsBriefInputs hsBriefInputsFromSeries(
     strainHi: strainHi,
     illness: illness,
     restingHr: at('rhr'),
+    maxHr: maxHr,
+    score: score,
+    readinessDay: anchor,
   );
 }
 
@@ -233,6 +327,10 @@ bool? hsBriefIllness(Object? entry, {required String anchor}) {
 /// Whether a cross-day rollup was built for the [anchor] day. Its target and
 /// debt are only that day's.
 bool hsBriefCrossDayFresh(Object? builtForDay, {required String anchor}) => builtForDay == anchor;
+
+/// The rollup reads its newest 90 stored days; a week more, for days stored
+/// since it was built.
+const int _kDebtDays = 97;
 
 /// Sleep debt in minutes from the rollup's `sleep_debt` metric
 /// (`value.debt_hours`). The metric always carries a descriptive `note`, so the
@@ -273,6 +371,7 @@ class HsReadinessBrief {
 
   static int _lastSec = 0;
   static int _clearGen = 0;
+  static HsBriefScore? _lastScore;
   static bool _again = false, _againForce = false;
   // What a request that arrived mid-run asked with (the latest of each).
   static int? _againNow;
@@ -283,6 +382,7 @@ class HsReadinessBrief {
   static void resetForTest() {
     _lastSec = 0;
     _clearGen = 0;
+    _lastScore = null;
     _again = _againForce = false;
     _againNow = _againRead = _againSend = null;
     _running = null;
@@ -353,8 +453,12 @@ class HsReadinessBrief {
       bool moved() => ResetGate.changedSince(resetGen) || _clearGen != clearGen;
       final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
       if (!force && _lastSec != 0 && now - _lastSec < kHsBriefMinGapSec && now >= _lastSec) return;
-      final got = await (read ?? _readStored)(now);
+      final got = await (read ?? readStored)(now);
       if (got == null || moved()) return;
+      // A read that failed is not a day without a score: today's stands.
+      final day = dayLabelOf(DateTime.fromMillisecondsSinceEpoch(now * 1000));
+      final score = got.score ?? (_lastScore?.day == day ? _lastScore : null);
+      _lastScore = score;
       final brief = hsBuildReadinessBrief(
         nowSec: now,
         deriveVersion: kHsBriefDeriveVersion,
@@ -368,6 +472,9 @@ class HsReadinessBrief {
         strainHi: got.strainHi,
         illnessWatch: got.illness,
         restingHr: got.restingHr,
+        maxHrUsed: got.maxHr,
+        score: score,
+        readinessDay: got.readinessDay,
       );
       if (brief == null || moved()) return;
       await (send ?? _nativeSend)(brief);
@@ -383,6 +490,7 @@ class HsReadinessBrief {
   static Future<void> clear() async {
     try {
       _clearGen++;
+      _lastScore = null;
       _lastSec = 0;
       _again = _againForce = false;
       final running = _running;
@@ -399,7 +507,8 @@ class HsReadinessBrief {
       _channel.invokeMethod<void>('write', brief);
 
   /// The app's stored rows only: nothing is derived or recomputed here.
-  static Future<HsBriefInputs?> _readStored(int nowSec) async {
+  @visibleForTesting
+  static Future<HsBriefInputs?> readStored(int nowSec) async {
     final now = DateTime.fromMillisecondsSinceEpoch(nowSec * 1000);
     final repo = hsRepository;
     // Before the app's repository exists (a cold start) nothing can be judged:
@@ -418,11 +527,14 @@ class HsReadinessBrief {
     }
     final today = hsBriefToday(td['status'], now);
     final from = dayLabelBefore(today, 40)!;
+    // A WHOOP export's days never leave the app (D3), and Run and Gym are
+    // outside it. Not caught here: unknown means no new brief, not a leak.
+    final whoopDays = await LocalDb.whoopImportedDayIds();
     final series = <String, Map<String, double>>{};
     for (final key in const ['readiness', 'rmssd', 'rhr', 'tst_min', 'strain']) {
       series[key] = {
         for (final r in await LocalDb.metricSeries(key, from: from, measuredOnly: key == 'rmssd'))
-          if (r['date'] is String && r['value'] is num) r['date'] as String: (r['value'] as num).toDouble(),
+          if (r['date'] is String && r['value'] is num && !whoopDays.contains(r['date'])) r['date'] as String: (r['value'] as num).toDouble(),
       };
     }
     try {
@@ -434,14 +546,15 @@ class HsReadinessBrief {
       anchor = hsBriefAnchor(today: today, yesterday: dayLabelBefore(today, 1)!, settled: settled);
       final daily = td['daily'];
       final pinned = daily is Map && daily['readiness'] is Map ? (daily['readiness'] as Map)['value'] : null;
-      if (settled && pinned is num) series['readiness']![today] = pinned.toDouble();
+      if (settled && pinned is num && !whoopDays.contains(today)) series['readiness']![today] = pinned.toDouble();
       // Everything cross-day comes from ONE read of the rollup, so its day, its
       // target, its debt and its illness verdict cannot belong to different builds.
       Map? ins;
       try {
         ins = await repo.getInsights();
       } catch (_) {}
-      if (ins != null) {
+      // Its verdicts are about the anchor night: an imported one's stay here.
+      if (ins != null && !whoopDays.contains(anchor)) {
         illness = hsBriefIllness(ins['illness'], anchor: anchor);
         if (hsBriefCrossDayFresh(ins['built_for_day'], anchor: anchor)) {
           final r = hsBriefStrainRange(ins['strain_coach']);
@@ -449,13 +562,54 @@ class HsReadinessBrief {
             lo = r.lo;
             hi = r.hi;
           }
-          debtMin = hsBriefSleepDebtMin(ins['sleep_debt']);
+          // Made from the nights of the last 90 stored days, imported ones too.
+          final window = await LocalDb.recentDayResultsMeta(_kDebtDays);
+          if (!window.any((d) => whoopDays.contains(d['day_id']))) {
+            debtMin = hsBriefSleepDebtMin(ins['sleep_debt']);
+          }
         }
       }
     } catch (_) {
       // Cannot tell what is settled: keep the cached brief rather than guess.
       return null;
     }
-    return hsBriefInputsFromSeries(series, today: today, anchor: anchor, strainLo: lo, strainHi: hi, sleepDebtMin: debtMin, illness: illness);
+    return hsBriefInputsFromSeries(
+      series,
+      today: today,
+      anchor: anchor,
+      strainLo: lo,
+      strainHi: hi,
+      sleepDebtMin: debtMin,
+      illness: illness,
+      maxHr: await _maxHr(),
+      score: await readScore(repo),
+    );
+  }
+
+  /// Null when anything it needs could not be read: absent, never a guess.
+  static Future<double?> _maxHr() async {
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString('local_profile_json');
+      if (raw == null) return null;
+      return hsBriefMaxHr(
+        (jsonDecode(raw) as Map).cast<String, dynamic>(),
+        observedCeilingBpm: (await LocalDb.observedHrCeiling())?.bpm,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The score the hub is sent, so every app shows one number. Days that are a
+  /// WHOOP export's stay out of it: they never leave the app (D3).
+  @visibleForTesting
+  static Future<HsBriefScore?> readScore(LocalRepository repo) async {
+    try {
+      final day = dayLabelOf(DateTime.now());
+      final series = await hsServerProgressSeries(repo);
+      return hsBriefScoreOf(series, day: day, dayAfterRead: dayLabelOf(DateTime.now()));
+    } catch (_) {
+      return null;
+    }
   }
 }
