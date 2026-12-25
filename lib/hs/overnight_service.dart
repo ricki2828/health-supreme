@@ -106,8 +106,14 @@ Future<_Decision> _decide(DateTime now) async {
 /// Band battery at each start and stop, so a night's cost can be read off, and
 /// what each change in attaching came to, so a device night can be explained.
 Future<void> _logBattery(String event) async {
+  // A line from before a data reset must not bring the files back.
+  if (ResetGate.changedSince(_logGeneration)) {
+    _logGeneration = ResetGate.generation;
+    return;
+  }
   final dir = await overnightDir();
   await dir.create(recursive: true);
+  if (ResetGate.changedSince(_logGeneration)) return;
   await File('${dir.path}/battery.jsonl').writeAsString(
     '${jsonEncode({
       't': DateTime.now().millisecondsSinceEpoch ~/ 1000,
@@ -144,6 +150,7 @@ Future<void> _cue() async {
 }
 
 Timer? _timer;
+int _logGeneration = 0;
 _Decision? _decision;
 OvernightCapture? _capture;
 bool _stepping = false;
@@ -194,7 +201,7 @@ Future<void> _step() async {
 
 void startHsOvernight() {
   if (!Platform.isAndroid || _capture != null) return;
-  var generation = ResetGate.generation;
+  var generation = _logGeneration = ResetGate.generation;
   _capture = OvernightCapture(
     wants: () async => _decision?.wanted ?? false,
     open: openBandHeartRate,
