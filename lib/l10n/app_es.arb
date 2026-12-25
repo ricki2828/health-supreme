@@ -1516,6 +1516,7 @@
   "homeInsightsNoVersionStamp": "Tus tendencias se están actualizando. Tarda un minuto después de sincronizar.",
   "homeSyncBand": "Sincronizar el dispositivo",
   "homeCalibrating": "Aprendiendo lo habitual",
+  "homeCalibratingRecoveryNights": "{have} de {need} noches antes de hoy",
   "homeCalibratingNights": "{have} de {need} noches",
   "homeCalibratingDays": "{have} de {need} días",
   "homeGapNoReason": "Sin motivo registrado.",

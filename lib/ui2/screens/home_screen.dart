@@ -1421,6 +1421,11 @@ _RingState _ringOf(HomeRingKind k, HomeData d, AppLocalizations? l) {
       return v == null
           ? _gap(k, l?.homeRingRecovery ?? 'Recovery', LaneIcons.charge,
               C.green, d.readiness, l?.homeReadinessNotScored ?? 'Not scored', l,
+              // Recovery's nights are the ones before today: tonight's is
+              // scored against them, not counted among them.
+              nightsCaption: (have, need) =>
+                  l?.homeCalibratingRecoveryNights(have, need) ??
+                  '$have of $need nights before today',
               // The same shortfall sentence the Readiness detail screen's
               // banner shows, off the SAME stored diagnostic — _gap's own
               // whyFromNote(m.note) doesn't recognise the need_inputs:
@@ -1499,7 +1504,9 @@ _RingState _ringOf(HomeRingKind k, HomeData d, AppLocalizations? l) {
 /// still filling, otherwise the absence and its reason.
 _RingState _gap(HomeRingKind k, String label, LaneIconData icon, Color color,
     Metric m, String word, AppLocalizations? l,
-    {String unit = 'nights', String fallbackWhy = ''}) {
+    {String unit = 'nights',
+    String fallbackWhy = '',
+    String Function(int have, int need)? nightsCaption}) {
   final counts = baselineCountsFromNote(m.note);
   if (counts != null) {
     return _RingState(k, label, icon, color,
@@ -1507,8 +1514,9 @@ _RingState _gap(HomeRingKind k, String label, LaneIconData icon, Color color,
         sub: unit == 'days'
             ? (l?.homeCalibratingDays(counts.have, counts.need) ??
                 '${counts.have} of ${counts.need} days')
-            : (l?.homeCalibratingNights(counts.have, counts.need) ??
-                '${counts.have} of ${counts.need} nights'),
+            : nightsCaption?.call(counts.have, counts.need) ??
+                (l?.homeCalibratingNights(counts.have, counts.need) ??
+                    '${counts.have} of ${counts.need} nights'),
         frac: (counts.have / counts.need).clamp(0.0, 1.0),
         calibrating: true,
         have: counts.have,
