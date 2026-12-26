@@ -42,14 +42,13 @@ class HsProgressView {
   /// does not wait for last night.
   final String loadLine;
 
-  /// What the card says while last night settles. Recovery is left out of the
+  /// Under the card's headline while last night settles. Recovery is left out of the
   /// number until then, and that must be said beside it.
   String get settlingLine => [
-    'Overnight figures still settling.',
-    if (progress.recovery == null) 'Recovery is not in this number yet.',
+    if (progress.recovery == null)
+      'Recovery is not in this number yet: ${progress.parts} of '
+          '${progress.of} parts.',
     loadLine,
-    if (progress.parts < progress.of)
-      '${progress.parts} of ${progress.of} parts.',
   ].join(' ');
 
   /// Yesterday's score; null when it had none, or was made from other parts

@@ -161,10 +161,7 @@ void main() {
     expect(find.textContaining('Recovery is'), findsNothing);
     expect(find.textContaining('vs last week'), findsNothing);
     expect(
-      find.text(
-        'Overnight figures still settling. '
-        'Load is on track, 100% of your usual week.',
-      ),
+      find.text('Load is on track, 100% of your usual week.'),
       findsOneWidget,
     );
     expect(find.textContaining('Still settling · final from'), findsOneWidget);
@@ -197,8 +194,8 @@ void main() {
     );
     expect(
       find.text(
-        'Overnight figures still settling. Recovery is not in this number '
-        'yet. Load is on track, 100% of your usual week. 2 of 3 parts.',
+        'Recovery is not in this number yet: 2 of 3 parts. '
+        'Load is on track, 100% of your usual week.',
       ),
       findsOneWidget,
     );

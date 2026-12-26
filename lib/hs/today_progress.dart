@@ -178,10 +178,14 @@ class _HsTodayProgressState extends State<HsTodayProgress>
           const SizedBox(height: S.x3),
           CapsText(
             settling && score != null
-                ? v.settlingLine
+                ? 'Overnight figures still settling.'
                 : v.line,
             style: F.title.copyWith(color: white),
           ),
+          if (settling && score != null) ...[
+            const SizedBox(height: S.x1),
+            Text(v.settlingLine, style: F.body.copyWith(color: white)),
+          ],
           if (score != null) ...[
             const SizedBox(height: S.x3),
             UsualBandRange(
