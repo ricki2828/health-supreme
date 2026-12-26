@@ -40,6 +40,8 @@ HomeData _night(String state, {DateTime? settles}) => HomeData(
   sleepStages: stagesSample,
   recoveryState: state,
   sleepProvisional: state != 'final',
+  nightConfirmed: state == 'final',
+  hrv: state == 'final' ? _m(62) : Metric.empty,
   settlesAtSec: settles == null ? null : settles.millisecondsSinceEpoch ~/ 1000,
 );
 
@@ -61,7 +63,24 @@ void main() {
     ),
     'today_full_settled': _night('final'),
   };
-  scenes.addAll({for (final k in nights.keys) k: goodMorning});
+  scenes.addAll({
+    for (final k in nights.keys)
+      // The app keeps today's recovery out of the series until it is final.
+      k: k == 'today_full_settled'
+          ? goodMorning
+          : () {
+              final s = goodMorning();
+              return HsProgressSeries(
+                recovery: [...s.recovery.take(39), null],
+                strain: s.strain,
+                rhr: s.rhr,
+                hrv: s.hrv,
+                sleepMin: s.sleepMin,
+                rhrBand: s.rhrBand,
+                hrvBand: s.hrvBand,
+              );
+            },
+  });
   const variants = {
     '': (1.0, false),
     '_x13': (1.3, false),

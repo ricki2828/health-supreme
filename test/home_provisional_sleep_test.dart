@@ -383,6 +383,8 @@ void main() {
             'today_day': '2026-10-09',
             'overnight_state': 'ready',
             'recovery_state': 'final',
+            'overnight_confirmed': true,
+            'settles_at': 1791500000,
             'overnight_day': '2026-10-09',
             'showing_prior_overnight': false,
           },
@@ -395,6 +397,9 @@ void main() {
       expect(d.sleepMin.value, 360);
       expect(d.sleepProvisional, isFalse);
       expect(d.readiness.value, 61);
+      // What Today's settling line and its tick are made of.
+      expect(d.settlesAtSec, 1791500000);
+      expect(d.nightConfirmed, isTrue);
     });
 
     test('a held-over night with no provisional block stays absent', () async {

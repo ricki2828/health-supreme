@@ -3,6 +3,7 @@
 // below does).
 library;
 
+import 'dart:async' show Timer;
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
@@ -35,7 +36,7 @@ import 'today_usual_view.dart'
         HsNight,
         HsStrainWeek,
         hsUsualViewOf,
-        hsYesterdayFinal,
+        hsYesterdayName,
         kUsualBandMinDays;
 import 'trend_chart.dart' show hsMonoLabel;
 
@@ -92,7 +93,9 @@ class _HsTodayProgressState extends State<HsTodayProgress>
       neutralSoft: white.withValues(alpha: 0.25),
       label: hsMonoLabel(white),
     );
-    return HsHeroCard(
+    return Semantics(
+      button: true,
+      child: HsHeroCard(
       key: const ValueKey('hs-progress-parts'),
       color: SupremeColors.progress,
       onTap: _parts,
@@ -175,7 +178,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
           const SizedBox(height: S.x3),
           CapsText(
             settling && score != null
-                ? 'Overnight figures still settling. ${v.loadLine}'
+                ? v.settlingLine
                 : v.line,
             style: F.title.copyWith(color: white),
           ),
@@ -212,7 +215,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
           ],
           if (settling && v.yesterday != null)
             Text(
-              '${hsYesterdayFinal(v.today)} ${v.yesterday}',
+              '${hsYesterdayName(v.today)} ${v.yesterday}',
               style: F.cap.copyWith(color: white, fontWeight: FontWeight.w700),
             ),
           if (settling) ...[
@@ -224,6 +227,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
             ),
           ],
         ],
+      ),
       ),
     );
   }
@@ -471,6 +475,20 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
   /// When the shown series was read, and when the newest read was asked for.
   late DateTime _readAt, _askedAt;
   late final AppLifecycleListener _life;
+
+  /// Redraws once when "final from 07:30" has come.
+  Timer? _due;
+
+  void _waitForDue() {
+    _due?.cancel();
+    _due = null;
+    final h = widget.home, at = h?.settlesAt;
+    if (h?.settlesText == null || at == null || h!.now != null) return;
+    _due = Timer(
+      at.difference(clock.now()) + const Duration(seconds: 1),
+      () => setState(() {}),
+    );
+  }
   bool _done = false;
 
   /// Null until the first build, so the first computed answer is always told
@@ -486,6 +504,7 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
     _done = _s != null;
     _readAt = _askedAt = clock.now();
     _life = AppLifecycleListener(onResume: reload);
+    _waitForDue();
     if (_s == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _load());
     }
@@ -497,10 +516,12 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
     // A new day answers afresh, even with the same words: the screen cleared
     // the old day's week when it switched.
     if (old.back != widget.back) _toldAny = false;
+    _waitForDue();
   }
 
   @override
   void dispose() {
+    _due?.cancel();
     _life.dispose();
     super.dispose();
   }

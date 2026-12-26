@@ -42,7 +42,18 @@ class HsProgressView {
   /// does not wait for last night.
   final String loadLine;
 
-  /// Yesterday's score; null when it had none.
+  /// What the card says while last night settles. Recovery is left out of the
+  /// number until then, and that must be said beside it.
+  String get settlingLine => [
+    'Overnight figures still settling.',
+    if (progress.recovery == null) 'Recovery is not in this number yet.',
+    loadLine,
+    if (progress.parts < progress.of)
+      '${progress.parts} of ${progress.of} parts.',
+  ].join(' ');
+
+  /// Yesterday's score; null when it had none, or was made from other parts
+  /// than today's: the two are then not on one scale.
   final int? yesterday;
 
   /// Your own usual Progress: the middle half of the last 28 days' scores, or
@@ -159,6 +170,6 @@ HsProgressView hsProgressViewOf(
     healthSub: healthSub(),
     today: now,
     loadLine: loadLine,
-    yesterday: earlier.first.score,
+    yesterday: hsSameParts(earlier.first, p) ? earlier.first.score : null,
   );
 }

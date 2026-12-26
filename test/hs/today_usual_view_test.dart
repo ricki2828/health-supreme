@@ -179,10 +179,14 @@ void main() {
       final hrv = tileOf(v, HsUsualKey.hrv);
       expect(hrv.valueText, '51');
       expect(hrv.provisional, isTrue);
-      expect(hrv.yesterday?.label, 'Tue final');
+      expect(hrv.yesterday?.label, 'Tue');
       expect(hrv.yesterday?.text, '58 ms');
       // Home withholds resting HR until the night is final: still a dash.
-      expect(tileOf(v, HsUsualKey.rhr).valueText, '—');
+      final rhr = tileOf(v, HsUsualKey.rhr);
+      expect(rhr.valueText, '—');
+      // Nor may its line hold the unfinished one.
+      expect(rhr.week!.dots.last, isNull);
+      expect(rhr.week!.average, '53');
     });
 
     test('no clock time once it has passed, or while none is known', () {
@@ -198,9 +202,19 @@ void main() {
 
     test('a final night is settled, but a missing figure is not', () {
       final v = at(
-        const HsHomeToday(recovery: 61, sleepMin: 408, night: HsNight.settled),
+        const HsHomeToday(
+          recovery: 61,
+          sleepMin: 408,
+          hrv: 55,
+          night: HsNight.settled,
+        ),
       );
       expect(tileOf(v, HsUsualKey.hrv).nightText, 'Settled');
+      // Home's figure, not the unfinished one the series may still hold.
+      expect(tileOf(v, HsUsualKey.hrv).valueText, '55');
+      final slow = at(const HsHomeToday(sleepMin: 408, night: HsNight.settled));
+      expect(tileOf(slow, HsUsualKey.hrv).nightText, '');
+      expect(tileOf(slow, HsUsualKey.hrv).valueText, '51');
       expect(tileOf(v, HsUsualKey.recovery).yesterday?.text, '66');
       expect(tileOf(v, HsUsualKey.rhr).nightText, '');
     });
@@ -213,7 +227,8 @@ void main() {
       expect(hsNightOf(null), HsNight.unknown);
       expect(hsNightOf('night_in_progress'), HsNight.settling);
       expect(hsNightOf('provisional'), HsNight.settling);
-      expect(hsNightOf('final'), HsNight.settled);
+      expect(hsNightOf('final', confirmed: true), HsNight.settled);
+      expect(hsNightOf('final'), HsNight.unknown);
     });
 
     test('yesterday missing is left out, never the day before', () {

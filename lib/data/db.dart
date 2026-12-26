@@ -15522,6 +15522,7 @@ class LocalDb {
     Map<String, dynamic>? todayRow;
     int? overnightRecheckAt;
     int? overnightSettlesAt;
+    var overnightConfirmed = false;
     String? recoveryState;
     for (final row in recent) {
       final dayId = row['day_id']?.toString();
@@ -15583,11 +15584,25 @@ class LocalDb {
         )?.wire;
       }
       final flags = decoded['flags'];
+      if (dayId == today && wakeSec != null) {
+        // Final for the app is not always the whole night: the 12-hour give-up
+        // can close half a night, and a short or very early sleep can be the
+        // first part of one (no pin is taken from it either). Only without
+        // both does a screen say "settled".
+        final onsetMs = windowVal is Map ? windowVal['onset_ms'] : null;
+        overnightConfirmed =
+            overnightSettled(sleepOffsetSec: wakeSec, dataEdgeSec: edgeSec) &&
+                pinnableNight(
+                  wakeSec: wakeSec,
+                  onsetSec: onsetMs is num ? onsetMs ~/ 1000 : null,
+                );
+      }
       // 'Not sleep' is the user's own verdict on the night, so it needs no
       // settling and is as final an overnight as a detected absence. Without
       // this a rejected today was never the overnight day: Home held the
       // previous night over as "still being worked out" for the rest of it.
       final rejected = flags is List && flags.contains('SLEEP_REJECTED');
+      if (dayId == today && rejected) overnightConfirmed = false;
       if (dayId == today &&
           !rejected &&
           !overnightSettled(
@@ -15669,6 +15684,7 @@ class LocalDb {
         'overnight_computed_at': latestOvernightComputedAt,
         'overnight_recheck_at': overnightRecheckAt,
         'overnight_settles_at': overnightSettlesAt,
+        'overnight_confirmed': overnightConfirmed,
         // Today's own night: night_in_progress / provisional / final, or null
         // when today has no derived row yet. See [recoveryStateOf].
         'recovery_state': recoveryState,

@@ -721,6 +721,7 @@ class LocalRepositoryImpl extends LocalRepository {
         'overnight_day': todayFresh?['overnight_day'],
         'overnight_computed_at': todayFresh?['overnight_computed_at'],
         'recovery_state': recoveryState,
+        'overnight_confirmed': todayFresh?['overnight_confirmed'] == true,
         'settles_at': ?(todayFresh?['overnight_settles_at'] as num?)?.toInt(),
         'showing_prior_overnight':
             todayFresh?['showing_prior_overnight'] == true,

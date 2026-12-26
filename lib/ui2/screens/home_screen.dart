@@ -1897,6 +1897,13 @@ class HomeData {
   /// known only while the state is provisional.
   final int? settlesAtSec;
 
+  /// The final night is surely the whole one: the band's data ran past its
+  /// wake, and it is no short first sleep. Only then does Today say settled.
+  final bool nightConfirmed;
+
+  /// Last night's HRV, from the same read as the state above.
+  final Metric hrv;
+
   /// `{from, to, at}` when today's final recovery changed after it was shown.
   final Map<String, dynamic>? readinessUpdate;
 
@@ -1934,6 +1941,8 @@ class HomeData {
     this.absentDiag,
     this.recoveryState,
     this.settlesAtSec,
+    this.nightConfirmed = false,
+    this.hrv = Metric.empty,
     this.readinessUpdate,
     this.sleepStages,
     this.sleepProvisional = false,
@@ -1966,6 +1975,8 @@ class HomeData {
         absentDiag: absentDiag,
         recoveryState: recoveryState,
         settlesAtSec: settlesAtSec,
+        nightConfirmed: nightConfirmed,
+        hrv: hrv,
         readinessUpdate: readinessUpdate,
       );
 
@@ -2102,6 +2113,10 @@ class HomeData {
       recoveryState: recoveryState,
       settlesAtSec:
           ((today['status'] as Map?)?['settles_at'] as num?)?.toInt(),
+      nightConfirmed:
+          (today['status'] as Map?)?['overnight_confirmed'] == true,
+      hrv: overnightMetric(
+          today, today['hrv'] is Map ? (today['hrv'] as Map)['rmssd'] : null, l),
       readinessUpdate: (head['recovery_update'] as Map?)?.cast<String, dynamic>(),
       strain: metricOf(d('strain')),
       sleepMin: sleepMin,
@@ -2724,11 +2739,18 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
             sleepMin: d.sleepMin.isEmpty ? null : d.sleepMin.value!.toDouble(),
             recoveryProvisional: d.recoveryState == 'provisional',
             sleepProvisional: d.sleepProvisional,
-            night: isToday ? hsNightOf(d.recoveryState) : HsNight.unknown,
+            // Its own day as well: past midnight the last read is yesterday's.
+            night: isToday &&
+                    (d.dayId == null ||
+                        d.dayId ==
+                            todayLabel(widget.now ?? debugHomeWallClock()))
+                ? hsNightOf(d.recoveryState, confirmed: d.nightConfirmed)
+                : HsNight.unknown,
+            hrv: d.hrv.isEmpty ? null : d.hrv.value!.toDouble(),
             settlesAt: d.settlesAtSec == null
                 ? null
                 : DateTime.fromMillisecondsSinceEpoch(d.settlesAtSec! * 1000),
-            now: widget.now ?? debugHomeWallClock(),
+            now: widget.now,
             rhr: d.rhr.isEmpty ? null : d.rhr.value!.toDouble(),
             strain: d.strain.isEmpty ? null : d.strain.value!.toDouble(),
           ),
