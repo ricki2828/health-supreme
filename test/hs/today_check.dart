@@ -53,11 +53,7 @@ class _Repo extends LocalRepository {
   Future<Map<String, dynamic>> getToday() async => {
     'daily': {
       'readiness': {'value': 70, 'confidence': .8, 'tier': 'HIGH'},
-      'readiness_provisional': {
-        'value': 70,
-        'confidence': .8,
-        'tier': 'HIGH',
-      },
+      'readiness_provisional': {'value': 70, 'confidence': .8, 'tier': 'HIGH'},
       'steps': {'value': 1000, 'confidence': .8, 'tier': 'ESTIMATE'},
     },
     'sleep': {
@@ -348,13 +344,18 @@ Future<void> _pump(WidgetTester t, {Map<String, dynamic>? target}) async {
 
 void main() {
   group('last night, from the read to the tiles', () {
-    final due =
-        DateTime(2026, 11, 24, 9, 30).millisecondsSinceEpoch ~/ 1000;
+    final due = DateTime(2026, 11, 24, 9, 30).millisecondsSinceEpoch ~/ 1000;
 
     testWidgets('settling, with its time', (t) async {
       await _pumpRepoHome(
         t,
-        _Repo(night: {'recovery_state': 'provisional', 'settles_at': due}),
+        _Repo(
+          night: {
+            'overnight_state': 'building',
+            'recovery_state': 'provisional',
+            'settles_at': due,
+          },
+        ),
       );
       expect(find.text('Settling · 09:30'), findsNWidgets(4));
       expect(find.text('Still settling · final from 09:30'), findsOneWidget);
@@ -363,14 +364,23 @@ void main() {
     testWidgets('settled only when the whole night is sure', (t) async {
       await _pumpRepoHome(
         t,
-        _Repo(night: {'recovery_state': 'final', 'overnight_confirmed': true}),
+        _Repo(
+          night: {
+            'overnight_state': 'ready',
+            'recovery_state': 'final',
+            'overnight_confirmed': true,
+          },
+        ),
       );
       // Recovery, sleep and HRV; this read has no resting HR.
       expect(find.text('Settled'), findsNWidgets(3));
     });
 
     testWidgets('a final night that may be a part says nothing', (t) async {
-      await _pumpRepoHome(t, _Repo(night: {'recovery_state': 'final'}));
+      await _pumpRepoHome(
+        t,
+        _Repo(night: {'overnight_state': 'ready', 'recovery_state': 'final'}),
+      );
       expect(find.text('Settled'), findsNothing);
       expect(find.textContaining('Settling'), findsNothing);
     });
@@ -380,7 +390,11 @@ void main() {
         t,
         _Repo(
           day: _yesterday,
-          night: {'recovery_state': 'final', 'overnight_confirmed': true},
+          night: {
+            'overnight_state': 'ready',
+            'recovery_state': 'final',
+            'overnight_confirmed': true,
+          },
         ),
       );
       expect(find.text('Settled'), findsNothing);
