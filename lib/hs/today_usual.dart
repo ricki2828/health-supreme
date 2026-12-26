@@ -6,10 +6,12 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 import 'package:supreme_visuals/supreme_visuals.dart';
 
 import '../theme/supreme_theme.dart';
 import '../ui2/sleep_ring_model.dart' show SleepStageMin;
+import '../ui2/kit_icon.dart';
 import '../ui2/theme.dart';
 import 'progress_inputs.dart';
 import 'simple_parts.dart';
@@ -168,6 +170,14 @@ class _Tile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(t.kicker, style: hsMonoLabel(white), maxLines: 1),
+          if (t.nightText.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            HsNightMark(
+              night: t.night,
+              text: t.nightText,
+              style: F.cap.copyWith(color: white, fontWeight: FontWeight.w700),
+            ),
+          ],
           const SizedBox(height: S.x2),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -195,12 +205,36 @@ class _Tile extends StatelessWidget {
           ),
           const SizedBox(height: S.x2),
           if (w != null && w.hasChart)
-            HsTileSpark(week: w)
+            // The open ring is a figure that can still move; with no figure yet
+            // the line ends where the last final night left it.
+            HsTileSpark(
+              week: w,
+              settling: t.night == HsNight.settling && t.value != null,
+            )
           else
             const SizedBox(height: S.x2),
           const SizedBox(height: S.x2),
-          if (t.provisional)
-            Text('Still arriving', style: F.cap.copyWith(color: white)),
+          if (t.yesterday case final y?) ...[
+            Divider(color: white.withValues(alpha: 0.35), height: S.x3),
+            // Wraps as two pieces: neither the day nor the figure is cut.
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 4,
+                children: [
+                  Text(y.label, style: F.cap.copyWith(color: white)),
+                  Text(
+                    y.text,
+                    style: F.cap.copyWith(
+                      color: white,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           // The average first: the verdict is about it, not about the big
           // number, which is one night.
           if (average.isNotEmpty)
@@ -254,6 +288,39 @@ class _Tile extends StatelessWidget {
             ),
     );
   }
+}
+
+/// Settling is amber with a clock, settled is lime with a tick: words and
+/// shape as well as colour.
+class HsNightMark extends StatelessWidget {
+  const HsNightMark({
+    super.key,
+    required this.night,
+    required this.text,
+    required this.style,
+  });
+  final HsNight night;
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 1),
+        child: LaneGlyph(
+          night == HsNight.settled ? LaneIcons.checkCircle : LaneIcons.clock,
+          size: 16,
+          color: night == HsNight.settled
+              ? SupremeColors.glintLime
+              : SupremeColors.glintAmber,
+        ),
+      ),
+      const SizedBox(width: 4),
+      Flexible(child: Text(text, style: style)),
+    ],
+  );
 }
 
 const _usualLead = 'Usual ';

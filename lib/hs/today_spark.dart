@@ -9,7 +9,15 @@ import '../theme/supreme_theme.dart';
 import 'today_week.dart';
 
 class HsTileSpark extends StatelessWidget {
-  const HsTileSpark({super.key, required this.week, this.height = 44});
+  const HsTileSpark({
+    super.key,
+    required this.week,
+    this.height = 44,
+    this.settling = false,
+  });
+
+  /// Today can still move: its end of the line is dashed and its mark hollow.
+  final bool settling;
   final HsTileWeek week;
   final double height;
 
@@ -17,13 +25,14 @@ class HsTileSpark extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     height: height,
     width: double.infinity,
-    child: ExcludeSemantics(child: CustomPaint(painter: _SparkPainter(week))),
+    child: ExcludeSemantics(child: CustomPaint(painter: _SparkPainter(week, settling))),
   );
 }
 
 class _SparkPainter extends CustomPainter {
-  _SparkPainter(this.w);
+  _SparkPainter(this.w, this.settling);
   final HsTileWeek w;
+  final bool settling;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -85,9 +94,15 @@ class _SparkPainter extends CustomPainter {
       ..strokeWidth = 2.5
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
+    final before = n > 1 ? w.line7[n - 2] : null, end = w.line7[n - 1];
+    final open = settling && end != null;
+    if (open && before != null) {
+      final a = Offset(x(n - 2), y(before)), b = Offset(x(n - 1), y(end));
+      canvas.drawLine(a, Offset.lerp(a, b, .4)!, line);
+    }
     Path? run;
     for (var i = 0; i < n; i++) {
-      final v = w.line7[i];
+      final v = open && i == n - 1 ? null : w.line7[i];
       if (v == null) {
         if (run != null) canvas.drawPath(run, line);
         run = null;
@@ -105,6 +120,17 @@ class _SparkPainter extends CustomPainter {
       final v = w.line7[i];
       if (v == null) continue;
       final c = Offset(x(i), y(v));
+      if (open) {
+        canvas.drawCircle(
+          c,
+          4.5,
+          Paint()
+            ..color = SupremeColors.glintAmber
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.5,
+        );
+        break;
+      }
       canvas.drawCircle(c, 5.5, Paint()..color = SupremeColors.glintLime);
       canvas.drawCircle(
         c,
@@ -119,5 +145,5 @@ class _SparkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SparkPainter old) => old.w != w;
+  bool shouldRepaint(_SparkPainter old) => old.w != w || old.settling != settling;
 }

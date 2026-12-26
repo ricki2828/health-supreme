@@ -7,14 +7,35 @@
 // "building", an unreadable series is "Couldn't read": never a made-up band.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:supreme_visuals/supreme_visuals.dart' show DeltaTone, signed;
 
 import '../ui2/trend.dart' show Side, UsualRange;
 import 'progress_inputs.dart';
 import 'progress_score.dart' show kProgressLoadMinDays;
+import '../state/clock_format.dart' show formatClockOf;
 import 'today_week.dart';
 
 enum HsUsualKey { recovery, sleep, hrv, rhr }
+
+/// Last night's figures: they can still move, or they are final. [unknown] is
+/// a past day, or no night to speak of: then nothing is said.
+enum HsNight { unknown, settling, settled }
+
+/// From the pipeline's own word (`recoveryStateOf`). A final night that may be
+/// only part of one ([confirmed] false) shows its figures and claims nothing.
+HsNight hsNightOf(String? recoveryState, {bool confirmed = false}) =>
+    switch (recoveryState) {
+  'night_in_progress' || 'provisional' => HsNight.settling,
+  'final' when confirmed => HsNight.settled,
+  _ => HsNight.unknown,
+};
+
+const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/// "Wed": the day before [today], by the calendar (never 24 h back).
+String hsYesterdayName(DateTime today) =>
+    _weekdays[DateTime(today.year, today.month, today.day - 1).weekday - 1];
 
 /// Days of history a usual needs before it is drawn (the stored bands use 14
 /// nights too).
@@ -64,6 +85,9 @@ class HsUsualTile {
     required this.usualText,
     required this.semantic,
     this.provisional = false,
+    this.night = HsNight.unknown,
+    this.nightText = '',
+    this.yesterday,
     this.week,
     this.head = '',
   });
@@ -97,6 +121,15 @@ class HsUsualTile {
   /// delta.
   final bool provisional;
 
+  /// Whether this figure can still move, and the tile's words for it:
+  /// "Settling · 07:30", "Settling", "Settled", or empty.
+  final HsNight night;
+  final String nightText;
+
+  /// Yesterday's figure ("Wed", "66"), beside a figure that is
+  /// marked; null when yesterday has none.
+  final ({String label, String text})? yesterday;
+
   /// The week against your usual, from the trend rule: what the tile writes.
   final HsTileWeek? week;
 
@@ -114,12 +147,39 @@ class HsHomeToday {
     this.recovery,
     this.sleepMin,
     this.rhr,
+    this.hrv,
     this.strain,
     this.recoveryProvisional = false,
     this.sleepProvisional = false,
+    this.night = HsNight.unknown,
+    this.settlesAt,
+    this.now,
   });
-  final double? recovery, sleepMin, rhr, strain;
+  final double? recovery, sleepMin, rhr, hrv, strain;
   final bool recoveryProvisional, sleepProvisional;
+
+  /// Where last night stands.
+  final HsNight night;
+
+  /// The earliest moment the figures can be final, and the time now (tests
+  /// and goldens; else the clock, so it is right at every redraw).
+  final DateTime? settlesAt, now;
+
+  /// "07:30" while that moment is still to come. Past it only a strap sync is
+  /// missing, and no clock time would be true.
+  String? get settlesText =>
+      night != HsNight.settling ||
+          settlesAt == null ||
+          !(now ?? clock.now()).isBefore(settlesAt!)
+      ? null
+      : formatClockOf(settlesAt!);
+
+  /// The top card's words for a night that is not final yet.
+  String get settlingLine => settlesText != null
+      ? 'Still settling · final from $settlesText'
+      : settlesAt != null
+      ? 'Still settling · final after the next strap sync'
+      : 'Still settling';
 }
 
 class HsStrainWeek {
@@ -210,6 +270,32 @@ HsUsualView hsUsualViewOf(
     final centre = stored?.usual ?? own.median;
     final v = given != null ? given.v : last(series);
     final provisional = given?.provisional ?? false;
+    final failedNow = s.failed.contains(failedKey) && series.isEmpty;
+    final night = failedNow || home == null
+        ? HsNight.unknown
+        : provisional
+        ? HsNight.settling
+        // A final night with no reading here has nothing to call settled.
+        // Nor has HRV while its series may still hold the unfinished one.
+        : home.night == HsNight.settled &&
+              (v == null || (key == HsUsualKey.hrv && home.hrv == null))
+        ? HsNight.unknown
+        : home.night;
+    final nightText = switch (night) {
+      HsNight.settling =>
+        home?.settlesText == null ? 'Settling' : 'Settling · ${home!.settlesText}',
+      HsNight.settled => 'Settled',
+      HsNight.unknown => '',
+    };
+    final before = night == HsNight.unknown || series.length < 2
+        ? null
+        : series[series.length - 2];
+    final yesterday = before == null || !before.isFinite
+        ? null
+        : (
+            label: hsYesterdayName(today),
+            text: '${fmt(before)}${unit.isEmpty ? '' : ' $unit'}',
+          );
     final failed = s.failed.contains(failedKey) && series.isEmpty;
     final present = hsWindow(series, 0, 28);
     // The scale covers the month, the band and today, padded a little, so a
@@ -253,7 +339,14 @@ HsUsualView hsUsualViewOf(
       v == null
           ? (failed ? "couldn't be read" : 'no reading')
           : '$valueText${unit.isEmpty ? '' : ' $unit'}',
-      if (provisional) 'still arriving',
+      if (night == HsNight.settling)
+        home?.settlesText == null
+            ? 'still settling'
+            : 'still settling, final from ${home!.settlesText}'
+      else if (night == HsNight.settled)
+        'settled',
+      if (yesterday != null)
+        '${yesterday.label.toLowerCase()} ${yesterday.text}',
     ].join(', ');
     final semantic = [
       head,
@@ -281,7 +374,19 @@ HsUsualView hsUsualViewOf(
       semantic: semantic,
       head: head,
       provisional: provisional,
-      week: series.isEmpty ? null : hsTileWeekOf(trendKey, series),
+      night: night,
+      nightText: nightText,
+      yesterday: yesterday,
+      week: series.isEmpty
+          ? null
+          : hsTileWeekOf(
+              trendKey,
+              // No figure while it settles: the line and the average leave the
+              // unfinished one out too.
+              night == HsNight.settling && v == null
+                  ? [...series.take(series.length - 1), null]
+                  : series,
+            ),
     );
   }
 
@@ -332,6 +437,13 @@ HsUsualView hsUsualViewOf(
       name: 'overnight HRV',
       failedKey: 'hrv',
       trendKey: 'hrv',
+      // The stored series already holds the unfinished night's HRV: it must
+      // not stand there as this morning's.
+      given: home?.night == HsNight.settling
+          ? (v: last(s.hrv), provisional: true)
+          : home?.night == HsNight.settled && home?.hrv != null
+          ? (v: home!.hrv, provisional: false)
+          : null,
     ),
     tile(
       HsUsualKey.rhr,
