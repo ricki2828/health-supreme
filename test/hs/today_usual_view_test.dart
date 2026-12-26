@@ -179,7 +179,7 @@ void main() {
       final hrv = tileOf(v, HsUsualKey.hrv);
       expect(hrv.valueText, '51');
       expect(hrv.provisional, isTrue);
-      expect(hrv.yesterday?.label, 'Mon final');
+      expect(hrv.yesterday?.label, 'Tue final');
       expect(hrv.yesterday?.text, '58 ms');
       // Home withholds resting HR until the night is final: still a dash.
       expect(tileOf(v, HsUsualKey.rhr).valueText, '—');
