@@ -10,6 +10,9 @@ abstract final class SupremeColors {
   static const Color healthSoft = Color(0xFFEFEAFF);
   static const Color glintLime = Color(0xFFC6F442);
 
+  /// A figure that can still move, on the solid cards.
+  static const Color glintAmber = Color(0xFFFFC94D);
+
   /// One colour per measure (white text clears 4.6:1 on each). Used by the
   /// trend page and list; the other screens keep their old colours until they
   /// are restyled.

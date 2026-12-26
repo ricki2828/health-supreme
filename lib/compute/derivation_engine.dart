@@ -2352,6 +2352,10 @@ const int _headlineFreezeMarginSec = 60 * 60;
 // ponytail: wall-clock give-up; a persisted "drain complete" marker would be exact.
 const int kOvernightGiveUpSec = 12 * 60 * 60;
 
+/// The earliest instant a night that ended at [wakeSec] can settle: once the
+/// strap's own data runs this far. Not a promise: a later sync settles later.
+int overnightSettlesAtSec(int wakeSec) => wakeSec + _headlineFreezeMarginSec;
+
 /// Whether a night whose sleep ends at [sleepOffsetSec] is SETTLED: the drained
 /// data edge has moved [_headlineFreezeMarginSec] past the wake, so the window
 /// is no longer just where the sync happened to stop (#448: mid-drain, the

@@ -135,14 +135,92 @@ void main() {
       hsUsualViewOf(
         s,
         today,
-        home: const HsHomeToday(sleepMin: 421, sleepProvisional: true),
+        home: const HsHomeToday(
+          sleepMin: 421,
+          sleepProvisional: true,
+          night: HsNight.settling,
+        ),
       ),
       HsUsualKey.sleep,
     );
     expect(t.valueText, '7h 01m');
     expect(t.provisional, isTrue);
     expect(t.deltaText, isNull);
-    expect(t.semantic, contains('still arriving'));
+    expect(t.semantic, contains('still settling'));
+  });
+
+  group('settling and settled', () {
+    final s = HsProgressSeries(
+      recovery: [...flat(38, 60), 66, 61],
+      sleepMin: [...flat(38, 440), 444, 408],
+      hrv: [...flat(38, 62), 58, 51],
+      rhr: [...flat(38, 53), 53, 54],
+    );
+    HsUsualView at(HsHomeToday home) => hsUsualViewOf(s, today, home: home);
+    final due = DateTime(2026, 11, 24, 7, 30);
+    HsHomeToday settling({DateTime? settlesAt, DateTime? now}) => HsHomeToday(
+      recovery: 61,
+      sleepMin: 408,
+      recoveryProvisional: true,
+      sleepProvisional: true,
+      night: HsNight.settling,
+      settlesAt: settlesAt,
+      now: now,
+    );
+
+    test('an unfinished night marks all four, HRV as well', () {
+      final v = at(settling(settlesAt: due, now: DateTime(2026, 11, 24, 6, 45)));
+      for (final t in v.tiles) {
+        expect(t.night, HsNight.settling, reason: '${t.key}');
+        expect(t.nightText, startsWith('Settling · '), reason: '${t.key}');
+        expect(t.semantic, contains('still settling, final from'));
+        expect(t.deltaText, isNull, reason: '${t.key}');
+      }
+      final hrv = tileOf(v, HsUsualKey.hrv);
+      expect(hrv.valueText, '51');
+      expect(hrv.provisional, isTrue);
+      expect(hrv.yesterday?.label, 'Mon final');
+      expect(hrv.yesterday?.text, '58 ms');
+      // Home withholds resting HR until the night is final: still a dash.
+      expect(tileOf(v, HsUsualKey.rhr).valueText, '—');
+    });
+
+    test('no clock time once it has passed, or while none is known', () {
+      final late = settling(settlesAt: due, now: due);
+      expect(late.settlesText, isNull);
+      expect(
+        late.settlingLine,
+        'Still settling · final after the next strap sync',
+      );
+      expect(tileOf(at(late), HsUsualKey.hrv).nightText, 'Settling');
+      expect(settling().settlingLine, 'Still settling');
+    });
+
+    test('a final night is settled, but a missing figure is not', () {
+      final v = at(
+        const HsHomeToday(recovery: 61, sleepMin: 408, night: HsNight.settled),
+      );
+      expect(tileOf(v, HsUsualKey.hrv).nightText, 'Settled');
+      expect(tileOf(v, HsUsualKey.recovery).yesterday?.text, '66');
+      expect(tileOf(v, HsUsualKey.rhr).nightText, '');
+    });
+
+    test('a past day, and a day with no night, say nothing', () {
+      for (final t in at(const HsHomeToday(recovery: 61)).tiles) {
+        expect(t.nightText, '');
+        expect(t.yesterday, isNull);
+      }
+      expect(hsNightOf(null), HsNight.unknown);
+      expect(hsNightOf('night_in_progress'), HsNight.settling);
+      expect(hsNightOf('provisional'), HsNight.settling);
+      expect(hsNightOf('final'), HsNight.settled);
+    });
+
+    test('yesterday missing is left out, never the day before', () {
+      final gap = HsProgressSeries(hrv: [...flat(38, 62), null, 51]);
+      final v = hsUsualViewOf(gap, today, home: settling());
+      expect(tileOf(v, HsUsualKey.hrv).yesterday, isNull);
+    });
   });
 
   test('Home says no night today: a dash, whatever the series holds', () {

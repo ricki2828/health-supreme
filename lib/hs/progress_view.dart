@@ -17,6 +17,8 @@ class HsProgressView {
     required this.loadSub,
     required this.healthSub,
     required this.today,
+    this.loadLine = '',
+    this.yesterday,
     this.usualLo,
     this.usualHi,
     this.usualHave = 0,
@@ -35,6 +37,13 @@ class HsProgressView {
   /// sleep average.
   final String healthSub;
   final DateTime today;
+
+  /// "Load is on track, 88% of your usual week.": the part of [line] that
+  /// does not wait for last night.
+  final String loadLine;
+
+  /// Yesterday's score; null when it had none.
+  final int? yesterday;
 
   /// Your own usual Progress: the middle half of the last 28 days' scores, or
   /// null (with [usualHave] days counted) while there are too few to say.
@@ -149,5 +158,7 @@ HsProgressView hsProgressViewOf(
     loadSub: loadSub,
     healthSub: healthSub(),
     today: now,
+    loadLine: loadLine,
+    yesterday: earlier.first.score,
   );
 }

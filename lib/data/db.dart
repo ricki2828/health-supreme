@@ -40,6 +40,8 @@ import '../compute/derivation_engine.dart'
         kPinWakeToleranceSec,
         pinnableNight,
         overnightSettled,
+        RecoveryState,
+        overnightSettlesAtSec,
         recoveryStateOf,
         RecoveryStateWire;
 import '../compute/sleep_profile_policy.dart' show SleepProfilePolicy;
@@ -15519,6 +15521,7 @@ class LocalDb {
     int? latestRecoveryComputedAt;
     Map<String, dynamic>? todayRow;
     int? overnightRecheckAt;
+    int? overnightSettlesAt;
     String? recoveryState;
     for (final row in recent) {
       final dayId = row['day_id']?.toString();
@@ -15595,6 +15598,11 @@ class LocalDb {
         // When the give-up lands; getToday re-checks then, since a quiet
         // strap triggers no derive to do it.
         overnightRecheckAt = (wakeSec ?? edgeSec) + kOvernightGiveUpSec;
+        // Only a confirmed wake: before that the wake is where the sync stopped,
+        // and moves with every sync.
+        if (wakeSec != null && recoveryState == RecoveryState.provisional.wire) {
+          overnightSettlesAt = overnightSettlesAtSec(wakeSec);
+        }
         continue;
       }
       final scalars = ((decoded['scalars'] as Map?) ?? const {})
@@ -15660,6 +15668,7 @@ class LocalDb {
         'overnight_state': overnightState,
         'overnight_computed_at': latestOvernightComputedAt,
         'overnight_recheck_at': overnightRecheckAt,
+        'overnight_settles_at': overnightSettlesAt,
         // Today's own night: night_in_progress / provisional / final, or null
         // when today has no derived row yet. See [recoveryStateOf].
         'recovery_state': recoveryState,

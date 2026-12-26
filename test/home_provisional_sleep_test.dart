@@ -226,6 +226,28 @@ void main() {
       expect((prov['efficiency'] as Map)['value'], 88);
     });
 
+    test('a confirmed wake says from when it can be final; a moving one not',
+        () async {
+      final wake = nowSec - 45 * 60;
+      await seed(
+          day: todayLabel(),
+          wakeSec: wake,
+          edgeSec: wake + 40 * 60,
+          tstSec: 6 * 3600);
+      final status = (await today())['status'] as Map;
+      expect(status['recovery_state'], 'provisional');
+      expect(status['settles_at'], wake + 60 * 60);
+    });
+
+    test('while the wake can still move there is no time to give', () async {
+      final wake = nowSec - 10 * 60;
+      await seed(
+          day: todayLabel(), wakeSec: wake, edgeSec: wake, tstSec: 6 * 3600);
+      final status = (await today())['status'] as Map;
+      expect(status['recovery_state'], 'night_in_progress');
+      expect(status.containsKey('settles_at'), isFalse);
+    });
+
     test('the provisional block carries the sleep half only', () async {
       final wake = nowSec - 10 * 60;
       await seed(

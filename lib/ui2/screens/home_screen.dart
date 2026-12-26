@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import '../../hs/today_progress.dart' show HsTodayProgressHost;
 import '../../hs/progress_inputs.dart' show HsProgressSeries;
 import '../../hs/today_usual_view.dart'
-    show HsHomeToday, HsStrainWeek, HsUsualKey;
+    show HsNight, hsNightOf, HsHomeToday, HsStrainWeek, HsUsualKey;
 import '../../hs/simple_parts.dart';
 import '../../hs/today_doors.dart';
 import '../../hs/caps_text.dart';
@@ -1893,6 +1893,10 @@ class HomeData {
   /// night_in_progress → no number, provisional → greyed number, final.
   final String? recoveryState;
 
+  /// The earliest instant (epoch seconds) last night's figures can be final,
+  /// known only while the state is provisional.
+  final int? settlesAtSec;
+
   /// `{from, to, at}` when today's final recovery changed after it was shown.
   final Map<String, dynamic>? readinessUpdate;
 
@@ -1929,6 +1933,7 @@ class HomeData {
     this.insightsStale,
     this.absentDiag,
     this.recoveryState,
+    this.settlesAtSec,
     this.readinessUpdate,
     this.sleepStages,
     this.sleepProvisional = false,
@@ -1960,6 +1965,7 @@ class HomeData {
         insightsStale: insightsStale,
         absentDiag: absentDiag,
         recoveryState: recoveryState,
+        settlesAtSec: settlesAtSec,
         readinessUpdate: readinessUpdate,
       );
 
@@ -2094,6 +2100,8 @@ class HomeData {
       readiness: readiness,
       absentDiag: absentDiag,
       recoveryState: recoveryState,
+      settlesAtSec:
+          ((today['status'] as Map?)?['settles_at'] as num?)?.toInt(),
       readinessUpdate: (head['recovery_update'] as Map?)?.cast<String, dynamic>(),
       strain: metricOf(d('strain')),
       sleepMin: sleepMin,
@@ -2716,6 +2724,11 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
             sleepMin: d.sleepMin.isEmpty ? null : d.sleepMin.value!.toDouble(),
             recoveryProvisional: d.recoveryState == 'provisional',
             sleepProvisional: d.sleepProvisional,
+            night: isToday ? hsNightOf(d.recoveryState) : HsNight.unknown,
+            settlesAt: d.settlesAtSec == null
+                ? null
+                : DateTime.fromMillisecondsSinceEpoch(d.settlesAtSec! * 1000),
+            now: widget.now ?? debugHomeWallClock(),
             rhr: d.rhr.isEmpty ? null : d.rhr.value!.toDouble(),
             strain: d.strain.isEmpty ? null : d.strain.value!.toDouble(),
           ),
