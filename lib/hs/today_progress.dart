@@ -175,7 +175,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
           const SizedBox(height: S.x3),
           CapsText(
             settling && score != null
-                ? "Last night's figures are still settling. ${v.loadLine}"
+                ? 'Overnight figures still settling. ${v.loadLine}'
                 : v.line,
             style: F.title.copyWith(color: white),
           ),

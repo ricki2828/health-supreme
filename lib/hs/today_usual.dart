@@ -205,7 +205,12 @@ class _Tile extends StatelessWidget {
           ),
           const SizedBox(height: S.x2),
           if (w != null && w.hasChart)
-            HsTileSpark(week: w, settling: t.night == HsNight.settling)
+            // The open ring is a figure that can still move; with no figure yet
+            // the line ends where the last final night left it.
+            HsTileSpark(
+              week: w,
+              settling: t.night == HsNight.settling && t.value != null,
+            )
           else
             const SizedBox(height: S.x2),
           const SizedBox(height: S.x2),

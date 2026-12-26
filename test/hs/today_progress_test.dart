@@ -162,7 +162,7 @@ void main() {
     expect(find.textContaining('vs last week'), findsNothing);
     expect(
       find.text(
-        "Last night's figures are still settling. "
+        'Overnight figures still settling. '
         'Load is on track, 100% of your usual week.',
       ),
       findsOneWidget,
