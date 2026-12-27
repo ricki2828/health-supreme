@@ -73,7 +73,6 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(widget.host.refreshVitalsHistory());
   }
 
   @override
@@ -155,45 +154,18 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                 ],
                 _card(
                   t,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          'Send to my desk deck',
-                          style: t.label.copyWith(color: t.ink),
-                        ),
-                        subtitle: Text(
-                          h.vitalsHistoryActive
-                              ? 'One figure per day: recovery, strain and its target, weight and body fat. '
-                                  'Up to 6 months back. '
-                                  'Turning this off removes them from your server.'
-                              : 'One figure per day: recovery, strain and its target, weight and body fat. '
-                                  'Up to 6 months back (Health Connect weight and body fat from the last 30 days). '
-                                  'Turning this off removes them from your server.',
-                          style: t.label,
-                        ),
-                        value: h.vitals.enabled,
-                        activeThumbColor: t.accent,
-                        onChanged: h.setSendVitals,
-                      ),
-                      if (h.canAllowVitalsHistory) ...[
-                        const SizedBox(height: S.x2),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            foregroundColor: t.accent,
-                            padding: EdgeInsets.zero,
-                            tapTargetSize: MaterialTapTargetSize.padded,
-                          ),
-                          onPressed: h.askingVitalsHistory
-                              ? null
-                              : h.allowVitalsHistory,
-                          child: const Text('Allow older weight and body fat'),
-                        ),
-                      ],
-                    ],
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Send to my desk deck', style: t.label.copyWith(color: t.ink)),
+                    subtitle: Text(
+                      'One figure per day: recovery, strain and its target, weight and body fat. '
+                      'Up to 6 months back (Health Connect weight and body fat from the last 30 days). '
+                      'Turning this off removes them from your server.',
+                      style: t.label,
+                    ),
+                    value: h.vitals.enabled,
+                    activeThumbColor: t.accent,
+                    onChanged: h.setSendVitals,
                   ),
                 ),
                 if (h.problem != null) Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
