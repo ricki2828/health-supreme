@@ -1,6 +1,6 @@
 # Privacy — Health Supreme
 
-_Last updated: December 3, 2026_
+_Last updated: December 27, 2026_
 
 Health Supreme is a personal fork of the open-source OpenStrap Edge app. It is
 not affiliated with, sponsored by, or endorsed by WHOOP, Inc.
@@ -28,12 +28,24 @@ Linking goes through Telegram. Once linked, the app sends to the server:
 - your daily check-in answers;
 - today's Progress score (0 to 100, or none yet), how many of its parts it was
   made from, the formula's version and when it was worked out. Not the parts'
-  values.
+  values;
+- when you switch on **Send to my desk deck** (off by default): one figure per
+  local day for recovery (0 to 100, for today only after the night settles),
+  strain (0 to 21) with today's low and high strain target, weight (kg) and
+  body fat (%), plus when each figure was measured or worked out. Recovery and
+  strain cover up to 183 days back (about 6 months) and include only days this
+  app measured itself (imported and partial days are left out). Weight and body
+  fat come from Health Connect (last 30 days, once permission is granted,
+  excluding readings this app wrote and other people's weighings) and any
+  paired scale (up to 183 days back). Turning **Send to my desk deck** off
+  deletes those figures from the server.
 
 Nights from before you linked are sent only if you say yes when asked (at most
-35); workouts from before you linked are never sent. The app reads back your
-Health Age, and the check-in data and week plan your other apps shared with the
-same server.
+35); workouts from before you linked are never sent. Switching on **Send to my
+desk deck** sends up to 183 days of daily recovery, strain and paired-scale
+weight, and up to 30 days of weight and body fat from Health Connect. The app
+reads back your Health Age, and the check-in data and week plan your other apps
+shared with the same server.
 
 **Switch off** deletes what only this app sent and makes the phone forget the
 link. Check-in answers and Health Age history are shared with your other apps
@@ -59,7 +71,10 @@ Any request shows the receiving service your IP address.
 - **Health Connect** (optional): daily values can be written to it, and an import
   you start can read from it. Once you have allowed workout access, workouts are
   also read from it in the background, up to hourly (switch on the Workouts
-  screen). What is read stays on the phone.
+  screen). What is read stays on the phone, except weight and body fat from the
+  last 30 days when **Send to my desk deck** is switched on (sent to your
+  linked server as one figure per day, excluding readings this app wrote and
+  other people's weighings).
 - **Daybook** notes are kept in their own file on the phone. On Android they are not
   backed up; they are never exported or sent anywhere. Reset all data deletes them.
 - **Location** is read while you record a workout, and routes stay on the phone.

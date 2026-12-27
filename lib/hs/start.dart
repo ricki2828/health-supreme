@@ -4,7 +4,10 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../compute/inputs/measurement_inputs.dart' show weighings;
+import '../data/db.dart' show LocalDb;
 import '../data/local_repository.dart';
+import '../data/local_repository_impl.dart' show coachToday;
 
 import 'activities.dart';
 import 'collector.dart';
@@ -21,6 +24,7 @@ import 'sleep_model.dart';
 import 'session_detail.dart';
 import 'today_progress.dart';
 import 'token_store.dart';
+import 'vitals_collector.dart';
 import 'watch_route.dart';
 
 /// AppState's repository, which the Progress score is read from.
@@ -30,6 +34,35 @@ Future<HsProgressSeries?> _progressSeries() async {
   final repo = hsRepository;
   // The score goes to the server; days that are a WHOOP export's stay here (D3).
   return repo == null ? null : hsServerProgressSeries(repo);
+}
+
+Future<HsStrainTarget?> _todayStrainTarget(String day) async {
+  final repo = hsRepository;
+  if (repo == null) return null;
+  final cd = await repo.getInsights();
+  if (cd['built_for_day'] != day) return null;
+  final st = coachToday(cd)?['strain_target'];
+  if (st is! Map) return null;
+  final lo = st['low'], hi = st['high'];
+  if (lo is! num || hi is! num || !lo.isFinite || !hi.isFinite) return null;
+  final builtAt = cd['built_at_epoch'];
+  return (
+    low: lo.toDouble(),
+    high: hi.toDouble(),
+    computedAt: builtAt is num
+        ? DateTime.fromMillisecondsSinceEpoch(builtAt.toInt() * 1000, isUtc: true)
+        : null,
+  );
+}
+
+Future<int?> _todayRecoveryPin(String day) async =>
+    await LocalDb.headlinePinIsOwn() ? await LocalDb.headlinePinFor(day) : null;
+
+Future<double?> _profileWeightKg() async {
+  final repo = hsRepository;
+  if (repo == null) return null;
+  final w = (await repo.getProfile())['weight_kg'];
+  return w is num && w.isFinite ? w.toDouble() : null;
 }
 
 /// Edge finished deriving something. Cheap when nothing changed.
@@ -61,6 +94,16 @@ Future<void> _start() async {
       now: DateTime.now,
     );
     final dir = Directory('${support.path}/hs_overlay')..createSync(recursive: true);
+    final healthBody = HsPlatformHealthBodySource();
+    final vitalsCollector = HsVitalsCollector(
+      days: const HsSendableDays(),
+      strainTarget: _todayStrainTarget,
+      recoveryPin: _todayRecoveryPin,
+      profileWeightKg: _profileWeightKg,
+      scaleWeighings: () => weighings(),
+      healthBody: healthBody,
+      now: DateTime.now,
+    );
     final host = HsOverlayHost(
       transport: HsTransport(),
       tokens: const HsSecureTokenStore(),
@@ -70,6 +113,8 @@ Future<void> _start() async {
       sessions: const HsLocalSessions(),
       approx: hsHrOnlyNight,
       progress: _progressSeries,
+      vitalsSource: vitalsCollector.collect,
+      requestVitalsPermission: healthBody.requestPermission,
     );
     HsOverlayHost.instance.value = host;
     await host.load();

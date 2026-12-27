@@ -25,6 +25,7 @@ import 'progress_upload.dart';
 import 'sports.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
+import 'vitals_upload.dart';
 import 'workouts.dart';
 
 const String kHsCompanionUrl = 'https://companion.taiaroa.xyz';
@@ -35,6 +36,9 @@ String hsActivitiesPath(DateTime from, DateTime to) =>
 
 /// The stored series today's Progress is scored from; null when unreadable.
 typedef HsProgressSource = Future<HsProgressSeries?> Function();
+
+/// Daily vitals ready for `POST /v1/overlay/vitals`.
+typedef HsVitalsSource = Future<List<HsVital>> Function();
 
 /// The one secret the hub holds.
 abstract class HsTokenStore {
@@ -96,8 +100,12 @@ class HsOverlayHost extends ChangeNotifier {
     HsApproxNight? approx,
     HsSessionSource? sessions,
     HsProgressSource? progress,
+    HsVitalsSource? vitalsSource,
+    Future<bool> Function()? requestVitalsPermission,
     Future<int> Function()? heldDays,
   }) : _progress = progress,
+       _vitalsSource = vitalsSource,
+       _requestVitalsPermission = requestVitalsPermission,
        _heldDays = heldDays,
        _now = now ?? DateTime.now {
     scores = HsProgressQueue(
@@ -105,6 +113,13 @@ class HsOverlayHost extends ChangeNotifier {
       token: () => _token,
       onUnauthorized: _unlink,
       file: dataDir == null ? null : File('${dataDir.path}/progress_queue.json'),
+    );
+    vitals = HsVitalsQueue(
+      transport: transport,
+      token: () => _token,
+      onUnauthorized: _unlink,
+      file: dataDir == null ? null : File('${dataDir.path}/vitals_queue.json'),
+      now: _now,
     );
     workouts = sessions == null
         ? null
@@ -151,6 +166,7 @@ class HsOverlayHost extends ChangeNotifier {
         await collector?.gateOff();
         await workouts?.gateOff();
         await scores.clear();
+        await vitals.gateOff();
       },
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
     )..onSportsRefused = sports.refused;
@@ -170,6 +186,26 @@ class HsOverlayHost extends ChangeNotifier {
     notifyListeners();
     // Off: this sends the tombstones for anything withdrawn.
     await collect();
+  }
+
+  /// Switch "Send to my desk deck" on or off. Turning on asks for weight and
+  /// body-fat read permission; a refusal still enables and sends the rest.
+  /// Turning off drops queued items and calls `DELETE /v1/overlay/vitals`
+  /// until the server confirms.
+  Future<void> setSendVitals(bool on) async {
+    if (on) {
+      try {
+        await _requestVitalsPermission?.call();
+      } catch (_) {}
+      if (!linked) return;
+    }
+    await vitals.setEnabled(on);
+    notifyListeners();
+    if (on) {
+      await collect();
+    } else {
+      await vitals.flush();
+    }
   }
 
   /// Nights on offer for the one-time backfill; 0 for none.
@@ -259,6 +295,11 @@ class HsOverlayHost extends ChangeNotifier {
   /// Today's Progress score, on its way to the server.
   late final HsProgressQueue scores;
   final HsProgressSource? _progress;
+
+  /// Daily vitals on their way to the desk deck.
+  late final HsVitalsQueue vitals;
+  final HsVitalsSource? _vitalsSource;
+  final Future<bool> Function()? _requestVitalsPermission;
   final DateTime Function() _now;
 
   String? _token;
@@ -279,6 +320,7 @@ class HsOverlayHost extends ChangeNotifier {
     controller.enabled = linked;
     await uploads.load();
     await scores.load();
+    await vitals.load();
     await collector?.load();
     await workouts?.load();
     if (uploads.damaged) {
@@ -318,6 +360,8 @@ class HsOverlayHost extends ChangeNotifier {
       }
       await uploads.clear();
       await scores.clear();
+      await vitals.gateOff();
+      if (vitals.pendingDelete) await vitals.flush();
       await collector?.gateOff();
       await workouts?.gateOff();
       return;
@@ -334,6 +378,30 @@ class HsOverlayHost extends ChangeNotifier {
     }
     await uploads.flush();
     await _sendProgress();
+    await _sendVitals();
+  }
+
+  /// Daily vitals for the desk deck, or an unconfirmed server delete when off.
+  Future<void> _sendVitals() async {
+    if (!linked) return;
+    if (vitals.pendingDelete) {
+      await vitals.flush();
+      return;
+    }
+    if (!vitals.enabled) return;
+    final read = _vitalsSource;
+    if (read != null) {
+      try {
+        final at = _now();
+        final items = await read();
+        if (hsDay(at) == hsDay(_now())) {
+          await vitals.addAll(items, today: hsDay(at));
+        }
+      } catch (_) {
+        // Unreadable now; the next collect tries again.
+      }
+    }
+    await vitals.flush();
   }
 
   /// Today's score, as Today works it out, and anything still waiting.
@@ -440,6 +508,7 @@ class HsOverlayHost extends ChangeNotifier {
             await _unlink();
             uploads.start();
             scores.start();
+            vitals.start();
           case HsServerDelete.unauthorized:
             await _unlink();
             problem = 'Unlinked, but what this app sent may still be on the server. '
@@ -456,10 +525,12 @@ class HsOverlayHost extends ChangeNotifier {
     // stopped after a "done", until the caller has unlinked.
     await uploads.stop();
     await scores.stop();
+    await vitals.stop();
     final result = await _delete();
     if (result != HsServerDelete.done) {
       uploads.start();
       scores.start();
+      vitals.start();
     }
     return result;
   }
@@ -571,9 +642,11 @@ class HsOverlayHost extends ChangeNotifier {
     problem = null;
     await uploads.stop();
     await scores.stop();
+    await vitals.stop();
     await _unlink();
     uploads.start();
     scores.start();
+    vitals.start();
   }
 
   Future<void> _turnOn() async {
@@ -596,6 +669,7 @@ class HsOverlayHost extends ChangeNotifier {
       controller.clearLocal,
       uploads.clear,
       scores.clear,
+      vitals.clear,
       () async => collector?.reset(),
       () async => workouts?.reset(),
       _clearSources,

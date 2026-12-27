@@ -139,7 +139,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                 // server): unlinking must still be on offer.
                 if (h.linked) ...[const SizedBox(height: S.x3), _switchOff(c, h, t)],
               ] else ...[
-                if (h.workouts case final w?)
+                if (h.workouts case final w?) ...[
                   _card(
                     t,
                     SwitchListTile(
@@ -150,6 +150,24 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                       onChanged: h.setSendWorkouts,
                     ),
                   ),
+                  const SizedBox(height: S.x3),
+                ],
+                _card(
+                  t,
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Send to my desk deck', style: t.label.copyWith(color: t.ink)),
+                    subtitle: Text(
+                      'One figure per day: recovery, strain and its target, weight and body fat. '
+                      'Up to 6 months back (weight from the last 30 days). '
+                      'Turning this off removes them from your server.',
+                      style: t.label,
+                    ),
+                    value: h.vitals.enabled,
+                    activeThumbColor: t.accent,
+                    onChanged: h.setSendVitals,
+                  ),
+                ),
                 if (h.problem != null) Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
                 const SizedBox(height: S.x3),
                 _switchOff(c, h, t),
