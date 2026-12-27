@@ -66,7 +66,7 @@ Future<void> seedDay(
     finalized: finalized,
     source: imported ? 'whoop_export' : 'band',
     series: {
-      if (trimp != null) 'trimp': trimp,
+      'trimp': ?trimp,
       'strain': strain,
     },
   );
