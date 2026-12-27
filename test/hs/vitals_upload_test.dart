@@ -259,7 +259,10 @@ class _FakeHealth implements Health {
     List<HealthDataType> types, {
     List<HealthDataAccess>? permissions,
   }) async {
-    if (types.length == 1) return granted[types.single] ?? false;
+    if (types.length == 1) {
+      // A null entry is iOS's real answer for READ: "cannot say".
+      return granted.containsKey(types.single) ? granted[types.single] : false;
+    }
     return types.every((t) => granted[t] == true);
   }
 
@@ -330,16 +333,15 @@ class _FakeHealth implements Health {
 }
 
 class _StaticHealthBody implements HsHealthBodySource {
-  _StaticHealthBody(this.points, {this.windowDays = kHsVitalsHealthDays});
+  _StaticHealthBody(this.points);
   final List<HealthDataPoint> points;
-  final int windowDays;
   @override
   bool get isApple => false;
 
   @override
   Future<({List<HealthDataPoint> points, String ownApp, int windowDays})> read(
     DateTime now,
-  ) async => (points: points, ownApp: _kOwnApp, windowDays: windowDays);
+  ) async => (points: points, ownApp: _kOwnApp, windowDays: kHsVitalsHealthDays);
 }
 
 void main() {

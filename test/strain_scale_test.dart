@@ -536,8 +536,8 @@ void main() {
     test('target and today\'s strain are on one scale', () {
       final days = _crossDaySynthDays(30, todayReadiness: 78.0);
       final bundle = buildCrossDayBundle(days, const {});
-      final sc = bundle['strain_coach'] as Map<String, dynamic>;
-      final v = sc['value'] as Map<String, dynamic>;
+      final sc = bundle['strain_coach'] as Map;
+      final v = sc['value'] as Map;
       final lo = (v['target_min'] as num).toDouble();
       final hi = (v['target_max'] as num).toDouble();
 
