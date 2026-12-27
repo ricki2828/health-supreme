@@ -4007,13 +4007,6 @@ class DerivationEngine {
     void Function(int failedDays, String? error)? onOutcome,
   }) async {
     if (_running) return 0;
-    if (!LocalDb.strainScaleReady) {
-      lastRunError = 'strain_scale_not_ready';
-      _diag['last_error'] = lastRunError;
-      onOutcome?.call(0, lastRunError);
-      _log('[derive] skipped: strain scale conversion pending');
-      return 0;
-    }
     _running = true;
     _beginRetentionPass();
     beginWearableDayIndexPass();
@@ -4510,12 +4503,6 @@ class DerivationEngine {
   }) async {
     if (days.isEmpty) return 0;
     if (_running) return 0;
-    if (!LocalDb.strainScaleReady) {
-      lastRunError = 'strain_scale_not_ready';
-      _diag['last_error'] = lastRunError;
-      _log('[derive] runDays skipped: strain scale conversion pending');
-      return 0;
-    }
     _running = true;
     _beginRetentionPass();
     beginWearableDayIndexPass();
@@ -7603,12 +7590,6 @@ class DerivationEngine {
   /// and notification passes below write one artifact each (last write wins,
   /// and the artifact is version/day stamped), so they are safe to interleave.
   Future<void> finalizeImport(Profile profile) async {
-    if (!LocalDb.strainScaleReady) {
-      lastRunError = 'strain_scale_not_ready';
-      _diag['last_error'] = lastRunError;
-      _log('[derive] finalizeImport skipped: strain scale conversion pending');
-      return;
-    }
     await _refreshBaselines();
     // A false here is a failed rollup or a newer review revision racing it; the
     // imported rows have landed either way and queued review jobs retry on

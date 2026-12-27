@@ -1,15 +1,12 @@
 // One-time conversion of pre-v145 0–21 strain figures onto `strain_scale.dart`,
 // keyed solely on `sessions.strain_scale_v`: missing = old scale, present = v2.
-//
-// UNDO: an earlier build opens the database (additive column), shows converted
-// figures, and what it writes afterwards is on the old scale; going forward
-// again does not convert those.
 
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:sqflite/sqflite.dart' show Database, DatabaseExecutor;
+import 'package:sqflite/sqflite.dart' show Database, DatabaseException, DatabaseExecutor;
 
 import '../data/whoop_source.dart' show isImportedSession;
 import 'strain_scale.dart' show mapOldStrainToNew, oldStrainToNew;
@@ -19,225 +16,249 @@ const String _kHasStrainSql =
     '(instr(payload_json, \'"strain"\') > 0 OR instr(payload_json, \'"strain_curve"\') > 0 '
     'OR instr(payload_json, \'"strain_coach"\') > 0 OR instr(payload_json, \'"strain_target"\') > 0)';
 
+/// Conversion failure carrying only SQLite's result text — never SQL or args.
+class StrainScaleConversionException implements Exception {
+  const StrainScaleConversionException(this.result);
+  final String result;
+  @override
+  String toString() => 'StrainScaleConversionException: $result';
+}
+
+String _safeError(Object e) {
+  if (e is FileSystemException) return 'disk I/O error';
+  if (e is! DatabaseException) return 'conversion failed (${e.runtimeType})';
+  var s = e.toString();
+  if (s.startsWith('DatabaseException(')) {
+    final cut = s.indexOf(") sql '");
+    s = s.substring(18, cut != -1 ? cut : (s.endsWith(')') ? s.length - 1 : s.length));
+  }
+  for (final sep in const ['\n', 'Causing statement', ' sql ', ' args ', ' parameters:']) {
+    final i = s.indexOf(sep);
+    if (i != -1) s = s.substring(0, i);
+  }
+  s = s.trim();
+  return s.isNotEmpty ? s : 'database error (code ${e.getResultCode() ?? -1})';
+}
+
+Future<Set<String>> _cols(DatabaseExecutor db, String table) async => {
+  for (final c in await db.rawQuery('PRAGMA table_info($table)'))
+    if (c['name'] is String) c['name'] as String,
+};
+
 Future<bool> hasStrainScaleColumn(DatabaseExecutor db) async =>
-    (await db.rawQuery('PRAGMA table_info(sessions)')).any((c) => c['name'] == kStrainScaleColumn);
+    (await _cols(db, 'sessions')).contains(kStrainScaleColumn);
 
-bool _isImportedBundle(Map<String, dynamic> p) =>
-    p['imported'] == true || p['source'] == 'whoop_export' || p['source'] == 'cloud_v2';
-
-int _nextStamp(Object? orig, int nowMs) => math.max(nowMs, (orig is num ? orig.toInt() : 0) + 1);
-
-Map<String, dynamic>? _decodeMap(Object? raw) {
-  if (raw is! String) return null;
-  final d = jsonDecode(raw);
-  return d is Map ? Map<String, dynamic>.from(d) : null;
+/// True when `sessions` exists and still lacks [kStrainScaleColumn].
+Future<bool> needsStrainScaleConversion(DatabaseExecutor db) async {
+  final cols = await _cols(db, 'sessions');
+  return cols.isNotEmpty && !cols.contains(kStrainScaleColumn);
 }
 
-double? _rescaled(Object? raw) {
-  if (raw is! num) return null;
-  final oldV = raw.toDouble(), next = mapOldStrainToNew(oldV);
-  return next != null && next != oldV ? next : null;
-}
-
-(String?, bool) _tryJson(Object? raw, bool Function(Map<String, dynamic>) fn) {
-  try {
-    final m = _decodeMap(raw);
-    return m == null ? (null, false) : (fn(m) ? jsonEncode(m) : null, true);
-  } catch (_) {
-    return (null, false);
-  }
-}
-
-/// Convert this phone's own database in ONE exclusive transaction, adding
-/// [kStrainScaleColumn] last. Rethrows DB errors so `onOpen` can defer cleanly.
+/// Convert a database in ONE exclusive transaction, adding [kStrainScaleColumn]
+/// last. Wraps errors without SQL/arguments so logs and rebuild causes stay clean.
 Future<void> convertDatabaseStrainScale(Database db) async {
-  if (await hasStrainScaleColumn(db)) return;
-  var bad = 0;
-  await db.transaction((txn) async {
-    if (await hasStrainScaleColumn(txn)) return;
-    bad = await _convertInTxn(txn);
-    await txn.execute('ALTER TABLE sessions ADD COLUMN $kStrainScaleColumn INTEGER NOT NULL DEFAULT 2');
-  }, exclusive: true);
-  if (bad > 0) debugPrint('[db] strain scale conversion skipped $bad unreadable row(s)');
+  try {
+    if (!await needsStrainScaleConversion(db)) return;
+    var bad = 0;
+    await db.transaction((txn) async {
+      if (!await needsStrainScaleConversion(txn)) return;
+      bad = await _convertInTxn(txn);
+      await txn.execute('ALTER TABLE sessions ADD COLUMN $kStrainScaleColumn INTEGER NOT NULL DEFAULT 2');
+    }, exclusive: true);
+    if (bad > 0) debugPrint('[db] strain scale conversion skipped $bad unreadable row(s)');
+  } catch (e) {
+    if (e is StrainScaleConversionException) rethrow;
+    throw StrainScaleConversionException(_safeError(e));
+  }
 }
 
-/// Convert ONLY `day_result` and `metric_series` rows merged from an old backup/salvage.
-Future<int> convertRestoredDaysInTxn(DatabaseExecutor txn,
-        {required Set<(String, int)> dayKeys, required Set<String> seriesDays}) =>
-    _convertInTxn(txn, restoreDays: dayKeys, restoreSeries: seriesDays);
-
-Future<int> _convertInTxn(DatabaseExecutor txn,
-    {Set<(String, int)>? restoreDays, Set<String>? restoreSeries}) async {
+Future<int> _convertInTxn(DatabaseExecutor txn) async {
   final nowMs = DateTime.now().millisecondsSinceEpoch;
-  final full = restoreDays == null;
-  var bad = 0;
+  final srcCol = (await _cols(txn, 'sessions')).contains('source') ? 'source' : "'' AS source";
+  var bad = await _rescaleCol(txn, 'sessions', 'id', 'strain',
+      'SELECT rowid, id, $srcCol, strain FROM sessions WHERE strain IS NOT NULL', isImportedSession);
 
-  if (full) {
-    for (final r in await txn.rawQuery('SELECT rowid, id, source, strain FROM sessions WHERE strain IS NOT NULL')) {
-      final rowid = r['rowid'], raw = r['strain'];
-      if (rowid is! int || r['id'] is! String) { bad++; continue; }
-      if (isImportedSession(r)) continue;
-      if (raw is! num) { bad++; continue; }
-      final next = _rescaled(raw);
-      if (next != null) await txn.update('sessions', {'strain': next}, where: 'rowid = ?', whereArgs: [rowid]);
-    }
-  }
-
-  final importedDays = {
+  final importedDays = <String>{};
+  if ((await _cols(txn, 'metric_series_version')).contains('source')) {
     for (final r in await txn.rawQuery(
-      "SELECT date AS d FROM metric_series_version WHERE date IS NOT NULL AND source IS NOT NULL AND source <> 'band' "
-      'UNION SELECT r.day_id AS d FROM day_result r '
+      "SELECT date AS d FROM metric_series_version WHERE date IS NOT NULL AND COALESCE(source, 'band') <> 'band'",
+    )) {
+      if (r['d'] is String) importedDays.add(r['d'] as String);
+    }
+  }
+  final drCols = await _cols(txn, 'day_result');
+  final hasImp = drCols.contains('imported');
+  if (drCols.contains('payload_json')) {
+    final impExpr = hasImp ? 'COALESCE(r.imported, 0)' : '0';
+    final impFilter = hasImp ? 'COALESCE(r.imported, 0) = 1 OR ' : '';
+    for (final r in await txn.rawQuery(
+      'SELECT r.rowid, r.day_id, $impExpr AS imp FROM day_result r '
       'JOIN (SELECT day_id, MAX(algo_version) AS mv FROM day_result GROUP BY day_id) m '
-      'ON r.day_id = m.day_id AND r.algo_version = m.mv WHERE COALESCE(r.imported, 0) = 1',
-    ))
-      if (r['d'] is String) r['d'] as String,
-  };
-  final dayKeys = full
-      ? await txn.rawQuery(
-          'SELECT rowid, day_id, algo_version, computed_at FROM day_result '
-          'WHERE skipped = 0 AND COALESCE(imported, 0) = 0 AND $_kHasStrainSql ORDER BY day_id ASC, algo_version ASC')
-      : [
-          for (final (d, v) in restoreDays.toList()..sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2)))
-            ...await txn.rawQuery(
-              'SELECT rowid, day_id, algo_version, computed_at FROM day_result '
-              'WHERE day_id = ? AND algo_version = ? AND skipped = 0 AND COALESCE(imported, 0) = 0 AND $_kHasStrainSql LIMIT 1',
-              [d, v],
-            ),
-        ];
-  final importedBundleDays = <String>{}, ownDays = <String>{};
-  for (final k in dayKeys) {
-    final rowid = k['rowid'], dayId = k['day_id'], algoV = k['algo_version'];
-    if (rowid is! int || dayId is! String || algoV is! num) { bad++; continue; }
-    if (importedDays.contains(dayId)) continue;
-    final got = await txn.rawQuery('SELECT payload_json FROM day_result WHERE rowid = ?', [rowid]);
-    if (got.isEmpty) continue;
-    String? encoded;
-    try {
-      final p = _decodeMap(got.first['payload_json']);
-      if (p == null) { bad++; continue; }
-      if (_isImportedBundle(p)) { importedBundleDays.add(dayId); continue; }
-      importedBundleDays.remove(dayId);
-      ownDays.add(dayId);
-      if (convertDayBundleInPlace(p)) encoded = jsonEncode(p);
-    } catch (_) { bad++; continue; }
-    if (encoded != null) {
-      await txn.update('day_result', {'payload_json': encoded, 'computed_at': _nextStamp(k['computed_at'], nowMs)},
-          where: 'rowid = ?', whereArgs: [rowid]);
+      'ON r.day_id = m.day_id AND r.algo_version = m.mv WHERE $impFilter'
+      'instr(r.payload_json, \'"imported"\') > 0 OR instr(r.payload_json, \'"whoop_export"\') > 0 '
+      'OR instr(r.payload_json, \'"cloud_v2"\') > 0',
+    )) {
+      final dayId = r['day_id'];
+      if (dayId is! String || r['rowid'] is! int) continue;
+      if (r['imp'] == 1) {
+        importedDays.add(dayId);
+      } else {
+        final got = await txn.rawQuery('SELECT payload_json FROM day_result WHERE rowid = ?', [r['rowid']]);
+        if (got.isNotEmpty && _decodeJsonMap(got.first['payload_json']) case final p? when _isImportedBundle(p)) {
+          importedDays.add(dayId);
+        }
+      }
     }
+    final skipSql = drCols.contains('skipped') ? 'skipped = 0 AND ' : '';
+    final impSql = hasImp ? 'COALESCE(imported, 0) = 0 AND ' : '';
+    bad += await _updateJsonRows(txn, 'day_result', 'computed_at',
+        '$skipSql$impSql$_kHasStrainSql ORDER BY day_id ASC, algo_version ASC', nowMs,
+        (p) => !_isImportedBundle(p) && _convertDayBundle(p), skipDay: importedDays);
   }
+  bad += await _rescaleCol(txn, 'metric_series', 'date', 'value',
+      "SELECT rowid, date, value FROM metric_series WHERE key = 'strain' AND value IS NOT NULL",
+      (r) => importedDays.contains(r['date']));
+  bad += await _updateJsonRows(txn, 'baselines', 'updated_at', "key = 'crossday' LIMIT 1", nowMs,
+      (cd) => cd['strain_coach'] is Map && _mapStrainCoach(cd['strain_coach'] as Map));
+  bad += await _updateJsonRows(txn, 'wake_day_features', 'computed_at',
+      'instr(payload_json, \'"strain"\') > 0', nowMs, (w) => _mapField(w, 'strain'));
+  return bad;
+}
 
-  final seriesRows = full
-      ? await txn.rawQuery("SELECT rowid, date, value FROM metric_series WHERE key = 'strain' AND value IS NOT NULL")
-      : [
-          for (final d in restoreSeries ?? const <String>{})
-            ...await txn.rawQuery("SELECT rowid, date, value FROM metric_series WHERE date = ? AND key = 'strain' AND value IS NOT NULL LIMIT 1", [d]),
-        ];
-  for (final r in seriesRows) {
-    final rowid = r['rowid'], d = r['date'], raw = r['value'];
-    if (rowid is! int || d is! String) { bad++; continue; }
-    if (!ownDays.contains(d) || importedDays.contains(d) || importedBundleDays.contains(d)) continue;
-    if (raw is! num) { bad++; continue; }
-    final next = _rescaled(raw);
-    if (next != null) await txn.update('metric_series', {'value': next}, where: 'rowid = ?', whereArgs: [rowid]);
-  }
-  if (!full) return bad;
-
-  final cdRows = await txn.rawQuery("SELECT payload_json, updated_at FROM baselines WHERE key = 'crossday' LIMIT 1");
-  if (cdRows.isNotEmpty) {
-    final (enc, ok) = _tryJson(cdRows.first['payload_json'], convertCrossDayInPlace);
-    if (!ok) bad++;
-    if (enc != null) {
-      await txn.update('baselines', {'payload_json': enc, 'updated_at': _nextStamp(cdRows.first['updated_at'], nowMs)}, where: "key = 'crossday'");
-    }
-  }
-  for (final k in await txn.rawQuery('SELECT rowid, computed_at FROM wake_day_features WHERE instr(payload_json, \'"strain"\') > 0')) {
-    final rowid = k['rowid'];
-    if (rowid is! int) { bad++; continue; }
-    final got = await txn.rawQuery('SELECT payload_json FROM wake_day_features WHERE rowid = ?', [rowid]);
-    if (got.isEmpty) continue;
-    final (enc, ok) = _tryJson(got.first['payload_json'], convertWakeFeaturesInPlace);
-    if (!ok) { bad++; continue; }
-    if (enc != null) {
-      await txn.update('wake_day_features', {'payload_json': enc, 'computed_at': _nextStamp(k['computed_at'], nowMs)}, where: 'rowid = ?', whereArgs: [rowid]);
+Future<int> _rescaleCol(
+  DatabaseExecutor txn, String table, String keyCol, String valCol, String sql,
+  bool Function(Map<String, Object?>) skip,
+) async {
+  if (!(await _cols(txn, table)).contains(valCol)) return 0;
+  var bad = 0;
+  for (final r in await txn.rawQuery(sql)) {
+    if (r['rowid'] is! int || r[keyCol] is! String) {
+      bad++;
+    } else if (!skip(r)) {
+      if (r[valCol] is! num) {
+        bad++;
+      } else if (_rescaled(r[valCol]) case final next?) {
+        await txn.update(table, {valCol: next}, where: 'rowid = ?', whereArgs: [r['rowid']]);
+      }
     }
   }
   return bad;
 }
 
-void convertSessionRowInPlace(Map<String, Object?> row) {
-  try {
-    if (isImportedSession(row)) return;
-    final next = _rescaled(row['strain']);
-    if (next != null) row['strain'] = next;
-  } catch (_) {}
-}
-
-void convertCrossDayRowInPlace(Map<String, Object?> row, int nowMs) {
-  final (enc, _) = _tryJson(row['payload_json'], convertCrossDayInPlace);
-  if (enc != null) { row['payload_json'] = enc; row['updated_at'] = _nextStamp(row['updated_at'], nowMs); }
-}
-
-bool convertDayBundleInPlace(Map<String, dynamic> p) {
-  var changed = false;
-  void mapField(Map m, String k) { final n = _rescaled(m[k]); if (n != null) { m[k] = n; changed = true; } }
-  if (p['scalars'] is Map) mapField(p['scalars'] as Map, 'strain');
-  if (p['clinical'] is Map && (p['clinical'] as Map)['strain'] is Map) mapField((p['clinical'] as Map)['strain'] as Map, 'value');
-  final series = p['series'];
-  if (series is Map && series['strain_curve'] != null) {
-    final (curve, did) = _mapStrainCurve(series['strain_curve']);
-    if (did) { series['strain_curve'] = curve; changed = true; }
+Future<int> _updateJsonRows(
+  DatabaseExecutor txn, String table, String tsCol, String where, int nowMs,
+  bool Function(Map<String, dynamic>) fn, {Set<String>? skipDay}
+) async {
+  final c = await _cols(txn, table);
+  if (!c.contains('payload_json')) return 0;
+  final ts = c.contains(tsCol) ? tsCol : null;
+  final cols = ['rowid', if (ts != null) ts, if (skipDay != null) 'day_id'].join(', ');
+  var bad = 0;
+  for (final k in await txn.rawQuery('SELECT $cols FROM $table WHERE $where')) {
+    final rowid = k['rowid'];
+    if (rowid is! int || (skipDay != null && k['day_id'] is! String)) {
+      bad++;
+    } else if (skipDay == null || !skipDay.contains(k['day_id'])) {
+      final got = await txn.rawQuery('SELECT payload_json FROM $table WHERE rowid = ?', [rowid]);
+      if (got.isEmpty) continue;
+      final m = _decodeJsonMap(got.first['payload_json']);
+      if (m == null) {
+        bad++;
+        continue;
+      }
+      String? encoded;
+      try {
+        if (fn(m)) encoded = jsonEncode(m);
+      } catch (_) {
+        bad++;
+      }
+      if (encoded != null) {
+        final orig = ts == null ? null : k[ts];
+        final vals = {'payload_json': encoded, if (ts != null) ts: math.max(nowMs, (orig is num ? orig.toInt() : 0) + 1)};
+        await txn.update(table, vals, where: 'rowid = ?', whereArgs: [rowid]);
+      }
+    }
   }
-  if (p['strain_coach'] is Map && _mapStrainCoach(p['strain_coach'] as Map)) changed = true;
-  if (p['coach'] is Map && (p['coach'] as Map)['strain_target'] is Map && _mapCoachTarget((p['coach'] as Map)['strain_target'] as Map)) changed = true;
-  return changed;
+  return bad;
 }
 
-bool convertCrossDayInPlace(Map<String, dynamic> cd) =>
-    cd['strain_coach'] is Map && _mapStrainCoach(cd['strain_coach'] as Map);
+Map<String, dynamic>? _decodeJsonMap(Object? raw) {
+  if (raw is! String) return null;
+  try {
+    return jsonDecode(raw) case final Map<String, dynamic> m ? m : null;
+  } catch (_) {
+    return null;
+  }
+}
 
-bool convertWakeFeaturesInPlace(Map<String, dynamic> w) {
-  final next = _rescaled(w['strain']);
+bool _isImportedBundle(Map p) =>
+    p['imported'] == true || p['source'] == 'whoop_export' || p['source'] == 'cloud_v2';
+
+double? _rescaled(Object? raw) {
+  if (raw is! num) return null;
+  final next = mapOldStrainToNew(raw.toDouble());
+  return next != null && next != raw ? next : null;
+}
+
+bool _mapField(Map m, String k) {
+  final next = _rescaled(m[k]);
   if (next == null) return false;
-  w['strain'] = next;
+  m[k] = next;
   return true;
 }
 
-bool _mapStrainCoach(Map sc) {
-  final v = sc['value'];
-  if (v is! Map || v['target_min'] is! num || v['target_max'] is! num) return false;
-  final lo = mapOldStrainToNew((v['target_min'] as num).toDouble()), hi = mapOldStrainToNew((v['target_max'] as num).toDouble());
-  if (lo == null || hi == null) return false;
-  final changed = lo != (v['target_min'] as num).toDouble() || hi != (v['target_max'] as num).toDouble();
-  v['target_min'] = lo; v['target_max'] = hi;
+bool _convertDayBundle(Map<String, dynamic> p) {
+  var changed = p['scalars'] is Map && _mapField(p['scalars'] as Map, 'strain');
+  if (p['clinical'] case {'strain': final Map s}) changed = _mapField(s, 'value') || changed;
+  if (p['series'] case final Map s when s['strain_curve'] != null) {
+    final (curve, did) = _mapStrainCurve(s['strain_curve']);
+    if (did) {
+      s['strain_curve'] = curve;
+      changed = true;
+    }
+  }
+  if (p['strain_coach'] case final Map sc) changed = _mapStrainCoach(sc) || changed;
+  if (p['coach'] case {'strain_target': final Map t}) changed = _mapCoachTarget(t) || changed;
   return changed;
 }
 
-bool _mapCoachTarget(Map t) {
-  var changed = false;
-  double? mapKey(String k) {
-    if (t[k] is! num) return null;
-    final oldV = (t[k] as num).toDouble(), next = mapOldStrainToNew(oldV);
-    if (next == null) return null;
-    if (next != oldV) changed = true;
-    return t[k] = next;
+bool _mapStrainCoach(Map sc) {
+  if (sc['value'] case {'target_min': final num loRaw, 'target_max': final num hiRaw}) {
+    final v = sc['value'] as Map;
+    final lo = mapOldStrainToNew(loRaw.toDouble());
+    final hi = mapOldStrainToNew(hiRaw.toDouble());
+    if (lo == null || hi == null) return false;
+    v['target_min'] = lo;
+    v['target_max'] = hi;
+    return lo != loRaw || hi != hiRaw;
   }
-  final lo = mapKey('low'), hi = mapKey('high');
-  if (lo != null && hi != null) {
+  return false;
+}
+
+bool _mapCoachTarget(Map t) {
+  var changed = _mapField(t, 'low');
+  changed = _mapField(t, 'high') || changed;
+  if (!t.containsKey('value')) return changed;
+  if (t case {'low': final num lo, 'high': final num hi, 'value': final num old}) {
     final mid = (lo + hi) / 2;
-    if (t['value'] is num && (t['value'] as num).toDouble() != mid) changed = true;
     t['value'] = mid;
-  } else { mapKey('value'); }
-  return changed;
+    return changed || old != mid;
+  }
+  return _mapField(t, 'value') || changed;
 }
 
 (Object?, bool) _mapStrainCurve(Object? raw) {
   var changed = false;
   double mapOne(num v) {
-    final oldV = v.toDouble(), m = (oldStrainToNew(oldV) * 100).round() / 100;
-    if (m != oldV) changed = true;
+    final m = (oldStrainToNew(v.toDouble()) * 100).round() / 100;
+    if (m != v) changed = true;
     return m;
   }
-  if (raw is List) return ([for (final p in raw) p is Map && p['v'] is num ? {...p, 'v': mapOne(p['v'] as num)} : p], changed);
-  if (raw is Map && raw['v'] is List) return ({...raw, 'v': [for (final v in raw['v'] as List) v is num ? mapOne(v) : v]}, changed);
+  if (raw is List) {
+    return ([for (final p in raw) p is Map && p['v'] is num ? {...p, 'v': mapOne(p['v'] as num)} : p], changed);
+  }
+  if (raw is Map && raw['v'] is List) {
+    return ({...raw, 'v': [for (final v in raw['v'] as List) v is num ? mapOne(v) : v]}, changed);
+  }
   return (raw, false);
 }

@@ -59,12 +59,8 @@ import '../models/activity_suggestion.dart';
 import '../compute/accepted_naps.dart';
 import '../compute/nap_edits.dart' show NapEditKind;
 import '../compute/strain_backfill.dart'
-    show
-        convertCrossDayRowInPlace,
-        convertDatabaseStrainScale,
-        convertRestoredDaysInTxn,
-        convertSessionRowInPlace,
-        hasStrainScaleColumn;
+    show convertDatabaseStrainScale, needsStrainScaleConversion;
+import 'disk_space.dart' show freeDiskBytes;
 import '../compute/inputs/garmin_inputs.dart' show kHrCadenceSec;
 import '../compute/manual_session.dart' show sampleSpansSec;
 import '../compute/vendor_sleep.dart' show VendorEpoch, VendorNight;
@@ -538,11 +534,6 @@ class LocalDb {
     r'|unable to open database file|sqlite_cantopen',
   );
 
-  /// False when this phone's own database still lacks `sessions.strain_scale_v`
-  /// because the one-time conversion transaction rolled back (e.g. disk full).
-  /// While false, derivation and strain-carrying uploads wait for the next open.
-  static bool strainScaleReady = true;
-
   static Future<void> close() => _withReaderInvalidated(() async {
     // A cold open may have started before close, even without a screen lease.
     try {
@@ -555,7 +546,6 @@ class LocalDb {
       await db.close();
       if (identical(_db, db)) _db = null;
     }
-    strainScaleReady = true;
   });
 
   static Database? _reader;
@@ -1039,7 +1029,7 @@ class LocalDb {
         if (oldV < 7) {
           // LOCAL-FIRST user-data layer: journal, menstrual cycle log, workout
           // sessions, and the notifications feed — all on-device, additive.
-          await _createUserTables(db, withStrainScaleColumn: false);
+          await _createUserTables(db);
         }
         if (oldV < 8) {
           // RE-KEY raw_records by `counter` (drop the hex PRIMARY KEY, which
@@ -1663,13 +1653,7 @@ class LocalDb {
         } catch (e) {
           debugPrint('[db] archive window check skipped: $e');
         }
-        try {
-          await convertDatabaseStrainScale(db);
-          strainScaleReady = true;
-        } catch (e) {
-          strainScaleReady = false;
-          debugPrint('[db] strain scale conversion deferred: $e');
-        }
+        await convertDatabaseStrainScale(db);
       },
       version: schemaVersion,
     );
@@ -1694,7 +1678,7 @@ class LocalDb {
     await _createDayResult(db);
     await _ensureDayResultImportedColumn(db);
     await _createDeriveFingerprint(db);
-    await _createUserTables(db, withStrainScaleColumn: false);
+    await _createUserTables(db);
     await _createSyncState(db);
     await _createSyncCursor(db);
     await _createComputeState(db);
@@ -6182,10 +6166,7 @@ class LocalDb {
   // ── USER-DATA STORE (journal / cycle / workouts / notifications) ────────────
   // On-device user-entered + locally-generated data. All keyed for idempotent
   // upserts; none of it round-trips to a server (cloud excised).
-  static Future<void> _createUserTables(
-    Database db, {
-    bool withStrainScaleColumn = true,
-  }) async {
+  static Future<void> _createUserTables(Database db) async {
     // journal — one row per day; tags is a JSON string list, note free text.
     await db.execute('''
       CREATE TABLE IF NOT EXISTS journal (
@@ -6242,7 +6223,6 @@ class LocalDb {
         trace_json TEXT,
         trace_samples INTEGER,
         rpe REAL,
-        ${withStrainScaleColumn ? 'strain_scale_v INTEGER NOT NULL DEFAULT 2,' : ''}
         created_at INTEGER NOT NULL
       )
     ''');
@@ -12058,7 +12038,10 @@ class LocalDb {
       },
       // Same additive repair the live DB runs on every open, so the export's
       // tables carry every column the source rows do (sessions.avg_hr etc.).
-      onOpen: _repairOpenSchema,
+      onOpen: (db) async {
+        await _repairOpenSchema(db);
+        await convertDatabaseStrainScale(db);
+      },
     );
 
     // Every source read on the export path is PAGED on rowid. A day-ranged
@@ -13325,15 +13308,70 @@ class LocalDb {
   }) => _withReaderInvalidated(() =>
       _mergeFromDbFileImpl(path, only: only, tolerant: tolerant, skip: skip));
 
+  static Future<({String path, Directory? workDir})>
+      _prepareMergeSource(String path, {required bool tolerant}) async {
+    Directory? work;
+    try {
+      final probe =
+          await openDatabase(path, readOnly: true, singleInstance: false);
+      final bool needsConvert;
+      try {
+        needsConvert = await needsStrainScaleConversion(probe);
+      } finally {
+        await probe.close();
+      }
+      if (!needsConvert) return (path: path, workDir: null);
+
+      var needed = 0;
+      for (final suffix in const ['', '-wal', '-shm']) {
+        final f = File('$path$suffix');
+        if (await f.exists()) needed += await f.length();
+      }
+      final free = await freeDiskBytes();
+      if (free != null && free < needed + (needed ~/ 4)) {
+        throw const FileSystemException(
+          'Not enough free space to convert backup',
+        );
+      }
+
+      work = await Directory.systemTemp.createTemp('openstrap_strain_');
+      final copyPath = p.join(work.path, 'source.db');
+      for (final suffix in const ['', '-wal', '-shm']) {
+        final f = File('$path$suffix');
+        if (await f.exists()) await f.copy('$copyPath$suffix');
+      }
+      final copyDb = await openDatabase(copyPath, singleInstance: false);
+      try {
+        await convertDatabaseStrainScale(copyDb);
+      } finally {
+        await copyDb.close();
+      }
+      return (path: copyPath, workDir: work);
+    } catch (_) {
+      if (work != null) {
+        try {
+          if (work.existsSync()) await work.delete(recursive: true);
+        } catch (_) {}
+      }
+      if (!tolerant) rethrow;
+      // Salvage of a damaged file whose copy cannot be converted: take the rows
+      // as they are. Those older strain figures stay on the old scale (lower),
+      // which is better than losing whole days of history over one figure.
+      return (path: path, workDir: null);
+    }
+  }
+
   static Future<Map<String, int>> _mergeFromDbFileImpl(
     String path, {
     List<String>? only,
     bool tolerant = false,
     Set<String> skip = const {},
   }) async {
+    final prepared = await _prepareMergeSource(path, tolerant: tolerant);
     var pageCommitted = false;
     try {
-      return await _mergeFromDbFileBody(path,
+      return await _mergeFromDbFileBody(
+        prepared.path,
         only: only,
         tolerant: tolerant,
         skip: skip,
@@ -13343,6 +13381,13 @@ class LocalDb {
         onPageCommitted: () => pageCommitted = true,
       );
     } finally {
+      if (prepared.workDir != null) {
+        try {
+          if (prepared.workDir!.existsSync()) {
+            await prepared.workDir!.delete(recursive: true);
+          }
+        } catch (_) {}
+      }
       // A later page, source close or follow-up write can fail after a durable
       // replacement. Invalidate on every such exit, but never on a rolled-back
       // first page. Keep the flag local so concurrent merges cannot share it.
@@ -13362,15 +13407,7 @@ class LocalDb {
     Set<String> skip = const {},
   }) async {
     final db = await instance;
-    final src = await openDatabase(path, readOnly: true);
-    var sourceOldStrain = false;
-    final restoredDayKeys = <(String, int)>{};
-    final restoredSeriesDays = <String>{};
-    try {
-      sourceOldStrain = !await hasStrainScaleColumn(src);
-    } catch (_) {
-      sourceOldStrain = tolerant;
-    }
+    final src = await openDatabase(path, readOnly: true, singleInstance: false);
     const tables = _restoreTables;
     const bulkTables = {
       'decoded_onehz',
@@ -13789,29 +13826,13 @@ class LocalDb {
             }
             if (t == 'day_result') {
               final days = await txn.rawQuery(
-                sourceOldStrain
-                    ? 'SELECT ${sourceColumn('day_id')} AS day_id, '
-                      '${sourceColumn('algo_version')} AS algo_version '
-                      'FROM imp.${quoteSql(t)} s WHERE $where'
-                    : 'SELECT DISTINCT ${sourceColumn('day_id')} AS day_id '
-                      'FROM imp.${quoteSql(t)} s WHERE $where',
+                'SELECT DISTINCT ${sourceColumn('day_id')} AS day_id '
+                'FROM imp.${quoteSql(t)} s WHERE $where',
                 [lower, upper],
               );
-              for (final row in days) {
-                importedDays?.add('${row['day_id']}');
-                if (sourceOldStrain && row['day_id'] is String && row['algo_version'] is num) {
-                  restoredDayKeys.add((row['day_id'] as String, (row['algo_version'] as num).toInt()));
-                }
-              }
-            }
-            if (sourceOldStrain && t == 'metric_series') {
-              for (final row in await txn.rawQuery(
-                'SELECT DISTINCT ${sourceColumn('date')} AS d '
-                "FROM imp.${quoteSql(t)} s WHERE $where AND ${sourceColumn('key')} = 'strain'",
-                [lower, upper],
-              )) {
-                if (row['d'] is String) restoredSeriesDays.add(row['d'] as String);
-              }
+              importedDays?.addAll(
+                days.map((row) => '${row['day_id']}'),
+              );
             }
             await txn.execute(insertSql, [lower, upper]);
             copied += Sqflite.firstIntValue(
@@ -14421,18 +14442,6 @@ class LocalDb {
                   if (t0 is! num) continue;
                   row['ts_ms'] = t0.toInt() * 1000;
                 }
-                if (sourceOldStrain) {
-                  if (t == 'sessions') convertSessionRowInPlace(row);
-                  if (t == 'baselines' && row['key'] == 'crossday') {
-                    convertCrossDayRowInPlace(row, DateTime.now().millisecondsSinceEpoch);
-                  }
-                  if (t == 'day_result' && row['day_id'] is String && row['algo_version'] is num) {
-                    restoredDayKeys.add((row['day_id'] as String, (row['algo_version'] as num).toInt()));
-                  }
-                  if (t == 'metric_series' && row['key'] == 'strain' && row['date'] is String) {
-                    restoredSeriesDays.add(row['date'] as String);
-                  }
-                }
                 rows.add(row);
               }
               // REPLACE the beat set for a colliding second, don't patch it.
@@ -14522,16 +14531,6 @@ class LocalDb {
         closeSource: true,
         preserveError: failed,
       );
-    }
-    if (sourceOldStrain && (restoredDayKeys.isNotEmpty || restoredSeriesDays.isNotEmpty)) {
-      await db.transaction((txn) async {
-        final bad = await convertRestoredDaysInTxn(
-          txn,
-          dayKeys: restoredDayKeys,
-          seriesDays: restoredSeriesDays,
-        );
-        if (bad > 0) debugPrint('[db] restore strain conversion skipped $bad unreadable row(s)');
-      });
     }
     if (counts.values.any((count) => count > 0)) {
       await ActivityStore.suppressImportedAlerts(db);

@@ -16,7 +16,6 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supreme_overlay/supreme_overlay.dart';
 
-import '../data/db.dart' show LocalDb;
 import 'activities.dart';
 import 'collector.dart';
 import 'detection_gate.dart';
@@ -372,12 +371,10 @@ class HsOverlayHost extends ChangeNotifier {
     } catch (_) {
       // An unreadable day must not stop what is already queued.
     }
-    if (LocalDb.strainScaleReady) {
-      try {
-        await workouts?.collect(uploads, _tombstone);
-      } catch (_) {
-        // Nor an unreadable session.
-      }
+    try {
+      await workouts?.collect(uploads, _tombstone);
+    } catch (_) {
+      // Nor an unreadable session.
     }
     await uploads.flush();
     await _sendProgress();
@@ -391,7 +388,7 @@ class HsOverlayHost extends ChangeNotifier {
       await vitals.flush();
       return;
     }
-    if (!vitals.enabled || !LocalDb.strainScaleReady) return;
+    if (!vitals.enabled) return;
     final read = _vitalsSource;
     if (read != null) {
       try {
@@ -410,7 +407,7 @@ class HsOverlayHost extends ChangeNotifier {
   /// Today's score, as Today works it out, and anything still waiting.
   Future<void> _sendProgress() async {
     final read = _progress;
-    if (read == null || !linked || !LocalDb.strainScaleReady) return;
+    if (read == null || !linked) return;
     try {
       final at = _now();
       final series = await read();

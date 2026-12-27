@@ -132,7 +132,7 @@ class HsSynthesisPush {
   /// so the last derive of a burst is not lost. Never throws.
   static void onDayComputed({int? nowSec, Duration? waitOverride}) {
     try {
-      if (ResetGate.active || !LocalDb.strainScaleReady) return;
+      if (ResetGate.active) return;
       final gen = ResetGate.generation;
       final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final wait = hsSynthesisDeriveWaitSec(lastPass: _lastDerivePass, now: now);
@@ -161,7 +161,6 @@ class HsSynthesisPush {
   /// One pass with the app's own database, channel and zone set. Never throws.
   static Future<void> runDefault({Set<String>? installed}) async {
     try {
-      if (!LocalDb.strainScaleReady) return;
       final here = installed ?? await _nativeInstalled();
       // No Run package: no database to open either.
       if (!here.any(kHsSynthesisTargets.contains)) return;
@@ -212,7 +211,7 @@ class HsSynthesisPush {
     HsSynthesisRows readRows,
     HsSynthesisZones readZones,
   ) async {
-    if (ResetGate.active || !LocalDb.strainScaleReady) return;
+    if (ResetGate.active) return;
     // A reset or unlink that begins or ends after this makes the pass stale.
     final gen = ResetGate.generation;
     final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;

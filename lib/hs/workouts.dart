@@ -12,7 +12,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../compute/strain_scale.dart' show kStrainScaleVersion;
-import '../data/db.dart' show LocalDb;
 import '../data/whoop_source.dart';
 import 'activities.dart';
 import 'sports.dart';
@@ -223,7 +222,6 @@ class HsWorkouts {
       _running ??= _collect(queue, delete).whenComplete(() => _running = null);
 
   Future<void> _collect(HsUploadQueue queue, Future<bool> Function(String) delete) async {
-    if (!LocalDb.strainScaleReady) return;
     await load();
     if (!_off) await _queueChanges(queue);
     for (final op in _deletes.toList()) {

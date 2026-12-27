@@ -1089,12 +1089,25 @@ void main() {
       expect(calls, isEmpty);
     });
 
-    test('waits while strainScaleReady is false', () async {
+    test('does not re-push when a legacy strain entry settled without a new push', () async {
       await session('run', 'run-0001-abcd');
       bandSyncs();
-      LocalDb.strainScaleReady = false;
-      addTearDown(() => LocalDb.strainScaleReady = true);
-      await pass(finalFig);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        kHsStrainPushPref,
+        jsonEncode({
+          'app.runsupreme|run:run-0001-abcd': {
+            's': 10.0, 'f': true, 'c': 0.98, 'st': start, 'e': end,
+          },
+        }),
+      );
+      await prefs.setString(
+        kHsSynthesisPushPref,
+        jsonEncode({
+          'app.runsupreme|run:run-0001-abcd': {'st': start, 'e': end, 'w': 1, 'f': true},
+        }),
+      );
+      await pass(() => (strain: 12.1, covered: 0.85, after: true));
       expect(strainCalls, isEmpty);
       expect(calls, isEmpty);
     });

@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/hs/activities.dart';
 import 'package:openstrap_edge/hs/upload_queue.dart';
 import 'package:openstrap_edge/hs/workouts.dart';
@@ -225,14 +224,6 @@ void main() {
     expect(((saved['sent'] as Map)['suggestion:v1'] as Map)['strain_v'], 2);
     // Second pass does not resend.
     await q.clear();
-    await run();
-    expect(q.pendingActivities, isEmpty);
-  });
-
-  test('does not collect while strainScaleReady is false', () async {
-    LocalDb.strainScaleReady = false;
-    addTearDown(() => LocalDb.strainScaleReady = true);
-    rows.rows.add(row('suggestion:hold', kNow.add(const Duration(hours: 1))));
     await run();
     expect(q.pendingActivities, isEmpty);
   });

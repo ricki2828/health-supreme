@@ -574,7 +574,7 @@ void main() {
 
       final saved = jsonDecode(prefs.getString(kHsStrainPushPref)!) as Map;
       final entry = saved['app.runsupreme|run:run-0001-abcd'] as Map;
-      expect(entry['v'], kHsStrainPushScaleVersion);
+      expect(entry['v'], 1);
       expect(entry['f'], isTrue);
       // Previously sent figure stands untouched.
       expect(entry['s'], 10.0);

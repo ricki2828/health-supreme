@@ -174,7 +174,6 @@ class HsStrainPush {
       // The scorer is wired only once the profile and sensor sources are loaded
       // (AppState init): until then nothing here, the post-run picture included,
       // may read heart rate or send.
-      if (!LocalDb.strainScaleReady) return;
       final score = scorer;
       if (score == null) return;
       // Nothing to do (and no database to open) without a sibling.
@@ -221,7 +220,7 @@ class HsStrainPush {
     HsStrainTransport transport,
     HsStrainInstalled installedFn,
   ) async {
-    if (score == null || !LocalDb.strainScaleReady) return;
+    if (score == null) return;
     // A reset in flight, or one that begins before a send or a write below,
     // makes this pass stale: the wipe took the state it would write back.
     if (ResetGate.active) return;
@@ -261,7 +260,7 @@ class HsStrainPush {
               !_blocked.contains(p) &&
               !failed.contains(p) &&
               !(saved[key(p)]?['f'] == true &&
-                  saved[key(p)]?['v'] == kHsStrainPushScaleVersion))
+                  saved[key(p)]?['v'] != null))
             p,
       ];
       if (pkgs.isEmpty || end <= start || end - start > _kMaxWindowSec || !_idPattern.hasMatch(id)) continue;
@@ -298,14 +297,14 @@ class HsStrainPush {
 
       for (final p in pkgs) {
         final last = saved[key(p)];
-        final staleScale =
-            last != null && last['v'] != kHsStrainPushScaleVersion;
+        final staleScale = last != null && last['v'] == null;
         final lastFinal = !staleScale && last?['f'] == true;
         final lastCover = (last?['c'] as num?)?.toDouble();
         // Less heart rate than last time (pruned): what was sent stands, unless
         // this is a current-scale figure turning final. When a legacy entry's
         // raw HR shrank and the window is final (or already finalized), settle
-        // it with `v: 2` so subsequent passes do not re-score it for 31 days.
+        // it on scale 1 (`v: 1`) so subsequent passes stop re-scoring it and
+        // session_synthesis_push does not resend the old figure as a v2 push.
         if (lastCover != null &&
             cover < lastCover &&
             (staleScale || !(isFinal && !lastFinal))) {
@@ -313,7 +312,7 @@ class HsStrainPush {
             saved[key(p)] = {
               ...last,
               'f': true,
-              'v': kHsStrainPushScaleVersion,
+              'v': 1,
             };
             changed = true;
           }
