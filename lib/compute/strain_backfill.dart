@@ -104,9 +104,8 @@ Future<int> _convertInTxn(DatabaseExecutor txn) async {
         importedDays.add(dayId);
       } else {
         final got = await txn.rawQuery('SELECT payload_json FROM day_result WHERE rowid = ?', [r['rowid']]);
-        if (got.isNotEmpty && _decodeJsonMap(got.first['payload_json']) case final p? when _isImportedBundle(p)) {
-          importedDays.add(dayId);
-        }
+        final p = got.isEmpty ? null : _decodeJsonMap(got.first['payload_json']);
+        if (p != null && _isImportedBundle(p)) importedDays.add(dayId);
       }
     }
     final skipSql = drCols.contains('skipped') ? 'skipped = 0 AND ' : '';
@@ -185,7 +184,8 @@ Future<int> _updateJsonRows(
 Map<String, dynamic>? _decodeJsonMap(Object? raw) {
   if (raw is! String) return null;
   try {
-    return jsonDecode(raw) case final Map<String, dynamic> m ? m : null;
+    final m = jsonDecode(raw);
+    return m is Map<String, dynamic> ? m : null;
   } catch (_) {
     return null;
   }
