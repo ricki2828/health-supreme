@@ -134,9 +134,11 @@ class HsVitalsQueue {
   /// UTC time the last full-window send finished with every batch accepted.
   DateTime? _fullSentAt;
 
-  /// True while a full-window resend pass is underway; cleared once every
-  /// queued batch is accepted or if a batch is dropped on 4xx.
-  bool _fullPass = false;
+  /// UTC time an in-progress full-window resend pass began; persisted so a
+  /// multi-batch send, restart, retry, or deferred today does not wipe `_sent`
+  /// on the next `addAll`, and still stamps `_fullSentAt` once the final batch
+  /// is accepted.
+  DateTime? _fullPassStartedAt;
 
   /// Serializes writes to [file] so concurrent persists never interleave or
   /// let an older snapshot overwrite a newer one.
@@ -152,10 +154,15 @@ class HsVitalsQueue {
   /// null if none has completed yet (or after off/gate-off/clear).
   DateTime? get fullSentAt => _fullSentAt;
 
-  bool get _fullResendDue {
+  bool _isFullResendDue(DateTime nowUtc) {
     final at = _fullSentAt;
-    return at == null ||
-        _now().toUtc().difference(at) >= kHsVitalsFullResendInterval;
+    return at == null || nowUtc.difference(at) >= kHsVitalsFullResendInterval;
+  }
+
+  bool _hasFreshFullPass(DateTime nowUtc) {
+    final started = _fullPassStartedAt;
+    return started != null &&
+        nowUtc.difference(started) < kHsVitalsFullResendInterval;
   }
 
   static String _key(String day, String metric) => '$day|$metric';
@@ -180,7 +187,10 @@ class HsVitalsQueue {
       _fullSentAt = fullSent is String
           ? DateTime.tryParse(fullSent)?.toUtc()
           : null;
-      _fullPass = false;
+      final fullPassStarted = j['full_pass_started_at'];
+      _fullPassStartedAt = fullPassStarted is String
+          ? DateTime.tryParse(fullPassStarted)?.toUtc()
+          : null;
       final pending = j['pending'];
       if (pending is Map) {
         for (final e in pending.entries) {
@@ -200,7 +210,7 @@ class HsVitalsQueue {
       enabled = false;
       pendingDelete = false;
       _fullSentAt = null;
-      _fullPass = false;
+      _fullPassStartedAt = null;
       _pending.clear();
       _sent.clear();
     }
@@ -220,6 +230,7 @@ class HsVitalsQueue {
           _pending.isEmpty &&
           _sent.isEmpty &&
           _fullSentAt == null &&
+          _fullPassStartedAt == null &&
           !await f.exists()) {
         return;
       }
@@ -230,6 +241,10 @@ class HsVitalsQueue {
           'delete': pendingDelete,
           if (_fullSentAt != null)
             'full_sent_at': _fullSentAt!.toUtc().toIso8601String(),
+          if (_fullPassStartedAt != null)
+            'full_pass_started_at': _fullPassStartedAt!
+                .toUtc()
+                .toIso8601String(),
           'pending': _pending,
           'sent': _sent,
         }),
@@ -252,7 +267,7 @@ class HsVitalsQueue {
       _pending.clear();
       _sent.clear();
       _fullSentAt = null;
-      _fullPass = false;
+      _fullPassStartedAt = null;
       if (wasOn) pendingDelete = true;
     } else {
       pendingDelete = false;
@@ -271,15 +286,24 @@ class HsVitalsQueue {
   /// Queue a set of readings with a single persist.
   Future<void> addAll(Iterable<HsVital> vitals, {String? today}) async {
     if (!enabled || pendingDelete || _stopped || token() == null) return;
-    final todayDay = today ?? dayLabelOf(_now());
+    final now = _now();
+    final todayDay = today ?? dayLabelOf(now);
     final oldest = dayLabelBefore(todayDay, kHsVitalsMaxDays);
     if (oldest == null) return;
 
     var changed = false;
-    final fullDue = _fullResendDue;
-    if (fullDue && _sent.isNotEmpty) {
-      _sent.clear();
-      changed = true;
+    final nowUtc = now.toUtc();
+    final startingFullPass =
+        _isFullResendDue(nowUtc) && !_hasFreshFullPass(nowUtc);
+    if (startingFullPass) {
+      if (_sent.isNotEmpty) {
+        _sent.clear();
+        changed = true;
+      }
+      if (_fullPassStartedAt != null) {
+        _fullPassStartedAt = null;
+        changed = true;
+      }
     }
 
     final pendingBefore = _pending.length;
@@ -303,7 +327,7 @@ class HsVitalsQueue {
         if (waiting != null && waiting.isAfter(v.computedAt)) continue;
       }
       final sig = _signature(body);
-      if (!fullDue && _sent[key] == sig) {
+      if (_sent[key] == sig) {
         if (_pending.remove(key) != null) changed = true;
       } else {
         if (existing == null ||
@@ -314,8 +338,9 @@ class HsVitalsQueue {
         }
       }
     }
-    if (fullDue && _pending.isNotEmpty) {
-      _fullPass = true;
+    if (startingFullPass && _pending.isNotEmpty) {
+      _fullPassStartedAt = nowUtc;
+      changed = true;
     }
     if (changed) await _persist();
   }
@@ -401,14 +426,19 @@ class HsVitalsQueue {
             _sent[k] = _signature(body);
             if (identical(_pending[k], body)) _pending.remove(k);
           }
-          if (_pending.isEmpty && deferred.isEmpty && _fullPass) {
-            _fullSentAt = _now().toUtc();
-            _fullPass = false;
+          if (_pending.isEmpty &&
+              deferred.isEmpty &&
+              _fullPassStartedAt != null) {
+            final nowUtc = _now().toUtc();
+            if (_hasFreshFullPass(nowUtc)) {
+              _fullSentAt = nowUtc;
+            }
+            _fullPassStartedAt = null;
           }
           await _persist();
         case >= 400 && < 500:
           // Never acceptable: drop this batch so it does not block the rest.
-          _fullPass = false;
+          _fullPassStartedAt = null;
           for (var i = 0; i < batchKeys.length; i++) {
             final k = batchKeys[i];
             if (identical(_pending[k], batch[i])) _pending.remove(k);
@@ -459,7 +489,7 @@ class HsVitalsQueue {
     _pending.clear();
     _sent.clear();
     _fullSentAt = null;
-    _fullPass = false;
+    _fullPassStartedAt = null;
     await _persist();
   }
 
@@ -482,7 +512,7 @@ class HsVitalsQueue {
     _pending.clear();
     _sent.clear();
     _fullSentAt = null;
-    _fullPass = false;
+    _fullPassStartedAt = null;
     await _persist();
   }
 }

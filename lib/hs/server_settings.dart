@@ -159,7 +159,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                     title: Text('Send to my desk deck', style: t.label.copyWith(color: t.ink)),
                     subtitle: Text(
                       'One figure per day: recovery, strain and its target, weight and body fat. '
-                      'Up to 6 months back (weight from the last 30 days). '
+                      'Up to 6 months back (Health Connect weight and body fat from the last 30 days). '
                       'Turning this off removes them from your server.',
                       style: t.label,
                     ),

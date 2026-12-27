@@ -981,16 +981,33 @@ void main() {
       expect(hub.posts, hasLength(2));
       expect(q.length, 50);
       expect(q.fullSentAt, isNull);
+      final savedPartial = jsonDecode(file.readAsStringSync()) as Map;
+      expect(savedPartial['full_sent_at'], isNull);
       expect(
-        (jsonDecode(file.readAsStringSync()) as Map)['full_sent_at'],
-        isNull,
+        savedPartial['full_pass_started_at'],
+        kNow.toUtc().toIso8601String(),
       );
 
-      // Once batch 2 succeeds, full_sent_at is stamped.
-      await q.flush();
+      // Reload from disk and collect again (matching HsOverlayHost._sendVitals):
+      // batch 1 must NOT be re-queued; only the 50 remaining items are sent and
+      // full_sent_at is stamped once batch 2 succeeds.
+      final qReloaded = HsVitalsQueue(
+        transport: hub,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+        file: file,
+        now: () => kNow,
+      );
+      await qReloaded.load();
+      await qReloaded.addAll(items, today: hsDay(kNow));
+      await qReloaded.flush();
       expect(hub.posts, hasLength(3));
-      expect(q.length, 0);
-      expect(q.fullSentAt, kNow.toUtc());
+      expect(hub.batches.last, hasLength(50));
+      expect(qReloaded.length, 0);
+      expect(qReloaded.fullSentAt, kNow.toUtc());
+      final savedDone = jsonDecode(file.readAsStringSync()) as Map;
+      expect(savedDone['full_sent_at'], kNow.toUtc().toIso8601String());
+      expect(savedDone['full_pass_started_at'], isNull);
 
       // Case 2: batch 1 dropped on 422, batch 2 accepted -> full_sent_at NOT stamped.
       var call422 = 0;
@@ -1021,7 +1038,9 @@ void main() {
       expect(q422.length, 0);
       expect(q422.fullSentAt, isNull);
 
-      // Case 3: today deferred via rejected > 0 -> full_sent_at NOT stamped until accepted.
+      // Case 3: today deferred via rejected > 0 -> earlier items are NOT
+      // re-POSTed on subsequent addAll + flush, and full_sent_at is stamped
+      // only once today is accepted.
       final hubDef = _Hub()..rejected = 1;
       final qDef = HsVitalsQueue(
         transport: hubDef,
@@ -1029,24 +1048,188 @@ void main() {
         onUnauthorized: () async {},
         now: () => kNow,
       );
-      await qDef.setEnabled(true);
-      await qDef.add(
+      final defItems = [
+        HsVital(
+          day: hsDay(kNow, 1),
+          metric: 'recovery',
+          value: 64,
+          computedAt: kNow,
+        ),
         HsVital(
           day: hsDay(kNow),
           metric: 'recovery',
           value: 66,
           computedAt: kNow,
         ),
-        today: hsDay(kNow),
-      );
+      ];
+      await qDef.setEnabled(true);
+      await qDef.addAll(defItems, today: hsDay(kNow));
       await qDef.flush();
+      expect(hubDef.posts, hasLength(1));
+      expect(hubDef.batches.last, hasLength(2));
       expect(qDef.length, 1);
       expect(qDef.fullSentAt, isNull);
 
-      hubDef.rejected = 0;
+      // Next collect while today is still deferred: only today is retried.
+      await qDef.addAll(defItems, today: hsDay(kNow));
       await qDef.flush();
+      expect(hubDef.posts, hasLength(2));
+      expect(hubDef.batches.last, hasLength(1));
+      expect(hubDef.batches.last.single['day'], hsDay(kNow));
+      expect(qDef.length, 1);
+      expect(qDef.fullSentAt, isNull);
+
+      // Server catches up: today accepted, earlier item still not re-POSTed.
+      hubDef.rejected = 0;
+      await qDef.addAll(defItems, today: hsDay(kNow));
+      await qDef.flush();
+      expect(hubDef.posts, hasLength(3));
+      expect(hubDef.batches.last, hasLength(1));
+      expect(hubDef.batches.last.single['day'], hsDay(kNow));
       expect(qDef.length, 0);
       expect(qDef.fullSentAt, kNow.toUtc());
+    });
+
+    test('partial full pass survives restart without addAll, concurrent addAll, and expires after 24h', () async {
+      final dir = Directory.systemTemp.createTempSync('hs_vitals_pass');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/vitals_queue.json');
+      final items = <HsVital>[];
+      // 125 days x 2 metrics = 250 items -> batches of 200 and 50.
+      for (var back = 0; back < 125; back++) {
+        final d = hsDay(kNow, back);
+        items.add(
+          HsVital(day: d, metric: 'recovery', value: 62, computedAt: kNow),
+        );
+        items.add(
+          HsVital(day: d, metric: 'strain', value: 9.5, computedAt: kNow),
+        );
+      }
+
+      // Sub-case A: restart between batch 1 and batch 2, then flush()
+      // directly without addAll -> still stamps full_sent_at.
+      var callA = 0;
+      final hubA = _Hub()
+        ..onPost = (r) async {
+          callA++;
+          if (callA == 2) return const OverlayReply(500, '{}');
+          final n = ((jsonDecode(r.body!) as Map)['items'] as List).length;
+          return OverlayReply(
+            200,
+            jsonEncode({
+              'status': 'ok',
+              'applied': n,
+              'stale': 0,
+              'rejected': 0,
+            }),
+          );
+        };
+      final qA1 = HsVitalsQueue(
+        transport: hubA,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+        file: file,
+        now: () => kNow,
+      );
+      await qA1.setEnabled(true);
+      await qA1.addAll(items, today: hsDay(kNow));
+      await qA1.flush();
+      expect(hubA.posts, hasLength(2));
+      expect(qA1.length, 50);
+
+      final qA2 = HsVitalsQueue(
+        transport: hubA,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+        file: file,
+        now: () => kNow,
+      );
+      await qA2.load();
+      await qA2.flush();
+      expect(hubA.posts, hasLength(3));
+      expect(hubA.batches.last, hasLength(50));
+      expect(qA2.length, 0);
+      expect(qA2.fullSentAt, kNow.toUtc());
+
+      // Sub-case B: concurrent addAll while batch 2 is in flight must not
+      // wipe _sent or re-POST batch 1 in the same flush loop.
+      var callB = 0;
+      final batch2Entered = Completer<void>();
+      final batch2Release = Completer<void>();
+      final hubB = _Hub()
+        ..onPost = (r) async {
+          callB++;
+          if (callB == 2) {
+            batch2Entered.complete();
+            await batch2Release.future;
+          }
+          final n = ((jsonDecode(r.body!) as Map)['items'] as List).length;
+          return OverlayReply(
+            200,
+            jsonEncode({
+              'status': 'ok',
+              'applied': n,
+              'stale': 0,
+              'rejected': 0,
+            }),
+          );
+        };
+      final qB = HsVitalsQueue(
+        transport: hubB,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+        now: () => kNow,
+      );
+      await qB.setEnabled(true);
+      await qB.addAll(items, today: hsDay(kNow));
+      final flushB = qB.flush();
+      await batch2Entered.future;
+      await qB.addAll(items, today: hsDay(kNow));
+      batch2Release.complete();
+      await flushB;
+      expect(hubB.posts, hasLength(2));
+      expect(hubB.batches.map((b) => b.length).toList(), [200, 50]);
+      expect(qB.length, 0);
+      expect(qB.fullSentAt, kNow.toUtc());
+
+      // Sub-case C: if a partial pass is not finished within 24h, the next
+      // addAll starts a fresh pass and re-uploads the full window.
+      var clock = kNow;
+      var callC = 0;
+      final hubC = _Hub()
+        ..onPost = (r) async {
+          callC++;
+          if (callC == 2) return const OverlayReply(429, '{}');
+          final n = ((jsonDecode(r.body!) as Map)['items'] as List).length;
+          return OverlayReply(
+            200,
+            jsonEncode({
+              'status': 'ok',
+              'applied': n,
+              'stale': 0,
+              'rejected': 0,
+            }),
+          );
+        };
+      final qC = HsVitalsQueue(
+        transport: hubC,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+        now: () => clock,
+      );
+      await qC.setEnabled(true);
+      await qC.addAll(items, today: hsDay(clock));
+      await qC.flush();
+      expect(hubC.posts, hasLength(2));
+      expect(qC.fullSentAt, isNull);
+
+      clock = kNow.add(const Duration(hours: 24));
+      await qC.addAll(items, today: hsDay(clock));
+      await qC.flush();
+      expect(hubC.posts, hasLength(4));
+      expect(hubC.batches.sublist(2).map((b) => b.length).toList(), [200, 50]);
+      expect(qC.length, 0);
+      expect(qC.fullSentAt, clock.toUtc());
     });
 
     test('POST 200 without {"status":"ok"} keeps items and retries', () async {
@@ -1866,6 +2049,12 @@ void main() {
       final tile = find.widgetWithText(SwitchListTile, 'Send to my desk deck');
       expect(tile, findsOneWidget);
       expect(t.widget<SwitchListTile>(tile).value, isFalse);
+      expect(
+        find.textContaining(
+          'Up to 6 months back (Health Connect weight and body fat from the last 30 days).',
+        ),
+        findsOneWidget,
+      );
       expect(
         find.textContaining('Turning this off removes them from your server.'),
         findsOneWidget,
