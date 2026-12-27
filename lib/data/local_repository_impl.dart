@@ -3286,6 +3286,31 @@ class LocalRepositoryImpl extends LocalRepository {
         for (final r in rows) kHrCadenceSec[r['source']] ?? 1,
       ];
 
+  /// Credited `live_coverage` step spans overlapping `[startTs, endTs]`, as
+  /// `[startSec, endSec, steps]`, so session strain uses the same walking
+  /// cadence rule as the day headline.
+  Future<List<List<int>>> _stepSpansForWindow(int startTs, int endTs) async {
+    try {
+      final startDay =
+          dayLabelOf(DateTime.fromMillisecondsSinceEpoch(startTs * 1000));
+      final endDay =
+          dayLabelOf(DateTime.fromMillisecondsSinceEpoch(endTs * 1000));
+      final days = startDay == endDay ? [startDay] : [startDay, endDay];
+      final out = <List<int>>[];
+      for (final d in days) {
+        final resolved = await LocalDb.resolvedStepsForDay(d);
+        for (final s in resolved.spans) {
+          if (s.endTs > startTs && s.startTs < endTs) {
+            out.add([s.startTs, s.endTs, s.steps]);
+          }
+        }
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Health Supreme: the same scoring a saved window gets, with nothing saved.
   /// Four fifths of the window must have heart rate.
   @override
@@ -3307,6 +3332,7 @@ class LocalRepositoryImpl extends LocalRepository {
     final family = await _windowDeviceFamily(startTs, endTs);
     final quiet = await personalQuietLevelBefore(
         dayLabelOf(DateTime.fromMillisecondsSinceEpoch(startTs * 1000)));
+    final stepSpans = await _stepSpansForWindow(startTs, endTs);
     final strain = computeManualSessionStats(
       hrTs: ts,
       hrBpm: [for (final e in rows) (e['hr'] as num).toInt()],
@@ -3318,6 +3344,7 @@ class LocalRepositoryImpl extends LocalRepository {
           await _recentRestingHr() ?? profile.restingHrManual?.toDouble(),
       quietHrr: quiet.value?.hrr,
       quietSettled: quiet.value?.settled ?? true,
+      stepSpans: stepSpans,
     ).strain;
     return (strain: strain, covered: share, after: after);
   }
@@ -3365,6 +3392,7 @@ class LocalRepositoryImpl extends LocalRepository {
         await _windowDeviceFamily(startTs, endTs);
     final quiet = await personalQuietLevelBefore(
         dayLabelOf(DateTime.fromMillisecondsSinceEpoch(startTs * 1000)));
+    final stepSpans = await _stepSpansForWindow(startTs, endTs);
 
     final stats = computeManualSessionStats(
       hrTs: hrTs,
@@ -3383,6 +3411,7 @@ class LocalRepositoryImpl extends LocalRepository {
       // bout is priced on the baseline that day's strain was.
       quietHrr: quiet.value?.hrr,
       quietSettled: quiet.value?.settled ?? true,
+      stepSpans: stepSpans,
     );
 
     // `existing` was read before every await above (a retime also deletes the
@@ -3517,6 +3546,7 @@ class LocalRepositoryImpl extends LocalRepository {
       // Same rule as the save path: the session's own local day's level.
       final quiet = await personalQuietLevelBefore(
           dayLabelOf(DateTime.fromMillisecondsSinceEpoch(startTs * 1000)));
+      final stepSpans = await _stepSpansForWindow(startTs, endTs);
       final stats = computeManualSessionStats(
         hrTs: [for (final e in hrRows) (e['rec_ts'] as num).toInt()],
         hrBpm: hrBpm,
@@ -3529,6 +3559,7 @@ class LocalRepositoryImpl extends LocalRepository {
             row['device_family'] as String?, await _zoneAnchors()),
         quietHrr: quiet.value?.hrr,
         quietSettled: quiet.value?.settled ?? true,
+        stepSpans: stepSpans,
       );
       // The peak is smoothed inside `computeManualSessionStats` now — one
       // definition for the manual save, this re-score and the workout list

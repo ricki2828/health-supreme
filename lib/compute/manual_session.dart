@@ -34,6 +34,8 @@ import 'package:openstrap_analytics/onehz.dart' as ana;
 
 import 'hr_max.dart' show cadenceAwareMaxHrAt, kHrSmoothWindow, smoothedMaxHr;
 import 'profile.dart';
+import 'step_cadence.dart' show cadenceSpmForMinutes;
+import 'strain_scale.dart' as scale;
 
 /// Shortest window we accept. Below a minute the 1 Hz substrate cannot say
 /// anything useful and the entry is almost certainly a mis-tap.
@@ -190,16 +192,25 @@ class ManualSessionStats {
 /// as one minute, so feeding it raw 1 Hz samples would inflate TRIMP ~60x.
 /// Samples are assumed ascending by ts (the DB returns them ordered); a minute
 /// with no sample simply produces no entry rather than a zero.
-List<double> hrPerMinute(List<int> hrTs, List<int> hrBpm) {
-  if (hrTs.length != hrBpm.length || hrTs.isEmpty) return const [];
-  final out = <double>[];
+({List<int> keys, List<double> hr}) _hrPerMinuteWithKeys(
+  List<int> hrTs,
+  List<int> hrBpm,
+) {
+  if (hrTs.length != hrBpm.length || hrTs.isEmpty) {
+    return (keys: const [], hr: const []);
+  }
+  final keys = <int>[];
+  final hr = <double>[];
   var bucket = hrTs.first ~/ 60;
   var sum = 0.0;
   var n = 0;
   for (var i = 0; i < hrTs.length; i++) {
     final b = hrTs[i] ~/ 60;
     if (b != bucket) {
-      if (n > 0) out.add(sum / n);
+      if (n > 0) {
+        keys.add(bucket);
+        hr.add(sum / n);
+      }
       bucket = b;
       sum = 0;
       n = 0;
@@ -209,9 +220,15 @@ List<double> hrPerMinute(List<int> hrTs, List<int> hrBpm) {
       n++;
     }
   }
-  if (n > 0) out.add(sum / n);
-  return out;
+  if (n > 0) {
+    keys.add(bucket);
+    hr.add(sum / n);
+  }
+  return (keys: keys, hr: hr);
 }
+
+List<double> hrPerMinute(List<int> hrTs, List<int> hrBpm) =>
+    _hrPerMinuteWithKeys(hrTs, hrBpm).hr;
 
 /// Minutes spent in each of Z1..Z5.
 ///
@@ -299,6 +316,39 @@ List<int> sampleSpansSec(List<int> ts,
 /// emitted per whole 60 s, at the mean HR of the seconds it holds (a minute
 /// made of 30 s at 180 and 30 s at 80 is 130, not the HR of whichever
 /// sample completed it); a sample spanning whole minutes emits its own HR.
+({List<int> keys, List<double> hr}) _sparseMinutesWithKeys(
+  List<int> ts,
+  List<int> hr,
+  List<int> caps,
+  List<int> spans,
+) {
+  final keys = <int>[];
+  final out = <double>[];
+  var openSec = 0; // seconds in the minute being filled
+  var openHrSec = 0; // their HR-seconds
+  var openStartSec = 0;
+  for (var i = 0; i < hr.length; i++) {
+    if (caps[i] < 60) continue;
+    var left = spans[i];
+    var cursorSec = ts[i];
+    while (left > 0) {
+      if (openSec == 0) openStartSec = cursorSec;
+      final take = left < 60 - openSec ? left : 60 - openSec;
+      openSec += take;
+      openHrSec += hr[i] * take;
+      cursorSec += take;
+      left -= take;
+      if (openSec == 60) {
+        keys.add(openStartSec ~/ 60);
+        out.add(openHrSec / 60);
+        openSec = 0;
+        openHrSec = 0;
+      }
+    }
+  }
+  return (keys: keys, hr: out);
+}
+
 List<double> sparseMinutes(List<int> hr, List<int> caps, List<int> spans) {
   final out = <double>[];
   var openSec = 0; // seconds in the minute being filled
@@ -364,6 +414,7 @@ double? strainFromPerMinuteHr(
   required double? hrMax,
   required double? quietHrr,
   bool quietSettled = true,
+  List<double?>? cadenceSpmPerMin,
 }) {
   final sex = profile.sex?.toLowerCase();
   if (perMinuteHr.isEmpty ||
@@ -373,18 +424,16 @@ double? strainFromPerMinuteHr(
       quietHrr == null) {
     return null;
   }
-  // Banister TRIMP above the quiet level over the window's own minutes, with
-  // exercise minutes never offset by quiet ones — the same analytics call the
-  // day headline makes, so "workout strain" and "daily strain" are one method.
-  final score = ana.strainScoreFromSeries(
+  // One shared 0–21 strain scale (`strain_scale.dart`) across day, session,
+  // rescore, sibling push and live gauge.
+  return scale.strainScoreFromSeries(
     perMinuteHr,
     restingHr: restingHr,
     maxHr: hrMax,
     quietHrr: quietHrr,
-    sex: workoutSex(sex) == 'female' ? ana.Sex.female : ana.Sex.male,
-    quietSettled: quietSettled,
+    female: workoutSex(sex) == 'female',
+    cadenceSpmPerMin: cadenceSpmPerMin,
   );
-  return score.present ? score.value : null;
 }
 
 /// Score a manual window from its 1 Hz HR.
@@ -394,9 +443,10 @@ double? strainFromPerMinuteHr(
 /// [restingHr] is the nightly/user RHR; [profile] supplies age/weight/sex.
 ///
 /// Uses the SAME published methods as the day-level derivation so a manual
-/// session and the day it sits in are on one scale: `ana.strainScoreFromSeries`
-/// against [quietHrr] (the session day's level) for strain, `ana.Calories.estimateBoutCalories`
-/// (Keytel 2005) for kcal. A missing anchor makes the dependent metric null.
+/// session and the day it sits in are on one scale: `strainScoreFromSeries`
+/// (`strain_scale.dart`) against [quietHrr] (the session day's level) for
+/// strain, `ana.Calories.estimateBoutCalories` (Keytel 2005) for kcal. A
+/// missing anchor makes the dependent metric null.
 ///
 /// [hrMax] is THE ceiling for this window — `estimatedMaxHr(age, family)`,
 /// resolved by the caller, which is the only layer that knows which strap
@@ -417,6 +467,7 @@ ManualSessionStats computeManualSessionStats({
   bool quietSettled = true,
   List<int>? hrCadenceSec,
   int? endSec,
+  List<List<int>> stepSpans = const [],
 }) {
   if (hrTs.isEmpty || hrTs.length != hrBpm.length) {
     return const ManualSessionStats();
@@ -465,15 +516,24 @@ ManualSessionStats computeManualSessionStats({
   // as 12 minutes. Their seconds are carried across samples and a minute is
   // emitted per whole 60 s, so a span the window's end clipped to 90 s is
   // 1.5 minutes of the run, not 2. Dense samples keep their minute means.
-  final perMin = spans == null
-      ? hrPerMinute(wornTs, worn)
-      : [
-          ...hrPerMinute(
-            [for (var i = 0; i < worn.length; i++) if (caps![i] < 60) wornTs[i]],
-            [for (var i = 0; i < worn.length; i++) if (caps![i] < 60) worn[i]],
-          ),
-          ...sparseMinutes(worn, caps!, spans),
-        ];
+  final ({List<int> keys, List<double> hr}) minuteSeries;
+  if (spans == null) {
+    minuteSeries = _hrPerMinuteWithKeys(wornTs, worn);
+  } else {
+    final dense = _hrPerMinuteWithKeys(
+      [for (var i = 0; i < worn.length; i++) if (caps![i] < 60) wornTs[i]],
+      [for (var i = 0; i < worn.length; i++) if (caps![i] < 60) worn[i]],
+    );
+    final sparse = _sparseMinutesWithKeys(wornTs, worn, caps!, spans);
+    minuteSeries = (
+      keys: [...dense.keys, ...sparse.keys],
+      hr: [...dense.hr, ...sparse.hr],
+    );
+  }
+  final perMin = minuteSeries.hr;
+  final cadenceSpmPerMin = stepSpans.isEmpty
+      ? null
+      : cadenceSpmForMinutes(minuteSeries.keys, stepSpans);
 
   final age = profile.ageYears?.toDouble();
   // THE peak, spike-suppressed, at the point every save goes through (#127).
@@ -505,7 +565,8 @@ ManualSessionStats computeManualSessionStats({
       restingHr: restingHr,
       hrMax: hrMax,
       quietHrr: quietHrr,
-      quietSettled: quietSettled);
+      quietSettled: quietSettled,
+      cadenceSpmPerMin: cadenceSpmPerMin);
 
   double? calories;
   if (profile.hasCalorieAnchors &&

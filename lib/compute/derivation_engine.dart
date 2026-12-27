@@ -32,6 +32,7 @@ import 'dart:math' as math;
 
 import 'quiet_level_seed.dart' show seedQuietHrrHistoryOnce;
 import 'strain_backfill.dart' show backfillStrainScale;
+import 'strain_scale.dart' show strainScoreFromSeries;
 import 'stress_backfill.dart' show backfillStressScale;
 import 'readiness_calibration_backfill.dart'
     show backfillReadinessCalibration, seedRecentReadinessZ;
@@ -2040,7 +2041,20 @@ import 'vendor_sleep.dart';
 // waking hours of the day before them. Band days move only on
 // installs that hold an import. A day whose raw and archive are both gone
 // keeps its old row, so nothing of it is sent ([kOwnInputsAlgoVersion]).
-const int kAlgoVersion = 144;
+// 144 → 145 (edge-side strain recalibration, no sibling repin): new 0–21
+// strain scale (`strain_scale.dart`). Active minutes (>= 40 % HRR, or measured
+// walking cadence >= 60 spm from credited step spans via
+// `cadenceSpmForMinutes`) count full Banister load f(x) with nothing
+// subtracted and never offset by calm minutes; other valid minutes net
+// f(x) - f(quiet) floored at 0 as one block. Total load L = active +
+// max(0, other) maps via min(21, 21 * ln(1 + L / 4) / ln(101)). `trimp` and
+// `trimp_net` keep their existing meanings. `strain_coach` targets and fixed
+// thresholds (`kHardStrain`) move onto the same scale via `oldStrainToNew`;
+// `sleepNeed` receives the inverse-mapped old-scale strain so tonight's sleep
+// need bonus is unchanged. Days with raw HR re-derive here; older days without
+// raw HR are mapped once by `strain_backfill.dart` (`strain_rescale_v145`),
+// leaving imported WHOOP days untouched.
+const int kAlgoVersion = 145;
 
 /// From this version on a full derive takes nothing straight from an import.
 const int kOwnInputsAlgoVersion = 144;
@@ -4415,12 +4429,13 @@ class DerivationEngine {
         try {
           final rescaled = await backfillStrainScale(
             female: workoutSex(profile.sex) == 'female',
+            rawDays: _allDerivableSubstrateDays,
           );
           if (rescaled.didWork) {
             strainRescaled = true;
             _log('[derive] strain rescale: ${rescaled.bundleDays} day(s) '
-                'rebuilt, ${rescaled.skipped} skipped (no TRIMP or no wake '
-                'window)');
+                'rebuilt, ${rescaled.skipped} skipped (no stored strain or '
+                'imported)');
           }
         } catch (e) {
           _log('[derive] strain rescale failed (kept old values): $e');
@@ -8482,6 +8497,12 @@ class DerivationEngine {
           strainEnv['note'] =
               blocks.wake['strain_absent'] ?? kUnknownAbsenceNote;
         }
+        final seriesNow = bundle['series'];
+        if (seriesNow is Map && seriesNow['strain_curve'] is List) {
+          final seriesMap = Map<String, dynamic>.from(seriesNow);
+          seriesMap['strain_curve'] = const <Map<String, num>>[];
+          bundle['series'] = seriesMap;
+        }
       }
       // A session floor raised the scalar above the HR-only envelope: the
       // envelope carries the same number and says why.
@@ -11487,11 +11508,9 @@ class DerivationEngine {
         // write) got female calorie coefficients and MALE TRIMP off the same
         // field. Banister publishes only two constants, so `nonbinary` has
         // nowhere else to go here.
-        final sexEnum =
-            _workoutSex(sex) == 'female' ? ana.Sex.female : ana.Sex.male;
-        // Banister TRIMP ABOVE this user's quiet level over `perMin`, the wake
-        // window. Exercise minutes (≥ 40 % HRR) are never offset by quiet ones,
-        // so a quiet afternoon cannot cancel a morning run.
+        final isFemale = _workoutSex(sex) == 'female';
+        final sexEnum = isFemale ? ana.Sex.female : ana.Sex.male;
+        // `trimp_net` keeps its existing analytics meaning.
         net = ana.netTrimpAboveQuiet(
           perMin,
           restingHr: rhrForTrimp,
@@ -11499,11 +11518,17 @@ class DerivationEngine {
           quietHrr: quiet.value!.hrr,
           sex: sexEnum,
         );
-        // The same map `strainScoreFromSeries` applies to the same NetTrimp —
-        // one pass, and the persisted `trimp_net` and `strain` cannot come
-        // from two different accumulations. (The calibrating confidence lives
-        // on the pipeline's envelope; this half writes a bare scalar.)
-        if (net != null) strain = ana.strainFromNetTrimp(net.net);
+        // Headline 0–21 strain from the single shared scale (`strain_scale.dart`),
+        // with active minutes (>= 40 % HRR or measured cadence >= 60 spm) never
+        // offset by calm minutes.
+        strain = strainScoreFromSeries(
+          perMin,
+          restingHr: rhrForTrimp,
+          maxHr: hrMax,
+          quietHrr: quiet.value!.hrr,
+          female: isFemale,
+          cadenceSpmPerMin: wakeCadence,
+        );
         // Every named input was there and the scorer still abstained. We do not
         // know why; saying so is the honest floor, and it is what the rule
         // "never a guessed cause" leaves when there is no cause to name.

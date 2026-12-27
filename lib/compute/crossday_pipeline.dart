@@ -25,6 +25,7 @@ import '../data/day_label.dart';
 // isolate safety. One grammar for "a required input was missing" across both
 // pipelines rather than a second one here.
 import 'onehz_pipeline.dart' show kSleepClockAnchorSec, needInputNote;
+import 'strain_scale.dart' show newStrainToOld, oldStrainToNew;
 
 /// Build the cross-day analytics bundle from a time-ordered (OLDEST FIRST) list
 /// of per-day records and the user profile.
@@ -468,19 +469,26 @@ Map<String, dynamic> buildCrossDayBundle(
   // actually added, and stays NULL (never 0) when today produced no reading —
   // which is the case where up to 45 min of need went missing.
   final todayStrainNum = _todayNum(days, 'strain');
-  final todayStrain = todayStrainNum ?? 0.0;
+  // `ana.sleepNeed` was calibrated on the old 0–21 strain scale; convert
+  // today's new-scale strain back onto that scale so tonight's sleep need
+  // bonus does not change because of the strain recalibration.
+  final todayStrainForNeed =
+      todayStrainNum == null ? 0.0 : newStrainToOld(todayStrainNum);
   // TODAY's naps only, and minutes ASLEEP (the analytics detector reports TST
   // and in-bed separately now). No reading means NO credit — that leaves the
   // recommendation slightly high, which is the safe direction; reaching back a
   // day to find a number would be the unsafe one.
   final todayNapMin = _todayNum(days, 'nap_min');
   final todayNapSec = (todayNapMin ?? 0.0) * 60.0;
-  final need = needAt(dayStrain: todayStrain, napCreditSec: todayNapSec);
+  final need = needAt(
+    dayStrain: todayStrainForNeed,
+    napCreditSec: todayNapSec,
+  );
   // What the credit ACTUALLY changed. `sleepNeed` clamps to [6 h, 11 h] AFTER
   // subtracting, so a large credit against a low baseline is only partly
   // realized — a 3 h nap does not remove 3 h of need. Disclosing the raw nap
   // minutes would state a reduction the number above never took.
-  final needNoNap = needAt(dayStrain: todayStrain, napCreditSec: 0.0);
+  final needNoNap = needAt(dayStrain: todayStrainForNeed, napCreditSec: 0.0);
   final appliedNapCreditMin = (todayNapMin == null ||
           !need.present ||
           !needNoNap.present)
@@ -717,13 +725,31 @@ Map<String, dynamic> buildCrossDayBundle(
       'bedtime': bedtime.toJson((v) => v.toJson()),
       'wake': wakeRec.toJson((v) => v.toJson()),
     },
-    'strain_coach': strainTgt.toJson((v) => v.toJson()),
+    'strain_coach': _mapStrainTargetJson(strainTgt.toJson((v) => v.toJson())),
     'percentiles': percentiles,
     'recent': recent,
   };
 }
 
 // ── helpers (all pure) ───────────────────────────────────────────────────────
+
+/// Move `ana.strainTarget`'s old-scale `[target_min, target_max]` onto the new
+/// 0–21 strain scale using [oldStrainToNew]. Absent targets stay untouched.
+Map<String, dynamic> _mapStrainTargetJson(Map<String, dynamic> json) {
+  final v = json['value'];
+  if (v is! Map) return json;
+  final lo = v['target_min'];
+  final hi = v['target_max'];
+  if (lo is! num || hi is! num) return json;
+  return {
+    ...json,
+    'value': {
+      ...v,
+      'target_min': oldStrainToNew(lo.toDouble()),
+      'target_max': oldStrainToNew(hi.toDouble()),
+    },
+  };
+}
 
 double? _numOrNull(Object? v) => v is num ? v.toDouble() : null;
 

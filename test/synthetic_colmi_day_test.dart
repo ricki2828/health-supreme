@@ -163,7 +163,7 @@ void main() {
     // Estimated only where the ring gives nothing: it gives calories, so
     // those are its own (PLAN §3b: never C when V exists).
     expect(cells['strain']!['method'], 'hr_5min');
-    expect(v('strain'), inInclusiveRange(4, 15),
+    expect(v('strain'), inInclusiveRange(8, 18),
         reason: 'a 40-minute run at 150 bpm');
     expect(cells['calories']!['method'], 'device');
     expect(cells['calories']!.containsKey('band'), isFalse);

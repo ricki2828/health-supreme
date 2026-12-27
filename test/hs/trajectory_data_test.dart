@@ -13,7 +13,7 @@ Future<void> _session(
   String id,
   int daysAgo, {
   String type = 'running',
-  double strain = 15,
+  double strain = 17,
   String source = 'manual',
   int private = 0,
   String status = 'done',
@@ -73,8 +73,9 @@ void main() {
   });
 
   test('a hard finished session is a hard day; an easy one is not', () async {
-    await _session('hard', 5, strain: 15, split: false);
-    await _session('easy', 6, strain: 9, split: false);
+    await _session('hard', 5, strain: 17, split: false);
+    await _session('below', 6, strain: 15, split: false);
+    await _session('easy', 7, strain: 9, split: false);
     final e = await loadTrajectoryExtras(null);
     expect(e.hardDayStamps, hasLength(1));
   });
