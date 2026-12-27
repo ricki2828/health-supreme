@@ -556,8 +556,9 @@ class HsVitalsCollector {
       final at = r['computed_at'];
       if (id is! String || at is! num) continue;
       if (id.compareTo(oldest) < 0 || id.compareTo(today) > 0) continue;
-      if (r['skipped'] == 1 || r['partial'] == 1 || r['imported'] == 1)
+      if (r['skipped'] == 1 || r['partial'] == 1 || r['imported'] == 1) {
         continue;
+      }
       if (own != null && !own.contains(id)) continue;
 
       final atInt = at.toInt();

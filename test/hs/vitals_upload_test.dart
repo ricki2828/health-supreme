@@ -172,7 +172,7 @@ Map<String, dynamic> _vitalDayRow(
     'skipped': skipped,
     'partial': partial,
     'imported': imported,
-    if (readiness != null) 'readiness': readiness,
+    'readiness': ?readiness,
     'payload_json': jsonEncode({
       if (payloadImported) 'imported': true,
       if (hasSleep)
@@ -191,10 +191,7 @@ Map<String, dynamic> _vitalDayRow(
             },
           },
         },
-      'scalars': {
-        if (readiness != null) 'readiness': readiness,
-        if (strain != null) 'strain': strain,
-      },
+      'scalars': {'readiness': ?readiness, 'strain': ?strain},
       // Settled: data edge is 1 hour past wake; unsettled: stops at wake.
       'data_edge_sec': settled ? wakeSec + 3600 : wakeSec,
     }),
@@ -225,13 +222,11 @@ class _FakeHealth implements Health {
     this.granted = const {},
     this.points = const [],
     this.throwOnRead = false,
-    this.authResult = true,
   });
 
   final Map<HealthDataType, bool?> granted;
   final List<HealthDataPoint> points;
   final bool throwOnRead;
-  final bool authResult;
   int readCalls = 0;
   int authCalls = 0;
   List<HealthDataType>? lastRequested;
@@ -256,7 +251,7 @@ class _FakeHealth implements Health {
   }) async {
     authCalls++;
     lastRequested = types;
-    return authResult;
+    return true;
   }
 
   @override
@@ -283,20 +278,15 @@ class _FakeHealth implements Health {
 }
 
 class _StaticHealthBody implements HsHealthBodySource {
-  _StaticHealthBody(
-    this.points, {
-    this.ownApp = _kOwnApp,
-    this.isApple = false,
-  });
+  _StaticHealthBody(this.points);
   final List<HealthDataPoint> points;
-  final String ownApp;
   @override
-  final bool isApple;
+  bool get isApple => false;
 
   @override
   Future<({List<HealthDataPoint> points, String ownApp})> read(
     DateTime now,
-  ) async => (points: points, ownApp: ownApp);
+  ) async => (points: points, ownApp: _kOwnApp);
 }
 
 void main() {
@@ -1393,8 +1383,9 @@ void main() {
       await databaseFactory.deleteDatabase(dbPath);
       addTearDown(() async {
         await LocalDb.close();
-        if (File(dbPath).existsSync())
+        if (File(dbPath).existsSync()) {
           await databaseFactory.deleteDatabase(dbPath);
+        }
         LocalDb.dbName = prevDbName;
       });
 
