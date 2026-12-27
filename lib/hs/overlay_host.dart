@@ -316,6 +316,7 @@ class HsOverlayHost extends ChangeNotifier {
     _askingVitalsPermission = true;
     notifyListeners();
     var granted = false;
+    var send = false;
     try {
       try {
         granted = await _requestVitalsHistory();
@@ -327,15 +328,15 @@ class HsOverlayHost extends ChangeNotifier {
         vitalsHistory = HsHealthHistoryStatus.allowed;
         notifyListeners();
       }
-      if (vitals.enabled &&
+      send = vitals.enabled &&
           vitalsBodyAllowed &&
-          (granted || vitalsHistory == HsHealthHistoryStatus.allowed)) {
-        await collect();
-      }
+          (granted || vitalsHistory == HsHealthHistoryStatus.allowed);
     } finally {
       _askingVitalsPermission = false;
       notifyListeners();
     }
+    // After the guard: a slow upload must not keep the switch blocked.
+    if (send) await collect();
   }
 
   /// Nights on offer for the one-time backfill; 0 for none.

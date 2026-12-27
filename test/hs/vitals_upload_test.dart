@@ -3045,6 +3045,40 @@ void main() {
       },
     );
 
+    test('a slow upload after allowing history does not keep the switch blocked', () async {
+      final uploading = Completer<void>();
+      final release = Completer<int>();
+      var slow = false;
+      var status = HsHealthHistoryStatus.notAllowed;
+      final host = hostFor(
+        _Hub(),
+        MemoryTokens('tok'),
+        requestVitalsPermission: () async => true,
+        vitalsBodyPermissionStatus: () async => true,
+        vitalsHistoryStatus: () async => status,
+        requestVitalsHistory: () async {
+          if (slow) status = HsHealthHistoryStatus.allowed;
+          return slow;
+        },
+        heldDays: () {
+          if (!slow) return Future<int>.value(0);
+          if (!uploading.isCompleted) uploading.complete();
+          return release.future;
+        },
+      );
+      await host.load();
+      await host.setSendVitals(true);
+      expect(host.canAllowVitalsHistory, isTrue);
+
+      slow = true;
+      final allow = host.allowVitalsHistory();
+      await uploading.future;
+      expect(host.askingVitalsPermission, isFalse);
+
+      release.complete(0);
+      await allow;
+    });
+
     testWidgets(
       'server screen disables desk-deck switch and history button while a permission prompt is open',
       (t) async {
