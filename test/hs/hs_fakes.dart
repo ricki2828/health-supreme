@@ -93,11 +93,21 @@ class FakeDays implements HsDaySource {
       rows.where((r) => r['day_id'] == dayId).firstOrNull;
 }
 
-HsOverlayHost hostFor(OverlayTransport server, HsTokenStore tokens,
-        {HsDaySource? days, HsProgressSource? progress, DateTime Function()? now, Future<int> Function()? heldDays}) =>
+HsOverlayHost hostFor(
+  OverlayTransport server,
+  HsTokenStore tokens, {
+  HsDaySource? days,
+  HsProgressSource? progress,
+  HsVitalsSource? vitalsSource,
+  Future<bool> Function()? requestVitalsPermission,
+  DateTime Function()? now,
+  Future<int> Function()? heldDays,
+}) =>
     HsOverlayHost(
       days: days,
       progress: progress,
+      vitalsSource: vitalsSource,
+      requestVitalsPermission: requestVitalsPermission,
       heldDays: heldDays,
       transport: server,
       tokens: tokens,

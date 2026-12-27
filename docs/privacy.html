@@ -22,7 +22,7 @@
   <main>
 
     <h1>Privacy Policy — Edge / OpenStrap</h1>
-    <p class="updated">Last updated: October 11, 2026</p>
+    <p class="updated">Last updated: December 27, 2026</p>
 
     <p>Edge ("the App") is an independent, open-source project. It is not affiliated
       with, sponsored by, or endorsed by WHOOP, Inc.</p>
@@ -34,8 +34,9 @@
       entirely on your device in those releases. We do not upload it, we do not
       operate a backend that receives it, and we never see it — <em>unless you
       explicitly choose to install a GitHub release that has health data
-      contribution enabled, or separately enable AI Coach or Health app
-      integration, described below, which send specific data to services you
+      contribution enabled, or separately enable one of the optional
+      integrations described below (such as AI Coach, Health app integration, or
+      your own linked server), which send specific data to services you
       configure, or attach your database to an issue report.</em></p>
 
     <p>Edge is open source. The underlying code contains an off-by-default,
@@ -222,9 +223,22 @@
         can also <em>read</em> from that same health app when you tap an import —
         your height, weight, date of birth and sex, your resting heart rate, blood
         pressure, blood glucose and body temperature readings, and your workouts and
-        their routes. Every import is something you start by hand, never a background
-        sync, and what it reads stays on your device: reading from your health app
-        sends nothing anywhere.</li>
+        their routes. What is read stays on your device, except weight and body fat
+        from the last 30 days when you have linked your own companion server and
+        switched on &ldquo;Send to my desk deck&rdquo; (off by default), which sends
+        one figure per local day to that server once read permission is granted.</li>
+      <li><strong>Send to my desk deck (linked companion server)</strong> — off by
+        default. If you link your own companion server and switch on &ldquo;Send to
+        my desk deck&rdquo; in Settings, the App sends one figure per local day to
+        your server: recovery (0&ndash;100, for today only after the night settles),
+        strain (0&ndash;21) with today's low and high strain target, weight (kg) and
+        body fat (%), plus when each figure was measured or worked out. Recovery and
+        strain cover up to 183 days back (about 6 months) and include only days this
+        app measured itself (imported and partial days are left out). Weight and body
+        fat come from Health Connect or Apple Health over the last 30 days (excluding
+        readings this app wrote and other people's weighings) and from any paired
+        scale (up to 183 days back). Turning the switch off deletes those figures
+        from your server; unlinking or Reset all data clears the local queue too.</li>
       <li><strong>OpenRouter sign-in</strong> — you can sign in at openrouter.ai instead of pasting an AI Coach key. The sign-in happens in your browser; OpenRouter hands the App a key for your own OpenRouter account, which is kept in the device keychain/keystore and sent only to OpenRouter. Coach requests then go to OpenRouter like any other provider you configure.</li>
       <li><strong>intervals.icu</strong> — if you sign in (with an API key or the intervals.icu sign-in), the App sends your daily resting heart rate, HRV, sleep duration, readiness, SpO2, respiration and steps for the last two days to your intervals.icu account, after an analysis, about once an hour at most while the App stays open (closing and reopening it can send sooner). A figure a day doesn't have is left out. This runs on its own once you are signed in; &ldquo;Stop sending automatically&rdquo; in Profile &rsaquo; Connected apps turns it off, and signing out removes the credential from the device. A single workout is sent only when you tap upload on it, as a TCX file with its times, heart rate and, if it has one, its route. The credential is kept in the device keychain/keystore and sent only to intervals.icu.</li>
       <li><strong>Philips Hue</strong> — the App talks to your Hue bridge over your local network to set wake-up light schedules, with the bridge's certificate pinned the first time. No cloud account. To find the bridge the App can ask Philips' discovery service (discovery.meethue.com), which sees your IP address and answers with the bridge addresses on your network; you can type the bridge address in instead.</li>
@@ -247,7 +261,9 @@
       contribution, you can disable that feature at any time from the app's
       settings. Barcode lookup for the food log is on by default and can be
       turned off at any time in Settings &rsaquo; Privacy &rsaquo;
-      &ldquo;Look barcodes up online&rdquo;.</p>
+      &ldquo;Look barcodes up online&rdquo;. If you switched on &ldquo;Send to my
+      desk deck&rdquo; for your linked server, turning it off removes those
+      figures from your server.</p>
 
     <p>Uninstalling the App deletes all of your locally stored data immediately.
       That's the whole picture <em>unless</em> you had separately enabled one of
