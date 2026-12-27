@@ -58,6 +58,8 @@ import 'backup_extras.dart';
 import '../models/activity_suggestion.dart';
 import '../compute/accepted_naps.dart';
 import '../compute/nap_edits.dart' show NapEditKind;
+import '../compute/strain_scale.dart'
+    show kStrainScaleVersion, kStrainScaleVersionKey;
 import '../compute/inputs/garmin_inputs.dart' show kHrCadenceSec;
 import '../compute/manual_session.dart' show sampleSpansSec;
 import '../compute/vendor_sleep.dart' show VendorEpoch, VendorNight;
@@ -6219,6 +6221,7 @@ class LocalDb {
         trace_json TEXT,
         trace_samples INTEGER,
         rpe REAL,
+        strain_scale_v INTEGER NOT NULL DEFAULT 1,
         created_at INTEGER NOT NULL
       )
     ''');
@@ -6447,6 +6450,15 @@ class LocalDb {
       'sessions',
       'end_ts_fabricated',
       'INTEGER NOT NULL DEFAULT 0',
+    );
+    // Stored strain scale version (1 = pre-v145 ln(15), 2 = recalibrated
+    // ln(101)). Added via `_repairOpenSchema` without raising `schemaVersion`
+    // so an earlier build can still open the database.
+    await _addColumnIfMissing(
+      db,
+      'sessions',
+      'strain_scale_v',
+      'INTEGER NOT NULL DEFAULT 1',
     );
     await _ensureSessionTraceColumns(db);
     // Which workout sensors scored a session ([stampSessionSensor]), one row
@@ -16103,7 +16115,9 @@ class LocalDb {
             ? <String, Object?>{
                 'day_id': day,
                 'algo_version': kAlgoVersion,
-                'payload_json': '{}',
+                'payload_json': jsonEncode({
+                  kStrainScaleVersionKey: kStrainScaleVersion,
+                }),
                 'window_json': '{}',
                 'partial': 1,
               }
@@ -16461,6 +16475,7 @@ class LocalDb {
             ...row,
             if (keep != null && keep.isNotEmpty && keep.single['superseded_by'] != null)
               'superseded_by': keep.single['superseded_by'],
+            'strain_scale_v': kStrainScaleVersion,
           },
           conflictAlgorithm: ConflictAlgorithm.replace);
       final start = row['start_ts'] as int?;
@@ -16552,6 +16567,7 @@ class LocalDb {
       'sessions',
       {
         'strain': strain,
+        'strain_scale_v': kStrainScaleVersion,
         'calories': calories,
         'max_hr': maxHr,
         'zone_min_json': zoneMinJson,

@@ -174,7 +174,7 @@ void main() {
     for (var b = 5; b >= 0; b--) {
       await day(b);
     }
-    final r = await backfillStrainScale(female: false, force: true);
+    final r = await backfillStrainScale();
     expect(r.bundleDays, greaterThan(0), reason: 'the backfill has to touch them');
     expect(nights(await send()).where((d) => '$d'.compareTo(id(12)) <= 0), isEmpty);
   });
@@ -342,7 +342,6 @@ void main() {
     // A new writer has to be read for this: does it store old numbers again?
     expect(writers, {
       'lib/compute/derivation_engine.dart': 2,
-      'lib/compute/strain_backfill.dart': 1,
       'lib/compute/readiness_calibration_backfill.dart': 1,
       'lib/import/whoop_import.dart': 1,
       'lib/cloud/cloud_import.dart': 1,

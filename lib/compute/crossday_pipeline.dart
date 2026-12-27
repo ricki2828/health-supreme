@@ -25,7 +25,12 @@ import '../data/day_label.dart';
 // isolate safety. One grammar for "a required input was missing" across both
 // pipelines rather than a second one here.
 import 'onehz_pipeline.dart' show kSleepClockAnchorSec, needInputNote;
-import 'strain_scale.dart' show newStrainToOld, oldStrainToNew;
+import 'strain_scale.dart'
+    show
+        kStrainScaleVersion,
+        kStrainScaleVersionKey,
+        newStrainToOld,
+        oldStrainToNew;
 
 /// Build the cross-day analytics bundle from a time-ordered (OLDEST FIRST) list
 /// of per-day records and the user profile.
@@ -678,6 +683,7 @@ Map<String, dynamic> buildCrossDayBundle(
 
   return <String, dynamic>{
     'computed_at_marker': true,
+    kStrainScaleVersionKey: kStrainScaleVersion,
     'n_days': n,
     'illness': latestIllness?.toJson(),
     'anomaly': latestAnomaly?.toJson(),

@@ -31,8 +31,9 @@ import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'quiet_level_seed.dart' show seedQuietHrrHistoryOnce;
-import 'strain_backfill.dart' show backfillStrainScale;
-import 'strain_scale.dart' show strainScoreFromSeries;
+import 'strain_backfill.dart' show StrainBackfillResult, backfillStrainScale;
+import 'strain_scale.dart'
+    show kStrainScaleVersion, kStrainScaleVersionKey, strainScoreFromSeries;
 import 'stress_backfill.dart' show backfillStressScale;
 import 'readiness_calibration_backfill.dart'
     show backfillReadinessCalibration, seedRecentReadinessZ;
@@ -3992,6 +3993,10 @@ class DerivationEngine {
   String? lastRunError;
   int lastRunFailedDays = 0;
 
+  /// Test seam replacing [backfillStrainScale] at the top of [run].
+  @visibleForTesting
+  static Future<StrainBackfillResult> Function()? debugStrainConvert;
+
   /// Run a derivation pass. [heavy]=false runs a bounded light pass over the
   /// freshness-critical day: TODAY when raw has reached today, else the latest
   /// pending day. [heavy]=true sweeps every recomputable day.
@@ -4050,10 +4055,38 @@ class DerivationEngine {
       }
     } catch (_) {}
 
+    var strainRescaled = false;
+    var strainRescaleFailed = false;
+    var crossDayRefreshed = false;
+
     try {
       // From the flags, every pass: a headless wake derives before (or
       // without) the app's own start-up load.
       await refreshSessionSensorSources();
+      // FIRST in every pass (light, heavy, background), under `_running`:
+      // convert any unmarked pre-v2 days, sessions, and cross-day strain
+      // target in one all-or-nothing SQLite transaction. Costs one cheap SQL
+      // query when everything is already marked. A failure skips this pass so
+      // new-scale days are never calculated next to unconverted ones, and
+      // retries on the next pass.
+      _diag['stage'] = 'strain_rescale';
+      try {
+        final rescaled = await (debugStrainConvert ?? backfillStrainScale)();
+        if (rescaled.didWork) {
+          strainRescaled = true;
+          _log('[derive] strain rescale: ${rescaled.bundleDays} day(s), '
+              '${rescaled.sessions} session(s) converted'
+              '${rescaled.crossDay ? ', cross-day target updated' : ''}'
+              '${rescaled.skipped > 0 ? ', ${rescaled.skipped} skipped' : ''}');
+        }
+      } catch (e) {
+        strainRescaleFailed = true;
+        lastRunError = 'strain_rescale_failed: $e';
+        _diag['last_error'] = lastRunError;
+        _log('[derive] strain rescale failed — skipping pass so new-scale '
+            'days are not calculated next to unconverted ones (will retry): $e');
+        return 0;
+      }
       // FIRST, ahead of every early return below: it reads only stored bundles,
       // so an install with bundles but no decoded rows (a restore) or with
       // every day finalized still gets its quiet levels — the live gauge and
@@ -4132,7 +4165,7 @@ class DerivationEngine {
         // it here; otherwise the reader keeps abstaining on the old zone.
         if (await _crossDayZoneStale()) {
           await _refreshBaselines();
-          await _runCrossDay(profile);
+          crossDayRefreshed = await _runCrossDay(profile);
         }
         return 0;
       }
@@ -4164,7 +4197,7 @@ class DerivationEngine {
         // clock: rebuild the rollup, or it keeps the old zone's reading.
         if (rescored > 0 || await _crossDayZoneStale()) {
           await _refreshBaselines();
-          await _runCrossDay(profile);
+          crossDayRefreshed = await _runCrossDay(profile);
           await _runNotifications();
         }
         await _pruneOldDecoded(scope.rawDays, dataNowSec);
@@ -4349,7 +4382,7 @@ class DerivationEngine {
         _diag['stage'] = 'baselines';
         await _refreshBaselines();
         _diag['stage'] = 'cross_day';
-        await _runCrossDay(profile);
+        crossDayRefreshed = await _runCrossDay(profile);
         _diag['stage'] = 'notifications';
         await _runNotifications();
       }
@@ -4407,101 +4440,70 @@ class DerivationEngine {
         _diag['stage'] = 'housekeeping';
         _endRetentionPass();
         await _runStorageHousekeeping(long: heavy || force);
-        // ONE-SHOT: rescale stored strain onto the recalibrated scale. Days
-        // inside the raw window re-derive from substrate above; everything older
-        // has none, so its headline is rebuilt from the stored TRIMP + wake
-        // window instead. No-ops after the first successful pass
-        // (`compute_freshness`), and never fatal — a failed rescale must not take
-        // the derive cycle down with it.
-        //
-        // AFTER the sweep, not before it. It used to be the first statement of
-        // run(), so the one launch where it actually fires — the first after the
-        // version bump, the launch the user is watching — spent a DB round trip
-        // and a bundle decode+encode PER DAY OF HISTORY before today's data was
-        // touched at all. Nothing in the sweep reads what it rewrites (it only
-        // ever touches days older than `rawRetentionDays`, which no pass
-        // re-derives), so the only thing the old ordering bought was that the
-        // FIRST cross-day rollup after the bump saw the rescaled history rather
-        // than the next one. Still holds `_running`, so nothing else can be
-        // reading day_result while it rewrites.
-        _diag['stage'] = 'strain_rescale';
-        var strainRescaled = false;
-        try {
-          final rescaled = await backfillStrainScale(
-            female: workoutSex(profile.sex) == 'female',
-            profile: profile,
-            rawDays: _allDerivableSubstrateDays,
-          );
-          if (rescaled.didWork) {
-            strainRescaled = true;
-            _log('[derive] strain rescale: ${rescaled.bundleDays} day(s) '
-                'rebuilt, ${rescaled.sessions} session(s) updated, '
-                '${rescaled.skipped} skipped (no stored strain or '
-                'imported)');
-          }
-        } catch (e) {
-          _log('[derive] strain rescale failed (kept old values): $e');
-        }
-        // Same one-shot shape as the strain rescale and for the same reason:
-        // low nights older than `rawRetentionDays` keep a floor-20 score that a
-        // version bump alone cannot reach. Pure function of each day's stored
-        // `stress.si`, so it needs no baseline (#631).
-        _diag['stage'] = 'stress_rescale';
-        var stressRescaled = false;
-        try {
-          final rescaled = await backfillStressScale();
-          if (rescaled.didWork) {
-            stressRescaled = true;
-            _log('[derive] stress rescale: ${rescaled.bundleDays} row(s), '
-                '${rescaled.seriesDays} trend point(s) rescaled in place, '
-                '${rescaled.skipped} skipped (no stored index or imported)');
-          }
-        } catch (e) {
-          // Each day commits on its own, so days before the failure stay
-          // rescaled; the marker is not written, so the next pass resumes.
-          stressRescaled = true;
-          _log('[derive] stress rescale stopped, will retry next pass: $e');
-        }
-        // ONE-SHOT, after the sweep for the same reason as the strain rescale:
-        // the rest of the readiness_z history, then a re-score of every day
-        // below v112 that has no raw substrate left (substrate days were just
-        // re-derived, or are retried next pass). A re-score rewrites stored
-        // days, so the baselines and the cross-day rollup are refreshed here —
-        // `finally` is reached by every early return, including "nothing to
-        // derive" and "no decoded data".
-        _diag['stage'] = 'readiness_calibration';
-        var crossDayRebuilt = false;
-        try {
-          final r = await backfillReadinessCalibration(
-            // Both substrate sources, as `_deriveScope` reads them: a wearable
-            // day with rows is the derive's, not the re-score's.
-            rawDays: substrateDays,
-            zHistoryLoader: () async {
-              final h = await _BaselineHistoryCache.load();
-              return (day, fam) => h.valuesBefore('readiness_z', day,
-                  family: _baselineFamily('readiness_z', fam));
-            },
-          );
-          if (r.seeded > 0 || r.rescored > 0) {
-            _log('[derive] readiness calibration: ${r.seeded} z seeded, '
-                '${r.rescored} day(s) re-scored'
-                '${r.forced > 0 ? ' (${r.forced} with substrate whose derive '
-                    'never landed, from stored inputs)' : ''}');
-            await _refreshBaselines();
-          }
-          if (r.rescored > 0) crossDayRebuilt = await _runCrossDay(profile);
-        } catch (e) {
-          _log('[derive] readiness calibration failed (will retry): $e');
-        }
-        // The strain or stress rescale rewrote stored days after the rollup of
-        // this pass was built from the old values. When the calibration above did not
-        // rebuild it (no work, or it failed), rebuild it here.
-        if ((strainRescaled || stressRescaled) && !crossDayRebuilt) {
+        if (!strainRescaleFailed) {
+          // Same one-shot shape for stress: low nights older than
+          // `rawRetentionDays` keep a floor-20 score that a version bump alone
+          // cannot reach. Pure function of each day's stored `stress.si`, so
+          // it needs no baseline (#631).
+          _diag['stage'] = 'stress_rescale';
+          var stressRescaled = false;
           try {
-            await _refreshBaselines();
-            await _runCrossDay(profile);
+            final rescaled = await backfillStressScale();
+            if (rescaled.didWork) {
+              stressRescaled = true;
+              _log('[derive] stress rescale: ${rescaled.bundleDays} row(s), '
+                  '${rescaled.seriesDays} trend point(s) rescaled in place, '
+                  '${rescaled.skipped} skipped (no stored index or imported)');
+            }
           } catch (e) {
-            _log('[derive] cross-day refresh after the strain rescale failed: $e');
+            // Each day commits on its own, so days before the failure stay
+            // rescaled; the marker is not written, so the next pass resumes.
+            stressRescaled = true;
+            _log('[derive] stress rescale stopped, will retry next pass: $e');
+          }
+          // ONE-SHOT, after the sweep: the rest of the readiness_z history,
+          // then a re-score of every day below v112 that has no raw substrate
+          // left (substrate days were just re-derived, or are retried next
+          // pass). A re-score rewrites stored days, so the baselines and the
+          // cross-day rollup are refreshed here — `finally` is reached by
+          // every early return, including "nothing to derive" and "no decoded
+          // data".
+          _diag['stage'] = 'readiness_calibration';
+          var crossDayRebuilt = false;
+          try {
+            final r = await backfillReadinessCalibration(
+              // Both substrate sources, as `_deriveScope` reads them: a wearable
+              // day with rows is the derive's, not the re-score's.
+              rawDays: substrateDays,
+              zHistoryLoader: () async {
+                final h = await _BaselineHistoryCache.load();
+                return (day, fam) => h.valuesBefore('readiness_z', day,
+                    family: _baselineFamily('readiness_z', fam));
+              },
+            );
+            if (r.seeded > 0 || r.rescored > 0) {
+              _log('[derive] readiness calibration: ${r.seeded} z seeded, '
+                  '${r.rescored} day(s) re-scored'
+                  '${r.forced > 0 ? ' (${r.forced} with substrate whose derive '
+                      'never landed, from stored inputs)' : ''}');
+              await _refreshBaselines();
+            }
+            if (r.rescored > 0) crossDayRebuilt = await _runCrossDay(profile);
+          } catch (e) {
+            _log('[derive] readiness calibration failed (will retry): $e');
+          }
+          // When the strain or stress rescale rewrote stored days and this
+          // pass did not already rebuild the cross-day rollup (e.g. early
+          // return with nothing to derive or no decoded data), rebuild it now.
+          if ((strainRescaled || stressRescaled) &&
+              !crossDayRebuilt &&
+              !crossDayRefreshed) {
+            try {
+              await _refreshBaselines();
+              await _runCrossDay(profile);
+            } catch (e) {
+              _log('[derive] cross-day refresh after rescale failed: $e');
+            }
           }
         }
         // Restamp Today's freshness here, not in each caller: the iOS
@@ -8745,6 +8747,7 @@ class DerivationEngine {
       // call a night settled whose wake came from a truncated substrate.
       payloadJson: jsonEncode({
         ...bundle,
+        kStrainScaleVersionKey: kStrainScaleVersion,
         'data_edge_sec': dataNowSec,
         // An import's snapshot of however much its file held: a later import
         // reaching further into the day may replace it
@@ -11618,6 +11621,7 @@ class DerivationEngine {
             'avg': _meanWake(dayHrValid)?.round(),
           };
     return {
+      kStrainScaleVersionKey: kStrainScaleVersion,
       'active_min': activeMin,
       'movement_min': movementMin,
       'strain': strain,

@@ -26,6 +26,14 @@ import 'dart:math' as math;
 /// Upper bound of the strain scale.
 const double kStrainMax = 21.0;
 
+/// Stored strain scale version (1 = pre-v145 ln(15) scale, 2 = recalibrated
+/// ln(101) scale with active-minute cadence rule).
+const int kStrainScaleVersion = 2;
+
+/// Top-level JSON key carrying [kStrainScaleVersion] in non-imported
+/// `day_result` bundles, `crossday` baselines, and `wake_day_features` rows.
+const String kStrainScaleVersionKey = 'strain_scale_v';
+
 /// Load scale divisor in `21 * ln(1 + L / 4) / ln(1 + 400 / 4)`.
 const double kStrainLoadScale = 4.0;
 

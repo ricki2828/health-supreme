@@ -43,7 +43,12 @@ import 'hr_max.dart'
         trainingZones;
 import 'profile.dart' show plausibleAgeYears, workoutSex;
 import 'step_cadence.dart' show cadenceSpmForMinutes;
-import 'strain_scale.dart' show strainCurveFromSeries, strainScoreFromSeries;
+import 'strain_scale.dart'
+    show
+        kStrainScaleVersion,
+        kStrainScaleVersionKey,
+        strainCurveFromSeries,
+        strainScoreFromSeries;
 // Same argument: a pure `DateTime` lookup, no DB / IO / Flutter binding. It is
 // the ONE definition of "the UTC offset in effect at this instant" in the tree,
 // and a second copy here would be the exact drift SLP-09's timezone guard is
@@ -2037,6 +2042,7 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
 
   return <String, dynamic>{
     'date': d.date,
+    kStrainScaleVersionKey: kStrainScaleVersion,
     'day_confidence': _round(d.dayConfidence, 4),
     'flags': d.dayFlags,
     'clinical': clinical,

@@ -1,49 +1,193 @@
-// One-shot backfill of stored strain onto the recalibrated 0–21 scale.
+// Stored strain scale conversion (D1–D7) — all-or-nothing single-transaction
+// conversion keyed by per-record scale marks (`strain_scale_v = 2`).
 //
-// Days without raw data have no per-second HR or step-cadence spans left to
-// re-derive from (their walking part cannot be recovered). This backfill maps
-// each stored non-imported day's 0–21 strain once via `oldStrainToNew` and
-// maps its stored `strain_curve` points by the same function, leaving imported
-// WHOOP days untouched and never mapping any day twice.
-// Synthetic data only.
+// Synthetic and invented data only.
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-
+import 'package:openstrap_edge/compute/crossday_pipeline.dart'
+    show buildCrossDayBundle;
 import 'package:openstrap_edge/compute/derivation_engine.dart'
-    show DerivationEngine, kAlgoVersion, rawRetentionDays;
-import 'package:openstrap_edge/compute/manual_session.dart'
-    show computeManualSessionStats;
+    show DerivationEngine, kAlgoVersion, kOwnInputsKey;
+import 'package:openstrap_edge/compute/onehz_pipeline.dart'
+    show DayBundleInput, deriveDayBundle;
 import 'package:openstrap_edge/compute/profile.dart' show Profile;
 import 'package:openstrap_edge/compute/strain_backfill.dart';
-import 'package:openstrap_edge/compute/strain_scale.dart' show oldStrainToNew;
+import 'package:openstrap_edge/compute/strain_scale.dart'
+    show
+        kStrainScaleVersion,
+        kStrainScaleVersionKey,
+        oldStrainToNew,
+        strainScoreFromSeries;
+import 'package:openstrap_edge/data/activity_store.dart' show ActivityStore;
 import 'package:openstrap_edge/data/day_label.dart';
 import 'package:openstrap_edge/data/db.dart';
+import 'package:openstrap_edge/data/local_repository_impl.dart' show coachToday;
 import 'package:openstrap_edge/data/series_codec.dart';
+import 'package:openstrap_edge/hs/activities.dart' show HsSessionSource;
+import 'package:openstrap_edge/hs/collector.dart'
+    show HsSendableDays, hsDay;
+import 'package:openstrap_edge/hs/progress_inputs.dart'
+    show HsProgressSeries, hsProgressAt;
+import 'package:openstrap_edge/hs/progress_upload.dart' show HsProgressQueue;
 import 'package:openstrap_edge/hs/recovery_kinetics.dart' show kHardStrain;
+import 'package:openstrap_edge/hs/upload_queue.dart' show HsUploadQueue;
+import 'package:openstrap_edge/hs/vitals_collector.dart' show HsVitalsCollector;
+import 'package:openstrap_edge/hs/vitals_upload.dart' show HsVitalsQueue;
+import 'package:openstrap_edge/hs/workouts.dart' show HsWorkouts;
+import 'package:openstrap_edge/models/activity_suggestion.dart'
+    show ActivityKind, ActivitySuggestion;
+import 'package:openstrap_edge/state/workout_controller.dart'
+    show LiveWorkoutState;
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:supreme_overlay/supreme_overlay.dart';
 
-Future<void> seedDay(
+class _RecordingTransport implements OverlayTransport {
+  final List<OverlayRequest> requests = [];
+
+  @override
+  Future<OverlayReply> send(OverlayRequest request) async {
+    requests.add(request);
+    return const OverlayReply(200, '{"status":"ok"}');
+  }
+}
+
+class _ListSessions implements HsSessionSource {
+  final List<Map<String, dynamic>> rows;
+  _ListSessions(this.rows);
+
+  @override
+  Future<List<Map<String, dynamic>>> since(DateTime from) async => [
+    for (final r in rows)
+      if ((r['start_ts'] as int) >= from.millisecondsSinceEpoch ~/ 1000) r,
+  ];
+}
+
+class _SessionsStrainWriterVisitor extends RecursiveAstVisitor<void> {
+  final List<({String method, String source, bool hasStamp})> writers = [];
+
+  static bool _isSessionsLiteral(Expression expr) =>
+      expr is SimpleStringLiteral && expr.value == 'sessions';
+
+  static bool _sqlWritesSessionsStrain(String sql) {
+    final upper = sql.toUpperCase();
+    final insertsSessions =
+        RegExp(r'\bINSERT\b[^;]*\bINTO\s+SESSIONS\b').hasMatch(upper);
+    final updatesSessionsStrain =
+        RegExp(r'\bUPDATE\s+SESSIONS\b').hasMatch(upper) &&
+            RegExp(r'\bSTRAIN\b').hasMatch(upper);
+    return insertsSessions || updatesSessionsStrain;
+  }
+
+  static bool _mapHasKey(SetOrMapLiteral map, String key) {
+    for (final e in map.elements) {
+      if (e is MapLiteralEntry) {
+        final k = e.key;
+        if (k is SimpleStringLiteral && k.value == key) return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    final name = node.methodName.name;
+    final args = node.argumentList.arguments;
+    if (args.isNotEmpty) {
+      if (name == 'insert' && _isSessionsLiteral(args.first)) {
+        final payload = args.length > 1 ? args[1] : null;
+        final hasStamp = payload is SetOrMapLiteral &&
+            _mapHasKey(payload, 'strain_scale_v');
+        writers.add((method: name, source: node.toSource(), hasStamp: hasStamp));
+      } else if (name == 'update' && _isSessionsLiteral(args.first)) {
+        final payload = args.length > 1 ? args[1] : null;
+        final writesStrain =
+            payload is! SetOrMapLiteral || _mapHasKey(payload, 'strain');
+        if (writesStrain) {
+          final hasStamp = payload is SetOrMapLiteral &&
+              _mapHasKey(payload, 'strain_scale_v');
+          writers.add(
+            (method: name, source: node.toSource(), hasStamp: hasStamp),
+          );
+        }
+      } else if (name == 'rawInsert' ||
+          name == 'rawUpdate' ||
+          name == 'execute') {
+        final first = args.first;
+        final sql = first is StringLiteral ? first.stringValue : null;
+        if (sql != null && _sqlWritesSessionsStrain(sql)) {
+          final hasStamp = sql.toLowerCase().contains('strain_scale_v');
+          writers.add(
+            (method: name, source: node.toSource(), hasStamp: hasStamp),
+          );
+        }
+      }
+    }
+    super.visitMethodInvocation(node);
+  }
+}
+
+Future<void> _resetDb() async {
+  final db = await LocalDb.instance;
+  for (final table in const [
+    'day_result',
+    'metric_series',
+    'metric_series_version',
+    'metric_method',
+    'compute_freshness',
+    'baselines',
+    'wake_day_features',
+    'sessions',
+    'activity_suggestions',
+    'decoded_onehz',
+    'decoded_rr',
+    'live_coverage',
+    'sync_cursor',
+  ]) {
+    await db.delete(table);
+  }
+}
+
+Future<void> _seedLegacyDay(
   String day, {
   required double? strain,
   double? trimp = 150.0,
+  double rhr = 54.0,
+  double rmssd = 52.0,
+  double readiness = 74.0,
   int curvePoints = 10,
   bool finalized = true,
+  bool partial = false,
   bool imported = false,
+  bool ownInputs = false,
+  bool marked = false,
   int algoVersion = 144,
+  String? deviceFamily,
 }) async {
   await LocalDb.putDayResult(
     dayId: day,
     algoVersion: algoVersion,
     payloadJson: jsonEncode({
       'date': day,
+      if (marked) kStrainScaleVersionKey: kStrainScaleVersion,
+      if (ownInputs) kOwnInputsKey: true,
       if (imported) 'imported': true,
       if (imported) 'source': 'whoop_export',
+      if (deviceFamily != null) 'device_family': deviceFamily,
       'scalars': {
         'trimp': trimp,
         'strain': strain,
+        'rhr': rhr,
+        'rmssd': rmssd,
+        'readiness': readiness,
       },
       'clinical': {
         'strain': {
@@ -54,7 +198,8 @@ Future<void> seedDay(
       if (!imported)
         'series': {
           'hr_curve': [
-            {'t': 1893456000, 'v': 68},
+            for (var i = 0; i < 6; i++)
+              {'t': 1893456000 + i * 60, 'v': 66 + (i % 3)},
           ],
           if (curvePoints > 0 && strain != null)
             'strain_curve': [
@@ -68,26 +213,68 @@ Future<void> seedDay(
     }),
     windowJson: '{}',
     finalized: finalized,
+    partial: partial,
+    rhr: rhr,
+    rmssd: rmssd,
+    readiness: readiness,
     source: imported ? 'whoop_export' : 'band',
+    deviceFamily: deviceFamily,
     series: {
-      'trimp': ?trimp,
+      if (trimp != null) 'trimp': trimp,
       'strain': strain,
+      'rhr': rhr,
+      'rmssd': rmssd,
+      'readiness': readiness,
     },
   );
 }
 
-Future<double?> seriesValue(String key, String day) async {
-  final rows = await LocalDb.metricSeries(key);
-  for (final r in rows) {
+/// Inserts a legacy v1 session row bypassing `putSession` (omitting
+/// `strain_scale_v` so SQLite's `DEFAULT 1` applies).
+Future<void> _insertLegacySession({
+  required String id,
+  required int startTs,
+  required int endTs,
+  required double? strain,
+  String source = 'manual',
+  String status = 'done',
+  String type = 'running',
+  double? calories,
+  int? maxHr,
+  double? rpe,
+  String? deviceFamily,
+}) async {
+  final db = await LocalDb.instance;
+  await db.insert('sessions', {
+    'id': id,
+    'start_ts': startTs,
+    'end_ts': endTs,
+    'type': type,
+    'status': status,
+    'strain': strain,
+    'calories': calories,
+    'max_hr': maxHr,
+    'rpe': rpe,
+    'source': source,
+    'device_family': deviceFamily,
+    'created_at': startTs * 1000,
+  });
+}
+
+Future<double?> _seriesValue(String key, String day) async {
+  for (final r in await LocalDb.metricSeries(key)) {
     if (r['date'] == day) return (r['value'] as num?)?.toDouble();
   }
   return null;
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
     sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    databaseFactory = databaseFactoryFfiNoIsolate;
     LocalDb.dbName = 'openstrap_strain_backfill_test.db';
     final dir = await databaseFactory.getDatabasesPath();
     await databaseFactory.deleteDatabase(p.join(dir, LocalDb.dbName));
@@ -99,717 +286,1152 @@ void main() {
     await databaseFactory.deleteDatabase(p.join(dir, LocalDb.dbName));
   });
 
-  group('rescaledStrain — pure old-to-new map', () {
-    test('maps old-scale figures monotonically onto 0–21', () {
-      expect(rescaledStrain(0.0), 0.0);
-      expect(rescaledStrain(21.0), 21.0);
-      final s10 = rescaledStrain(10.0)!;
-      final s14 = rescaledStrain(14.0)!;
-      expect(s10, closeTo(oldStrainToNew(10.0), 1e-12));
-      expect(s14, closeTo(oldStrainToNew(14.0), 1e-12));
-      expect(s14, greaterThan(s10));
-      expect(s14, lessThan(21.0));
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    DerivationEngine.debugStrainConvert = null;
+    await _resetDb();
+  });
+
+  group('D1 — scale marks and source-scan guard', () {
+    test('sessions.strain_scale_v exists with DEFAULT 1 without raising schemaVersion', () async {
+      expect(LocalDb.schemaVersion, 63);
+      final db = await LocalDb.instance;
+      final cols = await db.rawQuery('PRAGMA table_info(sessions)');
+      final col = cols.firstWhere((c) => c['name'] == 'strain_scale_v');
+      expect(col['notnull'], 1);
+      expect('${col['dflt_value']}', '1');
     });
 
-    test('abstains on null or non-finite inputs rather than returning 0', () {
-      expect(rescaledStrain(null), isNull);
-      expect(rescaledStrain(double.nan), isNull);
-      expect(rescaledStrain(double.infinity), isNull);
+    test('putSession, setSessionScores, and ActivityStore.confirm all stamp strain_scale_v = 2', () async {
+      const t0 = 1904601600;
+      await LocalDb.putSession({
+        'id': 's_put',
+        'start_ts': t0,
+        'end_ts': t0 + 1800,
+        'type': 'running',
+        'status': 'done',
+        'strain': 14.2,
+        'source': 'manual',
+        'created_at': t0 * 1000,
+      });
+      expect((await LocalDb.session('s_put'))!['strain_scale_v'], kStrainScaleVersion);
+
+      // Even a row seeded at v1 gets stamped 2 by setSessionScores.
+      await _insertLegacySession(
+        id: 's_rescore',
+        startTs: t0 + 3600,
+        endTs: t0 + 5400,
+        strain: 10.0,
+      );
+      expect((await LocalDb.session('s_rescore'))!['strain_scale_v'], 1);
+      await LocalDb.setSessionScores(
+        's_rescore',
+        strain: 14.6,
+        calories: 320.0,
+        maxHr: 168,
+        zoneMinJson: '[5,10,15,0,0]',
+        ifWindow: (t0 + 3600, t0 + 5400),
+      );
+      expect((await LocalDb.session('s_rescore'))!['strain_scale_v'], kStrainScaleVersion);
+
+      // ActivityStore.confirm stamps 2 in its sessions insert (window must be
+      // in the past relative to wall clock).
+      final db = await LocalDb.instance;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final nowSec = nowMs ~/ 1000;
+      final sStart = nowSec - 7200;
+      final sEnd = nowSec - 5400;
+      await db.insert('activity_suggestions', {
+        'id': 'sug_1',
+        'kind': 'workout',
+        'day_id': dayLabelOf(DateTime.fromMillisecondsSinceEpoch(sStart * 1000)),
+        'start_ts': sStart,
+        'end_ts': sEnd,
+        'detection_start': sStart,
+        'detection_end': sEnd,
+        'details_json': '{"sport":"running"}',
+        'status': 'pending',
+        'revision': 0,
+        'created_at': nowMs,
+        'updated_at': nowMs,
+      });
+      final suggestion = ActivitySuggestion(
+        id: 'sug_1',
+        kind: ActivityKind.workout,
+        startTs: sStart,
+        endTs: sEnd,
+        revision: 0,
+        details: const {'sport': 'running'},
+      );
+      await ActivityStore(db).confirm(
+        suggestion,
+        startTs: sStart,
+        endTs: sEnd,
+        session: {
+          'id': 'suggestion:sug_1',
+          'start_ts': sStart,
+          'end_ts': sEnd,
+          'type': 'running',
+          'status': 'done',
+          'strain': 13.8,
+          'source': 'auto',
+          'created_at': nowMs,
+        },
+      );
+      expect(
+        (await LocalDb.session('suggestion:sug_1'))!['strain_scale_v'],
+        kStrainScaleVersion,
+      );
+    });
+
+    test('source-scan fails when any lib/ writer of sessions.strain lacks strain_scale_v', () {
+      final found = <String, int>{};
+      final unstamped = <String>[];
+
+      for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
+        if (!f.path.endsWith('.dart')) continue;
+        final visitor = _SessionsStrainWriterVisitor();
+        parseString(content: f.readAsStringSync()).unit.accept(visitor);
+        if (visitor.writers.isEmpty) continue;
+        found[f.path] = visitor.writers.length;
+        for (final w in visitor.writers) {
+          if (!w.hasStamp) unstamped.add('${f.path}: ${w.source}');
+        }
+      }
+
+      expect(unstamped, isEmpty, reason: 'Unstamped sessions.strain writers found');
+      expect(found, {
+        'lib/data/db.dart': 2, // putSession + setSessionScores
+        'lib/data/activity_store.dart': 1, // confirm
+        'lib/compute/strain_backfill.dart': 2, // batched + stepped updates
+      });
+
+      // Positive control: unstamped writers MUST fail the scanner.
+      final probe = _SessionsStrainWriterVisitor();
+      parseString(content: '''
+        Future<void> bad(dynamic db) async {
+          await db.insert('sessions', {'id': 'x', 'strain': 10.0});
+          await db.update('sessions', {'strain': 11.0}, where: 'id = ?');
+          await db.rawUpdate('UPDATE sessions SET strain = 12.0 WHERE id = ?');
+        }
+      ''').unit.accept(probe);
+      expect(probe.writers, hasLength(3));
+      expect(probe.writers.every((w) => !w.hasStamp), isTrue);
+    });
+
+    test('normal day calculation and cross-day bundle emit strain_scale_v = 2', () {
+      const t0 = 1893456000;
+      final dayBundle = deriveDayBundle(
+        DayBundleInput(
+          date: '2030-01-10',
+          dayTsSec: [for (var i = 0; i < 600; i++) t0 + i],
+          dayHr: List<int>.filled(600, 120),
+          sleepTsSec: const [],
+          sleepHr: const [],
+          sleepRrTsMs: const [],
+          sleepRrMs: const [],
+          sleepSkinTemp: const [],
+          sleepJson: const {},
+          hypnoStages: const [],
+          sleepOnsetSec: 0,
+          sleepOffsetSec: 0,
+          profile: const {'age': 32, 'sex': 'm', 'resting_hr': 55},
+          quietHrrHistory: const [0.15, 0.15, 0.15, 0.15, 0.15],
+        ),
+      );
+      expect(dayBundle[kStrainScaleVersionKey], kStrainScaleVersion);
+
+      final cd = buildCrossDayBundle(
+        [
+          {'date': '2030-01-10', 'readiness': 75.0, 'strain': 12.0, 'is_today': true},
+        ],
+        const {'age': 32, 'sex': 'm'},
+      );
+      expect(cd[kStrainScaleVersionKey], kStrainScaleVersion);
     });
   });
 
-  group('backfillStrainScale — the stored history', () {
-    test('an empty store is left UNMARKED for a later restore', () async {
-      final r = await backfillStrainScale(female: false);
-      expect(r.didWork, isFalse);
-      expect(await LocalDb.computeFreshness(kStrainRescaleKey), isNull);
-    });
+  group('D2 — single-transaction conversion, atomicity, concurrency, byte-for-byte preservation', () {
+    test('converts ALL days (raw or not), strain curve, strain target, metric_series, and sessions in one transaction without raising algo_version', () async {
+      const oldDay = '2030-05-01';
+      const rawDay = '2030-05-20';
+      const whoopDay = '2030-05-02';
+      const baseTs = 1904601600;
 
-    test('rescales a raw-pruned historical day in series, bundle and curve',
-        () async {
-      const oldVal = 10.0;
-      final expected = oldStrainToNew(oldVal);
-      await seedDay('2030-07-05', strain: oldVal, trimp: 160.0);
-      // Imported WHOOP day in the same period: must never be rescaled.
-      await seedDay('2030-07-06', strain: 12.2, imported: true);
-      // Data edge inside retention window: left for a real re-derive.
-      await seedDay('2030-07-25', strain: 13.0, finalized: false);
+      await _seedLegacyDay(
+        oldDay,
+        strain: 10.0,
+        trimp: 160.0,
+        rhr: 53.0,
+        rmssd: 58.0,
+        readiness: 76.0,
+        deviceFamily: 'colmi_r02',
+        algoVersion: 142,
+      );
+      await _seedLegacyDay(rawDay, strain: 12.0, finalized: false, algoVersion: 144);
+      await _seedLegacyDay(whoopDay, strain: 11.8, imported: true, algoVersion: 142);
 
-      final r = await backfillStrainScale(female: false);
-      expect(r.seriesDays, 1);
-      expect(r.bundleDays, 1);
+      // Raw HR on disk for rawDay — conversion still maps it immediately and
+      // keeps algo_version = 144 so a later derive re-scores it with cadence.
+      final db = await LocalDb.instance;
+      final rawTs = localDayStartSec(rawDay)! + 36000;
+      await db.insert('decoded_onehz', {
+        'device_id': '',
+        'ts_ms': rawTs * 1000,
+        'rec_ts': rawTs,
+        'counter': 1,
+        'hr': 99,
+      });
 
-      expect(await seriesValue('strain', '2030-07-05'), closeTo(expected, 1e-9));
-      final row = await LocalDb.dayResult('2030-07-05');
-      expect((row!['algo_version'] as num).toInt(), kAlgoVersion);
-      final payload = SeriesCodec.decodePayloadJson(row['payload_json'])!;
-      final scalars = payload['scalars'] as Map;
-      expect((scalars['strain'] as num).toDouble(), closeTo(expected, 1e-9));
-      // Stored TRIMP stays untouched.
-      expect((scalars['trimp'] as num).toDouble(), closeTo(160.0, 1e-9));
-      // Stored intraday curve is mapped onto the same scale and ends on the
-      // new headline.
-      final series = payload['series'] as Map;
-      final curve = (series['strain_curve'] as List).cast<Map>();
-      expect(curve, hasLength(10));
-      expect((curve.last['v'] as num).toDouble(), closeTo(expected, 0.01));
-      expect(series['hr_curve'], isNotNull);
-    });
+      // Pre-v2 crossday baseline with old-scale strain_coach target.
+      await LocalDb.putBaseline(
+        'crossday',
+        jsonEncode({
+          'computed_at_marker': true,
+          'built_for_day': rawDay,
+          'strain_coach': {
+            'value': {'target_min': 10.0, 'target_max': 14.0, 'band': 'build'},
+            'confidence': 0.8,
+          },
+          'recent': [
+            {'date': rawDay, 'rhr': 54.0},
+          ],
+        }),
+      );
 
-    test('leaves imported WHOOP days untouched', () async {
-      expect(await seriesValue('strain', '2030-07-06'), closeTo(12.2, 1e-9));
-      final row = await LocalDb.dayResult('2030-07-06');
-      expect((row!['algo_version'] as num).toInt(), 144);
-      final payload = jsonDecode(row['payload_json'] as String) as Map;
-      expect(payload['imported'], isTrue);
-      expect(payload['source'], 'whoop_export');
-    });
+      // Legacy sessions (manual, auto, WHOOP by source, WHOOP by id, cloud, live).
+      await _insertLegacySession(
+        id: 's_hard',
+        startTs: baseTs,
+        endTs: baseTs + 3600,
+        strain: 14.0,
+        calories: 420.0,
+        maxHr: 172,
+        rpe: 7.0,
+      );
+      await _insertLegacySession(
+        id: 's_whoop_src',
+        startTs: baseTs + 7200,
+        endTs: baseTs + 10800,
+        strain: 13.5,
+        source: 'whoop',
+      );
+      await _insertLegacySession(
+        id: 'whoop_888',
+        startTs: baseTs + 14400,
+        endTs: baseTs + 18000,
+        strain: 12.4,
+        source: 'manual',
+      );
+      await _insertLegacySession(
+        id: 's_cloud',
+        startTs: baseTs + 21600,
+        endTs: baseTs + 25200,
+        strain: 11.2,
+        source: 'cloud',
+      );
+      await _insertLegacySession(
+        id: 's_live',
+        startTs: baseTs + 28800,
+        endTs: baseTs + 32400,
+        strain: 6.0,
+        status: 'live',
+      );
 
-    test('leaves days inside the raw-retention window for a real re-derive',
-        () async {
-      expect(await seriesValue('strain', '2030-07-25'), closeTo(13.0, 1e-9));
-      final row = await LocalDb.dayResult('2030-07-25');
-      expect((row!['algo_version'] as num).toInt(), 144);
-    });
+      final verBefore = await db.query(
+        'metric_series_version',
+        where: 'date = ?',
+        whereArgs: [oldDay],
+      );
+      final oldRawPayload =
+          jsonDecode((await LocalDb.dayResult(oldDay))!['payload_json'] as String)
+              as Map<String, dynamic>;
+      final hrCurveBefore = jsonEncode((oldRawPayload['series'] as Map)['hr_curve']);
 
-    test('is idempotent — a second run (even forced) rewrites nothing',
-        () async {
-      final expected = oldStrainToNew(10.0);
-      final again = await backfillStrainScale(female: false);
-      expect(again.seriesDays, 0);
-      expect(again.bundleDays, 0);
-      expect(await seriesValue('strain', '2030-07-05'), closeTo(expected, 1e-9));
+      final res = await backfillStrainScale();
+      expect(res.bundleDays, 2);
+      expect(res.seriesDays, 2);
+      expect(res.sessions, 1);
+      expect(res.crossDay, isTrue);
 
-      final forced = await backfillStrainScale(female: false, force: true);
-      expect(forced.seriesDays, 0);
-      expect(forced.bundleDays, 0);
-      expect(await seriesValue('strain', '2030-07-05'), closeTo(expected, 1e-9));
-    });
+      // Old day and raw-window day BOTH converted; algo_version NOT raised.
+      final oldRow = (await LocalDb.dayResult(oldDay))!;
+      expect((oldRow['algo_version'] as num).toInt(), 142);
+      final rawRow = (await LocalDb.dayResult(rawDay))!;
+      expect((rawRow['algo_version'] as num).toInt(), 144);
+      expect(await _seriesValue('strain', oldDay), closeTo(oldStrainToNew(10.0), 1e-9));
+      expect(await _seriesValue('strain', rawDay), closeTo(oldStrainToNew(12.0), 1e-9));
 
-    test('maps a day even when its stored curve was already dropped', () async {
-      await seedDay('2030-06-02', strain: 8.0, trimp: null, curvePoints: 0);
-      final r = await backfillStrainScale(female: false, force: true);
-      expect(r.bundleDays, 1);
+      // Every other field of oldDay stays byte-for-byte identical (incl.
+      // compact hr_curve, rhr, rmssd, readiness, trimp, metric_series_version).
+      final oldAfterRaw =
+          jsonDecode(oldRow['payload_json'] as String) as Map<String, dynamic>;
+      expect(oldAfterRaw[kStrainScaleVersionKey], kStrainScaleVersion);
       expect(
-        await seriesValue('strain', '2030-06-02'),
-        closeTo(oldStrainToNew(8.0), 1e-9),
+        jsonEncode((oldAfterRaw['series'] as Map)['hr_curve']),
+        hrCurveBefore,
+      );
+      expect(
+        await db.query('metric_series_version', where: 'date = ?', whereArgs: [oldDay]),
+        verBefore,
+      );
+      final decodedOld = SeriesCodec.decodePayloadJson(oldRow['payload_json'])!;
+      final curve = ((decodedOld['series'] as Map)['strain_curve'] as List).cast<Map>();
+      expect((curve.last['v'] as num).toDouble(), closeTo(oldStrainToNew(10.0), 0.01));
+      expect((decodedOld['scalars'] as Map)['trimp'], 160.0);
+      expect((decodedOld['scalars'] as Map)['rhr'], 53.0);
+      expect((decodedOld['scalars'] as Map)['rmssd'], 58.0);
+      expect((decodedOld['scalars'] as Map)['readiness'], 76.0);
+
+      // WHOOP day completely untouched.
+      expect(await _seriesValue('strain', whoopDay), closeTo(11.8, 1e-9));
+      expect(((await LocalDb.dayResult(whoopDay))!['algo_version'] as num).toInt(), 142);
+
+      // Cross-day strain target converted and marked.
+      final cdAfter = jsonDecode(
+        (await LocalDb.baseline('crossday'))!['payload_json'] as String,
+      ) as Map<String, dynamic>;
+      expect(cdAfter[kStrainScaleVersionKey], kStrainScaleVersion);
+      final tgt = coachToday(cdAfter)!['strain_target'] as Map;
+      expect((tgt['low'] as num).toDouble(), closeTo(oldStrainToNew(10.0), 1e-9));
+      expect((tgt['high'] as num).toDouble(), closeTo(oldStrainToNew(14.0), 1e-9));
+
+      // Session converted and stamped 2; every other field byte-for-byte identical.
+      final sHard = (await LocalDb.session('s_hard'))!;
+      expect((sHard['strain'] as num).toDouble(), closeTo(kHardStrain, 1e-9));
+      expect(sHard['strain_scale_v'], kStrainScaleVersion);
+      expect(sHard['calories'], 420.0);
+      expect(sHard['max_hr'], 172);
+      expect(sHard['rpe'], 7.0);
+      expect(sHard['type'], 'running');
+
+      // WHOOP, cloud, live sessions untouched.
+      expect(((await LocalDb.session('s_whoop_src'))!['strain'] as num).toDouble(), 13.5);
+      expect(((await LocalDb.session('whoop_888'))!['strain'] as num).toDouble(), 12.4);
+      expect(((await LocalDb.session('s_cloud'))!['strain'] as num).toDouble(), 11.2);
+      expect(((await LocalDb.session('s_live'))!['strain'] as num).toDouble(), 6.0);
+
+      // Running a second time is a no-op.
+      final again = await backfillStrainScale();
+      expect(again.didWork, isFalse);
+    });
+
+    test('kill inside the transaction rolls back EVERY day, series, session, and target (all-or-nothing)', () async {
+      await _seedLegacyDay('2030-05-01', strain: 9.0, algoVersion: 144);
+      await _seedLegacyDay('2030-05-02', strain: 12.0, algoVersion: 144);
+      await _insertLegacySession(
+        id: 's_kill',
+        startTs: 1904601600,
+        endTs: 1904605200,
+        strain: 11.0,
+      );
+      await LocalDb.putBaseline(
+        'crossday',
+        jsonEncode({
+          'strain_coach': {
+            'value': {'target_min': 9.0, 'target_max': 13.0},
+          },
+        }),
+      );
+
+      // Simulated crash right before commit, after all updates inside txn ran.
+      await expectLater(
+        () => backfillStrainScale(
+          debugAfterStep: (stage, id) async {
+            if (stage == 'before_commit') {
+              throw StateError('simulated kill inside transaction');
+            }
+          },
+        ),
+        throwsStateError,
+      );
+
+      // Everything rolled back to the pre-conversion state.
+      expect(await _seriesValue('strain', '2030-05-01'), closeTo(9.0, 1e-9));
+      expect(await _seriesValue('strain', '2030-05-02'), closeTo(12.0, 1e-9));
+      expect(
+        jsonDecode((await LocalDb.dayResult('2030-05-01'))!['payload_json'] as String)[
+            kStrainScaleVersionKey],
+        isNull,
+      );
+      expect(((await LocalDb.session('s_kill'))!['strain'] as num).toDouble(), 11.0);
+      expect((await LocalDb.session('s_kill'))!['strain_scale_v'], 1);
+      final cdMid = jsonDecode(
+        (await LocalDb.baseline('crossday'))!['payload_json'] as String,
+      ) as Map;
+      expect(cdMid[kStrainScaleVersionKey], isNull);
+
+      // Retry after restart converts everything once cleanly.
+      final ok = await backfillStrainScale();
+      expect(ok.bundleDays, 2);
+      expect(ok.sessions, 1);
+      expect(ok.crossDay, isTrue);
+      expect(await _seriesValue('strain', '2030-05-01'), closeTo(oldStrainToNew(9.0), 1e-9));
+      expect(await _seriesValue('strain', '2030-05-02'), closeTo(oldStrainToNew(12.0), 1e-9));
+      expect(
+        ((await LocalDb.session('s_kill'))!['strain'] as num).toDouble(),
+        closeTo(oldStrainToNew(11.0), 1e-9),
+      );
+      expect((await LocalDb.session('s_kill'))!['strain_scale_v'], kStrainScaleVersion);
+    });
+
+    test('two concurrent conversion passes convert once and never double-convert (Case 4)', () async {
+      await _seedLegacyDay('2030-05-01', strain: 10.0, algoVersion: 144);
+      await _seedLegacyDay('2030-05-02', strain: 13.0, algoVersion: 144);
+      await _insertLegacySession(
+        id: 's_conc',
+        startTs: 1904601600,
+        endTs: 1904605200,
+        strain: 12.0,
+      );
+
+      final gate = Completer<void>();
+      var preparedCount = 0;
+      Future<void> syncPrepare(String stage, String id) async {
+        if (stage == 'prepared') {
+          preparedCount++;
+          if (preparedCount == 2) gate.complete();
+          await gate.future;
+        }
+      }
+
+      final results = await Future.wait([
+        backfillStrainScale(debugAfterStep: syncPrepare),
+        backfillStrainScale(debugAfterStep: syncPrepare),
+      ]);
+
+      // Exactly one pass committed the updates; the other saw the marks and skipped.
+      expect(results[0].bundleDays + results[1].bundleDays, 2);
+      expect(results[0].sessions + results[1].sessions, 1);
+      expect(await _seriesValue('strain', '2030-05-01'), closeTo(oldStrainToNew(10.0), 1e-9));
+      expect(await _seriesValue('strain', '2030-05-02'), closeTo(oldStrainToNew(13.0), 1e-9));
+      expect(
+        ((await LocalDb.session('s_conc'))!['strain'] as num).toDouble(),
+        closeTo(oldStrainToNew(12.0), 1e-9),
+      );
+    });
+
+    test('400 days with columnar curves convert cleanly and quickly', () async {
+      final start = DateTime(2029, 1, 1);
+      final db = await LocalDb.instance;
+      // Seed 400 legacy days with SeriesCodec columnar curves + 20 sessions.
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (var i = 0; i < 400; i++) {
+          final day = dayLabelOf(start.add(Duration(days: i)));
+          final s = 4.0 + (i % 15);
+          final payload = SeriesCodec.encodePayloadJson(jsonEncode({
+            'date': day,
+            'scalars': {'strain': s, 'rhr': 55.0, 'trimp': 120.0},
+            'clinical': {
+              'strain': {'value': s, 'confidence': 0.7},
+            },
+            'series': {
+              'hr_curve': [
+                for (var m = 0; m < 120; m++)
+                  {'t': 1861920000 + i * 86400 + m * 60, 'v': 65 + (m % 10)},
+              ],
+              'strain_curve': [
+                for (var m = 0; m < 120; m++)
+                  {
+                    't': 1861920000 + i * 86400 + m * 60,
+                    'v': s * (m + 1) / 120,
+                  },
+              ],
+            },
+          }));
+          batch.insert('day_result', {
+            'day_id': day,
+            'algo_version': 144,
+            'payload_json': payload,
+            'window_json': '{}',
+            'computed_at': 1861920000000 + i * 1000,
+            'finalized': 1,
+            'skipped': 0,
+            'partial': 0,
+            'rhr': 55.0,
+          });
+          batch.insert('metric_series', {
+            'date': day,
+            'key': 'strain',
+            'value': s,
+          });
+        }
+        for (var i = 0; i < 20; i++) {
+          batch.insert('sessions', {
+            'id': 's_bench_$i',
+            'start_ts': 1861920000 + i * 86400,
+            'end_ts': 1861923600 + i * 86400,
+            'type': 'running',
+            'status': 'done',
+            'strain': 8.0 + (i % 10),
+            'source': 'manual',
+            'created_at': (1861920000 + i * 86400) * 1000,
+          });
+        }
+        await batch.commit(noResult: true);
+      });
+
+      final sw = Stopwatch()..start();
+      final res = await backfillStrainScale();
+      sw.stop();
+
+      expect(res.bundleDays, 400);
+      expect(res.seriesDays, 400);
+      expect(res.sessions, 20);
+      // Spot-check first and last days, including columnar strain_curve.
+      final firstDay = dayLabelOf(start);
+      final lastDay = dayLabelOf(start.add(const Duration(days: 399)));
+      expect(await _seriesValue('strain', firstDay), closeTo(oldStrainToNew(4.0), 1e-9));
+      expect(
+        await _seriesValue('strain', lastDay),
+        closeTo(oldStrainToNew(4.0 + (399 % 15)), 1e-9),
+      );
+      final lastRow = (await LocalDb.dayResult(lastDay))!;
+      final lastDecoded = SeriesCodec.decodePayloadJson(lastRow['payload_json'])!;
+      expect(lastDecoded[kStrainScaleVersionKey], kStrainScaleVersion);
+      final lastCurve =
+          ((lastDecoded['series'] as Map)['strain_curve'] as List).cast<Map>();
+      expect(
+        (lastCurve.last['v'] as num).toDouble(),
+        closeTo(oldStrainToNew(4.0 + (399 % 15)), 0.01),
+      );
+      // Second run hits the single cheap query and does 0 work.
+      final noopSw = Stopwatch()..start();
+      final again = await backfillStrainScale();
+      noopSw.stop();
+      expect(again.didWork, isFalse);
+      // Sanity upper bound (400 days should finish well within seconds).
+      expect(sw.elapsedMilliseconds, lessThan(30000));
+      expect(noopSw.elapsedMilliseconds, lessThan(5000));
+    });
+  });
+
+  group('Second-round review cases (Cases 1–5) & fresh install', () {
+    test('Case 1: workout recorded before first derive pass & fresh install with no history and no raw HR are never double-converted', () async {
+      // Brand-new install with 0 history: user records first workout with NO raw HR.
+      const t0 = 1904601600;
+      await LocalDb.putSession({
+        'id': 's_fresh_first',
+        'start_ts': t0,
+        'end_ts': t0 + 2400,
+        'type': 'running',
+        'status': 'done',
+        'strain': 14.5, // already on new scale
+        'source': 'manual',
+        'created_at': t0 * 1000,
+      });
+      expect(
+        (await LocalDb.session('s_fresh_first'))!['strain_scale_v'],
+        kStrainScaleVersion,
+      );
+
+      // First conversion / derive pass runs afterwards.
+      final res = await backfillStrainScale();
+      expect(res.didWork, isFalse);
+      expect(
+        ((await LocalDb.session('s_fresh_first'))!['strain'] as num).toDouble(),
+        closeTo(14.5, 1e-9),
+      );
+
+      // Existing install: legacy session exists alongside a workout recorded
+      // after upgrade and BEFORE the first derive pass.
+      await _insertLegacySession(
+        id: 's_pre_upgrade',
+        startTs: t0 - 86400,
+        endTs: t0 - 82800,
+        strain: 10.0,
+      );
+      final upgradeRes = await backfillStrainScale();
+      expect(upgradeRes.sessions, 1);
+      expect(
+        ((await LocalDb.session('s_pre_upgrade'))!['strain'] as num).toDouble(),
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      // Post-upgrade workout stays untouched at 14.5.
+      expect(
+        ((await LocalDb.session('s_fresh_first'))!['strain'] as num).toDouble(),
+        closeTo(14.5, 1e-9),
+      );
+    });
+
+    test('Case 2: rescore or window edit between prepare and transaction commit is neither double-converted nor overwritten', () async {
+      const t0 = 1904601600;
+      await _insertLegacySession(
+        id: 's_retime',
+        startTs: t0,
+        endTs: t0 + 3600,
+        strain: 10.0,
+      );
+      await _insertLegacySession(
+        id: 's_rescored',
+        startTs: t0 + 7200,
+        endTs: t0 + 10800,
+        strain: 9.0,
+      );
+      await _insertLegacySession(
+        id: 's_untouched',
+        startTs: t0 + 14400,
+        endTs: t0 + 18000,
+        strain: 11.0,
+      );
+
+      final res = await backfillStrainScale(
+        debugAfterStep: (stage, id) async {
+          if (stage == 'prepared') {
+            // Simulate a window edit landing before the transaction starts.
+            await LocalDb.putSession({
+              'id': 's_retime',
+              'start_ts': t0 + 300,
+              'end_ts': t0 + 3900,
+              'type': 'running',
+              'status': 'done',
+              'strain': 16.2, // new window's new-scale strain
+              'source': 'manual',
+              'created_at': t0 * 1000,
+            });
+            // Simulate rescoreRecentSessions / setSessionScores landing before commit.
+            await LocalDb.setSessionScores(
+              's_rescored',
+              strain: 13.7,
+              calories: 250.0,
+              maxHr: 162,
+              zoneMinJson: '[10,15,5,0,0]',
+              ifWindow: (t0 + 7200, t0 + 10800),
+            );
+          }
+        },
+      );
+
+      // Only s_untouched was converted; the retimed and rescored rows kept
+      // their new-scale values and windows.
+      expect(res.sessions, 1);
+      final retimed = (await LocalDb.session('s_retime'))!;
+      expect(retimed['start_ts'], t0 + 300);
+      expect(retimed['end_ts'], t0 + 3900);
+      expect((retimed['strain'] as num).toDouble(), closeTo(16.2, 1e-9));
+      expect(retimed['strain_scale_v'], kStrainScaleVersion);
+
+      final rescored = (await LocalDb.session('s_rescored'))!;
+      expect((rescored['strain'] as num).toDouble(), closeTo(13.7, 1e-9));
+      expect(rescored['strain_scale_v'], kStrainScaleVersion);
+
+      final untouched = (await LocalDb.session('s_untouched'))!;
+      expect(
+        (untouched['strain'] as num).toDouble(),
+        closeTo(oldStrainToNew(11.0), 1e-9),
+      );
+      expect(untouched['strain_scale_v'], kStrainScaleVersion);
+    });
+
+    test('Case 3 / D4: restoring an old backup converts ONLY restored unmarked rows; restoring a new backup keeps its marks', () async {
+      final tmp = Directory.systemTemp.createTempSync('strain_restore_test_');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+
+      // Local DB already has a converted day + new-scale session.
+      await _seedLegacyDay('2030-06-10', strain: 15.0, marked: true, algoVersion: 145);
+      await LocalDb.putSession({
+        'id': 's_local_new',
+        'start_ts': 1907280000,
+        'end_ts': 1907283600,
+        'type': 'running',
+        'status': 'done',
+        'strain': 15.5,
+        'source': 'manual',
+        'created_at': 1907280000000,
+      });
+      expect((await backfillStrainScale()).didWork, isFalse);
+
+      // Build an OLD backup SQLite DB lacking `strain_scale_v` on `sessions`
+      // and lacking `"strain_scale_v": 2` on `day_result`.
+      final oldBackupPath = p.join(tmp.path, 'old_backup.db');
+      final oldDb = await databaseFactory.openDatabase(
+        oldBackupPath,
+        options: OpenDatabaseOptions(
+          version: 63,
+          onCreate: (db, _) async {
+            await db.execute('''
+              CREATE TABLE day_result (
+                day_id TEXT NOT NULL,
+                algo_version INTEGER NOT NULL,
+                payload_json TEXT NOT NULL,
+                window_json TEXT NOT NULL,
+                computed_at INTEGER NOT NULL,
+                finalized INTEGER NOT NULL DEFAULT 0,
+                skipped INTEGER NOT NULL DEFAULT 0,
+                partial INTEGER NOT NULL DEFAULT 0,
+                imported INTEGER NOT NULL DEFAULT 0,
+                rhr REAL, rmssd REAL, readiness REAL,
+                PRIMARY KEY (day_id, algo_version)
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE metric_series (
+                date TEXT NOT NULL, key TEXT NOT NULL, value REAL,
+                PRIMARY KEY (date, key)
+              )
+            ''');
+            // Pre-upgrade sessions table: NO strain_scale_v column!
+            await db.execute('''
+              CREATE TABLE sessions (
+                id TEXT PRIMARY KEY,
+                start_ts INTEGER NOT NULL,
+                end_ts INTEGER,
+                type TEXT NOT NULL,
+                status TEXT NOT NULL,
+                calories REAL, strain REAL, max_hr INTEGER,
+                duration_min INTEGER, zone_min_json TEXT,
+                steps INTEGER, cadence_spm INTEGER, hrr_bpm REAL,
+                source TEXT NOT NULL DEFAULT 'manual',
+                private INTEGER NOT NULL DEFAULT 0,
+                device_family TEXT, trace_json TEXT, trace_samples INTEGER,
+                rpe REAL, created_at INTEGER NOT NULL
+              )
+            ''');
+          },
+        ),
+      );
+      await oldDb.insert('day_result', {
+        'day_id': '2030-06-01',
+        'algo_version': 144,
+        'payload_json': jsonEncode({
+          'date': '2030-06-01',
+          'scalars': {'strain': 10.0, 'rhr': 54.0},
+          'clinical': {
+            'strain': {'value': 10.0, 'confidence': 0.6},
+          },
+        }),
+        'window_json': '{}',
+        'computed_at': 1906502400000,
+        'finalized': 1,
+        'rhr': 54.0,
+      });
+      await oldDb.insert('metric_series', {
+        'date': '2030-06-01',
+        'key': 'strain',
+        'value': 10.0,
+      });
+      await oldDb.insert('sessions', {
+        'id': 's_restored_old',
+        'start_ts': 1906502400,
+        'end_ts': 1906506000,
+        'type': 'running',
+        'status': 'done',
+        'strain': 11.0,
+        'source': 'manual',
+        'created_at': 1906502400000,
+      });
+      await oldDb.close();
+
+      await LocalDb.importFromDbFile(oldBackupPath);
+
+      // Restored session received DEFAULT 1; local session stayed at 2.
+      expect((await LocalDb.session('s_restored_old'))!['strain_scale_v'], 1);
+      expect((await LocalDb.session('s_local_new'))!['strain_scale_v'], kStrainScaleVersion);
+
+      // Next conversion converts ONLY the restored day and session.
+      final afterRestore = await backfillStrainScale();
+      expect(afterRestore.bundleDays, 1);
+      expect(afterRestore.sessions, 1);
+      expect(
+        await _seriesValue('strain', '2030-06-01'),
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(
+        ((await LocalDb.session('s_restored_old'))!['strain'] as num).toDouble(),
+        closeTo(oldStrainToNew(11.0), 1e-9),
+      );
+      // Local new-scale day and session were NOT double-converted.
+      expect(await _seriesValue('strain', '2030-06-10'), closeTo(15.0, 1e-9));
+      expect(
+        ((await LocalDb.session('s_local_new'))!['strain'] as num).toDouble(),
+        closeTo(15.5, 1e-9),
+      );
+
+      // Now verify a backup made by the NEW version preserves its marks on restore.
+      final newBackupPath = p.join(tmp.path, 'new_backup.db');
+      final newDb = await databaseFactory.openDatabase(
+        newBackupPath,
+        options: OpenDatabaseOptions(
+          version: 63,
+          onCreate: (db, _) async {
+            await db.execute('''
+              CREATE TABLE day_result (
+                day_id TEXT NOT NULL,
+                algo_version INTEGER NOT NULL,
+                payload_json TEXT NOT NULL,
+                window_json TEXT NOT NULL,
+                computed_at INTEGER NOT NULL,
+                finalized INTEGER NOT NULL DEFAULT 0,
+                skipped INTEGER NOT NULL DEFAULT 0,
+                partial INTEGER NOT NULL DEFAULT 0,
+                imported INTEGER NOT NULL DEFAULT 0,
+                rhr REAL, rmssd REAL, readiness REAL,
+                PRIMARY KEY (day_id, algo_version)
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE metric_series (
+                date TEXT NOT NULL, key TEXT NOT NULL, value REAL,
+                PRIMARY KEY (date, key)
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE sessions (
+                id TEXT PRIMARY KEY,
+                start_ts INTEGER NOT NULL,
+                end_ts INTEGER,
+                type TEXT NOT NULL,
+                status TEXT NOT NULL,
+                calories REAL, strain REAL, max_hr INTEGER,
+                duration_min INTEGER, zone_min_json TEXT,
+                steps INTEGER, cadence_spm INTEGER, hrr_bpm REAL,
+                source TEXT NOT NULL DEFAULT 'manual',
+                private INTEGER NOT NULL DEFAULT 0,
+                device_family TEXT, trace_json TEXT, trace_samples INTEGER,
+                rpe REAL,
+                strain_scale_v INTEGER NOT NULL DEFAULT 1,
+                created_at INTEGER NOT NULL
+              )
+            ''');
+          },
+        ),
+      );
+      await newDb.insert('day_result', {
+        'day_id': '2030-06-05',
+        'algo_version': 145,
+        'payload_json': jsonEncode({
+          'date': '2030-06-05',
+          kStrainScaleVersionKey: kStrainScaleVersion,
+          'scalars': {'strain': 14.8},
+        }),
+        'window_json': '{}',
+        'computed_at': 1906848000000,
+        'finalized': 1,
+      });
+      await newDb.insert('metric_series', {
+        'date': '2030-06-05',
+        'key': 'strain',
+        'value': 14.8,
+      });
+      await newDb.insert('sessions', {
+        'id': 's_restored_new',
+        'start_ts': 1906848000,
+        'end_ts': 1906851600,
+        'type': 'running',
+        'status': 'done',
+        'strain': 15.1,
+        'source': 'manual',
+        'strain_scale_v': kStrainScaleVersion,
+        'created_at': 1906848000000,
+      });
+      await newDb.close();
+
+      await LocalDb.importFromDbFile(newBackupPath);
+      expect(
+        (await LocalDb.session('s_restored_new'))!['strain_scale_v'],
+        kStrainScaleVersion,
+      );
+      expect((await backfillStrainScale()).didWork, isFalse);
+      expect(await _seriesValue('strain', '2030-06-05'), closeTo(14.8, 1e-9));
+      expect(
+        ((await LocalDb.session('s_restored_new'))!['strain'] as num).toDouble(),
+        closeTo(15.1, 1e-9),
+      );
+    });
+
+    test('Case 5 & D3: DerivationEngine.run runs conversion first on light/background passes; failure skips pass without mixing scales', () async {
+      // Seed 14 days (7 older pruned + 7 in raw window) on v144 old scale, plus
+      // a legacy session so session floor sees scale v2 before any derive.
+      for (var i = 1; i <= 14; i++) {
+        final d = '2030-05-${i.toString().padLeft(2, '0')}';
+        await _seedLegacyDay(
+          d,
+          strain: 10.0,
+          finalized: i <= 7,
+          algoVersion: 144,
+        );
+      }
+      await _insertLegacySession(
+        id: 's_before_sweep',
+        startTs: localDayStartSec('2030-05-14')! + 36000,
+        endTs: localDayStartSec('2030-05-14')! + 39600,
+        strain: 12.0,
+      );
+
+      // 1. Failing conversion skips the pass and logs it without deriving anything.
+      final logs = <String>[];
+      String? outcomeError;
+      DerivationEngine.debugStrainConvert = () async {
+        throw StateError('simulated disk error');
+      };
+      final engine = DerivationEngine(log: logs.add, background: true);
+      final derivedOnFail = await engine.run(
+        const Profile(ageYears: 32, sex: 'm'),
+        heavy: false,
+        onOutcome: (_, err) => outcomeError = err,
+      );
+      expect(derivedOnFail, 0);
+      expect(outcomeError, contains('strain_rescale_failed'));
+      expect(
+        logs.any((l) => l.contains('skipping pass')),
+        isTrue,
+      );
+      // Every day is still unconverted (nothing mixed).
+      for (var i = 1; i <= 14; i++) {
+        final d = '2030-05-${i.toString().padLeft(2, '0')}';
+        expect(await _seriesValue('strain', d), closeTo(10.0, 1e-9));
+      }
+
+      // 2. Next pass (light + background) succeeds: ALL 14 days (incl. raw
+      //    window) and the session are on scale v2 in one shot — zero cliff.
+      DerivationEngine.debugStrainConvert = null;
+      await engine.run(
+        const Profile(ageYears: 32, sex: 'm'),
+        heavy: false,
+      );
+      final expected = oldStrainToNew(10.0);
+      for (var i = 1; i <= 14; i++) {
+        final d = '2030-05-${i.toString().padLeft(2, '0')}';
+        expect(await _seriesValue('strain', d), closeTo(expected, 1e-9));
+        // algo_version stays 144 so raw-window days still re-derive on heavy pass.
+        expect(((await LocalDb.dayResult(d))!['algo_version'] as num).toInt(), 144);
+      }
+      expect(
+        ((await LocalDb.session('s_before_sweep'))!['strain'] as num).toDouble(),
+        closeTo(oldStrainToNew(12.0), 1e-9),
+      );
+      expect(
+        (await LocalDb.session('s_before_sweep'))!['strain_scale_v'],
+        kStrainScaleVersion,
       );
     });
   });
 
-  group('strainRescaleCutoff — calendar days back from the data edge', () {
-    test('counts calendar days across a spring-forward week', () {
-      const edge = '2027-03-16';
-      final expected = dayLabelOf(DateTime(2027, 3, 16 - rawRetentionDays));
-      expect(strainRescaleCutoff(edge), expected);
+  group('D5 — desk-deck vitals, Progress, and Workouts re-send changed figures after conversion', () {
+    test('HsVitalsCollector + HsVitalsQueue re-send every converted day and today target', () async {
+      final now = DateTime(2030, 5, 20, 14, 0);
+      final today = hsDay(now);
+      final past = hsDay(now, 3);
+
+      await _seedLegacyDay(
+        past,
+        strain: 10.0,
+        readiness: 72.0,
+        ownInputs: true,
+        algoVersion: 144,
+      );
+      await _seedLegacyDay(
+        today,
+        strain: 8.0,
+        readiness: 75.0,
+        ownInputs: true,
+        algoVersion: 144,
+      );
+      await LocalDb.putBaseline(
+        'crossday',
+        jsonEncode({
+          'built_for_day': today,
+          'built_at_epoch': now.millisecondsSinceEpoch ~/ 1000,
+          'strain_coach': {
+            'value': {'target_min': 10.0, 'target_max': 14.0},
+          },
+        }),
+      );
+
+      final collector = HsVitalsCollector(
+        days: const HsSendableDays(),
+        strainTarget: (day) async {
+          final raw = (await LocalDb.baseline('crossday'))?['payload_json'];
+          if (raw is! String) return null;
+          final cd = jsonDecode(raw) as Map<String, dynamic>;
+          final st = coachToday(cd)?['strain_target'];
+          if (st is! Map) return null;
+          return (
+            low: (st['low'] as num).toDouble(),
+            high: (st['high'] as num).toDouble(),
+            computedAt: now.toUtc(),
+          );
+        },
+        now: () => now,
+      );
+      final transport = _RecordingTransport();
+      final queue = HsVitalsQueue(
+        transport: transport,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+        now: () => now,
+      );
+      await queue.setEnabled(true);
+
+      // Before conversion: sends old-scale strain (and warms collector._dayCache).
+      await queue.addAll(await collector.collect(), today: today);
+      await queue.flush();
+      expect(transport.requests, hasLength(1));
+
+      // Unchanged collect sends nothing.
+      await queue.addAll(await collector.collect(), today: today);
+      await queue.flush();
+      expect(transport.requests, hasLength(1));
+
+      // Run conversion: bumps computed_at, converts past + today + target.
+      final conv = await backfillStrainScale();
+      expect(conv.bundleDays, 2);
+      expect(conv.crossDay, isTrue);
+
+      // Collector invalidates cache on bumped computed_at; queue re-sends every changed strain.
+      await queue.addAll(await collector.collect(), today: today);
+      await queue.flush();
+      expect(transport.requests, hasLength(2));
+      final secondItems = (jsonDecode(transport.requests.last.body!) as Map)['items'] as List;
+      final byKey = {
+        for (final i in secondItems.cast<Map>()) '${i['day']}|${i['metric']}': i,
+      };
+      expect(
+        (byKey['$past|strain']!['value'] as num).toDouble(),
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(
+        (byKey['$today|strain']!['value'] as num).toDouble(),
+        closeTo(oldStrainToNew(8.0), 1e-9),
+      );
+      expect(
+        (byKey['$today|strain']!['low'] as num).toDouble(),
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(
+        (byKey['$today|strain']!['high'] as num).toDouble(),
+        closeTo(oldStrainToNew(14.0), 1e-9),
+      );
     });
 
-    test('a malformed edge label skips everything rather than throwing', () {
-      expect(strainRescaleCutoff('bad'), 'bad');
+    test('HsProgressQueue re-sends today when converted strain changes Progress score', () async {
+      final now = DateTime(2030, 5, 20, 14, 0);
+      final today = hsDay(now);
+      final transport = _RecordingTransport();
+      final queue = HsProgressQueue(
+        transport: transport,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+      );
+
+      // 21 lower-strain days (5.0) followed by 6 harder days (12.0) + today
+      // (8.0): the concave old->new map lifts 5.0 relatively more than 12.0,
+      // moving 7d/28d from 1.68 to 1.36 and shifting Progress from ~50 to ~74.
+      final oldStrains = <double?>[
+        ...List<double?>.filled(12, null),
+        ...List<double?>.filled(21, 5.0),
+        ...List<double?>.filled(6, 12.0),
+        8.0,
+      ];
+      final newStrains = <double?>[
+        for (final s in oldStrains) s == null ? null : oldStrainToNew(s),
+      ];
+      final rec = List<double?>.filled(40, 75.0);
+      final beforeP = hsProgressAt(
+        HsProgressSeries(recovery: rec, strain: oldStrains),
+        0,
+      );
+      final afterP = hsProgressAt(
+        HsProgressSeries(recovery: rec, strain: newStrains),
+        0,
+      );
+      expect(afterP.score, isNot(beforeP.score));
+
+      await queue.add(today, beforeP, now);
+      await queue.flush();
+      expect(transport.requests, hasLength(1));
+
+      await queue.add(today, afterP, now.add(const Duration(seconds: 5)));
+      await queue.flush();
+      expect(transport.requests, hasLength(2));
+      expect(
+        (jsonDecode(transport.requests.last.body!) as Map)['score'],
+        afterP.score,
+      );
+    });
+
+    test('HsWorkouts re-sends an uploaded workout when strain_scale_v moves to 2', () async {
+      final t0 = DateTime(2030, 5, 20, 8, 0);
+      final now = t0.add(const Duration(hours: 3));
+      final rows = <Map<String, dynamic>>[
+        {
+          'id': 'w1905494400000',
+          'source': 'manual',
+          'status': 'done',
+          'start_ts': t0.millisecondsSinceEpoch ~/ 1000,
+          'end_ts': t0.add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000,
+          'type': 'running',
+          'strain': 10.0,
+          'strain_scale_v': 1,
+          'avg_hr': 142,
+        },
+      ];
+      final deleted = <String>[];
+      final transport = _RecordingTransport();
+      final uploadQ = HsUploadQueue(
+        transport: transport,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+      );
+      var clock = t0.subtract(const Duration(hours: 1));
+      final runner = HsWorkouts(source: _ListSessions(rows), now: () => clock);
+      await runner.begin();
+      clock = now;
+
+      await runner.collect(uploadQ, (op) async {
+        deleted.add(op);
+        return true;
+      });
+      expect(uploadQ.pendingActivities, hasLength(1));
+      final firstOp = uploadQ.pendingActivities.single['op_id'] as String;
+      await uploadQ.clear();
+
+      // Convert session to scale v2.
+      rows.single['strain'] = oldStrainToNew(10.0);
+      rows.single['strain_scale_v'] = kStrainScaleVersion;
+      await runner.collect(uploadQ, (op) async {
+        deleted.add(op);
+        return true;
+      });
+      expect(deleted, [firstOp]);
+      expect(uploadQ.pendingActivities, hasLength(1));
+      expect(
+        (uploadQ.pendingActivities.single['strain'] as num).toDouble(),
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
     });
   });
 
-  group('metadata preservation, partial days, prune boundary and crash safety', () {
-    Future<void> resetDb() async {
-      final db = await LocalDb.instance;
-      for (final table in const [
-        'day_result',
-        'metric_series',
-        'metric_series_version',
-        'metric_method',
-        'compute_freshness',
-        'sessions',
-        'decoded_onehz',
-        'live_coverage',
-        'sync_cursor',
-      ]) {
-        await db.delete(table);
+  group('D7 — live walking strain gauge uses cadence', () {
+    test('sub-quiet walking workout accrues strain live when cadence >= 60 spm', () {
+      const profile = Profile(ageYears: 32, sex: 'm', weightKg: 75, heightCm: 178);
+      final w = LiveWorkoutState(
+        startTime: DateTime(2030, 5, 20, 9, 0),
+        targetKcal: 300,
+        type: 'walking',
+        profile: profile,
+        hrMax: 185.0,
+        restingHr: 55.0,
+        quietHrr: 0.35,
+      );
+      // 15 minutes at 99 bpm (34% HRR < 35% quiet), 100 spm cadence.
+      for (var m = 0; m < 15; m++) {
+        w.elapsed = Duration(minutes: m, seconds: 20);
+        w.accrueHr(99);
+        w.elapsed = Duration(minutes: m + 1);
+        w.recordMinuteCadence(100);
       }
-    }
-
-    test(
-      'preserves version marks, method marks (estimated), device marks, '
-      'nap minutes, other metrics, WHOOP imports, and raw data untouched',
-      () async {
-        await resetDb();
-        const oldDay = '2030-05-10';
-        const whoopDay = '2030-05-11';
-        const edgeDay = '2030-05-25';
-        const oldStrain = 10.0;
-
-        // Pre-v143 day with rich provenance, estimated strain class, naps and
-        // other daily metrics.
-        await LocalDb.putDayResult(
-          dayId: oldDay,
-          algoVersion: 142,
-          payloadJson: jsonEncode({
-            'date': oldDay,
-            'device_family': 'colmi_r02',
-            'scalars': {
-              'strain': oldStrain,
-              'trimp': 150.0,
-              'rhr': 54.0,
-              'rmssd': 52.0,
-              'readiness': 74.0,
-              'nap_min': 35.0,
-              'sleep_min': 430,
-            },
-            'clinical': {
-              'strain': {'value': oldStrain, 'confidence': 0.5},
-            },
-            'series': {
-              'strain_curve': [
-                {'t': 1904601600, 'v': 4.0},
-                {'t': 1904605200, 'v': oldStrain},
-              ],
-            },
-          }),
-          windowJson: '{}',
-          finalized: true,
-          rhr: 54.0,
-          rmssd: 52.0,
-          readiness: 74.0,
-          source: 'band',
-          deviceFamily: 'colmi_r02',
-          coverageDevices: 'dev_a,dev_b',
-          priorityHash: 'prio_v1',
-          seriesMethod: (k) => k == 'strain'
-              ? (method: 'hr_5min', family: 'hr_5min', cls: 'estimated')
-              : (method: 'band_1hz', family: 'band', cls: 'measured'),
-          series: const {
-            'strain': oldStrain,
-            'trimp': 150.0,
-            'rhr': 54.0,
-            'rmssd': 52.0,
-            'readiness': 74.0,
-            'nap_min': 35.0,
-          },
-        );
-        // Preserve exact nap_min scalar (putDayResult with source='band' may
-        // compose nap edits, so write the exact metric_series + metric_method
-        // rows and snapshot all metadata before backfill).
-        await LocalDb.putMetricSeriesValue(oldDay, 'nap_min', 35.0);
-        final db = await LocalDb.instance;
-        await db.insert(
-          'metric_method',
-          {
-            'date': oldDay,
-            'key': 'nap_min',
-            'method': 'manual_nap',
-            'family': 'nap',
-            'class': 'measured',
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-
-        // WHOOP imported day in same period.
-        await seedDay(whoopDay, strain: 11.8, imported: true, algoVersion: 142);
-
-        // Edge day with raw decoded_onehz rows.
-        await seedDay(edgeDay, strain: 13.0, finalized: false, algoVersion: 144);
-        final edgeTs = localDayStartSec(edgeDay)! + 36000;
-        await db.insert('decoded_onehz', {
-          'device_id': '',
-          'ts_ms': edgeTs * 1000,
-          'rec_ts': edgeTs,
-          'counter': 1,
-          'hr': 72,
-        });
-
-        final verBefore = await db.query(
-          'metric_series_version',
-          where: 'date = ?',
-          whereArgs: [oldDay],
-        );
-        final methodsBefore = await db.query(
-          'metric_method',
-          where: 'date = ?',
-          whereArgs: [oldDay],
-          orderBy: 'key ASC',
-        );
-        final rawBefore = await db.query('decoded_onehz', orderBy: 'ts_ms ASC');
-
-        final res = await backfillStrainScale(female: false);
-        expect(res.bundleDays, 1);
-        expect(res.seriesDays, 1);
-
-        final expected = oldStrainToNew(oldStrain);
-        expect(await seriesValue('strain', oldDay), closeTo(expected, 1e-9));
-
-        // Version marks (incl. pre-v143 algo_version, coverage_devices,
-        // priority_hash, device_family) are byte-for-byte identical.
-        final verAfter = await db.query(
-          'metric_series_version',
-          where: 'date = ?',
-          whereArgs: [oldDay],
-        );
-        expect(verAfter, verBefore);
-        expect(verAfter.single['algo_version'], 142);
-        expect(verAfter.single['device_family'], 'colmi_r02');
-        expect(verAfter.single['coverage_devices'], 'dev_a,dev_b');
-        expect(verAfter.single['priority_hash'], 'prio_v1');
-
-        // Method marks (including strain's 'estimated' tag and nap_min) are
-        // identical before and after.
-        final methodsAfter = await db.query(
-          'metric_method',
-          where: 'date = ?',
-          whereArgs: [oldDay],
-          orderBy: 'key ASC',
-        );
-        expect(methodsAfter, methodsBefore);
-        expect(
-          methodsAfter.firstWhere((r) => r['key'] == 'strain')['class'],
-          'estimated',
-        );
-
-        // Other daily metrics and nap minutes are identical.
-        expect(await seriesValue('nap_min', oldDay), 35.0);
-        expect(await seriesValue('rhr', oldDay), 54.0);
-        expect(await seriesValue('rmssd', oldDay), 52.0);
-        expect(await seriesValue('readiness', oldDay), 74.0);
-        expect(await seriesValue('trimp', oldDay), 150.0);
-
-        final oldRow = await LocalDb.dayResult(oldDay);
-        final payload = SeriesCodec.decodePayloadJson(oldRow!['payload_json'])!;
-        final sc = payload['scalars'] as Map;
-        expect((sc['strain'] as num).toDouble(), closeTo(expected, 1e-9));
-        expect(sc['rhr'], 54.0);
-        expect(sc['rmssd'], 52.0);
-        expect(sc['readiness'], 74.0);
-        expect(sc['nap_min'], 35.0);
-        expect(sc['sleep_min'], 430);
-
-        // WHOOP day and raw rows are untouched.
-        expect(await seriesValue('strain', whoopDay), closeTo(11.8, 1e-9));
-        expect(((await LocalDb.dayResult(whoopDay))!['algo_version'] as num).toInt(), 142);
-        expect(await db.query('decoded_onehz', orderBy: 'ts_ms ASC'), rawBefore);
-      },
-    );
-
-    test(
-      'updates metric_series on a partial == 1 pruned day too so series and '
-      'bundle stay on one scale',
-      () async {
-        await resetDb();
-        const partialDay = '2030-05-12';
-        const edgeDay = '2030-05-25';
-        const oldVal = 11.0;
-
-        await LocalDb.putDayResult(
-          dayId: partialDay,
-          algoVersion: 144,
-          payloadJson: jsonEncode({
-            'date': partialDay,
-            'scalars': {'strain': oldVal},
-            'clinical': {
-              'strain': {'value': oldVal, 'confidence': 0.6},
-            },
-          }),
-          windowJson: '{}',
-          finalized: false,
-          partial: true,
-        );
-        // Existing pre-v145 metric_series point (from an earlier complete pass).
-        await LocalDb.putMetricSeriesValue(partialDay, 'strain', oldVal);
-        await seedDay(edgeDay, strain: 13.0, finalized: false, algoVersion: 145);
-
-        final res = await backfillStrainScale(female: false);
-        expect(res.bundleDays, 1);
-        expect(res.seriesDays, 1);
-
-        final expected = oldStrainToNew(oldVal);
-        expect(await seriesValue('strain', partialDay), closeTo(expected, 1e-9));
-        final row = await LocalDb.dayResult(partialDay);
-        expect((row!['algo_version'] as num).toInt(), kAlgoVersion);
-        expect((row['partial'] as num).toInt(), 1);
-      },
-    );
-
-    test(
-      'kill in the middle between metric_series and day_result, and between '
-      'days, converts every day once and never twice',
-      () async {
-        await resetDb();
-        const d1 = '2030-05-01';
-        const d2 = '2030-05-02';
-        const edge = '2030-05-25';
-        await seedDay(d1, strain: 9.0, algoVersion: 144);
-        await seedDay(d2, strain: 12.0, algoVersion: 144);
-        await seedDay(edge, strain: 13.0, algoVersion: 145);
-
-        // Kill 1: right after d1's metric_series write, before d1's day_result.
-        await expectLater(
-          () => backfillStrainScale(
-            female: false,
-            debugAfterStep: (stage, id) async {
-              if (stage == 'metric_series' && id == d1) {
-                throw StateError('simulated kill after metric_series');
-              }
-            },
-          ),
-          throwsStateError,
-        );
-        expect(await seriesValue('strain', d1), closeTo(oldStrainToNew(9.0), 1e-9));
-        expect(((await LocalDb.dayResult(d1))!['algo_version'] as num).toInt(), 144);
-        expect(await LocalDb.computeFreshness(kStrainRescaleKey), isNull);
-
-        // Kill 2: resume, commit d1's day_result, then die before d2.
-        await expectLater(
-          () => backfillStrainScale(
-            female: false,
-            debugAfterStep: (stage, id) async {
-              if (stage == 'day_result' && id == d1) {
-                throw StateError('simulated kill after d1 day_result');
-              }
-            },
-          ),
-          throwsStateError,
-        );
-        expect(await seriesValue('strain', d1), closeTo(oldStrainToNew(9.0), 1e-9));
-        expect(((await LocalDb.dayResult(d1))!['algo_version'] as num).toInt(), kAlgoVersion);
-        expect(await seriesValue('strain', d2), closeTo(12.0, 1e-9));
-        expect(await LocalDb.computeFreshness(kStrainRescaleKey), isNull);
-
-        // Resume to completion: d1 is not doubled, d2 is converted once.
-        final done = await backfillStrainScale(female: false);
-        expect(done.bundleDays, 1);
-        expect(done.seriesDays, 1);
-        expect(await seriesValue('strain', d1), closeTo(oldStrainToNew(9.0), 1e-9));
-        expect(await seriesValue('strain', d2), closeTo(oldStrainToNew(12.0), 1e-9));
-        expect(await LocalDb.computeFreshness(kStrainRescaleKey), isNotNull);
-
-        // Forced re-run does nothing.
-        final again = await backfillStrainScale(female: false, force: true);
-        expect(again.didWork, isFalse);
-        expect(await seriesValue('strain', d1), closeTo(oldStrainToNew(9.0), 1e-9));
-        expect(await seriesValue('strain', d2), closeTo(oldStrainToNew(12.0), 1e-9));
-      },
-    );
-
-    test(
-      'raw-window day already at kAlgoVersion with partial or skipped still '
-      'lets backfill mark done, and prune-truncated live day is backfilled',
-      () async {
-        await resetDb();
-        const prunedDay = '2030-04-05';
-        const boundaryDay = '2030-04-10';
-        const partialEdge = '2030-04-20';
-        const skippedEdge = '2030-04-21';
-
-        await seedDay(prunedDay, strain: 9.5, algoVersion: 144);
-        await seedDay(boundaryDay, strain: 10.0, algoVersion: 144);
-
-        // Raw-window days already at kAlgoVersion with partial=1 and skipped=1.
-        await LocalDb.putDayResult(
-          dayId: partialEdge,
-          algoVersion: kAlgoVersion,
-          payloadJson: jsonEncode({'date': partialEdge, 'scalars': {'strain': 14.0}}),
-          windowJson: '{}',
-          partial: true,
-        );
-        await LocalDb.putMetricSeriesValue(partialEdge, 'strain', 14.0);
-        await LocalDb.putDayResult(
-          dayId: skippedEdge,
-          algoVersion: kAlgoVersion,
-          payloadJson: jsonEncode({'date': skippedEdge, 'skipped': true}),
-          windowJson: '{}',
-          skipped: true,
-        );
-        await LocalDb.putMetricSeriesValue(skippedEdge, 'strain', 11.0);
-
-        // Live decoded rows exist on boundaryDay afternoon, while prune cursor
-        // cut at boundaryDay local midnight (truncating its nocturnal window).
-        final db = await LocalDb.instance;
-        final boundaryMidnight = localDayStartSec(boundaryDay)!;
-        final afternoonTs = boundaryMidnight + 14 * 3600;
-        await db.insert('decoded_onehz', {
-          'device_id': '',
-          'ts_ms': afternoonTs * 1000,
-          'rec_ts': afternoonTs,
-          'counter': 10,
-          'hr': 75,
-        });
-        await LocalDb.setCursor('decoded_pruned_before', '$boundaryMidnight');
-
-        // `_allDerivableSubstrateDays` must exclude the truncated boundary day.
-        final derivable =
-            await DerivationEngine.debugAllDerivableSubstrateDays();
-        expect(derivable.contains(boundaryDay), isFalse);
-
-        final res = await backfillStrainScale(
-          female: false,
-          rawDays: () async => {...derivable, partialEdge, skippedEdge},
-        );
-        expect(res.bundleDays, 2);
-        expect(
-          await seriesValue('strain', boundaryDay),
-          closeTo(oldStrainToNew(10.0), 1e-9),
-        );
-        // Partial/skipped v145 raw-window days did not stall `_markDone()`.
-        expect(await LocalDb.computeFreshness(kStrainRescaleKey), isNotNull);
-      },
-    );
-
-    test(
-      'migrates stored non-WHOOP sessions once, leaves WHOOP/cloud/live '
-      'untouched, and re-scores sessions with raw HR from substrate',
-      () async {
-        await resetDb();
-        const baseTs = 1904601600; // 2030-05-10 synthetic epoch
-
-        Future<void> putSess({
-          required String id,
-          required int startTs,
-          required int endTs,
-          required String source,
-          required double strain,
-          String status = 'done',
-          String type = 'running',
-          double? calories,
-          int? maxHr,
-          double? rpe,
-          String? deviceFamily,
-        }) => LocalDb.putSession({
-          'id': id,
-          'start_ts': startTs,
-          'end_ts': endTs,
-          'type': type,
-          'status': status,
-          'strain': strain,
-          'calories': calories,
-          'max_hr': maxHr,
-          'rpe': rpe,
-          'source': source,
-          'device_family': deviceFamily,
-          'created_at': startTs * 1000,
-        });
-
-        // Old hard session without raw HR (old 14.0 -> new kHardStrain).
-        await putSess(
-          id: 's_old_hard',
-          startTs: baseTs,
-          endTs: baseTs + 3600,
-          source: 'manual',
-          strain: 14.0,
-          calories: 420.0,
-          maxHr: 172,
-          rpe: 7.0,
-        );
-        await putSess(
-          id: 's_old_auto',
-          startTs: baseTs + 7200,
-          endTs: baseTs + 10800,
-          source: 'auto',
-          strain: 10.0,
-        );
-        // WHOOP (by source and by id prefix), cloud, and live sessions.
-        await putSess(
-          id: 's_whoop_src',
-          startTs: baseTs + 14400,
-          endTs: baseTs + 18000,
-          source: 'whoop',
-          strain: 14.2,
-        );
-        await putSess(
-          id: 'whoop_999',
-          startTs: baseTs + 21600,
-          endTs: baseTs + 25200,
-          source: 'manual',
-          strain: 13.5,
-        );
-        await putSess(
-          id: 's_cloud',
-          startTs: baseTs + 28800,
-          endTs: baseTs + 32400,
-          source: 'cloud',
-          strain: 12.0,
-        );
-        await putSess(
-          id: 's_live',
-          startTs: baseTs + 36000,
-          endTs: baseTs + 39600,
-          source: 'manual',
-          status: 'live',
-          strain: 6.0,
-        );
-
-        // Recent walking session WITH raw HR (99 bpm = 34% HRR) + 100 spm steps.
-        const walkDay = '2030-05-20';
-        for (var i = 1; i <= 7; i++) {
-          final prev = dayLabelBefore(walkDay, i)!;
-          await LocalDb.putMetricSeriesValue(prev, 'quiet_hrr', 0.15);
-        }
-        await LocalDb.putMetricSeriesValue(walkDay, 'rhr', 55.0);
-        final walkStart = localDayStartSec(walkDay)! + 10 * 3600;
-        final walkEnd = walkStart + 3600; // 60 min
-        await putSess(
-          id: 's_raw_walk',
-          startTs: walkStart,
-          endTs: walkEnd,
-          source: 'manual',
-          type: 'walking',
-          strain: 0.5,
-          deviceFamily: 'gen4',
-        );
-        final db = await LocalDb.instance;
-        await db.transaction((txn) async {
-          for (var t = walkStart; t < walkEnd; t++) {
-            await txn.insert('decoded_onehz', {
-              'device_id': '',
-              'ts_ms': t * 1000,
-              'rec_ts': t,
-              'counter': t - walkStart + 1,
-              'hr': 99,
-              'device_family': 'gen4',
-            });
-          }
-          await txn.insert('live_coverage', {
-            'start_ts': walkStart,
-            'end_ts': walkEnd,
-            'steps': 6000, // 100 spm
-            'day': walkDay,
-          });
-        });
-
-        const profile = Profile(
-          ageYears: 32,
-          sex: 'm',
-          weightKg: 74,
-          heightCm: 178,
-        );
-        final expectedWalk = computeManualSessionStats(
-          hrTs: [for (var t = walkStart; t < walkEnd; t++) t],
-          hrBpm: List<int>.filled(3600, 99),
-          endSec: walkEnd,
-          profile: profile,
-          hrMax: 186.0,
-          restingHr: 55.0,
-          quietHrr: 0.15,
-          stepSpans: [
-            [walkStart, walkEnd, 6000],
-          ],
-        ).strain!;
-
-        final res = await backfillStrainScale(profile: profile);
-        expect(res.sessions, 3);
-
-        final hardRow = (await LocalDb.session('s_old_hard'))!;
-        expect((hardRow['strain'] as num).toDouble(), closeTo(kHardStrain, 1e-9));
-        // Non-strain fields untouched.
-        expect(hardRow['calories'], 420.0);
-        expect(hardRow['max_hr'], 172);
-        expect(hardRow['rpe'], 7.0);
-        expect(hardRow['type'], 'running');
-
-        expect(
-          ((await LocalDb.session('s_old_auto'))!['strain'] as num).toDouble(),
-          closeTo(oldStrainToNew(10.0), 1e-9),
-        );
-        // Raw-backed walk was re-scored from substrate (much higher than mapping 0.5).
-        expect(
-          ((await LocalDb.session('s_raw_walk'))!['strain'] as num).toDouble(),
-          closeTo(expectedWalk, 1e-6),
-        );
-        expect(expectedWalk, greaterThan(oldStrainToNew(0.5) + 3.0));
-
-        // WHOOP, cloud, and live sessions untouched.
-        expect(((await LocalDb.session('s_whoop_src'))!['strain'] as num).toDouble(), 14.2);
-        expect(((await LocalDb.session('whoop_999'))!['strain'] as num).toDouble(), 13.5);
-        expect(((await LocalDb.session('s_cloud'))!['strain'] as num).toDouble(), 12.0);
-        expect(((await LocalDb.session('s_live'))!['strain'] as num).toDouble(), 6.0);
-
-        // Second run (normal AND forced) never migrates any session twice.
-        final again = await backfillStrainScale(profile: profile);
-        expect(again.sessions, 0);
-        final forced = await backfillStrainScale(profile: profile, force: true);
-        expect(forced.sessions, 0);
-        expect(
-          ((await LocalDb.session('s_old_hard'))!['strain'] as num).toDouble(),
-          closeTo(kHardStrain, 1e-9),
-        );
-      },
-    );
-
-    test(
-      'kill in the middle of session migration converts no session twice, '
-      'leaves none out, and never touches post-upgrade sessions',
-      () async {
-        await resetDb();
-        const baseTs = 1904601600;
-        for (final (id, s, offset) in const [
-          ('s_k1', 9.0, 0),
-          ('s_k2', 11.0, 4000),
-          ('s_k3', 14.0, 8000),
-        ]) {
-          await LocalDb.putSession({
-            'id': id,
-            'start_ts': baseTs + offset,
-            'end_ts': baseTs + offset + 3000,
-            'type': 'running',
-            'status': 'done',
-            'strain': s,
-            'source': 'manual',
-            'created_at': (baseTs + offset) * 1000,
-          });
-        }
-
-        // Kill right after s_k1 commits atomically.
-        await expectLater(
-          () => backfillStrainScale(
-            debugAfterStep: (stage, id) async {
-              if (stage == 'session' && id == 's_k1') {
-                throw StateError('simulated kill after s_k1');
-              }
-            },
-          ),
-          throwsStateError,
-        );
-        expect(
-          ((await LocalDb.session('s_k1'))!['strain'] as num).toDouble(),
-          closeTo(oldStrainToNew(9.0), 1e-9),
-        );
-        expect(
-          ((await LocalDb.session('s_k2'))!['strain'] as num).toDouble(),
-          closeTo(11.0, 1e-9),
-        );
-
-        // A brand-new post-upgrade workout is recorded before resume.
-        await LocalDb.putSession({
-          'id': 's_post_upgrade',
-          'start_ts': baseTs + 20000,
-          'end_ts': baseTs + 23000,
-          'type': 'running',
-          'status': 'done',
-          'strain': 15.0,
-          'source': 'manual',
-          'created_at': (baseTs + 20000) * 1000,
-        });
-
-        // Resume to completion.
-        final resumed = await backfillStrainScale();
-        expect(resumed.sessions, 2);
-        expect(
-          ((await LocalDb.session('s_k1'))!['strain'] as num).toDouble(),
-          closeTo(oldStrainToNew(9.0), 1e-9),
-        );
-        expect(
-          ((await LocalDb.session('s_k2'))!['strain'] as num).toDouble(),
-          closeTo(oldStrainToNew(11.0), 1e-9),
-        );
-        expect(
-          ((await LocalDb.session('s_k3'))!['strain'] as num).toDouble(),
-          closeTo(oldStrainToNew(14.0), 1e-9),
-        );
-        // Post-upgrade session stays on its already-new scale.
-        expect(
-          ((await LocalDb.session('s_post_upgrade'))!['strain'] as num).toDouble(),
-          closeTo(15.0, 1e-9),
-        );
-
-        // Re-running does nothing.
-        expect((await backfillStrainScale()).sessions, 0);
-      },
-    );
+      final expected = strainScoreFromSeries(
+        List<double>.filled(15, 99.0),
+        restingHr: 55.0,
+        maxHr: 185.0,
+        quietHrr: 0.35,
+        female: false,
+        cadenceSpmPerMin: List<double?>.filled(15, 100.0),
+      )!;
+      expect(w.strain, closeTo(expected, 1e-9));
+      expect(w.strain!, greaterThan(1.0));
+    });
   });
 }

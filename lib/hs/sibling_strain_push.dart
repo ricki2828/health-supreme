@@ -302,10 +302,20 @@ class HsStrainPush {
         final lastFinal = !staleScale && last?['f'] == true;
         final lastCover = (last?['c'] as num?)?.toDouble();
         // Less heart rate than last time (pruned): what was sent stands, unless
-        // this is a current-scale figure turning final.
+        // this is a current-scale figure turning final. When a legacy entry's
+        // raw HR shrank and the window is final (or already finalized), settle
+        // it with `v: 2` so subsequent passes do not re-score it for 31 days.
         if (lastCover != null &&
             cover < lastCover &&
             (staleScale || !(isFinal && !lastFinal))) {
+          if (staleScale && last != null && (isFinal || last['f'] == true)) {
+            saved[key(p)] = {
+              ...last,
+              'f': true,
+              'v': kHsStrainPushScaleVersion,
+            };
+            changed = true;
+          }
           continue;
         }
         if (!hsStrainShouldPush(

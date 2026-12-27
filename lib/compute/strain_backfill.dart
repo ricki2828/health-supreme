@@ -1,67 +1,74 @@
-// ONE-SHOT BACKFILL — map stored strain onto the recalibrated 0–21 scale.
+// STORED STRAIN SCALE CONVERSION — move stored figures onto the recalibrated
+// 0–21 scale (`strain_scale_v = 2`), once only and all-or-nothing.
 //
 // The 0–21 strain scale moved from `21 * ln(1 + 14 * net / 400) / ln(15)` to
 // `21 * ln(1 + L / 4) / ln(101)`, with active minutes (>= 40 % HRR or measured
 // walking cadence >= 60 spm) counted in full without subtracting the quiet
-// level. Days whose raw heart rate is still on the phone are re-derived from
-// substrate by the normal `kAlgoVersion` bump.
+// level.
 //
-// Days without raw data have no per-second HR or step-cadence spans left to
-// re-derive from. Their walking part cannot be recovered, so this one-shot
-// maps each stored non-imported day's 0–21 strain figure once onto the new
-// curve via `oldStrainToNew` (and maps any stored `strain_curve` points by the
-// same function so curve and headline stay on one scale).
-//
-// Imported WHOOP days are NEVER rescaled and keep their existing markers and
-// values untouched. Each mapped day is stamped at `kAlgoVersion` so a repeat
-// run (even with `force: true`) never maps a day twice.
+// Design:
+//   - Every stored figure carries its own scale mark (`strain_scale_v = 2` on
+//     `sessions`, `"strain_scale_v": 2` at top level of non-imported
+//     `day_result` bundles, `baselines('crossday')`, and `wake_day_features`).
+//     Nothing is ever judged by a list, a cutoff date, or a "done" flag.
+//   - One SQLite transaction converts ALL unmarked non-imported days (bundles,
+//     scalars, clinical envelope, intraday `strain_curve`, `metric_series`
+//     strain), ALL unmarked non-imported finished sessions, the `crossday`
+//     strain target, and `wake_day_features` using the plain monotone map
+//     `oldStrainToNew` — raw data or not, all or nothing.
+//   - No raw HR re-scoring happens inside this conversion: `algo_version` of
+//     converted days is NOT raised, so days that still have raw HR on disk are
+//     re-derived later by the normal version bump (recovering walking cadence),
+//     and recent sessions with raw HR are re-scored by `rescoreRecentSessions`.
+//     Days without raw data keep their mapped figure; their walking part cannot
+//     be recovered without raw HR and step spans.
+//   - Imported WHOOP and cloud days/sessions are NEVER converted, whatever mark
+//     they carry. Already-marked rows are skipped, so running twice, two at
+//     once, after a kill, or after restoring an old backup is always safe.
 
 import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
 
-import '../data/day_label.dart';
 import '../data/db.dart';
-import '../data/series_codec.dart';
 import '../data/whoop_source.dart' show isImportedSession;
-import 'derivation_engine.dart' show kAlgoVersion, rawRetentionDays;
-import 'hr_max.dart' show estimatedMaxHr;
-import 'inputs/garmin_inputs.dart' show kHrCadenceSec;
-import 'manual_session.dart' show computeManualSessionStats;
-import 'profile.dart' show Profile;
-import 'quiet_level.dart' show personalQuietLevelBefore;
-import 'strain_scale.dart' show mapOldStrainToNew, oldStrainToNew;
+import 'derivation_engine.dart' show kAlgoVersion;
+import 'strain_scale.dart'
+    show
+        kStrainScaleVersion,
+        kStrainScaleVersionKey,
+        mapOldStrainToNew,
+        oldStrainToNew;
 
-/// `compute_freshness` key marking the day rescale as already applied. Bumped
-/// with the algo version so a future rescale is a new one-shot rather than a
-/// no-op.
-const String kStrainRescaleKey = 'strain_rescale_v145';
+/// Substring match for Dart's compact `jsonEncode` representation of the
+/// top-level scale mark (`"strain_scale_v":2`).
+const String _kMarkNeedle = '"$kStrainScaleVersionKey":$kStrainScaleVersion';
 
-/// `compute_freshness` key tracking the one-shot `sessions.strain` rescale.
-///
-/// Stores either `{"done": true}` once all pre-upgrade sessions have been
-/// migrated, or `{"done": false, "pending": [id, ...]}` snapshotting the exact
-/// pre-upgrade session IDs still awaiting migration. Each session update
-/// commits its new `strain` and removes its ID from `pending` in ONE SQLite
-/// transaction so a kill at any point never converts a session twice, never
-/// drops one, and never touches a newly recorded post-upgrade session.
-const String kSessionStrainRescaleKey = 'strain_rescale_sessions_v145';
+/// Maximum serialized payload bytes queued per `txn.batch()` flush inside the
+/// single SQLite transaction, keeping each platform-channel message well below
+/// Android's Binder limit even on 400+ day histories.
+const int _kBatchMaxBytes = 256 * 1024;
+
+/// Maximum `IN (?, ?, ...)` bindings per SQLite query.
+const int _kSqlChunkSize = 400;
 
 class StrainBackfillResult {
-  /// Days whose `metric_series` strain was rewritten (trends / v_daily).
+  /// Days whose `metric_series` strain was updated.
   final int seriesDays;
 
-  /// Days that got a fresh `day_result` row at the current algo version.
+  /// Days whose `day_result` bundle had a strain figure converted.
   final int bundleDays;
 
-  /// Stored non-imported `sessions` rows whose strain was updated onto the new
-  /// scale (re-scored from raw HR when still on disk, otherwise mapped once via
-  /// `oldStrainToNew`).
+  /// Stored non-imported finished `sessions` rows converted onto scale v2.
   final int sessions;
 
-  /// Days left exactly as they were because they could not be rescaled or were
-  /// imported.
+  /// Whether `baselines('crossday')`'s stored `strain_coach` target was
+  /// converted onto scale v2.
+  final bool crossDay;
+
+  /// Unmarked rows skipped because they were imported or unreadable.
   final int skipped;
 
   const StrainBackfillResult({
@@ -69,9 +76,11 @@ class StrainBackfillResult {
     required this.bundleDays,
     required this.skipped,
     this.sessions = 0,
+    this.crossDay = false,
   });
 
-  bool get didWork => seriesDays > 0 || bundleDays > 0 || sessions > 0;
+  bool get didWork =>
+      seriesDays > 0 || bundleDays > 0 || sessions > 0 || crossDay;
 }
 
 /// Map one stored old-scale 0–21 strain figure onto the new scale.
@@ -80,387 +89,707 @@ class StrainBackfillResult {
 /// is left alone and never silently turned into 0.
 double? rescaledStrain(double? oldStrain) => mapOldStrainToNew(oldStrain);
 
-/// Map every stored non-imported day that can no longer be re-derived from raw,
-/// and every stored non-imported finished session, onto the new 0–21 strain
-/// scale — once only and never twice.
+/// Convert every unmarked non-imported day, session, cross-day strain target,
+/// and wake-day feature row onto strain scale v2 in ONE SQLite transaction.
 ///
-/// [female] is retained for caller compatibility; the old-to-new curve map is
-/// sex-independent. When [profile] is supplied, sessions whose raw HR is still
-/// on disk are re-scored from substrate (recovering walking cadence); sessions
-/// without raw HR are mapped once via [oldStrainToNew]. When [rawDays] is
-/// supplied (production derive pass), every day returned by it is left for a
-/// real re-derive; otherwise days within [rawRetentionDays] of the newest
-/// measured day ([strainRescaleCutoff]) are left for a real re-derive. Set
-/// [force] to bypass the day one-shot freshness marker (already-current
-/// `kAlgoVersion` days and already-completed session migrations are still never
-/// mapped twice).
+/// Costs one cheap SQL query when nothing is unmarked. Prepared outside the
+/// transaction so the SQLite write lock stays brief, then re-checked (scale
+/// mark, version/timestamp, session window/value) inside an exclusive
+/// transaction. All-or-nothing: any failure or kill inside the transaction
+/// rolls back completely.
 Future<StrainBackfillResult> backfillStrainScale({
-  bool female = false,
-  bool force = false,
-  Profile? profile,
-  Future<Set<String>> Function()? rawDays,
-  @visibleForTesting Future<void> Function(String stage, String id)?
-      debugAfterStep,
+  @visibleForTesting
+  Future<void> Function(String stage, String id)? debugAfterStep,
 }) async {
-  var seriesDays = 0;
-  var bundleDays = 0;
-  var skipped = 0;
+  final db = await LocalDb.instance;
 
-  if (force || await LocalDb.computeFreshness(kStrainRescaleKey) == null) {
-    final dayRes = await _backfillDays(
-      rawDays: rawDays,
-      debugAfterStep: debugAfterStep,
+  // One cheap SQL check when everything is already marked.
+  final need = await db.rawQuery(
+    'SELECT 1 WHERE '
+    'EXISTS ('
+    '  SELECT 1 FROM sessions '
+    "  WHERE status = 'done' AND strain IS NOT NULL AND strain_scale_v < ? "
+    "    AND source NOT IN ('whoop', 'cloud') "
+    "    AND substr(id, 1, 6) <> 'whoop_'"
+    ') OR EXISTS ('
+    '  SELECT 1 FROM baselines '
+    "  WHERE key = 'crossday' "
+    '    AND instr(payload_json, ?) = 0 '
+    '    AND instr(payload_json, \'"strain_coach"\') > 0'
+    ') OR EXISTS ('
+    '  SELECT 1 FROM wake_day_features '
+    '  WHERE instr(payload_json, ?) = 0'
+    ') OR EXISTS ('
+    '  SELECT 1 FROM day_result r '
+    '  JOIN ('
+    '    SELECT day_id, MAX(algo_version) AS mv FROM day_result '
+    '    WHERE algo_version <= ? GROUP BY day_id'
+    '  ) m ON r.day_id = m.day_id AND r.algo_version = m.mv '
+    '  WHERE r.skipped = 0 '
+    '    AND COALESCE(r.imported, 0) = 0 '
+    '    AND instr(r.payload_json, \'"imported":true\') = 0 '
+    '    AND instr(r.payload_json, \'"source":"whoop_export"\') = 0 '
+    '    AND instr(r.payload_json, \'"source":"cloud_v2"\') = 0 '
+    '    AND instr(r.payload_json, ?) = 0 '
+    '    AND NOT EXISTS ('
+    '      SELECT 1 FROM metric_series_version v '
+    "      WHERE v.date = r.day_id AND v.source IN ('whoop_export', 'cloud_v2')"
+    '    )'
+    ') LIMIT 1',
+    [
+      kStrainScaleVersion,
+      _kMarkNeedle,
+      _kMarkNeedle,
+      kAlgoVersion,
+      _kMarkNeedle,
+    ],
+  );
+  if (need.isEmpty) {
+    return const StrainBackfillResult(
+      seriesDays: 0,
+      bundleDays: 0,
+      skipped: 0,
     );
-    seriesDays = dayRes.seriesDays;
-    bundleDays = dayRes.bundleDays;
-    skipped = dayRes.skipped;
   }
 
-  final sessions = await _backfillSessions(
-    profile: profile,
-    debugAfterStep: debugAfterStep,
+  // ── Phase 1: prepare new JSON texts outside the transaction ────────────────
+
+  final imported = {
+    ...await LocalDb.importedDates(),
+    ...await LocalDb.whoopImportedDayIds(),
+  };
+
+  final dayRows = await db.rawQuery(
+    'SELECT r.day_id, r.algo_version, r.payload_json, r.computed_at, '
+    '  r.partial, r.skipped, COALESCE(r.imported, 0) AS imported '
+    'FROM day_result r '
+    'JOIN ('
+    '  SELECT day_id, MAX(algo_version) AS mv FROM day_result '
+    '  WHERE algo_version <= ? GROUP BY day_id'
+    ') m ON r.day_id = m.day_id AND r.algo_version = m.mv '
+    'WHERE r.skipped = 0 '
+    '  AND COALESCE(r.imported, 0) = 0 '
+    '  AND instr(r.payload_json, \'"imported":true\') = 0 '
+    '  AND instr(r.payload_json, \'"source":"whoop_export"\') = 0 '
+    '  AND instr(r.payload_json, \'"source":"cloud_v2"\') = 0 '
+    '  AND instr(r.payload_json, ?) = 0 '
+    'ORDER BY r.day_id ASC',
+    [kAlgoVersion, _kMarkNeedle],
   );
+
+  var skipped = 0;
+  final preparedDays = <_PreparedDay>[];
+  for (final r in dayRows) {
+    final dayId = r['day_id'];
+    final algoVersion = (r['algo_version'] as num?)?.toInt();
+    final origComputedAt = (r['computed_at'] as num?)?.toInt() ?? 0;
+    final partial = (r['partial'] as num?)?.toInt() == 1;
+    if (dayId is! String || algoVersion == null) {
+      skipped++;
+      continue;
+    }
+    if (imported.contains(dayId)) {
+      skipped++;
+      continue;
+    }
+
+    // Plain jsonDecode (NOT SeriesCodec.decodePayloadJson): leaves every other
+    // curve (`hr_curve`, `hrv_timeline`, `zone_timeline`, `hypnogram`) in its
+    // exact stored form, byte-for-byte unchanged and fast over 400+ days.
+    final payload = _decodeRawMap(r['payload_json']);
+    if (payload == null) {
+      skipped++;
+      continue;
+    }
+    if (payload[kStrainScaleVersionKey] == kStrainScaleVersion) continue;
+    if (payload['imported'] == true ||
+        payload['source'] == 'whoop_export' ||
+        payload['source'] == 'cloud_v2') {
+      skipped++;
+      continue;
+    }
+
+    final converted = _convertDayBundle(payload);
+    preparedDays.add(_PreparedDay(
+      dayId: dayId,
+      algoVersion: algoVersion,
+      origComputedAt: origComputedAt,
+      partial: partial,
+      newPayloadJson: jsonEncode(converted.payload),
+      nextScalarStrain: converted.nextScalarStrain,
+      hasStrainFigure: converted.hasStrainFigure,
+      strainChanged: converted.strainChanged,
+    ));
+  }
+
+  final sessionRows = await db.rawQuery(
+    'SELECT id, start_ts, end_ts, strain, source, status, strain_scale_v '
+    'FROM sessions '
+    "WHERE status = 'done' AND strain IS NOT NULL AND strain_scale_v < ? "
+    "  AND source NOT IN ('whoop', 'cloud') "
+    "  AND substr(id, 1, 6) <> 'whoop_' "
+    'ORDER BY start_ts ASC, id ASC',
+    [kStrainScaleVersion],
+  );
+
+  final preparedSessions = <_PreparedSession>[];
+  for (final r in sessionRows) {
+    final id = r['id'];
+    final startTs = (r['start_ts'] as num?)?.toInt();
+    final endTs = (r['end_ts'] as num?)?.toInt();
+    final oldStrain = (r['strain'] as num?)?.toDouble();
+    if (id is! String || startTs == null || oldStrain == null) continue;
+    if (r['status']?.toString() != 'done' || isImportedSession(r)) continue;
+    if ((r['strain_scale_v'] as num?)?.toInt() == kStrainScaleVersion) continue;
+    final nextStrain = rescaledStrain(oldStrain);
+    if (nextStrain == null) continue;
+    preparedSessions.add(_PreparedSession(
+      id: id,
+      startTs: startTs,
+      endTs: endTs,
+      oldStrain: oldStrain,
+      nextStrain: nextStrain,
+    ));
+  }
+
+  _PreparedCrossDay? preparedCrossDay;
+  final cdRows = await db.rawQuery(
+    'SELECT payload_json, updated_at FROM baselines '
+    "WHERE key = 'crossday' AND instr(payload_json, ?) = 0 "
+    '  AND instr(payload_json, \'"strain_coach"\') > 0 LIMIT 1',
+    [_kMarkNeedle],
+  );
+  if (cdRows.isNotEmpty) {
+    final cd = _decodeRawMap(cdRows.first['payload_json']);
+    if (cd != null && cd[kStrainScaleVersionKey] != kStrainScaleVersion) {
+      final origUpdatedAt = (cdRows.first['updated_at'] as num?)?.toInt() ?? 0;
+      final res = _convertCrossDay(cd);
+      preparedCrossDay = _PreparedCrossDay(
+        origUpdatedAt: origUpdatedAt,
+        newPayloadJson: jsonEncode(res.payload),
+        targetChanged: res.changed,
+      );
+    }
+  }
+
+  final wakeRows = await db.rawQuery(
+    'SELECT day_id, algo_version, payload_json, computed_at '
+    'FROM wake_day_features WHERE instr(payload_json, ?) = 0',
+    [_kMarkNeedle],
+  );
+  final preparedWake = <_PreparedWake>[];
+  for (final r in wakeRows) {
+    final dayId = r['day_id'];
+    final algoVersion = (r['algo_version'] as num?)?.toInt();
+    final origComputedAt = (r['computed_at'] as num?)?.toInt() ?? 0;
+    if (dayId is! String || algoVersion == null) continue;
+    final w = _decodeRawMap(r['payload_json']);
+    if (w == null || w[kStrainScaleVersionKey] == kStrainScaleVersion) continue;
+    w[kStrainScaleVersionKey] = kStrainScaleVersion;
+    final s = w['strain'];
+    if (s is num) {
+      final mapped = rescaledStrain(s.toDouble());
+      if (mapped != null) w['strain'] = mapped;
+    }
+    preparedWake.add(_PreparedWake(
+      dayId: dayId,
+      algoVersion: algoVersion,
+      origComputedAt: origComputedAt,
+      newPayloadJson: jsonEncode(w),
+    ));
+  }
+
+  if (preparedDays.isEmpty &&
+      preparedSessions.isEmpty &&
+      preparedCrossDay == null &&
+      preparedWake.isEmpty) {
+    return StrainBackfillResult(
+      seriesDays: 0,
+      bundleDays: 0,
+      skipped: skipped,
+    );
+  }
+
+  if (debugAfterStep != null) {
+    await debugAfterStep('prepared', '');
+  }
+
+  // ── Phase 2: ONE all-or-nothing SQLite transaction with re-checks ──────────
+
+  var seriesDays = 0;
+  var bundleDays = 0;
+  var sessionsUpdated = 0;
+  var crossDayUpdated = false;
+
+  await db.transaction((txn) async {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+
+    // 1. Re-check every prepared day's served version, computed_at, and mark
+    //    inside the transaction before writing.
+    if (preparedDays.isNotEmpty) {
+      final currentMeta = <String, _DayMeta>{};
+      final dayIds = [for (final d in preparedDays) d.dayId];
+      for (var i = 0; i < dayIds.length; i += _kSqlChunkSize) {
+        final end = math.min(i + _kSqlChunkSize, dayIds.length);
+        final chunk = dayIds.sublist(i, end);
+        final marks = List.filled(chunk.length, '?').join(',');
+        final rows = await txn.rawQuery(
+          'SELECT r.day_id, r.algo_version, r.computed_at, r.skipped, '
+          '  COALESCE(r.imported, 0) AS imported, '
+          '  instr(r.payload_json, ?) AS marked '
+          'FROM day_result r '
+          'JOIN ('
+          '  SELECT day_id, MAX(algo_version) AS mv FROM day_result '
+          '  WHERE algo_version <= ? AND day_id IN ($marks) GROUP BY day_id'
+          ') m ON r.day_id = m.day_id AND r.algo_version = m.mv',
+          [_kMarkNeedle, kAlgoVersion, ...chunk],
+        );
+        for (final r in rows) {
+          final id = r['day_id'];
+          if (id is! String) continue;
+          currentMeta[id] = _DayMeta(
+            algoVersion: (r['algo_version'] as num?)?.toInt() ?? 0,
+            computedAt: (r['computed_at'] as num?)?.toInt() ?? 0,
+            skipped: (r['skipped'] as num?)?.toInt() == 1,
+            imported: (r['imported'] as num?)?.toInt() == 1,
+            marked: ((r['marked'] as num?)?.toInt() ?? 0) > 0,
+          );
+        }
+      }
+
+      // Partial days only update `metric_series` when a `strain` row already
+      // exists, preserving `putDayResult`'s rule against seeding partial rows.
+      final partialIds = [
+        for (final d in preparedDays)
+          if (d.partial && d.nextScalarStrain != null) d.dayId,
+      ];
+      final partialWithSeries = <String>{};
+      for (var i = 0; i < partialIds.length; i += _kSqlChunkSize) {
+        final end = math.min(i + _kSqlChunkSize, partialIds.length);
+        final chunk = partialIds.sublist(i, end);
+        final marks = List.filled(chunk.length, '?').join(',');
+        final rows = await txn.rawQuery(
+          "SELECT date FROM metric_series WHERE key = 'strain' "
+          'AND date IN ($marks)',
+          chunk,
+        );
+        for (final r in rows) {
+          if (r['date'] is String) partialWithSeries.add(r['date'] as String);
+        }
+      }
+
+      final verified = <_PreparedDay>[];
+      for (final prep in preparedDays) {
+        final cur = currentMeta[prep.dayId];
+        if (cur == null ||
+            cur.marked ||
+            cur.skipped ||
+            cur.imported ||
+            cur.algoVersion != prep.algoVersion ||
+            cur.computedAt != prep.origComputedAt) {
+          continue;
+        }
+        verified.add(prep);
+      }
+
+      if (debugAfterStep == null) {
+        var batch = txn.batch();
+        var queuedBytes = 0;
+        var queuedOps = 0;
+        Future<void> flush() async {
+          if (queuedOps == 0) return;
+          await batch.commit(noResult: true);
+          batch = txn.batch();
+          queuedBytes = 0;
+          queuedOps = 0;
+        }
+
+        for (final prep in verified) {
+          final nextComputedAt = prep.strainChanged
+              ? math.max(nowMs, prep.origComputedAt + 1)
+              : prep.origComputedAt;
+          batch.update(
+            'day_result',
+            {
+              'payload_json': prep.newPayloadJson,
+              if (prep.strainChanged) 'computed_at': nextComputedAt,
+            },
+            where: 'day_id = ? AND algo_version = ?',
+            whereArgs: [prep.dayId, prep.algoVersion],
+          );
+          queuedBytes += prep.newPayloadJson.length;
+          queuedOps++;
+
+          final nextStrain = prep.nextScalarStrain;
+          if (nextStrain != null) {
+            if (!prep.partial) {
+              batch.insert(
+                'metric_series',
+                {'date': prep.dayId, 'key': 'strain', 'value': nextStrain},
+                conflictAlgorithm: ConflictAlgorithm.replace,
+              );
+              queuedOps++;
+              seriesDays++;
+            } else if (partialWithSeries.contains(prep.dayId)) {
+              batch.update(
+                'metric_series',
+                {'value': nextStrain},
+                where: "date = ? AND key = 'strain'",
+                whereArgs: [prep.dayId],
+              );
+              queuedOps++;
+              seriesDays++;
+            }
+          }
+          if (prep.hasStrainFigure) bundleDays++;
+          if (queuedBytes >= _kBatchMaxBytes) await flush();
+        }
+        await flush();
+      } else {
+        for (final prep in verified) {
+          final nextComputedAt = prep.strainChanged
+              ? math.max(nowMs, prep.origComputedAt + 1)
+              : prep.origComputedAt;
+          await txn.update(
+            'day_result',
+            {
+              'payload_json': prep.newPayloadJson,
+              if (prep.strainChanged) 'computed_at': nextComputedAt,
+            },
+            where: 'day_id = ? AND algo_version = ?',
+            whereArgs: [prep.dayId, prep.algoVersion],
+          );
+          final nextStrain = prep.nextScalarStrain;
+          if (nextStrain != null) {
+            if (!prep.partial) {
+              await txn.insert(
+                'metric_series',
+                {'date': prep.dayId, 'key': 'strain', 'value': nextStrain},
+                conflictAlgorithm: ConflictAlgorithm.replace,
+              );
+              seriesDays++;
+            } else if (partialWithSeries.contains(prep.dayId)) {
+              await txn.update(
+                'metric_series',
+                {'value': nextStrain},
+                where: "date = ? AND key = 'strain'",
+                whereArgs: [prep.dayId],
+              );
+              seriesDays++;
+            }
+          }
+          if (prep.hasStrainFigure) bundleDays++;
+          await debugAfterStep('day', prep.dayId);
+        }
+      }
+    }
+
+    // 2. Re-check mark, status, window, and value of every session inside the
+    //    transaction and stamp `strain_scale_v = 2` in the same UPDATE.
+    if (preparedSessions.isNotEmpty) {
+      if (debugAfterStep == null) {
+        for (var i = 0; i < preparedSessions.length; i += 200) {
+          final end = math.min(i + 200, preparedSessions.length);
+          final batch = txn.batch();
+          for (var j = i; j < end; j++) {
+            final s = preparedSessions[j];
+            batch.update(
+              'sessions',
+              {
+                'strain': s.nextStrain,
+                'strain_scale_v': kStrainScaleVersion,
+              },
+              where: s.endTs == null
+                  ? "id = ? AND status = 'done' AND strain_scale_v < ? "
+                      'AND start_ts = ? AND end_ts IS NULL AND strain = ? '
+                      "AND source NOT IN ('whoop', 'cloud') "
+                      "AND substr(id, 1, 6) <> 'whoop_'"
+                  : "id = ? AND status = 'done' AND strain_scale_v < ? "
+                      'AND start_ts = ? AND end_ts = ? AND strain = ? '
+                      "AND source NOT IN ('whoop', 'cloud') "
+                      "AND substr(id, 1, 6) <> 'whoop_'",
+              whereArgs: s.endTs == null
+                  ? [s.id, kStrainScaleVersion, s.startTs, s.oldStrain]
+                  : [
+                      s.id,
+                      kStrainScaleVersion,
+                      s.startTs,
+                      s.endTs,
+                      s.oldStrain,
+                    ],
+            );
+          }
+          final results = await batch.commit();
+          for (final r in results) {
+            if (r is num && r.toInt() > 0) sessionsUpdated += r.toInt();
+          }
+        }
+      } else {
+        for (final s in preparedSessions) {
+          final n = await txn.update(
+            'sessions',
+            {
+              'strain': s.nextStrain,
+              'strain_scale_v': kStrainScaleVersion,
+            },
+            where: s.endTs == null
+                ? "id = ? AND status = 'done' AND strain_scale_v < ? "
+                    'AND start_ts = ? AND end_ts IS NULL AND strain = ? '
+                    "AND source NOT IN ('whoop', 'cloud') "
+                    "AND substr(id, 1, 6) <> 'whoop_'"
+                : "id = ? AND status = 'done' AND strain_scale_v < ? "
+                    'AND start_ts = ? AND end_ts = ? AND strain = ? '
+                    "AND source NOT IN ('whoop', 'cloud') "
+                    "AND substr(id, 1, 6) <> 'whoop_'",
+            whereArgs: s.endTs == null
+                ? [s.id, kStrainScaleVersion, s.startTs, s.oldStrain]
+                : [
+                    s.id,
+                    kStrainScaleVersion,
+                    s.startTs,
+                    s.endTs,
+                    s.oldStrain,
+                  ],
+          );
+          if (n > 0) sessionsUpdated += n;
+          await debugAfterStep('session', s.id);
+        }
+      }
+    }
+
+    // 3. Re-check and update `baselines('crossday')` strain target.
+    final cdPrep = preparedCrossDay;
+    if (cdPrep != null) {
+      final rows = await txn.rawQuery(
+        'SELECT updated_at, instr(payload_json, ?) AS marked '
+        "FROM baselines WHERE key = 'crossday' LIMIT 1",
+        [_kMarkNeedle],
+      );
+      if (rows.isNotEmpty) {
+        final marked = ((rows.first['marked'] as num?)?.toInt() ?? 0) > 0;
+        final curUpdated = (rows.first['updated_at'] as num?)?.toInt() ?? 0;
+        if (!marked && curUpdated == cdPrep.origUpdatedAt) {
+          await txn.update(
+            'baselines',
+            {
+              'payload_json': cdPrep.newPayloadJson,
+              'updated_at': math.max(nowMs, cdPrep.origUpdatedAt + 1),
+            },
+            where: "key = 'crossday'",
+          );
+          if (cdPrep.targetChanged) crossDayUpdated = true;
+        }
+      }
+    }
+
+    // 4. Re-check and update `wake_day_features` early-read rows.
+    for (final w in preparedWake) {
+      await txn.update(
+        'wake_day_features',
+        {
+          'payload_json': w.newPayloadJson,
+          'computed_at': math.max(nowMs, w.origComputedAt + 1),
+        },
+        where: 'day_id = ? AND algo_version = ? AND computed_at = ? '
+            'AND instr(payload_json, ?) = 0',
+        whereArgs: [w.dayId, w.algoVersion, w.origComputedAt, _kMarkNeedle],
+      );
+    }
+
+    if (debugAfterStep != null) {
+      await debugAfterStep('before_commit', '');
+    }
+  }, exclusive: true);
 
   return StrainBackfillResult(
     seriesDays: seriesDays,
     bundleDays: bundleDays,
+    sessions: sessionsUpdated,
+    crossDay: crossDayUpdated,
     skipped: skipped,
-    sessions: sessions,
   );
 }
 
-Future<({int seriesDays, int bundleDays, int skipped})> _backfillDays({
-  Future<Set<String>> Function()? rawDays,
-  Future<void> Function(String stage, String id)? debugAfterStep,
-}) async {
-  const none = (seriesDays: 0, bundleDays: 0, skipped: 0);
-  final imported = await LocalDb.importedDates();
-  final strainRows = await LocalDb.metricSeries('strain', measuredOnly: true);
-  // An empty measured store is NOT marked: rows a restore merges in later
-  // still need the rescale (and an import-only store has nothing to map).
-  if (strainRows.isEmpty) return none;
+({
+  Map<String, dynamic> payload,
+  double? nextScalarStrain,
+  bool hasStrainFigure,
+  bool strainChanged,
+}) _convertDayBundle(Map<String, dynamic> payload) {
+  payload[kStrainScaleVersionKey] = kStrainScaleVersion;
 
-  final days = <String>[
-    for (final r in strainRows)
-      if (r['date'] is String && !imported.contains(r['date']))
-        r['date'] as String,
-  ]..sort();
-  if (days.isEmpty) return none;
+  double? nextScalarStrain;
+  var hasStrainFigure = false;
+  var strainChanged = false;
 
-  final liveRaw = rawDays == null ? null : await rawDays();
-  final cutoff = strainRescaleCutoff(days.last);
-
-  var seriesDays = 0;
-  var bundleDays = 0;
-  var skipped = 0;
-  var leftForRawDerive = 0;
-
-  // Served algo_version per day, INCLUDING partial and skipped rows (unlike
-  // `dayResultIds` which omits them). Any day already at `kAlgoVersion` was
-  // either derived on the new curve or mapped on a prior pass — skip it BEFORE
-  // checking `hasRaw` so a partial/skipped v145 row never stalls `_markDone`.
-  final versions = await LocalDb.dayResultVersions();
-
-  for (final day in days) {
-    if ((versions[day] ?? 0) >= kAlgoVersion) continue;
-    final hasRaw = liveRaw != null
-        ? liveRaw.contains(day)
-        : day.compareTo(cutoff) >= 0;
-    if (hasRaw) {
-      leftForRawDerive++;
-      continue;
+  final scalars = payload['scalars'];
+  if (scalars is Map && scalars['strain'] is num) {
+    final oldVal = (scalars['strain'] as num).toDouble();
+    final next = rescaledStrain(oldVal);
+    if (next != null) {
+      scalars['strain'] = next;
+      nextScalarStrain = next;
+      hasStrainFigure = true;
+      if (next != oldVal) strainChanged = true;
     }
-
-    final row = await LocalDb.dayResult(day);
-    if (row == null) {
-      // No bundle behind the series row, so there is no algo_version to guard
-      // against double-mapping on a forced rerun. Leave it alone.
-      skipped++;
-      continue;
-    }
-    if (((row['algo_version'] as num?)?.toInt() ?? 0) >= kAlgoVersion) {
-      continue;
-    }
-    if ((row['imported'] as num?)?.toInt() == 1) {
-      skipped++;
-      continue;
-    }
-
-    final payload = _decodeBundle(row['payload_json']);
-    if (payload == null ||
-        payload['imported'] == true ||
-        payload['source'] == 'whoop_export') {
-      skipped++;
-      continue;
-    }
-    final scalars = payload['scalars'];
-    if (scalars is! Map) {
-      skipped++;
-      continue;
-    }
-    final oldStrain = (scalars['strain'] as num?)?.toDouble();
-    final next = rescaledStrain(oldStrain);
-    if (next == null) {
-      skipped++;
-      continue;
-    }
-
-    scalars['strain'] = next;
-    final clinical = payload['clinical'];
-    if (clinical is Map && clinical['strain'] is Map) {
-      final env = clinical['strain'] as Map;
-      if (env['value'] is num) env['value'] = next;
-    }
-    // Map any stored intraday curve points onto the same new scale so a past
-    // day's detail chart never plots old-scale points under a new-scale
-    // headline. Their walking part cannot be recovered without raw data.
-    final series = payload['series'];
-    if (series is Map && series['strain_curve'] is List) {
-      series['strain_curve'] = _mapCurve(series['strain_curve'] as List);
-    }
-
-    final partial = (row['partial'] as num?)?.toInt() == 1;
-    // Write `metric_series` FIRST, then the `day_result` row at `kAlgoVersion`
-    // with NO `source`, NO `deviceFamily`, and `series: const {}`:
-    //   1. `metric_series_version` (including pre-v143 `versionBreaks`,
-    //      `coverage_devices`, `priority_hash`, `device_family`),
-    //      `metric_method` (including `'estimated'` tags), and `nap_min` stay
-    //      completely untouched.
-    //   2. `partial == 1` days whose `metric_series` carries a pre-v145 strain
-    //      get BOTH `metric_series` and `day_result` moved to the new scale.
-    //   3. A kill between the two writes leaves `day_result` below
-    //      `kAlgoVersion`; the next pass reads the unchanged pre-v145 bundle,
-    //      computes the identical `next`, and finishes both without doubling.
-    await LocalDb.putMetricSeriesValue(day, 'strain', next);
-    if (debugAfterStep != null) await debugAfterStep('metric_series', day);
-    await LocalDb.putDayResult(
-      dayId: day,
-      algoVersion: kAlgoVersion,
-      payloadJson: jsonEncode(payload),
-      windowJson: (row['window_json'] as String?) ?? '{}',
-      finalized: (row['finalized'] as num?)?.toInt() == 1,
-      skipped: (row['skipped'] as num?)?.toInt() == 1,
-      partial: partial,
-      rhr: (row['rhr'] as num?)?.toDouble(),
-      rmssd: (row['rmssd'] as num?)?.toDouble(),
-      readiness: (row['readiness'] as num?)?.toDouble(),
-    );
-    if (debugAfterStep != null) await debugAfterStep('day_result', day);
-    bundleDays++;
-    seriesDays++;
   }
 
-  // When called with a live `rawDays` set, stay armed if any pre-version days
-  // with raw were deferred to a later derive pass (a light pass may only derive
-  // today; already-mapped days are at `kAlgoVersion` and are never mapped
-  // twice).
-  if (liveRaw == null || leftForRawDerive == 0) {
-    await _markDone();
+  final clinical = payload['clinical'];
+  if (clinical is Map && clinical['strain'] is Map) {
+    final env = clinical['strain'] as Map;
+    if (env['value'] is num) {
+      final oldVal = (env['value'] as num).toDouble();
+      final next = rescaledStrain(oldVal);
+      if (next != null) {
+        env['value'] = next;
+        hasStrainFigure = true;
+        if (next != oldVal) strainChanged = true;
+      }
+    }
   }
-  return (seriesDays: seriesDays, bundleDays: bundleDays, skipped: skipped);
+
+  // Map any stored intraday curve points onto the same new scale without
+  // touching any other curve in `series` (`hr_curve`, `hrv_timeline`, etc.).
+  // Works on both legacy `[{t, v}]` lists and SeriesCodec columnar `{t0, ..., v}`
+  // objects. Days without raw data cannot recover walking cadence.
+  final series = payload['series'];
+  if (series is Map && series['strain_curve'] != null) {
+    final mapped = _mapStrainCurve(series['strain_curve']);
+    if (mapped.changed) strainChanged = true;
+    series['strain_curve'] = mapped.curve;
+  }
+
+  // Defensively map any strain target stored inside a bundle (if present).
+  final sc = payload['strain_coach'];
+  if (sc is Map && _mapStrainCoachInPlace(sc)) {
+    hasStrainFigure = true;
+    strainChanged = true;
+  }
+  final coach = payload['coach'];
+  if (coach is Map && coach['strain_target'] is Map) {
+    if (_mapCoachTargetInPlace(coach['strain_target'] as Map)) {
+      hasStrainFigure = true;
+      strainChanged = true;
+    }
+  }
+
+  return (
+    payload: payload,
+    nextScalarStrain: nextScalarStrain,
+    hasStrainFigure: hasStrainFigure,
+    strainChanged: strainChanged,
+  );
 }
 
-/// Migrate stored non-imported finished `sessions.strain` rows onto the new
-/// 0–21 scale, once only and never twice.
-///
-/// Snapshot-then-commit: on the first run, the IDs of all eligible pre-upgrade
-/// sessions are persisted to `compute_freshness` under
-/// [kSessionStrainRescaleKey] before any row is modified. Each session's new
-/// `strain` and its removal from `pending` commit in ONE SQLite transaction,
-/// so a kill at any point never converts a session twice, never leaves one out,
-/// and never touches sessions created after the snapshot or imported from
-/// WHOOP/cloud.
-Future<int> _backfillSessions({
-  Profile? profile,
-  Future<void> Function(String stage, String id)? debugAfterStep,
-}) async {
-  final state = _decodeBundle(
-    (await LocalDb.computeFreshness(kSessionStrainRescaleKey))?['payload_json'],
-  );
-  if (state?['done'] == true) return 0;
+({Map<String, dynamic> payload, bool changed}) _convertCrossDay(
+  Map<String, dynamic> cd,
+) {
+  cd[kStrainScaleVersionKey] = kStrainScaleVersion;
+  var changed = false;
+  final sc = cd['strain_coach'];
+  if (sc is Map && _mapStrainCoachInPlace(sc)) changed = true;
+  return (payload: cd, changed: changed);
+}
 
-  final db = await LocalDb.instance;
-  final List<String> remaining;
-  if (state?['pending'] is List) {
-    remaining = [
-      for (final x in state!['pending'] as List)
-        if (x is String) x,
-    ];
-    if (remaining.isEmpty) {
-      await LocalDb.putComputeFreshness(
-        kSessionStrainRescaleKey,
-        jsonEncode({'done': true}),
-      );
-      return 0;
+bool _mapStrainCoachInPlace(Map sc) {
+  final v = sc['value'];
+  if (v is! Map) return false;
+  final lo = v['target_min'];
+  final hi = v['target_max'];
+  if (lo is! num || hi is! num) return false;
+  final oldLo = lo.toDouble();
+  final oldHi = hi.toDouble();
+  final nextLo = rescaledStrain(oldLo);
+  final nextHi = rescaledStrain(oldHi);
+  if (nextLo == null || nextHi == null) return false;
+  v['target_min'] = nextLo;
+  v['target_max'] = nextHi;
+  return nextLo != oldLo || nextHi != oldHi;
+}
+
+bool _mapCoachTargetInPlace(Map target) {
+  final lo = target['low'];
+  final hi = target['high'];
+  var changed = false;
+  double? nextLo;
+  double? nextHi;
+  if (lo is num) {
+    final oldLo = lo.toDouble();
+    nextLo = rescaledStrain(oldLo);
+    if (nextLo != null) {
+      target['low'] = nextLo;
+      if (nextLo != oldLo) changed = true;
     }
-  } else {
-    final rows = await db.rawQuery(
-      "SELECT id FROM sessions WHERE status = 'done' AND strain IS NOT NULL "
-      "AND source NOT IN ('whoop', 'cloud') AND substr(id, 1, 6) <> 'whoop_' "
-      'ORDER BY start_ts ASC, id ASC',
-    );
-    remaining = [
-      for (final r in rows)
-        if (r['id'] is String) r['id'] as String,
-    ];
-    // Empty store (or WHOOP-only store): leave unmarked so a later restore of
-    // measured sessions still gets migrated.
-    if (remaining.isEmpty) return 0;
-    await LocalDb.putComputeFreshness(
-      kSessionStrainRescaleKey,
-      jsonEncode({'done': false, 'pending': remaining}),
-    );
-    if (debugAfterStep != null) await debugAfterStep('sessions_snapshot', '');
   }
+  if (hi is num) {
+    final oldHi = hi.toDouble();
+    nextHi = rescaledStrain(oldHi);
+    if (nextHi != null) {
+      target['high'] = nextHi;
+      if (nextHi != oldHi) changed = true;
+    }
+  }
+  if (nextLo != null && nextHi != null) {
+    final mid = (nextLo + nextHi) / 2;
+    if (target['value'] is num && (target['value'] as num).toDouble() != mid) {
+      changed = true;
+    }
+    target['value'] = mid;
+  } else if (target['value'] is num) {
+    final oldV = (target['value'] as num).toDouble();
+    final nextV = rescaledStrain(oldV);
+    if (nextV != null) {
+      target['value'] = nextV;
+      if (nextV != oldV) changed = true;
+    }
+  }
+  return changed;
+}
 
-  var updated = 0;
-  for (final id in List<String>.from(remaining)) {
-    final row = await LocalDb.session(id);
-    double? nextStrain;
-    if (row != null &&
-        row['status']?.toString() == 'done' &&
-        !isImportedSession(row)) {
-      final oldStrain = (row['strain'] as num?)?.toDouble();
-      final mapped = rescaledStrain(oldStrain);
-      if (mapped != null) {
-        if (profile != null) {
-          final rescored = await _rescoreSessionFromRaw(row, profile);
-          if (rescored != null) {
-            nextStrain = rescored.complete
-                ? rescored.strain
-                : math.max(mapped, rescored.strain);
-          } else {
-            nextStrain = mapped;
-          }
+({Object? curve, bool changed}) _mapStrainCurve(Object? raw) {
+  if (raw is List) {
+    var changed = false;
+    final out = <Object?>[];
+    for (final p in raw) {
+      if (p is! Map) {
+        out.add(p);
+        continue;
+      }
+      final v = p['v'];
+      if (v is! num) {
+        out.add(p);
+        continue;
+      }
+      final oldV = v.toDouble();
+      final mapped = (oldStrainToNew(oldV) * 100).round() / 100;
+      if (mapped != oldV) changed = true;
+      out.add({...p, 'v': mapped});
+    }
+    return (curve: out, changed: changed);
+  }
+  if (raw is Map) {
+    final vs = raw['v'];
+    if (vs is List) {
+      var changed = false;
+      final nextVs = <Object?>[];
+      for (final v in vs) {
+        if (v is num) {
+          final oldV = v.toDouble();
+          final mapped = (oldStrainToNew(oldV) * 100).round() / 100;
+          if (mapped != oldV) changed = true;
+          nextVs.add(mapped);
         } else {
-          nextStrain = mapped;
+          nextVs.add(v);
         }
       }
+      return (curve: {...raw, 'v': nextVs}, changed: changed);
     }
-
-    await db.transaction((txn) async {
-      if (nextStrain != null) {
-        await txn.update(
-          'sessions',
-          {'strain': nextStrain},
-          where: 'id = ?',
-          whereArgs: [id],
-        );
-      }
-      remaining.remove(id);
-      await LocalDb.putComputeFreshness(
-        kSessionStrainRescaleKey,
-        jsonEncode(
-          remaining.isEmpty
-              ? {'done': true}
-              : {'done': false, 'pending': remaining},
-        ),
-        txn: txn,
-      );
-    });
-    if (nextStrain != null) updated++;
-    if (debugAfterStep != null) await debugAfterStep('session', id);
   }
-  return updated;
+  return (curve: raw, changed: false);
 }
 
-/// Re-score a session from raw HR still on disk using the new strain scale.
-/// Returns null when raw HR is absent, a flag-off sensor owns the session, or
-/// anchors are insufficient to score.
-Future<({double strain, bool complete})?> _rescoreSessionFromRaw(
-  Map<String, dynamic> row,
-  Profile profile,
-) async {
-  final id = row['id'];
-  final startTs = (row['start_ts'] as num?)?.toInt();
-  final endTs = (row['end_ts'] as num?)?.toInt();
-  if (id is! String || startTs == null || endTs == null || endTs <= startTs) {
-    return null;
-  }
-  try {
-    if ((await LocalDb.sessionSensorsOf(id))
-        .any((s) => !LocalDb.sessionSensorSources.contains(s))) {
-      return null;
-    }
-    final hrRows = await LocalDb.hrSamplesInRange(startTs, endTs);
-    if (hrRows.isEmpty) return null;
-
-    final startDay =
-        dayLabelOf(DateTime.fromMillisecondsSinceEpoch(startTs * 1000));
-    final endDay =
-        dayLabelOf(DateTime.fromMillisecondsSinceEpoch(endTs * 1000));
-    final days = startDay == endDay ? [startDay] : [startDay, endDay];
-    final stepSpans = <List<int>>[];
-    try {
-      for (final d in days) {
-        final resolved = await LocalDb.resolvedStepsForDay(d);
-        for (final s in resolved.spans) {
-          if (s.endTs > startTs && s.startTs < endTs) {
-            stepSpans.add([s.startTs, s.endTs, s.steps]);
-          }
-        }
-      }
-    } catch (_) {}
-
-    final rhrVals = await LocalDb.trailingSeriesValues(
-      'rhr',
-      1,
-      since: dayLabelBefore(startDay, 7),
-      before: dayLabelBefore(startDay, -1),
-    );
-    final rhr =
-        rhrVals.isNotEmpty ? rhrVals.last : profile.restingHrManual?.toDouble();
-    final hrMax =
-        estimatedMaxHr(profile.ageYears, row['device_family'] as String?)
-            ?.round()
-            .toDouble();
-    final quiet = await personalQuietLevelBefore(startDay);
-
-    final stats = computeManualSessionStats(
-      hrTs: [for (final e in hrRows) (e['rec_ts'] as num).toInt()],
-      hrBpm: [for (final e in hrRows) (e['hr'] as num).toInt()],
-      hrCadenceSec: [
-        for (final r in hrRows) kHrCadenceSec[r['source']] ?? 1,
-      ],
-      endSec: endTs,
-      profile: profile,
-      hrMax: hrMax,
-      restingHr: rhr,
-      quietHrr: quiet.value?.hrr,
-      quietSettled: quiet.value?.settled ?? true,
-      stepSpans: stepSpans,
-    );
-    final strain = stats.strain;
-    if (strain == null) return null;
-    final windowSec = endTs - startTs;
-    final complete =
-        windowSec > 0 && stats.coveredSec >= (windowSec * 0.9).floor();
-    return (strain: strain, complete: complete);
-  } catch (_) {
-    return null;
-  }
-}
-
-List<Map<String, dynamic>> _mapCurve(List raw) {
-  final out = <Map<String, dynamic>>[];
-  for (final p in raw) {
-    if (p is! Map) continue;
-    final t = p['t'];
-    final v = p['v'];
-    if (t is! num || v is! num) continue;
-    final mapped = oldStrainToNew(v.toDouble());
-    out.add({'t': t is int ? t : t.round(), 'v': (mapped * 100).round() / 100});
-  }
-  return out;
-}
-
-Future<void> _markDone() =>
-    LocalDb.putComputeFreshness(kStrainRescaleKey, jsonEncode({'done': true}));
-
-Map<String, dynamic>? _decodeBundle(Object? json) {
-  if (json is! String) return null;
-  final decoded = SeriesCodec.decodePayloadJson(json);
-  if (decoded != null) return decoded;
+Map<String, dynamic>? _decodeRawMap(Object? json) {
+  if (json is! String || json.isEmpty) return null;
   try {
     final v = jsonDecode(json);
     return v is Map ? v.cast<String, dynamic>() : null;
@@ -469,12 +798,82 @@ Map<String, dynamic>? _decodeBundle(Object? json) {
   }
 }
 
-/// The first day still treated as having raw, [rawRetentionDays] CALENDAR days
-/// before the data edge [lastDay].
-///
-/// Calendar arithmetic, matching the pruner's cut on local day labels. A
-/// malformed label falls back to itself, which skips every day: leaving a day
-/// for a re-derive is the safe side.
-@visibleForTesting
-String strainRescaleCutoff(String lastDay) =>
-    dayLabelBefore(lastDay, rawRetentionDays) ?? lastDay;
+class _PreparedDay {
+  final String dayId;
+  final int algoVersion;
+  final int origComputedAt;
+  final bool partial;
+  final String newPayloadJson;
+  final double? nextScalarStrain;
+  final bool hasStrainFigure;
+  final bool strainChanged;
+
+  const _PreparedDay({
+    required this.dayId,
+    required this.algoVersion,
+    required this.origComputedAt,
+    required this.partial,
+    required this.newPayloadJson,
+    required this.nextScalarStrain,
+    required this.hasStrainFigure,
+    required this.strainChanged,
+  });
+}
+
+class _DayMeta {
+  final int algoVersion;
+  final int computedAt;
+  final bool skipped;
+  final bool imported;
+  final bool marked;
+
+  const _DayMeta({
+    required this.algoVersion,
+    required this.computedAt,
+    required this.skipped,
+    required this.imported,
+    required this.marked,
+  });
+}
+
+class _PreparedSession {
+  final String id;
+  final int startTs;
+  final int? endTs;
+  final double oldStrain;
+  final double nextStrain;
+
+  const _PreparedSession({
+    required this.id,
+    required this.startTs,
+    required this.endTs,
+    required this.oldStrain,
+    required this.nextStrain,
+  });
+}
+
+class _PreparedCrossDay {
+  final int origUpdatedAt;
+  final String newPayloadJson;
+  final bool targetChanged;
+
+  const _PreparedCrossDay({
+    required this.origUpdatedAt,
+    required this.newPayloadJson,
+    required this.targetChanged,
+  });
+}
+
+class _PreparedWake {
+  final String dayId;
+  final int algoVersion;
+  final int origComputedAt;
+  final String newPayloadJson;
+
+  const _PreparedWake({
+    required this.dayId,
+    required this.algoVersion,
+    required this.origComputedAt,
+    required this.newPayloadJson,
+  });
+}

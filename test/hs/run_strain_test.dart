@@ -1,5 +1,6 @@
 // A Run session the strap also measured is scored from the strap's heart rate.
 // Synthetic data.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:openstrap_edge/data/models.dart';
 import 'package:openstrap_edge/hs/detection_gate.dart';
 import 'package:openstrap_edge/hs/run_strain.dart';
 import 'package:openstrap_edge/hs/timeline.dart';
+import 'package:openstrap_edge/sync/reset_gate.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -252,6 +254,88 @@ void main() {
       final done = jsonDecode(prefs.getString(kHsRunStrainPref)!) as Map;
       expect((done[k1] as Map)['v'], kHsRunStrainScaleVersion);
       expect((done[k2] as Map)['v'], kHsRunStrainScaleVersion);
+    });
+
+    test('D6: missing or throwing scorer never mutates or stamps v2 on legacy entries', () async {
+      SharedPreferences.setMockInitialValues({
+        kHsRunStrainPref: jsonEncode({
+          key: {'s': 10.0, 'c': 1.0, 'f': true},
+        }),
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      // Missing scorer (`null`): legacy entry must stay untouched and unstamped.
+      await hsMeasuredRecorded([run], null);
+      var stored = (jsonDecode(prefs.getString(kHsRunStrainPref)!) as Map)[key] as Map;
+      expect(stored['v'], isNull);
+      expect((stored['s'] as num).toDouble(), 10.0);
+
+      // Throwing scorer (transient DB error): still untouched and unstamped.
+      await hsMeasuredRecorded([run], (a, b) async => throw StateError('db busy'));
+      stored = (jsonDecode(prefs.getString(kHsRunStrainPref)!) as Map)[key] as Map;
+      expect(stored['v'], isNull);
+      expect((stored['s'] as num).toDouble(), 10.0);
+
+      // Live scorer arrives later and re-scores from raw HR with walking cadence.
+      final live = await hsMeasuredRecorded(
+        [run],
+        (a, b) async => (strain: 15.3, covered: 1.0, after: true),
+      );
+      expect(live.single.strain, closeTo(15.3, 1e-9));
+      stored = (jsonDecode(prefs.getString(kHsRunStrainPref)!) as Map)[key] as Map;
+      expect(stored['v'], kHsRunStrainScaleVersion);
+      expect((stored['s'] as num).toDouble(), closeTo(15.3, 1e-9));
+    });
+
+    test('D6: concurrent _measure calls serialize without clobbering each other', () async {
+      final run1 = (start: now - 14400, end: now - 12600, app: 'run', strain: 4.0, estimated: true);
+      final run2 = (start: now - 10800, end: now - 9000, app: 'run', strain: 4.0, estimated: true);
+      final k1 = '${run1.start}-${run1.end}';
+      final k2 = '${run2.start}-${run2.end}';
+      SharedPreferences.setMockInitialValues({
+        kHsRunStrainPref: jsonEncode({
+          k1: {'s': 10.0, 'c': 1.0, 'f': true},
+          k2: {'s': 12.0, 'c': 1.0, 'f': true},
+        }),
+      });
+
+      final gate = Completer<void>();
+      final first = hsMeasuredRecorded([run1], (a, b) async {
+        await gate.future;
+        return (strain: 14.2, covered: 1.0, after: true);
+      });
+      final second = hsMeasuredRecorded([run2], (a, b) async {
+        return (strain: 16.4, covered: 1.0, after: true);
+      });
+      gate.complete();
+      await Future.wait([first, second]);
+
+      final prefs = await SharedPreferences.getInstance();
+      final saved = jsonDecode(prefs.getString(kHsRunStrainPref)!) as Map;
+      expect((saved[k1] as Map)['v'], kHsRunStrainScaleVersion);
+      expect(((saved[k1] as Map)['s'] as num).toDouble(), closeTo(14.2, 1e-9));
+      expect((saved[k2] as Map)['v'], kHsRunStrainScaleVersion);
+      expect(((saved[k2] as Map)['s'] as num).toDouble(), closeTo(16.4, 1e-9));
+    });
+
+    test('D6: ResetGate stops a call in flight from writing wiped entries back', () async {
+      addTearDown(ResetGate.resetForTest);
+      SharedPreferences.setMockInitialValues({
+        kHsRunStrainPref: jsonEncode({
+          key: {'s': 10.0, 'c': 1.0, 'f': true},
+        }),
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      await hsMeasuredRecorded([run], (a, b) async {
+        // Simulate a data reset completing while the scorer is awaiting DB.
+        ResetGate.enter();
+        await prefs.remove(kHsRunStrainPref);
+        ResetGate.leave();
+        return (strain: 14.8, covered: 1.0, after: true);
+      });
+
+      expect(prefs.containsKey(kHsRunStrainPref), isFalse);
     });
   });
 }

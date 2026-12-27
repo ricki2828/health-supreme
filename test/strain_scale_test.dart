@@ -21,6 +21,8 @@ import 'package:openstrap_edge/data/local_repository_impl.dart' show coachToday;
 import 'package:openstrap_edge/data/series_codec.dart';
 import 'package:openstrap_edge/hs/readiness_brief.dart' show hsBriefStrainRange;
 import 'package:openstrap_edge/hs/recovery_kinetics.dart' show kHardStrain;
+import 'package:openstrap_edge/state/workout_controller.dart'
+    show LiveWorkoutState;
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -756,13 +758,14 @@ void main() {
         series: {'strain': whoopStrain},
       );
 
-      // Recent band day at data edge (inside retention window, left for derive).
+      // Recent band day already derived on scale v2 (carried top-level mark).
       const recentDay = '2030-01-25';
       await LocalDb.putDayResult(
         dayId: recentDay,
         algoVersion: kAlgoVersion,
         payloadJson: jsonEncode({
           'date': recentDay,
+          kStrainScaleVersionKey: kStrainScaleVersion,
           'scalars': {'strain': 14.2},
         }),
         windowJson: '{}',
@@ -771,16 +774,18 @@ void main() {
         series: {'strain': 14.2},
       );
 
-      final first = await backfillStrainScale(female: false);
+      final first = await backfillStrainScale();
       expect(first.bundleDays, 1);
       expect(first.seriesDays, 1);
 
       final expectedMapped = oldStrainToNew(oldBandStrain);
       expect(await seriesStrain(oldBandDay), closeTo(expectedMapped, 1e-9));
       final mappedRow = await LocalDb.dayResult(oldBandDay);
-      expect((mappedRow!['algo_version'] as num).toInt(), kAlgoVersion);
+      // algo_version is NOT raised so days with raw data still re-derive later.
+      expect((mappedRow!['algo_version'] as num).toInt(), kAlgoVersion - 1);
       final mappedPayload =
           SeriesCodec.decodePayloadJson(mappedRow['payload_json'])!;
+      expect(mappedPayload[kStrainScaleVersionKey], kStrainScaleVersion);
       expect(
         ((mappedPayload['scalars'] as Map)['strain'] as num).toDouble(),
         closeTo(expectedMapped, 1e-9),
@@ -797,6 +802,9 @@ void main() {
         closeTo(expectedMapped, 0.01),
       );
 
+      // Already-marked recent day is untouched.
+      expect(await seriesStrain(recentDay), closeTo(14.2, 1e-9));
+
       // WHOOP day is completely untouched.
       expect(await seriesStrain(whoopDay), closeTo(whoopStrain, 1e-9));
       final whoopRow = await LocalDb.dayResult(whoopDay);
@@ -810,17 +818,60 @@ void main() {
         closeTo(whoopStrain, 1e-9),
       );
 
-      // Second run (normal) is a no-op.
-      final second = await backfillStrainScale(female: false);
+      // Second run is a no-op — marked rows are skipped and never doubled.
+      final second = await backfillStrainScale();
       expect(second.didWork, isFalse);
       expect(await seriesStrain(oldBandDay), closeTo(expectedMapped, 1e-9));
-
-      // Forced second run ALSO never maps the already-mapped day twice.
-      final forced = await backfillStrainScale(female: false, force: true);
-      expect(forced.didWork, isFalse);
-      expect(await seriesStrain(oldBandDay), closeTo(expectedMapped, 1e-9));
       expect(await seriesStrain(whoopDay), closeTo(whoopStrain, 1e-9));
-      expect(await LocalDb.computeFreshness(kStrainRescaleKey), isNotNull);
+    });
+  });
+
+  group('D7 — live strain gauge uses live walking cadence', () {
+    test('walking workout below 40% HRR with >= 60 spm accrues live strain', () {
+      const profile = Profile(ageYears: 32, sex: 'm', weightKg: 75, heightCm: 178);
+      final walk = LiveWorkoutState(
+        startTime: DateTime(2030, 5, 1, 9, 0),
+        targetKcal: 300,
+        type: 'walking',
+        profile: profile,
+        hrMax: 185.0,
+        restingHr: 55.0,
+        quietHrr: 0.35, // 34% HRR walk sits below quietHrr
+      );
+      final still = LiveWorkoutState(
+        startTime: DateTime(2030, 5, 1, 9, 0),
+        targetKcal: 300,
+        type: 'walking',
+        profile: profile,
+        hrMax: 185.0,
+        restingHr: 55.0,
+        quietHrr: 0.35,
+      );
+
+      // 30 minutes at 99 bpm (34% HRR < 40% and < 35% quiet).
+      for (var m = 0; m < 30; m++) {
+        walk.elapsed = Duration(minutes: m, seconds: 30);
+        walk.accrueHr(99);
+        walk.elapsed = Duration(minutes: m + 1);
+        walk.recordMinuteCadence(100); // 100 spm >= 60 spm
+
+        still.elapsed = Duration(minutes: m, seconds: 30);
+        still.accrueHr(99);
+      }
+
+      final expected = strainScoreFromSeries(
+        List<double>.filled(30, 99.0),
+        restingHr: 55.0,
+        maxHr: 185.0,
+        quietHrr: 0.35,
+        female: false,
+        cadenceSpmPerMin: List<double?>.filled(30, 100.0),
+      )!;
+      expect(walk.strain, isNotNull);
+      expect(walk.strain!, closeTo(expected, 1e-9));
+      expect(walk.strain!, greaterThan(2.0));
+      // Without cadence, the same sub-quiet HR stays netted to 0.0.
+      expect(still.strain, 0.0);
     });
   });
 

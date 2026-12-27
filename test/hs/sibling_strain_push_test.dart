@@ -543,5 +543,41 @@ void main() {
       expect(calls, hasLength(2));
       expect(calls.map((c) => c.extras['id']).toSet(), {'run-0001-abcd', 'run-0002-abcd'});
     });
+
+    test('D6: legacy pre-v145 entry whose raw HR shrank settles and stops re-scoring', () async {
+      await session('run', 'run-0001-abcd');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        kHsStrainPushPref,
+        jsonEncode({
+          'app.runsupreme|run:run-0001-abcd': {
+            's': 10.0,
+            'f': true,
+            'c': 0.98,
+            'st': start,
+            'e': end,
+          },
+        }),
+      );
+
+      var asked = 0;
+      Future<HsWindowScore?> shrunk(int a, int b) async {
+        asked++;
+        // Still >= 0.80 so it reaches the cover < lastCover branch, but below 0.98.
+        return (strain: 12.1, covered: 0.85, after: true);
+      }
+
+      await push(shrunk);
+      await push(shrunk);
+      expect(calls, isEmpty);
+      expect(asked, 1);
+
+      final saved = jsonDecode(prefs.getString(kHsStrainPushPref)!) as Map;
+      final entry = saved['app.runsupreme|run:run-0001-abcd'] as Map;
+      expect(entry['v'], kHsStrainPushScaleVersion);
+      expect(entry['f'], isTrue);
+      // Previously sent figure stands untouched.
+      expect(entry['s'], 10.0);
+    });
   });
 }

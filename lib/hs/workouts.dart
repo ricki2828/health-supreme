@@ -277,15 +277,19 @@ class HsWorkouts {
         before['sport'] = sport;
         before['kind'] = hsWireKind(sport, coach: false);
       }
-      // Only a figure appearing counts. One vanishing (Edge hides them when a
-      // device flag is off) must not strip the server copy.
+      // Only a figure appearing counts — EXCEPT a strain scale upgrade
+      // (`strain_scale_v` moving to 2), which replaces the old-scale copy on
+      // the server. One vanishing (Edge hides them when a device flag is off)
+      // must not strip the server copy.
       final hasHr = row['avg_hr'] != null, hasStrain = row['strain'] != null;
+      final strainV = (row['strain_scale_v'] as num?)?.toInt();
       final changed = before != null &&
           (before['sig'] != sig ||
               (before['sport'] != sport && before['kind'] != kind) ||
               (hard != null && before['hard'] != hard) ||
               (hasHr && before['hr'] != true) ||
-              (hasStrain && before['strain'] != true));
+              (hasStrain && before['strain'] != true) ||
+              (hasStrain && strainV != null && before['strain_v'] != strainV));
       if (before != null && !changed && before['queued'] != false) {
         // Off: the server keeps "other" for what it is now, so its switch
         // going on is no reason to send this again.
@@ -315,6 +319,7 @@ class HsWorkouts {
         'hard': ?told?['hard'],
         'hr': hasHr,
         'strain': hasStrain,
+        if (hasStrain && strainV != null) 'strain_v': strainV,
         'queued': false,
       };
       _sent[e.key] = entry;

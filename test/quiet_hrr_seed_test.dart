@@ -14,6 +14,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:openstrap_edge/compute/quiet_level.dart';
 import 'package:openstrap_edge/compute/quiet_level_seed.dart';
 import 'package:openstrap_edge/compute/strain_backfill.dart';
+import 'package:openstrap_edge/compute/strain_scale.dart'
+    show kStrainScaleVersion, kStrainScaleVersionKey;
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/series_codec.dart';
 
@@ -100,6 +102,7 @@ void main() {
       bool partial = false,
       bool skipped = false,
       bool imported = false,
+      bool strainMarked = false,
     }) =>
         LocalDb.putDayResult(
           dayId: date,
@@ -107,6 +110,7 @@ void main() {
           payloadJson: SeriesCodec.encodePayloadJson(jsonEncode({
             'date': date,
             if (imported) 'imported': true,
+            if (strainMarked) kStrainScaleVersionKey: kStrainScaleVersion,
             ..._payload(),
           })),
           windowJson: '{}',
@@ -131,20 +135,19 @@ void main() {
     });
 
     test('seeds once, even with the strain rescale long since done', () async {
-      // The population this exists for: an install whose v63 strain rescale
-      // already ran, so `backfillStrainScale` returns at its freshness check.
-      await LocalDb.putComputeFreshness(kStrainRescaleKey, '{"done":true}');
+      // The population this exists for: an install whose stored days are
+      // already marked on strain scale v2, so `backfillStrainScale` is a no-op.
       for (final d in ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04']) {
-        await day(d);
+        await day(d, strainMarked: true);
       }
-      await day('2026-09-05', partial: true);
+      await day('2026-09-05', partial: true, strainMarked: true);
       await day('2026-09-06', skipped: true);
       await day('2026-09-07', imported: true);
       // A derive already measured this one — the seed must not overwrite it.
-      await day('2026-09-08');
+      await day('2026-09-08', strainMarked: true);
       await LocalDb.putMetricSeriesValue('2026-09-08', 'quiet_hrr', 0.3);
 
-      expect((await backfillStrainScale(female: false)).didWork, isFalse);
+      expect((await backfillStrainScale()).didWork, isFalse);
       expect(await seedQuietHrrHistoryOnce(ageYears: 35), 4);
 
       final rows = await quietRows();
