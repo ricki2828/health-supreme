@@ -35,15 +35,17 @@ Linking goes through Telegram. Once linked, the app sends to the server:
   body fat (%), plus when each figure was measured or worked out. Recovery and
   strain cover up to 183 days back (about 6 months) and include only days this
   app measured itself (imported and partial days are left out). Weight and body
-  fat come from Health Connect (last 30 days, once permission is granted,
-  excluding readings this app wrote and other people's weighings) and any
-  paired scale (up to 183 days back). Turning **Send to my desk deck** off
-  deletes those figures from the server.
+  fat come from Health Connect (last 30 days by default, or up to 183 days back
+  on Android when you allow older Health Connect history, once read permission
+  is granted, excluding readings this app wrote and other people's weighings)
+  and any paired scale (up to 183 days back). Turning **Send to my desk deck**
+  off deletes those figures from the server.
 
 Nights from before you linked are sent only if you say yes when asked (at most
 35); workouts from before you linked are never sent. Switching on **Send to my
 desk deck** sends up to 183 days of daily recovery, strain and paired-scale
-weight, and up to 30 days of weight and body fat from Health Connect. The app
+weight, and up to 30 days of weight and body fat from Health Connect (or up to
+183 days on Android if you allow older Health Connect history). The app
 reads back your Health Age, and the check-in data and week plan your other apps
 shared with the same server.
 
@@ -72,7 +74,8 @@ Any request shows the receiving service your IP address.
   you start can read from it. Once you have allowed workout access, workouts are
   also read from it in the background, up to hourly (switch on the Workouts
   screen). What is read stays on the phone, except weight and body fat from the
-  last 30 days when **Send to my desk deck** is switched on (sent to your
+  last 30 days (or up to 183 days on Android if you allow older Health Connect
+  history) when **Send to my desk deck** is switched on (sent to your
   linked server as one figure per day, excluding readings this app wrote and
   other people's weighings).
 - **Daybook** notes are kept in their own file on the phone. On Android they are not
