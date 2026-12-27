@@ -151,7 +151,7 @@ Future<int> _updateJsonRows(
   final c = await _cols(txn, table);
   if (!c.contains('payload_json')) return 0;
   final ts = c.contains(tsCol) ? tsCol : null;
-  final cols = ['rowid', if (ts != null) ts, if (skipDay != null) 'day_id'].join(', ');
+  final cols = ['rowid', ?ts, if (skipDay != null) 'day_id'].join(', ');
   var bad = 0;
   for (final k in await txn.rawQuery('SELECT $cols FROM $table WHERE $where')) {
     final rowid = k['rowid'];
@@ -173,7 +173,7 @@ Future<int> _updateJsonRows(
       }
       if (encoded != null) {
         final orig = ts == null ? null : k[ts];
-        final vals = {'payload_json': encoded, if (ts != null) ts: math.max(nowMs, (orig is num ? orig.toInt() : 0) + 1)};
+        final vals = {'payload_json': encoded, ?ts: math.max(nowMs, (orig is num ? orig.toInt() : 0) + 1)};
         await txn.update(table, vals, where: 'rowid = ?', whereArgs: [rowid]);
       }
     }

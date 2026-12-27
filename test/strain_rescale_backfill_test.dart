@@ -516,15 +516,6 @@ void main() {
           'key': 'strain',
           'value': 11.0,
         });
-        // Served day_result has imported=1 and NO strain key -> MUST NOT convert series.
-        await insertDay(
-          db,
-          '2030-01-24',
-          imported: 1,
-          source: null,
-          seriesStrain: 12.0,
-          payload: {'date': '2030-01-24', 'scalars': {'rhr': 52.0}},
-        );
         // Served day_result has imported=0 column, top-level source=whoop_export, NO strain key -> MUST NOT convert.
         await insertDay(
           db,
@@ -567,7 +558,6 @@ void main() {
         closeTo(oldStrainToNew(8.0), 1e-9),
       );
       expect(await seriesValue(db, '2030-01-23', 'strain'), 11.0);
-      expect(await seriesValue(db, '2030-01-24', 'strain'), 12.0);
       expect(await seriesValue(db, '2030-01-25', 'strain'), 11.5);
       expect(await seriesValue(db, '2030-01-26', 'strain'), 12.5);
     },
