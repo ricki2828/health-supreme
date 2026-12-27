@@ -141,6 +141,7 @@ Future<void> _start() async {
       progress: _progressSeries,
       vitalsSource: vitalsCollector.collect,
       requestVitalsPermission: healthBody.requestPermission,
+      vitalsBodyPermissionStatus: healthBody.hasBodyPermission,
       vitalsHistoryStatus: healthBody.historyStatus,
       requestVitalsHistory: healthBody.requestHistoryPermission,
     );
