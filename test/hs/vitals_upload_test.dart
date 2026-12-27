@@ -223,6 +223,8 @@ class _FakeHealth implements Health {
     this.points = const [],
     this.throwOnRead = false,
     this.grantBodyOnRequest = true,
+    this.healthConnectAvailable = true,
+    this.throwOnHealthConnectAvailable = false,
     this.historyAvailable = false,
     this.historyAuthorized = false,
     this.grantHistoryOnRequest = false,
@@ -236,6 +238,8 @@ class _FakeHealth implements Health {
   final List<HealthDataPoint> points;
   final bool throwOnRead;
   final bool grantBodyOnRequest;
+  bool healthConnectAvailable;
+  final bool throwOnHealthConnectAvailable;
   bool historyAvailable;
   bool historyAuthorized;
   bool grantHistoryOnRequest;
@@ -245,6 +249,7 @@ class _FakeHealth implements Health {
   final Future<bool> Function()? onHistoryRequest;
   int readCalls = 0;
   int authCalls = 0;
+  int healthConnectAvailableCalls = 0;
   int historyAvailableCalls = 0;
   int historyAuthorizedCalls = 0;
   int historyRequestCalls = 0;
@@ -253,6 +258,18 @@ class _FakeHealth implements Health {
 
   @override
   Future<void> configure() async {}
+
+  @override
+  Future<bool> isHealthConnectAvailable() async {
+    healthConnectAvailableCalls++;
+    if (throwOnHealthConnectAvailable) {
+      throw PlatformException(
+        code: 'UNAVAILABLE',
+        message: 'Health Connect unavailable',
+      );
+    }
+    return healthConnectAvailable;
+  }
 
   @override
   Future<bool?> hasPermissions(
@@ -2277,10 +2294,62 @@ void main() {
         iosHealth.lastWindow!.$2.difference(iosHealth.lastWindow!.$1).inDays,
         30,
       );
+      expect(iosHealth.healthConnectAvailableCalls, 0);
       expect(iosHealth.historyAvailableCalls, 0);
       expect(iosHealth.historyAuthorizedCalls, 0);
       expect(iosHealth.historyRequestCalls, 0);
     });
+
+    test(
+      'unavailable Health Connect never calls history methods and keeps 30-day reads',
+      () async {
+        final unavailable = _FakeHealth(
+          granted: {HealthDataType.WEIGHT: true},
+          healthConnectAvailable: false,
+          historyAvailable: true,
+          historyAuthorized: true,
+          grantHistoryOnRequest: true,
+          points: [_hcPoint(HealthDataType.WEIGHT, 75.2, day10)],
+        );
+        final src = HsPlatformHealthBodySource(
+          health: unavailable,
+          isApple: false,
+          packageName: () async => _kOwnApp,
+        );
+
+        expect(await src.historyStatus(), HsHealthHistoryStatus.unavailable);
+        expect(await src.requestHistoryPermission(), isFalse);
+        final res = await src.read(kNow);
+        expect(res.windowDays, 30);
+        expect(
+          unavailable.lastWindow!.$2.difference(unavailable.lastWindow!.$1).inDays,
+          30,
+        );
+        expect(unavailable.healthConnectAvailableCalls, 3);
+        expect(unavailable.historyAvailableCalls, 0);
+        expect(unavailable.historyAuthorizedCalls, 0);
+        expect(unavailable.historyRequestCalls, 0);
+
+        // Plugin error on availability check also fails closed without touching history APIs.
+        final errAvail = _FakeHealth(
+          granted: {HealthDataType.WEIGHT: true},
+          throwOnHealthConnectAvailable: true,
+          historyAvailable: true,
+          historyAuthorized: true,
+        );
+        final errSrc = HsPlatformHealthBodySource(
+          health: errAvail,
+          isApple: false,
+          packageName: () async => _kOwnApp,
+        );
+        expect(await errSrc.historyStatus(), HsHealthHistoryStatus.unavailable);
+        expect(await errSrc.requestHistoryPermission(), isFalse);
+        expect((await errSrc.read(kNow)).windowDays, 30);
+        expect(errAvail.historyAvailableCalls, 0);
+        expect(errAvail.historyAuthorizedCalls, 0);
+        expect(errAvail.historyRequestCalls, 0);
+      },
+    );
 
     test(
       'requestHistoryPermission respects availability, existing grant, refusal and errors',
@@ -2878,6 +2947,196 @@ void main() {
           find.textContaining('from the last 30 days'),
           findsOneWidget,
         );
+      },
+    );
+
+    test(
+      'setSendVitals and allowVitalsHistory share one in-flight permission guard',
+      () async {
+        final bodyEntered = Completer<void>();
+        final bodyRelease = Completer<bool>();
+        final historyEntered1 = Completer<void>();
+        final historyRelease1 = Completer<bool>();
+        final historyEntered2 = Completer<void>();
+        final historyRelease2 = Completer<bool>();
+        var bodyCalls = 0;
+        var historyCalls = 0;
+        var status = HsHealthHistoryStatus.notAllowed;
+        var throwBody = false;
+
+        final hub = _Hub();
+        final host = hostFor(
+          hub,
+          MemoryTokens('tok'),
+          requestVitalsPermission: () {
+            bodyCalls++;
+            if (throwBody) {
+              return Future<bool>.error(StateError('body dialog failed'));
+            }
+            if (bodyCalls == 1) {
+              bodyEntered.complete();
+              return bodyRelease.future;
+            }
+            return Future<bool>.value(true);
+          },
+          vitalsBodyPermissionStatus: () async => true,
+          vitalsHistoryStatus: () async => status,
+          requestVitalsHistory: () async {
+            historyCalls++;
+            if (historyCalls == 1) {
+              historyEntered1.complete();
+              return historyRelease1.future;
+            }
+            historyEntered2.complete();
+            final ok = await historyRelease2.future;
+            if (ok) status = HsHealthHistoryStatus.allowed;
+            return ok;
+          },
+        );
+        await host.load();
+
+        // While the first permission sheet is open, overlapping calls are ignored.
+        final onFuture = host.setSendVitals(true);
+        await bodyEntered.future;
+        expect(host.askingVitalsPermission, isTrue);
+        await host.setSendVitals(true);
+        await host.setSendVitals(false);
+        expect(bodyCalls, 1);
+        expect(historyCalls, 0);
+
+        // Between body sheet closing and history sheet closing, guard stays held.
+        bodyRelease.complete(true);
+        await historyEntered1.future;
+        expect(host.askingVitalsPermission, isTrue);
+        expect(host.vitals.enabled, isFalse);
+        await host.setSendVitals(true);
+        await host.setSendVitals(false);
+        expect(bodyCalls, 1);
+        expect(historyCalls, 1);
+
+        // Refusing history finishes turning on and releases the guard.
+        historyRelease1.complete(false);
+        await onFuture;
+        expect(host.askingVitalsPermission, isFalse);
+        expect(host.vitals.enabled, isTrue);
+        expect(host.canAllowVitalsHistory, isTrue);
+
+        // While allowVitalsHistory is awaiting its prompt, setSendVitals is blocked.
+        final allowFuture = host.allowVitalsHistory();
+        await historyEntered2.future;
+        expect(host.askingVitalsPermission, isTrue);
+        await host.setSendVitals(false);
+        await host.setSendVitals(true);
+        expect(host.vitals.enabled, isTrue);
+        expect(bodyCalls, 1);
+        expect(historyCalls, 2);
+
+        historyRelease2.complete(true);
+        await allowFuture;
+        expect(host.askingVitalsPermission, isFalse);
+        expect(host.vitalsHistory, HsHealthHistoryStatus.allowed);
+
+        // Failure in setSendVitals still clears the guard in finally.
+        await host.setSendVitals(false);
+        throwBody = true;
+        await host.setSendVitals(true);
+        expect(host.askingVitalsPermission, isFalse);
+        expect(host.vitals.enabled, isTrue);
+      },
+    );
+
+    testWidgets(
+      'server screen disables desk-deck switch and history button while a permission prompt is open',
+      (t) async {
+        final bodyRelease = Completer<bool>();
+        final historyRelease1 = Completer<bool>();
+        final historyRelease2 = Completer<bool>();
+        var bodyCalls = 0;
+        var historyCalls = 0;
+        var status = HsHealthHistoryStatus.notAllowed;
+
+        final hub = _Hub();
+        final host = hostFor(
+          hub,
+          MemoryTokens('tok'),
+          requestVitalsPermission: () {
+            bodyCalls++;
+            return bodyRelease.future;
+          },
+          vitalsBodyPermissionStatus: () async => true,
+          vitalsHistoryStatus: () async => status,
+          requestVitalsHistory: () async {
+            historyCalls++;
+            if (historyCalls == 1) return historyRelease1.future;
+            final ok = await historyRelease2.future;
+            if (ok) status = HsHealthHistoryStatus.allowed;
+            return ok;
+          },
+        );
+        await t.runAsync(host.load);
+
+        await t.pumpWidget(
+          MaterialApp(
+            theme: buildTheme(Brightness.light),
+            home: HsServerScreen(host: host, open: (_) async {}),
+          ),
+        );
+        await t.pumpAndSettle();
+
+        final tile = find.widgetWithText(SwitchListTile, 'Send to my desk deck');
+        final button = find.widgetWithText(
+          TextButton,
+          'Allow older weight and body fat',
+        );
+        expect(t.widget<SwitchListTile>(tile).onChanged, isNotNull);
+
+        // Tap switch: disabled while weight/body-fat prompt is open.
+        await t.tap(tile);
+        await t.pump();
+        expect(bodyCalls, 1);
+        expect(t.widget<SwitchListTile>(tile).onChanged, isNull);
+        await t.tap(tile);
+        await t.pump();
+        expect(bodyCalls, 1);
+
+        // First prompt resolves, second (history) prompt opens: still disabled.
+        bodyRelease.complete(true);
+        await t.pump();
+        expect(historyCalls, 1);
+        expect(host.vitals.enabled, isFalse);
+        expect(t.widget<SwitchListTile>(tile).onChanged, isNull);
+        await t.tap(tile);
+        await t.pump();
+        expect(bodyCalls, 1);
+        expect(historyCalls, 1);
+
+        // History prompt refused: switch re-enables ON, history button appears enabled.
+        historyRelease1.complete(false);
+        await t.pumpAndSettle();
+        expect(host.vitals.enabled, isTrue);
+        expect(t.widget<SwitchListTile>(tile).onChanged, isNotNull);
+        expect(button, findsOneWidget);
+        expect(t.widget<TextButton>(button).onPressed, isNotNull);
+
+        // Tap history button: BOTH switch and button are disabled while prompt is open.
+        await t.tap(button);
+        await t.pump();
+        expect(historyCalls, 2);
+        expect(t.widget<SwitchListTile>(tile).onChanged, isNull);
+        expect(t.widget<TextButton>(button).onPressed, isNull);
+        await t.tap(tile);
+        await t.tap(button);
+        await t.pump();
+        expect(bodyCalls, 1);
+        expect(historyCalls, 2);
+        expect(host.vitals.enabled, isTrue);
+
+        // Allow history: controls recover, button hides, subtitle updates.
+        historyRelease2.complete(true);
+        await t.pumpAndSettle();
+        expect(t.widget<SwitchListTile>(tile).onChanged, isNotNull);
+        expect(button, findsNothing);
+        expect(find.textContaining('Up to 6 months back.'), findsOneWidget);
       },
     );
   });

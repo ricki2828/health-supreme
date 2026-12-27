@@ -202,41 +202,51 @@ class HsOverlayHost extends ChangeNotifier {
   /// off drops queued items and calls `DELETE /v1/overlay/vitals` until the
   /// server confirms.
   Future<void> setSendVitals(bool on) async {
+    if (_askingVitalsPermission) return;
     if (on) {
-      var bodyGranted = _requestVitalsPermission == null;
-      if (_requestVitalsPermission != null) {
-        try {
-          bodyGranted = await _requestVitalsPermission();
-        } catch (_) {
-          bodyGranted = false;
-        }
-      }
       if (!linked) return;
-      vitalsBodyAllowed = bodyGranted;
-      if (bodyGranted && _requestVitalsHistory != null) {
-        var historyGranted = false;
-        try {
-          historyGranted = await _requestVitalsHistory();
-        } catch (_) {}
-        if (!linked) return;
-        await refreshVitalsHistory();
-        if (!linked) return;
-        if (historyGranted && _vitalsHistoryStatus == null) {
-          vitalsHistory = HsHealthHistoryStatus.allowed;
+      _askingVitalsPermission = true;
+      notifyListeners();
+      var enabled = false;
+      try {
+        var bodyGranted = _requestVitalsPermission == null;
+        if (_requestVitalsPermission != null) {
+          try {
+            bodyGranted = await _requestVitalsPermission();
+          } catch (_) {
+            bodyGranted = false;
+          }
         }
-      } else if (_vitalsHistoryStatus != null ||
-          _vitalsBodyPermissionStatus != null) {
-        await refreshVitalsHistory();
         if (!linked) return;
+        vitalsBodyAllowed = bodyGranted;
+        if (bodyGranted && _requestVitalsHistory != null) {
+          var historyGranted = false;
+          try {
+            historyGranted = await _requestVitalsHistory();
+          } catch (_) {}
+          if (!linked) return;
+          await refreshVitalsHistory();
+          if (!linked) return;
+          if (historyGranted && _vitalsHistoryStatus == null) {
+            vitalsHistory = HsHealthHistoryStatus.allowed;
+          }
+        } else if (_vitalsHistoryStatus != null ||
+            _vitalsBodyPermissionStatus != null) {
+          await refreshVitalsHistory();
+          if (!linked) return;
+        }
+        await vitals.setEnabled(true);
+        enabled = true;
+      } finally {
+        _askingVitalsPermission = false;
+        notifyListeners();
       }
+      if (enabled) await collect();
+      return;
     }
-    await vitals.setEnabled(on);
+    await vitals.setEnabled(false);
     notifyListeners();
-    if (on) {
-      await collect();
-    } else {
-      await vitals.flush();
-    }
+    await vitals.flush();
   }
 
   /// Whether Health Connect >30-day weight and body-fat reads are actually
@@ -254,8 +264,12 @@ class HsOverlayHost extends ChangeNotifier {
       vitalsBodyAllowed &&
       vitalsHistory == HsHealthHistoryStatus.notAllowed;
 
-  bool get askingVitalsHistory => _askingVitalsHistory;
-  bool _askingVitalsHistory = false;
+  /// Whether a desk-deck Health Connect permission prompt (`setSendVitals` or
+  /// `allowVitalsHistory`) is currently in flight.
+  bool get askingVitalsPermission => _askingVitalsPermission;
+
+  bool get askingVitalsHistory => _askingVitalsPermission;
+  bool _askingVitalsPermission = false;
 
   /// Refreshes [vitalsBodyAllowed] and [vitalsHistory] from Health Connect
   /// without prompting.
@@ -295,11 +309,11 @@ class HsOverlayHost extends ChangeNotifier {
     if (!linked ||
         !vitals.enabled ||
         !vitalsBodyAllowed ||
-        _askingVitalsHistory ||
+        _askingVitalsPermission ||
         _requestVitalsHistory == null) {
       return;
     }
-    _askingVitalsHistory = true;
+    _askingVitalsPermission = true;
     notifyListeners();
     var granted = false;
     try {
@@ -319,7 +333,7 @@ class HsOverlayHost extends ChangeNotifier {
         await collect();
       }
     } finally {
-      _askingVitalsHistory = false;
+      _askingVitalsPermission = false;
       notifyListeners();
     }
   }

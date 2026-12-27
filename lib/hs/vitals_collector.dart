@@ -147,6 +147,9 @@ class HsPlatformHealthBodySource implements HsHealthBodySource {
     if (_isApple) return HsHealthHistoryStatus.unavailable;
     try {
       await _health.configure();
+      if (!await _health.isHealthConnectAvailable()) {
+        return HsHealthHistoryStatus.unavailable;
+      }
       if (!await _health.isHealthDataHistoryAvailable()) {
         return HsHealthHistoryStatus.unavailable;
       }
@@ -165,6 +168,7 @@ class HsPlatformHealthBodySource implements HsHealthBodySource {
     if (_isApple) return false;
     try {
       await _health.configure();
+      if (!await _health.isHealthConnectAvailable()) return false;
       if (!await _health.isHealthDataHistoryAvailable()) return false;
       if (await _health.isHealthDataHistoryAuthorized()) return true;
       return await _health.requestHealthDataHistoryAuthorization();
@@ -188,6 +192,7 @@ class HsPlatformHealthBodySource implements HsHealthBodySource {
   Future<bool> _hasHistoryRead() async {
     if (_isApple) return false;
     try {
+      if (!await _health.isHealthConnectAvailable()) return false;
       if (!await _health.isHealthDataHistoryAvailable()) return false;
       return await _health.isHealthDataHistoryAuthorized();
     } catch (_) {

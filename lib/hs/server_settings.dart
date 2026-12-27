@@ -177,7 +177,9 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                         ),
                         value: h.vitals.enabled,
                         activeThumbColor: t.accent,
-                        onChanged: h.setSendVitals,
+                        onChanged: h.askingVitalsPermission
+                            ? null
+                            : h.setSendVitals,
                       ),
                       if (h.canAllowVitalsHistory) ...[
                         const SizedBox(height: S.x2),
@@ -187,7 +189,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                             padding: EdgeInsets.zero,
                             tapTargetSize: MaterialTapTargetSize.padded,
                           ),
-                          onPressed: h.askingVitalsHistory
+                          onPressed: h.askingVitalsPermission
                               ? null
                               : h.allowVitalsHistory,
                           child: const Text('Allow older weight and body fat'),
