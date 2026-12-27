@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/compute/strain_scale.dart' show oldStrainToNew;
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository_impl.dart';
 import 'package:openstrap_edge/data/models.dart';
@@ -171,6 +172,86 @@ void main() {
           start: at(run.start), end: at(run.end), kind: 'run', from: HsFrom.run, strain: 4.0, estimated: true);
       final got = (await hsMeasuredTimeline([row], nine)).single;
       expect((got.strain, got.estimated, got.from), (9.0, false, HsFrom.run));
+    });
+
+    test('legacy pre-v145 finalized entry with raw HR is re-scored once and stamped v2', () async {
+      SharedPreferences.setMockInitialValues({
+        kHsRunStrainPref: jsonEncode({
+          key: {'s': 10.0, 'c': 1.0, 'f': true},
+        }),
+      });
+      var asked = 0;
+      Future<HsWindowScore?> rescore(int a, int b) async {
+        asked++;
+        return (strain: 14.6, covered: 1.0, after: true);
+      }
+
+      final first = await hsMeasuredRecorded([run], rescore);
+      expect(first.single.strain, closeTo(14.6, 1e-9));
+      expect(asked, 1);
+
+      final prefs = await SharedPreferences.getInstance();
+      final stored =
+          (jsonDecode(prefs.getString(kHsRunStrainPref)!) as Map)[key] as Map;
+      expect(stored['v'], kHsRunStrainScaleVersion);
+
+      // Second call skips the already-finalized v2 entry.
+      final second = await hsMeasuredRecorded([run], rescore);
+      expect(second.single.strain, closeTo(14.6, 1e-9));
+      expect(asked, 1);
+    });
+
+    test('legacy pre-v145 finalized entry without raw HR is mapped once and never twice', () async {
+      SharedPreferences.setMockInitialValues({
+        kHsRunStrainPref: jsonEncode({
+          key: {'s': 10.0, 'c': 1.0, 'f': true},
+        }),
+      });
+      final expected = oldStrainToNew(10.0);
+
+      final first = await hsMeasuredRecorded([run], none);
+      expect(first.single.strain, closeTo(expected, 1e-9));
+
+      // Second call must not map a second time.
+      final second = await hsMeasuredRecorded([run], none);
+      expect(second.single.strain, closeTo(expected, 1e-9));
+    });
+
+    test('kill in the middle of kHsRunStrainPref migration never converts twice or drops any', () async {
+      final run1 = (start: now - 14400, end: now - 12600, app: 'run', strain: 4.0, estimated: true);
+      final run2 = (start: now - 10800, end: now - 9000, app: 'run', strain: 4.0, estimated: true);
+      final k1 = '${run1.start}-${run1.end}';
+      final k2 = '${run2.start}-${run2.end}';
+      SharedPreferences.setMockInitialValues({
+        kHsRunStrainPref: jsonEncode({
+          k1: {'s': 10.0, 'c': 1.0, 'f': true},
+          k2: {'s': 14.0, 'c': 1.0, 'f': true},
+        }),
+      });
+
+      hsRunStrainDebugAfterMigrate = (k) async {
+        if (k == k1) throw StateError('simulated kill after run1');
+      };
+      addTearDown(() => hsRunStrainDebugAfterMigrate = null);
+
+      // Aborted mid-pass after run1 is persisted with v2.
+      await hsMeasuredRecorded([run1, run2], none);
+      final prefs = await SharedPreferences.getInstance();
+      final mid = jsonDecode(prefs.getString(kHsRunStrainPref)!) as Map;
+      expect((mid[k1] as Map)['v'], kHsRunStrainScaleVersion);
+      expect(((mid[k1] as Map)['s'] as num).toDouble(), closeTo(oldStrainToNew(10.0), 1e-9));
+      expect((mid[k2] as Map)['v'], isNull);
+      expect(((mid[k2] as Map)['s'] as num).toDouble(), closeTo(14.0, 1e-9));
+
+      // Resume after restart: run1 is untouched, run2 is migrated once.
+      hsRunStrainDebugAfterMigrate = null;
+      final after = await hsMeasuredRecorded([run1, run2], none);
+      expect(after[0].strain, closeTo(oldStrainToNew(10.0), 1e-9));
+      expect(after[1].strain, closeTo(oldStrainToNew(14.0), 1e-9));
+
+      final done = jsonDecode(prefs.getString(kHsRunStrainPref)!) as Map;
+      expect((done[k1] as Map)['v'], kHsRunStrainScaleVersion);
+      expect((done[k2] as Map)['v'], kHsRunStrainScaleVersion);
     });
   });
 }

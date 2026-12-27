@@ -409,6 +409,78 @@ void main() {
         ),
         isNull,
       );
+      // Zero or negative resting HR must abstain rather than fabricate a reserve.
+      expect(
+        strainScoreFromSeries(
+          hrs,
+          restingHr: 0.0,
+          maxHr: 185,
+          quietHrr: 0.15,
+          female: false,
+        ),
+        isNull,
+      );
+      expect(
+        strainScoreFromSeries(
+          hrs,
+          restingHr: -10.0,
+          maxHr: 185,
+          quietHrr: 0.15,
+          female: false,
+        ),
+        isNull,
+      );
+      expect(
+        strainCurveFromSeries(
+          hrs,
+          restingHr: 0.0,
+          maxHr: 185,
+          quietHrr: 0.15,
+          female: false,
+        ),
+        isNull,
+      );
+      // quietHrr at or above the exercise floor (0.40) or non-positive must abstain.
+      expect(
+        strainScoreFromSeries(
+          hrs,
+          restingHr: 55,
+          maxHr: 185,
+          quietHrr: kStrainActiveHrr,
+          female: false,
+        ),
+        isNull,
+      );
+      expect(
+        strainScoreFromSeries(
+          hrs,
+          restingHr: 55,
+          maxHr: 185,
+          quietHrr: 0.45,
+          female: false,
+        ),
+        isNull,
+      );
+      expect(
+        strainScoreFromSeries(
+          hrs,
+          restingHr: 55,
+          maxHr: 185,
+          quietHrr: 0.0,
+          female: false,
+        ),
+        isNull,
+      );
+      expect(
+        strainCurveFromSeries(
+          hrs,
+          restingHr: 55,
+          maxHr: 185,
+          quietHrr: kStrainActiveHrr,
+          female: false,
+        ),
+        isNull,
+      );
       expect(
         strainCurveFromSeries(
           hrs,

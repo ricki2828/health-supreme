@@ -17,7 +17,6 @@ import 'collector.dart';
 import 'overlay_host.dart';
 import 'reset.dart';
 import 'today_section.dart' show hsOverlayTheme;
-import 'vitals_collector.dart' show HsHealthHistoryStatus;
 
 /// The Settings entry. Draws nothing until the overlay has started.
 class HsServerGroup extends StatelessWidget {
@@ -167,7 +166,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                           style: t.label.copyWith(color: t.ink),
                         ),
                         subtitle: Text(
-                          h.vitalsHistory == HsHealthHistoryStatus.allowed
+                          h.vitalsHistoryActive
                               ? 'One figure per day: recovery, strain and its target, weight and body fat. '
                                   'Up to 6 months back. '
                                   'Turning this off removes them from your server.'

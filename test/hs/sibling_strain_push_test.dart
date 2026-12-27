@@ -427,5 +427,121 @@ void main() {
       await push(scorer(() => (strain: 9.5, covered: 0.9, after: false)));
       expect(calls, hasLength(2));
     });
+
+    test('legacy pre-v145 finalized entry re-scores and pushes once when raw HR is present', () async {
+      await session('run', 'run-0001-abcd');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        kHsStrainPushPref,
+        jsonEncode({
+          'app.runsupreme|run:run-0001-abcd': {
+            's': 10.0,
+            'f': true,
+            'c': 1.0,
+            'st': start,
+            'e': end,
+          },
+        }),
+      );
+
+      await push(scorer(() => (strain: 14.5, covered: 1.0, after: true)));
+      expect(calls, hasLength(1));
+      expect(calls.single.extras['strain'], 14.5);
+      expect(calls.single.extras['final'], true);
+
+      final saved = jsonDecode(prefs.getString(kHsStrainPushPref)!) as Map;
+      expect(
+        (saved['app.runsupreme|run:run-0001-abcd'] as Map)['v'],
+        kHsStrainPushScaleVersion,
+      );
+
+      // Next pass does not push again.
+      await push(scorer(() => (strain: 14.5, covered: 1.0, after: true)));
+      expect(calls, hasLength(1));
+    });
+
+    test('legacy pre-v145 finalized entry without raw HR is not pushed and settles', () async {
+      await session('run', 'run-0001-abcd');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        kHsStrainPushPref,
+        jsonEncode({
+          'app.runsupreme|run:run-0001-abcd': {
+            's': 10.0,
+            'f': true,
+            'c': 1.0,
+            'st': start,
+            'e': end,
+          },
+        }),
+      );
+
+      var asked = 0;
+      Future<HsWindowScore?> pruned(int a, int b) async {
+        asked++;
+        return (strain: null, covered: 0.0, after: true);
+      }
+
+      await push(pruned);
+      await push(pruned);
+      expect(calls, isEmpty);
+      expect(asked, 1);
+    });
+
+    test('kill in the middle of kHsStrainPushPref migration never pushes a session twice or drops any', () async {
+      final s1 = start - 7200, e1 = end - 7200;
+      await session('run', 'run-0001-abcd', s: s1, e: e1);
+      await session('run', 'run-0002-abcd', s: start, e: end);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        kHsStrainPushPref,
+        jsonEncode({
+          'app.runsupreme|run:run-0001-abcd': {
+            's': 9.0,
+            'f': true,
+            'c': 1.0,
+            'st': s1,
+            'e': e1,
+          },
+          'app.runsupreme|run:run-0002-abcd': {
+            's': 11.0,
+            'f': true,
+            'c': 1.0,
+            'st': start,
+            'e': end,
+          },
+        }),
+      );
+
+      // Fail on the 2nd transport call (simulating a mid-pass crash after 1st sent).
+      var attempt = 0;
+      await HsStrainPush.run(
+        db: db,
+        score: (a, b) async => a == s1
+            ? (strain: 13.4, covered: 1.0, after: true)
+            : (strain: 15.1, covered: 1.0, after: true),
+        nowSec: now,
+        transport: (pkg, extras) async {
+          attempt++;
+          if (attempt == 2) throw StateError('simulated mid-pass kill');
+          calls.add((pkg: pkg, extras: extras));
+          return HsStrainResult.sent;
+        },
+        installed: () async => installed,
+      );
+      expect(calls, hasLength(1));
+      final firstId = calls.single.extras['id'] as String;
+      final mid = jsonDecode(prefs.getString(kHsStrainPushPref)!) as Map;
+      expect((mid['app.runsupreme|run:$firstId'] as Map)['v'], kHsStrainPushScaleVersion);
+
+      // Resume: the already-sent session is skipped, the remaining one is pushed once.
+      await push(
+        (a, b) async => a == s1
+            ? (strain: 13.4, covered: 1.0, after: true)
+            : (strain: 15.1, covered: 1.0, after: true),
+      );
+      expect(calls, hasLength(2));
+      expect(calls.map((c) => c.extras['id']).toSet(), {'run-0001-abcd', 'run-0002-abcd'});
+    });
   });
 }

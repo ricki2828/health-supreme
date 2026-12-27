@@ -150,8 +150,8 @@ bool _anchorsValid(double? restingHr, double? maxHr, double? quietHrr) {
   }
   // Same gate as the analytics package (`maxQuietHrr`): a level at or above the
   // exercise floor would subtract the day's own training away.
-  if (maxHr <= restingHr) return false;
-  if (quietHrr <= 0.0 || quietHrr > kStrainActiveHrr) return false;
+  if (restingHr <= 0.0 || maxHr <= restingHr) return false;
+  if (quietHrr <= 0.0 || quietHrr >= kStrainActiveHrr) return false;
   return true;
 }
 

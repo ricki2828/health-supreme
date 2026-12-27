@@ -4429,12 +4429,14 @@ class DerivationEngine {
         try {
           final rescaled = await backfillStrainScale(
             female: workoutSex(profile.sex) == 'female',
+            profile: profile,
             rawDays: _allDerivableSubstrateDays,
           );
           if (rescaled.didWork) {
             strainRescaled = true;
             _log('[derive] strain rescale: ${rescaled.bundleDays} day(s) '
-                'rebuilt, ${rescaled.skipped} skipped (no stored strain or '
+                'rebuilt, ${rescaled.sessions} session(s) updated, '
+                '${rescaled.skipped} skipped (no stored strain or '
                 'imported)');
           }
         } catch (e) {
@@ -7368,17 +7370,18 @@ class DerivationEngine {
 
   /// All derivable substrate days (live + active wearable + archive-only band
   /// days whose derive window is actually covered, excluding imported vendor
-  /// snapshots) for quiet-level reachability/repass. Clipped/un-derivable
-  /// archived days are excluded so they never permanently stall quiet-level
-  /// readiness checks (Claude P1 #2).
+  /// snapshots) for quiet-level reachability/repass and strain backfill.
+  /// Clipped/un-derivable days — whether live or archived — are excluded so
+  /// they neither stall quiet-level readiness checks nor keep a partially
+  /// pruned boundary day stuck on the old strain scale.
   static Future<Set<String>> _allDerivableSubstrateDays() async {
     final base = await substrateDays();
     final arch = await LocalDb.archivedRecTsMaxByDay();
     final imported = await LocalDb.importedDayIds();
-    final out = {...base}..removeAll(imported);
+    final out = <String>{};
     final prunedBefore = await LocalDb.getCursorInt(_prunedBeforeCursor);
-    for (final day in arch.keys) {
-      if (imported.contains(day) || out.contains(day)) continue;
+    for (final day in {...base, ...arch.keys}) {
+      if (imported.contains(day)) continue;
       final effPruned = await _effectivePrunedBeforeForDay(
         day,
         prunedBefore,
@@ -7389,6 +7392,11 @@ class DerivationEngine {
     }
     return out;
   }
+
+  /// Test seam onto [_allDerivableSubstrateDays].
+  @visibleForTesting
+  static Future<Set<String>> debugAllDerivableSubstrateDays() =>
+      _allDerivableSubstrateDays();
 
   /// Whether a re-derive of [dayId] with its night from [sleepSource] (and
   /// [sleepOnsetSec] for a user-set window) would be declined by the prune

@@ -2764,5 +2764,121 @@ void main() {
       expect(calls, 2);
       expect(host.askingVitalsHistory, isFalse);
     });
+
+    testWidgets(
+      'refusing weight/body-fat permission hides history button, keeps subtitle '
+      'off 6 months, and blocks allowVitalsHistory even when phone supports history',
+      (t) async {
+        final health = _FakeHealth(
+          granted: {
+            HealthDataType.WEIGHT: false,
+            HealthDataType.BODY_FAT_PERCENTAGE: false,
+          },
+          grantBodyOnRequest: false,
+          historyAvailable: true,
+          historyAuthorized: false,
+          grantHistoryOnRequest: true,
+        );
+        final bodySrc = HsPlatformHealthBodySource(
+          health: health,
+          isApple: false,
+          packageName: () async => _kOwnApp,
+        );
+        final hub = _Hub();
+        final host = hostFor(
+          hub,
+          MemoryTokens('tok'),
+          requestVitalsPermission: bodySrc.requestPermission,
+          vitalsBodyPermissionStatus: bodySrc.hasBodyPermission,
+          vitalsHistoryStatus: bodySrc.historyStatus,
+          requestVitalsHistory: bodySrc.requestHistoryPermission,
+        );
+        await t.runAsync(host.load);
+
+        await t.pumpWidget(
+          MaterialApp(
+            theme: buildTheme(Brightness.light),
+            home: HsServerScreen(host: host, open: (_) async {}),
+          ),
+        );
+        await t.pumpAndSettle();
+
+        await t.tap(find.widgetWithText(SwitchListTile, 'Send to my desk deck'));
+        await t.pumpAndSettle();
+
+        expect(host.vitals.enabled, isTrue);
+        expect(host.vitalsBodyAllowed, isFalse);
+        expect(host.canAllowVitalsHistory, isFalse);
+        expect(host.vitalsHistoryActive, isFalse);
+        expect(find.text('Allow older weight and body fat'), findsNothing);
+        expect(
+          find.textContaining('from the last 30 days'),
+          findsOneWidget,
+        );
+        // Direct call to allowVitalsHistory must not prompt while body read is denied.
+        await t.runAsync(host.allowVitalsHistory);
+        expect(health.historyRequestCalls, 0);
+      },
+    );
+
+    testWidgets(
+      'revoking weight/body-fat permission hides 6-month subtitle and button '
+      'even when history permission remains authorized',
+      (t) async {
+        final granted = <HealthDataType, bool?>{
+          HealthDataType.WEIGHT: true,
+          HealthDataType.BODY_FAT_PERCENTAGE: true,
+        };
+        final health = _FakeHealth(
+          granted: granted,
+          grantBodyOnRequest: true,
+          historyAvailable: true,
+          historyAuthorized: true,
+        );
+        final bodySrc = HsPlatformHealthBodySource(
+          health: health,
+          isApple: false,
+          packageName: () async => _kOwnApp,
+        );
+        final hub = _Hub();
+        final host = hostFor(
+          hub,
+          MemoryTokens('tok'),
+          requestVitalsPermission: bodySrc.requestPermission,
+          vitalsBodyPermissionStatus: bodySrc.hasBodyPermission,
+          vitalsHistoryStatus: bodySrc.historyStatus,
+          requestVitalsHistory: bodySrc.requestHistoryPermission,
+        );
+        await t.runAsync(host.load);
+        await t.runAsync(() => host.setSendVitals(true));
+
+        await t.pumpWidget(
+          MaterialApp(
+            theme: buildTheme(Brightness.light),
+            home: HsServerScreen(host: host, open: (_) async {}),
+          ),
+        );
+        await t.pumpAndSettle();
+
+        expect(host.vitalsHistoryActive, isTrue);
+        expect(find.textContaining('30 days'), findsNothing);
+        expect(find.textContaining('Up to 6 months back.'), findsOneWidget);
+
+        // User revokes weight/body-fat permission in Health Connect settings.
+        granted[HealthDataType.WEIGHT] = false;
+        granted[HealthDataType.BODY_FAT_PERCENTAGE] = false;
+        await t.runAsync(host.refreshVitalsHistory);
+        await t.pumpAndSettle();
+
+        expect(host.vitalsBodyAllowed, isFalse);
+        expect(host.vitalsHistoryActive, isFalse);
+        expect(host.canAllowVitalsHistory, isFalse);
+        expect(find.text('Allow older weight and body fat'), findsNothing);
+        expect(
+          find.textContaining('from the last 30 days'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

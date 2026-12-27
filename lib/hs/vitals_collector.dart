@@ -126,6 +126,20 @@ class HsPlatformHealthBodySource implements HsHealthBodySource {
     }
   }
 
+  /// Non-prompting check of whether READ access is granted for at least one of
+  /// weight or body fat. Never throws.
+  Future<bool> hasBodyPermission() async {
+    try {
+      await _health.configure();
+      for (final t in kHsVitalsHealthTypes) {
+        if (await _hasRead(t)) return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Non-prompting check of Android Health Connect's `READ_HEALTH_DATA_HISTORY`
   /// support and grant state. Always [HsHealthHistoryStatus.unavailable] on iOS
   /// or when the check fails. Never throws.
