@@ -1,5 +1,6 @@
 // Daily vitals upload (`POST /v1/overlay/vitals` and `DELETE /v1/overlay/vitals`)
 // and its collector. Synthetic values only.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,12 +8,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:health/health.dart';
+import 'package:openstrap_edge/compute/derivation_engine.dart'
+    show kAlgoVersion, kOwnInputsKey;
+import 'package:openstrap_edge/data/db.dart' show LocalDb;
+import 'package:openstrap_edge/data/local_repository.dart' show LocalRepository;
 import 'package:openstrap_edge/hs/collector.dart';
 import 'package:openstrap_edge/hs/server_settings.dart';
+import 'package:openstrap_edge/hs/start.dart'
+    show hsProfileWeightKg, hsRepository;
 import 'package:openstrap_edge/hs/upload_queue.dart';
 import 'package:openstrap_edge/hs/vitals_collector.dart';
 import 'package:openstrap_edge/hs/vitals_upload.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'hs_fakes.dart';
@@ -22,10 +32,13 @@ const String _kOwnApp = 'xyz.taiaroa.healthsupreme';
 class _Hub extends FakeServer {
   _Hub({super.overlayStatus});
   int postStatus = 200;
+  String? postBody;
   int deleteStatus = 200;
   String deleteBody = '{"status":"ok","removed":2}';
   int rejected = 0;
   bool down = false;
+  Future<OverlayReply> Function(OverlayRequest)? onPost;
+  Future<OverlayReply> Function(OverlayRequest)? onDelete;
   final List<OverlayRequest> posts = [];
   final List<OverlayRequest> deletes = [];
 
@@ -37,9 +50,7 @@ class _Hub extends FakeServer {
       ],
   ];
 
-  List<Map<String, Object?>> get allItems => [
-    for (final b in batches) ...b,
-  ];
+  List<Map<String, Object?>> get allItems => [for (final b in batches) ...b];
 
   @override
   Future<OverlayReply> send(OverlayRequest r) async {
@@ -49,10 +60,16 @@ class _Hub extends FakeServer {
     if (down) throw const OverlayNetworkError();
     if (r.method == 'DELETE') {
       deletes.add(r);
-      return OverlayReply(deleteStatus, deleteStatus == 200 ? deleteBody : '{}');
+      if (onDelete != null) return onDelete!(r);
+      return OverlayReply(
+        deleteStatus,
+        deleteStatus == 200 ? deleteBody : '{}',
+      );
     }
     posts.add(r);
+    if (onPost != null) return onPost!(r);
     if (postStatus != 200) return OverlayReply(postStatus, '{}');
+    if (postBody != null) return OverlayReply(200, postBody!);
     final n = ((jsonDecode(r.body!) as Map)['items'] as List).length;
     final applied = n - rejected;
     return OverlayReply(
@@ -64,6 +81,71 @@ class _Hub extends FakeServer {
         'rejected': rejected,
       }),
     );
+  }
+}
+
+/// Wraps a real file to count overlapping writes and optionally pause one.
+class _GatedWriteFile implements File {
+  _GatedWriteFile(this.real);
+  final File real;
+  int inFlight = 0;
+  int maxInFlight = 0;
+  bool Function(String contents)? holdWhen;
+  Completer<void>? heldEntered;
+  Completer<void>? releaseHold;
+
+  @override
+  String get path => real.path;
+  @override
+  Future<bool> exists() => real.exists();
+  @override
+  Future<String> readAsString({Encoding encoding = utf8}) =>
+      real.readAsString(encoding: encoding);
+  @override
+  Future<File> writeAsString(
+    String contents, {
+    FileMode mode = FileMode.write,
+    Encoding encoding = utf8,
+    bool flush = false,
+  }) async {
+    inFlight++;
+    if (inFlight > maxInFlight) maxInFlight = inFlight;
+    try {
+      if (holdWhen != null && holdWhen!(contents)) {
+        holdWhen = null;
+        heldEntered?.complete();
+        if (releaseHold != null) await releaseHold!.future;
+      }
+      await real.writeAsString(
+        contents,
+        mode: mode,
+        encoding: encoding,
+        flush: flush,
+      );
+      return this;
+    } finally {
+      inFlight--;
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeProfileRepo extends LocalRepository {
+  _FakeProfileRepo(this.profile);
+  final Map<String, dynamic> profile;
+  @override
+  Future<Map<String, dynamic>> getProfile() async => profile;
+}
+
+class _CountingDays extends FakeDays {
+  _CountingDays(super.rows);
+  final List<String> dayCalls = [];
+  @override
+  Future<Map<String, dynamic>?> day(String dayId) async {
+    dayCalls.add(dayId);
+    return super.day(dayId);
   }
 }
 
@@ -85,7 +167,8 @@ Map<String, dynamic> _vitalDayRow(
   return {
     'day_id': day,
     'computed_at':
-        computedAt ?? wake.add(const Duration(hours: 12)).millisecondsSinceEpoch,
+        computedAt ??
+        wake.add(const Duration(hours: 12)).millisecondsSinceEpoch,
     'skipped': skipped,
     'partial': partial,
     'imported': imported,
@@ -188,7 +271,10 @@ class _FakeHealth implements Health {
     if (throwOnRead) {
       throw PlatformException(code: 'LOCKED', message: 'Store locked');
     }
-    return [for (final p in points) if (types.contains(p.type)) p];
+    return [
+      for (final p in points)
+        if (types.contains(p.type)) p,
+    ];
   }
 
   @override
@@ -197,7 +283,11 @@ class _FakeHealth implements Health {
 }
 
 class _StaticHealthBody implements HsHealthBodySource {
-  _StaticHealthBody(this.points, {this.ownApp = _kOwnApp, this.isApple = false});
+  _StaticHealthBody(
+    this.points, {
+    this.ownApp = _kOwnApp,
+    this.isApple = false,
+  });
   final List<HealthDataPoint> points;
   final String ownApp;
   @override
@@ -246,7 +336,12 @@ void main() {
         vitalsSource: () async {
           reads++;
           return [
-            HsVital(day: hsDay(kNow), metric: 'recovery', value: 64, computedAt: kNow),
+            HsVital(
+              day: hsDay(kNow),
+              metric: 'recovery',
+              value: 64,
+              computedAt: kNow,
+            ),
           ];
         },
       );
@@ -260,7 +355,12 @@ void main() {
         gateOffHub,
         MemoryTokens('tok'),
         vitalsSource: () async => [
-          HsVital(day: hsDay(kNow), metric: 'recovery', value: 64, computedAt: kNow),
+          HsVital(
+            day: hsDay(kNow),
+            metric: 'recovery',
+            value: 64,
+            computedAt: kNow,
+          ),
         ],
       );
       await gateOff.load();
@@ -277,7 +377,12 @@ void main() {
         vitalsSource: () async {
           clock = DateTime(2026, 11, 25, 0, 1);
           return [
-            HsVital(day: hsDay(clock), metric: 'recovery', value: 64, computedAt: clock),
+            HsVital(
+              day: hsDay(clock),
+              metric: 'recovery',
+              value: 64,
+              computedAt: clock,
+            ),
           ];
         },
       );
@@ -286,109 +391,115 @@ void main() {
       expect(straddleHub.posts, isEmpty);
     });
 
-    test('sends contract keys only, deduplicates unchanged, resends changed', () async {
-      var rec = 64.0;
-      final hub = _Hub();
-      final host = hostFor(
-        hub,
-        MemoryTokens('tok'),
-        vitalsSource: () async => [
-          HsVital(
-            day: hsDay(kNow),
-            metric: 'recovery',
-            value: rec,
-            computedAt: kNow,
-          ),
-          HsVital(
-            day: hsDay(kNow),
-            metric: 'strain',
-            value: 11.2,
-            low: 8.5,
-            high: 12.0,
-            computedAt: kNow,
-          ),
-        ],
-      );
-      await host.load();
-      await host.setSendVitals(true);
-      expect(hub.posts, hasLength(1));
-      expect(hub.posts.single.method, 'POST');
-      expect(hub.posts.single.path, '/v1/overlay/vitals');
-      expect(hub.posts.single.headers['Authorization'], 'Bearer tok');
-      expect(hub.allItems, [
-        {
-          'day': hsDay(kNow),
-          'metric': 'recovery',
-          'value': 64.0,
-          'computed_at': kNow.toUtc().toIso8601String(),
-        },
-        {
-          'day': hsDay(kNow),
-          'metric': 'strain',
-          'value': 11.2,
-          'low': 8.5,
-          'high': 12.0,
-          'computed_at': kNow.toUtc().toIso8601String(),
-        },
-      ]);
-
-      // Unchanged: nothing sent again.
-      await host.collect();
-      expect(hub.posts, hasLength(1));
-
-      // Changed recovery only: only recovery goes again.
-      rec = 70.0;
-      await host.collect();
-      expect(hub.posts, hasLength(2));
-      expect(hub.batches.last, [
-        {
-          'day': hsDay(kNow),
-          'metric': 'recovery',
-          'value': 70.0,
-          'computed_at': kNow.toUtc().toIso8601String(),
-        },
-      ]);
-    });
-
-    test('404 and 405 keep pending items, stay quiet, and replay once available', () async {
-      for (final status in [404, 405]) {
-        final hub = _Hub()..postStatus = status;
-        final tokens = MemoryTokens('tok');
+    test(
+      'sends contract keys only, deduplicates unchanged, resends changed',
+      () async {
+        var rec = 64.0;
+        final hub = _Hub();
         final host = hostFor(
           hub,
-          tokens,
+          MemoryTokens('tok'),
           vitalsSource: () async => [
             HsVital(
               day: hsDay(kNow),
               metric: 'recovery',
-              value: 68,
+              value: rec,
+              computedAt: kNow,
+            ),
+            HsVital(
+              day: hsDay(kNow),
+              metric: 'strain',
+              value: 11.2,
+              low: 8.5,
+              high: 12.0,
               computedAt: kNow,
             ),
           ],
         );
         await host.load();
-        await host.uploads.addMeasured(
-          HsMeasured(
-            day: hsDay(kNow, 1),
-            source: 'strap',
-            computedAt: kNow,
-            steps: 100,
-          ),
-        );
         await host.setSendVitals(true);
+        expect(hub.posts, hasLength(1));
+        expect(hub.posts.single.method, 'POST');
+        expect(hub.posts.single.path, '/v1/overlay/vitals');
+        expect(hub.posts.single.headers['Authorization'], 'Bearer tok');
+        expect(hub.allItems, [
+          {
+            'day': hsDay(kNow),
+            'metric': 'recovery',
+            'value': 64.0,
+            'computed_at': kNow.toUtc().toIso8601String(),
+          },
+          {
+            'day': hsDay(kNow),
+            'metric': 'strain',
+            'value': 11.2,
+            'low': 8.5,
+            'high': 12.0,
+            'computed_at': kNow.toUtc().toIso8601String(),
+          },
+        ]);
 
-        expect(tokens.value, 'tok', reason: 'status $status');
-        expect(host.problem, isNull, reason: 'status $status');
-        expect(host.controller.visible, isTrue, reason: 'status $status');
-        expect(host.uploads.length, 1, reason: 'status $status');
-        expect(host.vitals.length, 1, reason: 'status $status');
-
-        hub.postStatus = 200;
+        // Unchanged: nothing sent again.
         await host.collect();
-        expect(host.vitals.length, 0, reason: 'status $status');
-        expect(hub.allItems.last['value'], 68.0, reason: 'status $status');
-      }
-    });
+        expect(hub.posts, hasLength(1));
+
+        // Changed recovery only: only recovery goes again.
+        rec = 70.0;
+        await host.collect();
+        expect(hub.posts, hasLength(2));
+        expect(hub.batches.last, [
+          {
+            'day': hsDay(kNow),
+            'metric': 'recovery',
+            'value': 70.0,
+            'computed_at': kNow.toUtc().toIso8601String(),
+          },
+        ]);
+      },
+    );
+
+    test(
+      '404 and 405 keep pending items, stay quiet, and replay once available',
+      () async {
+        for (final status in [404, 405]) {
+          final hub = _Hub()..postStatus = status;
+          final tokens = MemoryTokens('tok');
+          final host = hostFor(
+            hub,
+            tokens,
+            vitalsSource: () async => [
+              HsVital(
+                day: hsDay(kNow),
+                metric: 'recovery',
+                value: 68,
+                computedAt: kNow,
+              ),
+            ],
+          );
+          await host.load();
+          await host.uploads.addMeasured(
+            HsMeasured(
+              day: hsDay(kNow, 1),
+              source: 'strap',
+              computedAt: kNow,
+              steps: 100,
+            ),
+          );
+          await host.setSendVitals(true);
+
+          expect(tokens.value, 'tok', reason: 'status $status');
+          expect(host.problem, isNull, reason: 'status $status');
+          expect(host.controller.visible, isTrue, reason: 'status $status');
+          expect(host.uploads.length, 1, reason: 'status $status');
+          expect(host.vitals.length, 1, reason: 'status $status');
+
+          hub.postStatus = 200;
+          await host.collect();
+          expect(host.vitals.length, 0, reason: 'status $status');
+          expect(hub.allItems.last['value'], 68.0, reason: 'status $status');
+        }
+      },
+    );
 
     test('401 on POST unlinks and clears the vitals queue', () async {
       final hub = _Hub()..postStatus = 401;
@@ -431,11 +542,21 @@ void main() {
       // 150 days x 3 metrics = 450 items -> batches of 200, 200, 50.
       for (var back = 0; back < 150; back++) {
         final d = hsDay(kNow, back);
-        items.add(HsVital(day: d, metric: 'recovery', value: 60, computedAt: kNow));
-        items.add(HsVital(day: d, metric: 'strain', value: 10, computedAt: kNow));
-        items.add(HsVital(day: d, metric: 'weight_kg', value: 74, computedAt: kNow));
+        items.add(
+          HsVital(day: d, metric: 'recovery', value: 60, computedAt: kNow),
+        );
+        items.add(
+          HsVital(day: d, metric: 'strain', value: 10, computedAt: kNow),
+        );
+        items.add(
+          HsVital(day: d, metric: 'weight_kg', value: 74, computedAt: kNow),
+        );
       }
-      final host = hostFor(hub, MemoryTokens('tok'), vitalsSource: () async => items);
+      final host = hostFor(
+        hub,
+        MemoryTokens('tok'),
+        vitalsSource: () async => items,
+      );
       await host.load();
       await host.setSendVitals(true);
 
@@ -445,27 +566,36 @@ void main() {
       expect(host.vitals.length, 0);
     });
 
-    test('one entry per (day, metric), newest computed_at wins while offline', () async {
-      final hub = _Hub()..down = true;
-      final q = HsVitalsQueue(
-        transport: hub,
-        token: () => 'tok',
-        onUnauthorized: () async {},
-        now: () => kNow,
-      );
-      await q.setEnabled(true);
-      final day = hsDay(kNow);
-      final t1 = kNow.subtract(const Duration(hours: 2));
-      final t2 = kNow.subtract(const Duration(hours: 1));
-      await q.add(HsVital(day: day, metric: 'strain', value: 6.0, computedAt: t2), today: day);
-      // Older computed_at must not overwrite newer.
-      await q.add(HsVital(day: day, metric: 'strain', value: 3.0, computedAt: t1), today: day);
-      expect(q.length, 1);
+    test(
+      'one entry per (day, metric), newest computed_at wins while offline',
+      () async {
+        final hub = _Hub()..down = true;
+        final q = HsVitalsQueue(
+          transport: hub,
+          token: () => 'tok',
+          onUnauthorized: () async {},
+          now: () => kNow,
+        );
+        await q.setEnabled(true);
+        final day = hsDay(kNow);
+        final t1 = kNow.subtract(const Duration(hours: 2));
+        final t2 = kNow.subtract(const Duration(hours: 1));
+        await q.add(
+          HsVital(day: day, metric: 'strain', value: 6.0, computedAt: t2),
+          today: day,
+        );
+        // Older computed_at must not overwrite newer.
+        await q.add(
+          HsVital(day: day, metric: 'strain', value: 3.0, computedAt: t1),
+          today: day,
+        );
+        expect(q.length, 1);
 
-      hub.down = false;
-      await q.flush();
-      expect(hub.allItems.single['value'], 6.0);
-    });
+        hub.down = false;
+        await q.flush();
+        expect(hub.allItems.single['value'], 6.0);
+      },
+    );
 
     test('out-of-bounds, unknown metrics, half strain targets and >183d are dropped', () async {
       final hub = _Hub();
@@ -481,45 +611,82 @@ void main() {
         HsVital(day: day, metric: 'recovery', value: -1, computedAt: kNow),
         HsVital(day: day, metric: 'recovery', value: 101, computedAt: kNow),
         HsVital(day: day, metric: 'strain', value: 22, computedAt: kNow),
-        HsVital(day: day, metric: 'strain', value: 10, low: 8, computedAt: kNow),
-        HsVital(day: day, metric: 'strain', value: 10, low: 14, high: 9, computedAt: kNow),
+        HsVital(
+          day: day,
+          metric: 'strain',
+          value: 10,
+          low: 8,
+          computedAt: kNow,
+        ),
+        HsVital(
+          day: day,
+          metric: 'strain',
+          value: 10,
+          low: 14,
+          high: 9,
+          computedAt: kNow,
+        ),
         HsVital(day: day, metric: 'weight_kg', value: 15, computedAt: kNow),
         HsVital(day: day, metric: 'body_fat_pct', value: 1.5, computedAt: kNow),
         HsVital(day: day, metric: 'bench_1rm_kg', value: 100, computedAt: kNow),
-        HsVital(day: hsDay(kNow, 184), metric: 'recovery', value: 70, computedAt: kNow),
-        HsVital(day: hsDay(kNow, -1), metric: 'recovery', value: 70, computedAt: kNow),
+        HsVital(
+          day: hsDay(kNow, 184),
+          metric: 'recovery',
+          value: 70,
+          computedAt: kNow,
+        ),
+        HsVital(
+          day: hsDay(kNow, -1),
+          metric: 'recovery',
+          value: 70,
+          computedAt: kNow,
+        ),
         // Exactly 183 days back is allowed.
-        HsVital(day: hsDay(kNow, 183), metric: 'recovery', value: 71, computedAt: kNow),
+        HsVital(
+          day: hsDay(kNow, 183),
+          metric: 'recovery',
+          value: 71,
+          computedAt: kNow,
+        ),
       ], today: day);
       await q.flush();
       expect(hub.allItems, hasLength(1));
       expect(hub.allItems.single['day'], hsDay(kNow, 183));
     });
 
-    test('422 drops the refused batch; rejected today is kept for next collect', () async {
-      final hub = _Hub()..postStatus = 422;
-      final q = HsVitalsQueue(
-        transport: hub,
-        token: () => 'tok',
-        onUnauthorized: () async {},
-        now: () => kNow,
-      );
-      await q.setEnabled(true);
-      final day = hsDay(kNow);
-      await q.add(HsVital(day: day, metric: 'recovery', value: 65, computedAt: kNow), today: day);
-      await q.flush();
-      expect(q.length, 0);
+    test(
+      '422 drops the refused batch; rejected today is kept for next collect',
+      () async {
+        final hub = _Hub()..postStatus = 422;
+        final q = HsVitalsQueue(
+          transport: hub,
+          token: () => 'tok',
+          onUnauthorized: () async {},
+          now: () => kNow,
+        );
+        await q.setEnabled(true);
+        final day = hsDay(kNow);
+        await q.add(
+          HsVital(day: day, metric: 'recovery', value: 65, computedAt: kNow),
+          today: day,
+        );
+        await q.flush();
+        expect(q.length, 0);
 
-      hub.postStatus = 200;
-      hub.rejected = 1;
-      await q.add(HsVital(day: day, metric: 'recovery', value: 66, computedAt: kNow), today: day);
-      await q.flush();
-      expect(q.length, 1);
+        hub.postStatus = 200;
+        hub.rejected = 1;
+        await q.add(
+          HsVital(day: day, metric: 'recovery', value: 66, computedAt: kNow),
+          today: day,
+        );
+        await q.flush();
+        expect(q.length, 1);
 
-      hub.rejected = 0;
-      await q.flush();
-      expect(q.length, 0);
-    });
+        hub.rejected = 0;
+        await q.flush();
+        expect(q.length, 0);
+      },
+    );
 
     test('turning OFF calls DELETE until confirmed, including after restart', () async {
       final dir = Directory.systemTemp.createTempSync('hs_vitals_del');
@@ -538,7 +705,12 @@ void main() {
       final first = makeQueue();
       await first.setEnabled(true);
       await first.add(
-        HsVital(day: hsDay(kNow), metric: 'recovery', value: 64, computedAt: kNow),
+        HsVital(
+          day: hsDay(kNow),
+          metric: 'recovery',
+          value: 64,
+          computedAt: kNow,
+        ),
         today: hsDay(kNow),
       );
       await first.flush();
@@ -588,59 +760,80 @@ void main() {
       expect(hub.posts, hasLength(1));
     });
 
-    test('turning ON asks permission; refusal still sends recovery and strain', () async {
-      var permAsked = 0;
-      final hub = _Hub();
-      final host = hostFor(
-        hub,
-        MemoryTokens('tok'),
-        requestVitalsPermission: () async {
-          permAsked++;
-          return false;
-        },
-        vitalsSource: () async => [
-          HsVital(day: hsDay(kNow), metric: 'recovery', value: 70, computedAt: kNow),
-        ],
-      );
-      await host.load();
-      await host.setSendVitals(true);
-      expect(permAsked, 1);
-      expect(host.vitals.enabled, isTrue);
-      expect(hub.allItems.single['metric'], 'recovery');
-    });
+    test(
+      'turning ON asks permission; refusal still sends recovery and strain',
+      () async {
+        var permAsked = 0;
+        final hub = _Hub();
+        final host = hostFor(
+          hub,
+          MemoryTokens('tok'),
+          requestVitalsPermission: () async {
+            permAsked++;
+            return false;
+          },
+          vitalsSource: () async => [
+            HsVital(
+              day: hsDay(kNow),
+              metric: 'recovery',
+              value: 70,
+              computedAt: kNow,
+            ),
+          ],
+        );
+        await host.load();
+        await host.setSendVitals(true);
+        expect(permAsked, 1);
+        expect(host.vitals.enabled, isTrue);
+        expect(hub.allItems.single['metric'], 'recovery');
+      },
+    );
 
-    test('switchOff (unlink) and forget (reset) clear the vitals queue', () async {
-      final hub = _Hub()..down = true;
-      final host = hostFor(
-        hub,
-        MemoryTokens('tok'),
-        vitalsSource: () async => [
-          HsVital(day: hsDay(kNow), metric: 'recovery', value: 70, computedAt: kNow),
-        ],
-      );
-      await host.load();
-      await host.setSendVitals(true);
-      expect(host.vitals.length, 1);
-      await host.switchOff();
-      expect(host.linked, isFalse);
-      expect(host.vitals.length, 0);
-      expect(host.vitals.enabled, isFalse);
+    test(
+      'switchOff (unlink) and forget (reset) clear the vitals queue',
+      () async {
+        final hub = _Hub()..down = true;
+        final host = hostFor(
+          hub,
+          MemoryTokens('tok'),
+          vitalsSource: () async => [
+            HsVital(
+              day: hsDay(kNow),
+              metric: 'recovery',
+              value: 70,
+              computedAt: kNow,
+            ),
+          ],
+        );
+        await host.load();
+        await host.setSendVitals(true);
+        expect(host.vitals.length, 1);
+        await host.switchOff();
+        expect(host.linked, isFalse);
+        expect(host.vitals.length, 0);
+        expect(host.vitals.enabled, isFalse);
 
-      // Reset via forget() also clears.
-      final host2 = hostFor(
-        hub,
-        MemoryTokens('tok'),
-        vitalsSource: () async => [
-          HsVital(day: hsDay(kNow), metric: 'recovery', value: 70, computedAt: kNow),
-        ],
-      );
-      await host2.load();
-      await host2.setSendVitals(true);
-      expect(host2.vitals.length, 1);
-      await host2.forget();
-      expect(host2.vitals.length, 0);
-      expect(host2.vitals.enabled, isFalse);
-    });
+        // Reset via forget() also clears.
+        final host2 = hostFor(
+          hub,
+          MemoryTokens('tok'),
+          vitalsSource: () async => [
+            HsVital(
+              day: hsDay(kNow),
+              metric: 'recovery',
+              value: 70,
+              computedAt: kNow,
+            ),
+          ],
+        );
+        await host2.load();
+        await host2.setSendVitals(true);
+        expect(host2.vitals.length, 1);
+        await host2.forget();
+        expect(host2.vitals.length, 0);
+        expect(host2.vitals.enabled, isFalse);
+      },
+    );
 
     test(
       'a cleared queue stays cleared when its folder cannot delete files',
@@ -661,7 +854,12 @@ void main() {
         final first = make();
         await first.setEnabled(true);
         await first.add(
-          HsVital(day: hsDay(kNow), metric: 'recovery', value: 68, computedAt: kNow),
+          HsVital(
+            day: hsDay(kNow),
+            metric: 'recovery',
+            value: 68,
+            computedAt: kNow,
+          ),
           today: hsDay(kNow),
         );
         Process.runSync('chmod', ['500', dir.path]);
@@ -673,6 +871,344 @@ void main() {
         expect(second.pendingDelete, isFalse);
       },
       testOn: 'linux',
+    );
+
+    test('24-hour full resend repopulates unchanged window and persists full_sent_at', () async {
+      final dir = Directory.systemTemp.createTempSync('hs_vitals_24h');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/vitals_queue.json');
+      var clock = kNow;
+      final hub = _Hub();
+
+      HsVitalsQueue makeQueue() => HsVitalsQueue(
+        transport: hub,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+        file: file,
+        now: () => clock,
+      );
+
+      final day = hsDay(kNow);
+      List<HsVital> window(double rec) => [
+        HsVital(day: day, metric: 'recovery', value: rec, computedAt: kNow),
+        HsVital(day: day, metric: 'strain', value: 10.5, computedAt: kNow),
+      ];
+
+      final q1 = makeQueue();
+      await q1.setEnabled(true);
+      await q1.addAll(window(64), today: day);
+      await q1.flush();
+      expect(hub.posts, hasLength(1));
+      expect(hub.batches.last, hasLength(2));
+      expect(q1.fullSentAt, kNow.toUtc());
+      final saved1 = jsonDecode(file.readAsStringSync()) as Map;
+      expect(saved1['full_sent_at'], kNow.toUtc().toIso8601String());
+
+      // Under 24h: unchanged values are not resent.
+      clock = kNow.add(const Duration(hours: 12));
+      await q1.addAll(window(64), today: hsDay(clock));
+      await q1.flush();
+      expect(hub.posts, hasLength(1));
+
+      // Under 24h: a single changed metric sends alone and does NOT move full_sent_at.
+      await q1.addAll(window(68), today: hsDay(clock));
+      await q1.flush();
+      expect(hub.posts, hasLength(2));
+      expect(hub.batches.last, hasLength(1));
+      expect(q1.fullSentAt, kNow.toUtc());
+
+      // Across a restart, still under 24h: nothing resent.
+      clock = kNow.add(const Duration(hours: 23, minutes: 59));
+      final q2 = makeQueue();
+      await q2.load();
+      expect(q2.fullSentAt, kNow.toUtc());
+      await q2.addAll(window(68), today: hsDay(clock));
+      await q2.flush();
+      expect(hub.posts, hasLength(2));
+
+      // At 24h across a restart: whole unchanged window is resent and stamped.
+      clock = kNow.add(const Duration(hours: 24));
+      final q3 = makeQueue();
+      await q3.load();
+      await q3.addAll(window(68), today: hsDay(clock));
+      await q3.flush();
+      expect(hub.posts, hasLength(3));
+      expect(hub.batches.last, hasLength(2));
+      expect(q3.fullSentAt, clock.toUtc());
+      final saved2 = jsonDecode(file.readAsStringSync()) as Map;
+      expect(saved2['full_sent_at'], clock.toUtc().toIso8601String());
+
+      // Immediately after the full resend: unchanged values are deduplicated again.
+      clock = clock.add(const Duration(minutes: 5));
+      await q3.addAll(window(68), today: hsDay(clock));
+      await q3.flush();
+      expect(hub.posts, hasLength(3));
+    });
+
+    test('partial-batch failure, 422, or deferred today does not stamp full_sent_at', () async {
+      final dir = Directory.systemTemp.createTempSync('hs_vitals_partial');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/vitals_queue.json');
+      final items = <HsVital>[];
+      // 125 days x 2 metrics = 250 items -> batches of 200 and 50.
+      for (var back = 0; back < 125; back++) {
+        final d = hsDay(kNow, back);
+        items.add(
+          HsVital(day: d, metric: 'recovery', value: 62, computedAt: kNow),
+        );
+        items.add(
+          HsVital(day: d, metric: 'strain', value: 9.5, computedAt: kNow),
+        );
+      }
+
+      // Case 1: batch 1 returns 200, batch 2 returns 500 -> full_sent_at stays null.
+      var call = 0;
+      final hub = _Hub()
+        ..onPost = (r) async {
+          call++;
+          if (call == 2) return const OverlayReply(500, '{}');
+          final n = ((jsonDecode(r.body!) as Map)['items'] as List).length;
+          return OverlayReply(
+            200,
+            jsonEncode({
+              'status': 'ok',
+              'applied': n,
+              'stale': 0,
+              'rejected': 0,
+            }),
+          );
+        };
+      final q = HsVitalsQueue(
+        transport: hub,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+        file: file,
+        now: () => kNow,
+      );
+      await q.setEnabled(true);
+      await q.addAll(items, today: hsDay(kNow));
+      await q.flush();
+      expect(hub.posts, hasLength(2));
+      expect(q.length, 50);
+      expect(q.fullSentAt, isNull);
+      expect(
+        (jsonDecode(file.readAsStringSync()) as Map)['full_sent_at'],
+        isNull,
+      );
+
+      // Once batch 2 succeeds, full_sent_at is stamped.
+      await q.flush();
+      expect(hub.posts, hasLength(3));
+      expect(q.length, 0);
+      expect(q.fullSentAt, kNow.toUtc());
+
+      // Case 2: batch 1 dropped on 422, batch 2 accepted -> full_sent_at NOT stamped.
+      var call422 = 0;
+      final hub422 = _Hub()
+        ..onPost = (r) async {
+          call422++;
+          if (call422 == 1) return const OverlayReply(422, '{}');
+          final n = ((jsonDecode(r.body!) as Map)['items'] as List).length;
+          return OverlayReply(
+            200,
+            jsonEncode({
+              'status': 'ok',
+              'applied': n,
+              'stale': 0,
+              'rejected': 0,
+            }),
+          );
+        };
+      final q422 = HsVitalsQueue(
+        transport: hub422,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+        now: () => kNow,
+      );
+      await q422.setEnabled(true);
+      await q422.addAll(items, today: hsDay(kNow));
+      await q422.flush();
+      expect(q422.length, 0);
+      expect(q422.fullSentAt, isNull);
+
+      // Case 3: today deferred via rejected > 0 -> full_sent_at NOT stamped until accepted.
+      final hubDef = _Hub()..rejected = 1;
+      final qDef = HsVitalsQueue(
+        transport: hubDef,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+        now: () => kNow,
+      );
+      await qDef.setEnabled(true);
+      await qDef.add(
+        HsVital(
+          day: hsDay(kNow),
+          metric: 'recovery',
+          value: 66,
+          computedAt: kNow,
+        ),
+        today: hsDay(kNow),
+      );
+      await qDef.flush();
+      expect(qDef.length, 1);
+      expect(qDef.fullSentAt, isNull);
+
+      hubDef.rejected = 0;
+      await qDef.flush();
+      expect(qDef.length, 0);
+      expect(qDef.fullSentAt, kNow.toUtc());
+    });
+
+    test('POST 200 without {"status":"ok"} keeps items and retries', () async {
+      final hub = _Hub()..postBody = '<html>Captive portal</html>';
+      final q = HsVitalsQueue(
+        transport: hub,
+        token: () => 'tok',
+        onUnauthorized: () async {},
+        now: () => kNow,
+      );
+      await q.setEnabled(true);
+      await q.add(
+        HsVital(
+          day: hsDay(kNow),
+          metric: 'recovery',
+          value: 67,
+          computedAt: kNow,
+        ),
+        today: hsDay(kNow),
+      );
+      await q.flush();
+      expect(q.length, 1);
+      expect(q.fullSentAt, isNull);
+
+      hub.postBody = '{"status":"error"}';
+      await q.flush();
+      expect(q.length, 1);
+      expect(q.fullSentAt, isNull);
+
+      hub.postBody = null;
+      await q.flush();
+      expect(q.length, 0);
+      expect(q.fullSentAt, kNow.toUtc());
+    });
+
+    test('toggle OFF then ON while DELETE is in flight sends new vitals after DELETE', () async {
+      final deleteEntered = Completer<void>();
+      final deleteReply = Completer<OverlayReply>();
+      final events = <String>[];
+      final hub = _Hub()
+        ..onDelete = (r) async {
+          events.add('delete_start');
+          deleteEntered.complete();
+          final reply = await deleteReply.future;
+          events.add('delete_end');
+          return reply;
+        }
+        ..onPost = (r) async {
+          events.add('post');
+          final n = ((jsonDecode(r.body!) as Map)['items'] as List).length;
+          return OverlayReply(
+            200,
+            jsonEncode({
+              'status': 'ok',
+              'applied': n,
+              'stale': 0,
+              'rejected': 0,
+            }),
+          );
+        };
+
+      final host = hostFor(
+        hub,
+        MemoryTokens('tok'),
+        vitalsSource: () async => [
+          HsVital(
+            day: hsDay(kNow),
+            metric: 'recovery',
+            value: 66,
+            computedAt: kNow,
+          ),
+        ],
+      );
+      await host.load();
+      await host.setSendVitals(true);
+      expect(hub.posts, hasLength(1));
+
+      final offFuture = host.setSendVitals(false);
+      await deleteEntered.future;
+
+      final onFuture = host.setSendVitals(true);
+      await Future<void>.delayed(Duration.zero);
+      // Must not POST while the DELETE is still in flight.
+      expect(hub.posts, hasLength(1));
+
+      deleteReply.complete(
+        const OverlayReply(200, '{"status":"ok","removed":1}'),
+      );
+      await Future.wait([offFuture, onFuture]);
+
+      expect(host.vitals.enabled, isTrue);
+      expect(host.vitals.pendingDelete, isFalse);
+      expect(hub.posts, hasLength(2));
+      expect(host.vitals.length, 0);
+      expect(events, ['post', 'delete_start', 'delete_end', 'post']);
+    });
+
+    test(
+      'concurrent _persist calls serialize and never lose pendingDelete',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('hs_vitals_persist');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        final realFile = File('${dir.path}/vitals_queue.json');
+        final gated = _GatedWriteFile(realFile);
+        final hub = _Hub();
+        final q = HsVitalsQueue(
+          transport: hub,
+          token: () => 'tok',
+          onUnauthorized: () async {},
+          file: gated,
+          now: () => kNow,
+        );
+        await q.setEnabled(true);
+        await q.add(
+          HsVital(
+            day: hsDay(kNow),
+            metric: 'recovery',
+            value: 64,
+            computedAt: kNow,
+          ),
+          today: hsDay(kNow),
+        );
+
+        // Hold the 200-OK persist inside flush() while setEnabled(false) runs.
+        final entered = Completer<void>();
+        final release = Completer<void>();
+        gated
+          ..heldEntered = entered
+          ..releaseHold = release
+          ..holdWhen = (s) =>
+              s.contains('"on":true') && s.contains('"pending":{}');
+
+        final flushFuture = q.flush();
+        await entered.future;
+        final offFuture = q.setEnabled(false);
+        await Future<void>.delayed(Duration.zero);
+        release.complete();
+        await Future.wait([flushFuture, offFuture]);
+
+        expect(gated.maxInFlight, 1);
+        final reloaded = HsVitalsQueue(
+          transport: hub,
+          token: () => 'tok',
+          onUnauthorized: () async {},
+          file: realFile,
+          now: () => kNow,
+        );
+        await reloaded.load();
+        expect(reloaded.enabled, isFalse);
+        expect(reloaded.pendingDelete, isTrue);
+        expect(reloaded.length, 0);
+      },
     );
   });
 
@@ -719,61 +1255,246 @@ void main() {
       expect(sItems.where((i) => i.metric == 'recovery').single.value, 68.0);
     });
 
-    test('strain target goes on today only; older days never carry low/high', () async {
+    test(
+      'strain target goes on today only; older days never carry low/high',
+      () async {
+        final collector = HsVitalsCollector(
+          days: FakeDays([
+            _vitalDayRow(today, readiness: 70, strain: 9.5, settled: true),
+            _vitalDayRow(yesterday, readiness: 65, strain: 12.1),
+          ]),
+          strainTarget: (d) async =>
+              (low: 8.0, high: 11.5, computedAt: kNow.toUtc()),
+          now: () => kNow,
+        );
+        final items = await collector.collect();
+        final todayStrain = items.singleWhere(
+          (i) => i.day == today && i.metric == 'strain',
+        );
+        final prevStrain = items.singleWhere(
+          (i) => i.day == yesterday && i.metric == 'strain',
+        );
+        expect(todayStrain.low, 8.0);
+        expect(todayStrain.high, 11.5);
+        expect(prevStrain.low, isNull);
+        expect(prevStrain.high, isNull);
+        expect(prevStrain.toJson().containsKey('low'), isFalse);
+        expect(prevStrain.toJson().containsKey('high'), isFalse);
+      },
+    );
+
+    test(
+      'tombstones are never invented for absent figures or store errors',
+      () async {
+        final hub = _Hub();
+        final health = _FakeHealth(
+          granted: {
+            HealthDataType.WEIGHT: true,
+            HealthDataType.BODY_FAT_PERCENTAGE: true,
+          },
+          throwOnRead: true,
+        );
+        final collector = HsVitalsCollector(
+          days: FakeDays([
+            _vitalDayRow(today, readiness: null, strain: null, settled: true),
+          ]),
+          scaleWeighings: () async => throw StateError('db locked'),
+          healthBody: HsPlatformHealthBodySource(
+            health: health,
+            isApple: false,
+            packageName: () async => _kOwnApp,
+          ),
+          now: () => kNow,
+        );
+        final host = hostFor(
+          hub,
+          MemoryTokens('tok'),
+          vitalsSource: collector.collect,
+        );
+        await host.load();
+        await host.setSendVitals(true);
+
+        expect(hub.posts, isEmpty);
+        expect(hub.deletes, isEmpty);
+        expect(host.vitals.length, 0);
+      },
+    );
+
+    test('batch scalar path reads past days in one call and only fetches today row', () async {
+      final d1 = hsDay(kNow, 1);
+      final d2 = hsDay(kNow, 2);
+      final d3 = hsDay(kNow, 3);
+      final days = _CountingDays([
+        _vitalDayRow(today, readiness: 70, strain: 9.1, settled: true),
+        _vitalDayRow(d1, readiness: 68, strain: 11.2),
+        _vitalDayRow(d2, readiness: 74, strain: 8.7),
+        _vitalDayRow(d3, readiness: 60, strain: 12.0, partial: 1),
+      ]);
+      var scalarCalls = 0;
+      List<String>? askedKeys;
       final collector = HsVitalsCollector(
-        days: FakeDays([
-          _vitalDayRow(today, readiness: 70, strain: 9.5, settled: true),
-          _vitalDayRow(yesterday, readiness: 65, strain: 12.1),
-        ]),
-        strainTarget: (d) async =>
+        days: days,
+        dayScalars: (limit, keys) async {
+          scalarCalls++;
+          askedKeys = keys;
+          return [
+            {'day_id': today, 'readiness': 70.0, 'strain': 9.1},
+            {'day_id': d1, 'readiness': 68.0, 'strain': 11.2},
+            {'day_id': d2, 'readiness': 74.0, 'strain': 8.7},
+            {'day_id': d3, 'readiness': 60.0, 'strain': 12.0},
+          ];
+        },
+        recoveryPin: (_) async => 71,
+        strainTarget: (_) async =>
             (low: 8.0, high: 11.5, computedAt: kNow.toUtc()),
         now: () => kNow,
       );
+
       final items = await collector.collect();
-      final todayStrain =
-          items.singleWhere((i) => i.day == today && i.metric == 'strain');
-      final prevStrain =
-          items.singleWhere((i) => i.day == yesterday && i.metric == 'strain');
-      expect(todayStrain.low, 8.0);
-      expect(todayStrain.high, 11.5);
-      expect(prevStrain.low, isNull);
-      expect(prevStrain.high, isNull);
-      expect(prevStrain.toJson().containsKey('low'), isFalse);
-      expect(prevStrain.toJson().containsKey('high'), isFalse);
+      expect(scalarCalls, 1);
+      expect(askedKeys, ['readiness', 'strain']);
+      expect(days.dayCalls, [today]);
+      final byKey = {for (final i in items) '${i.day}|${i.metric}': i};
+      expect(byKey.keys, {
+        '$today|recovery',
+        '$today|strain',
+        '$d1|recovery',
+        '$d1|strain',
+        '$d2|recovery',
+        '$d2|strain',
+      });
+      expect(byKey['$today|recovery']!.value, 71.0);
+      expect(byKey['$today|strain']!.low, 8.0);
+      expect(byKey['$today|strain']!.high, 11.5);
+      expect(byKey['$d1|recovery']!.value, 68.0);
+      expect(byKey['$d1|strain']!.value, 11.2);
+      expect(byKey['$d1|strain']!.low, isNull);
+      expect(byKey['$d2|recovery']!.value, 74.0);
+      expect(byKey['$d2|strain']!.value, 8.7);
+
+      // Warm cache: second collect skips re-querying past scalars and only reads today.
+      await collector.collect();
+      expect(scalarCalls, 1);
+      expect(days.dayCalls, [today, today]);
     });
 
-    test('tombstones are never invented for absent figures or store errors', () async {
-      final hub = _Hub();
-      final health = _FakeHealth(
-        granted: {
-          HealthDataType.WEIGHT: true,
-          HealthDataType.BODY_FAT_PERCENTAGE: true,
-        },
-        throwOnRead: true,
+    test('HsSendableDays collects past own days via recentDayScalars and skips imports', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfiNoIsolate;
+      final prevDbName = LocalDb.dbName;
+      LocalDb.dbName = 'hs_vitals_sendable_test.db';
+      final dbPath = p.join(
+        await databaseFactory.getDatabasesPath(),
+        LocalDb.dbName,
       );
+      await LocalDb.close();
+      await databaseFactory.deleteDatabase(dbPath);
+      addTearDown(() async {
+        await LocalDb.close();
+        if (File(dbPath).existsSync())
+          await databaseFactory.deleteDatabase(dbPath);
+        LocalDb.dbName = prevDbName;
+      });
+
+      final pastOwn = hsDay(kNow, 2);
+      final pastImported = hsDay(kNow, 3);
+      final todayPayload = jsonDecode(
+        _vitalDayRow(
+              today,
+              readiness: 67,
+              strain: 8.5,
+              settled: true,
+            )['payload_json']
+            as String,
+      ) as Map<String, dynamic>;
+      todayPayload[kOwnInputsKey] = true;
+      todayPayload['series'] = {
+        'hr_curve': {
+          't0': 1000,
+          'dt': 60,
+          'v': [60, 62, 64],
+        },
+      };
+
+      final ownPayload = jsonDecode(
+        _vitalDayRow(pastOwn, readiness: 73, strain: 11.4)['payload_json']
+            as String,
+      ) as Map<String, dynamic>;
+      ownPayload[kOwnInputsKey] = true;
+      ownPayload['series'] = {
+        'hr_curve': {
+          't0': 1000,
+          'dt': 60,
+          'v': [58, 60, 61],
+        },
+      };
+
+      final impPayload = jsonDecode(
+        _vitalDayRow(
+              pastImported,
+              readiness: 88,
+              strain: 14.0,
+              payloadImported: true,
+            )['payload_json']
+            as String,
+      ) as Map<String, dynamic>;
+      impPayload['source'] = 'whoop_export';
+
+      await LocalDb.putDayResult(
+        dayId: today,
+        algoVersion: kAlgoVersion,
+        payloadJson: jsonEncode(todayPayload),
+        windowJson: '{}',
+        finalized: true,
+        readiness: 67.0,
+        source: 'band',
+        series: const {'readiness': 67.0, 'strain': 8.5},
+      );
+      await LocalDb.putDayResult(
+        dayId: pastOwn,
+        algoVersion: kAlgoVersion,
+        payloadJson: jsonEncode(ownPayload),
+        windowJson: '{}',
+        finalized: true,
+        readiness: 73.0,
+        source: 'band',
+        series: const {'readiness': 73.0, 'strain': 11.4},
+      );
+      await LocalDb.putDayResult(
+        dayId: pastImported,
+        algoVersion: kAlgoVersion,
+        payloadJson: jsonEncode(impPayload),
+        windowJson: '{}',
+        finalized: true,
+        readiness: 88.0,
+        source: 'whoop_export',
+        series: const {'readiness': 88.0, 'strain': 14.0},
+      );
+
       final collector = HsVitalsCollector(
-        days: FakeDays([
-          _vitalDayRow(today, readiness: null, strain: null, settled: true),
-        ]),
-        scaleWeighings: () async => throw StateError('db locked'),
-        healthBody: HsPlatformHealthBodySource(
-          health: health,
-          isApple: false,
-          packageName: () async => _kOwnApp,
-        ),
+        days: const HsSendableDays(),
+        recoveryPin: (_) async => 69,
+        strainTarget: (_) async =>
+            (low: 8.0, high: 12.0, computedAt: kNow.toUtc()),
         now: () => kNow,
       );
-      final host = hostFor(
-        hub,
-        MemoryTokens('tok'),
-        vitalsSource: collector.collect,
-      );
-      await host.load();
-      await host.setSendVitals(true);
-
-      expect(hub.posts, isEmpty);
-      expect(hub.deletes, isEmpty);
-      expect(host.vitals.length, 0);
+      final items = await collector.collect();
+      final byKey = {for (final i in items) '${i.day}|${i.metric}': i};
+      expect(byKey.keys, {
+        '$today|recovery',
+        '$today|strain',
+        '$pastOwn|recovery',
+        '$pastOwn|strain',
+      });
+      expect(byKey['$today|recovery']!.value, 69.0);
+      expect(byKey['$today|strain']!.value, 8.5);
+      expect(byKey['$today|strain']!.low, 8.0);
+      expect(byKey['$today|strain']!.high, 12.0);
+      expect(byKey['$pastOwn|recovery']!.value, 73.0);
+      expect(byKey['$pastOwn|strain']!.value, 11.4);
+      expect(byKey['$pastOwn|strain']!.low, isNull);
     });
   });
 
@@ -786,8 +1507,19 @@ void main() {
       final items = hsVitalsFromBody(
         healthPoints: [
           _hcPoint(HealthDataType.WEIGHT, 74.0, day1, sourceName: _kOwnApp),
-          _hcPoint(HealthDataType.WEIGHT, 74.5, day2, sourceId: _kOwnApp, sourceName: 'Other'),
-          _hcPoint(HealthDataType.WEIGHT, 75.2, day2Eve, sourceName: 'com.withings.app'),
+          _hcPoint(
+            HealthDataType.WEIGHT,
+            74.5,
+            day2,
+            sourceId: _kOwnApp,
+            sourceName: 'Other',
+          ),
+          _hcPoint(
+            HealthDataType.WEIGHT,
+            75.2,
+            day2Eve,
+            sourceName: 'com.withings.app',
+          ),
         ],
         ownApp: _kOwnApp,
         isApple: false,
@@ -801,7 +1533,12 @@ void main() {
       // Empty ownApp: cannot filter own writes, so Health Connect points are skipped.
       final noOwn = hsVitalsFromBody(
         healthPoints: [
-          _hcPoint(HealthDataType.WEIGHT, 75.2, day2Eve, sourceName: 'com.withings.app'),
+          _hcPoint(
+            HealthDataType.WEIGHT,
+            75.2,
+            day2Eve,
+            sourceName: 'com.withings.app',
+          ),
         ],
         ownApp: '',
         isApple: false,
@@ -818,7 +1555,12 @@ void main() {
       final items = hsVitalsFromBody(
         healthPoints: [
           // Guest (54 kg, 28% fat) on shared scale -> both rejected.
-          _hcPoint(HealthDataType.WEIGHT, 54.0, guestAt, sourceName: 'com.scale.shared'),
+          _hcPoint(
+            HealthDataType.WEIGHT,
+            54.0,
+            guestAt,
+            sourceName: 'com.scale.shared',
+          ),
           _hcPoint(
             HealthDataType.BODY_FAT_PERCENTAGE,
             28.0,
@@ -826,13 +1568,38 @@ void main() {
             sourceName: 'com.scale.shared',
           ),
           // User (75 kg, 16.4% fat) 1 min later -> both kept.
-          _hcPoint(HealthDataType.WEIGHT, 75.0, userAt, sourceName: 'com.scale.shared'),
-          _hcPoint(HealthDataType.BODY_FAT_PERCENTAGE, 16.4, userAt, sourceName: 'com.scale.shared'),
+          _hcPoint(
+            HealthDataType.WEIGHT,
+            75.0,
+            userAt,
+            sourceName: 'com.scale.shared',
+          ),
+          _hcPoint(
+            HealthDataType.BODY_FAT_PERCENTAGE,
+            16.4,
+            userAt,
+            sourceName: 'com.scale.shared',
+          ),
           // Guest alone on another day -> rejected (both weight and body fat).
-          _hcPoint(HealthDataType.WEIGHT, 53.5, day1, sourceName: 'com.scale.shared'),
-          _hcPoint(HealthDataType.BODY_FAT_PERCENTAGE, 27.5, day1, sourceName: 'com.scale.shared'),
+          _hcPoint(
+            HealthDataType.WEIGHT,
+            53.5,
+            day1,
+            sourceName: 'com.scale.shared',
+          ),
+          _hcPoint(
+            HealthDataType.BODY_FAT_PERCENTAGE,
+            27.5,
+            day1,
+            sourceName: 'com.scale.shared',
+          ),
           // Standalone body fat with no weight beside it -> kept.
-          _hcPoint(HealthDataType.BODY_FAT_PERCENTAGE, 16.1, soloFatAt, sourceName: 'com.dexa.app'),
+          _hcPoint(
+            HealthDataType.BODY_FAT_PERCENTAGE,
+            16.1,
+            soloFatAt,
+            sourceName: 'com.dexa.app',
+          ),
         ],
         ownApp: _kOwnApp,
         isApple: false,
@@ -847,27 +1614,30 @@ void main() {
       });
     });
 
-    test('weighingChain rejects guest weight even when profile weight is unknown', () {
-      final d1 = DateTime(2026, 11, 18, 8, 0);
-      final d2 = DateTime(2026, 11, 19, 8, 0);
-      final d3 = DateTime(2026, 11, 20, 8, 0);
-      final items = hsVitalsFromBody(
-        healthPoints: [
-          _hcPoint(HealthDataType.WEIGHT, 76.0, d1),
-          _hcPoint(HealthDataType.WEIGHT, 55.0, d2),
-          _hcPoint(HealthDataType.BODY_FAT_PERCENTAGE, 29.0, d2),
-          _hcPoint(HealthDataType.WEIGHT, 76.4, d3),
-        ],
-        ownApp: _kOwnApp,
-        isApple: false,
-        now: kNow,
-      );
-      final byKey = {for (final i in items) '${i.day}|${i.metric}': i.value};
-      expect(byKey, {
-        '${hsDay(d1)}|weight_kg': 76.0,
-        '${hsDay(d3)}|weight_kg': 76.4,
-      });
-    });
+    test(
+      'weighingChain rejects guest weight even when profile weight is unknown',
+      () {
+        final d1 = DateTime(2026, 11, 18, 8, 0);
+        final d2 = DateTime(2026, 11, 19, 8, 0);
+        final d3 = DateTime(2026, 11, 20, 8, 0);
+        final items = hsVitalsFromBody(
+          healthPoints: [
+            _hcPoint(HealthDataType.WEIGHT, 76.0, d1),
+            _hcPoint(HealthDataType.WEIGHT, 55.0, d2),
+            _hcPoint(HealthDataType.BODY_FAT_PERCENTAGE, 29.0, d2),
+            _hcPoint(HealthDataType.WEIGHT, 76.4, d3),
+          ],
+          ownApp: _kOwnApp,
+          isApple: false,
+          now: kNow,
+        );
+        final byKey = {for (final i in items) '${i.day}|${i.metric}': i.value};
+        expect(byKey, {
+          '${hsDay(d1)}|weight_kg': 76.0,
+          '${hsDay(d3)}|weight_kg': 76.4,
+        });
+      },
+    );
 
     test('body fat units match platform: Health Connect percentage vs Apple fraction', () {
       // Android / Health Connect: 18.4 is 18.4%, 0.184 is below floor (2%) -> dropped.
@@ -913,29 +1683,109 @@ void main() {
       expect(appleLow, isEmpty);
     });
 
-    test('includes paired scale weighings and picks newest reading per day', () async {
-      final oldScale = DateTime(2026, 8, 10, 7, 30); // >30d ago, <=183d ago
+    test(
+      'includes paired scale weighings and picks newest reading per day',
+      () async {
+        final oldScale = DateTime(2026, 8, 10, 7, 30); // >30d ago, <=183d ago
+        final collector = HsVitalsCollector(
+          scaleWeighings: () async => [
+            (kg: 76.2, atMs: oldScale.millisecondsSinceEpoch),
+            (kg: 75.0, atMs: day2.millisecondsSinceEpoch),
+          ],
+          healthBody: _StaticHealthBody([
+            _hcPoint(HealthDataType.WEIGHT, 75.4, day2Eve),
+          ]),
+          profileWeightKg: () async => 75.5,
+          now: () => kNow,
+        );
+        final items = await collector.collect();
+        final byDay = {
+          for (final i in items)
+            if (i.metric == 'weight_kg') i.day: i.value,
+        };
+        expect(byDay, {hsDay(oldScale): 76.2, hsDay(day2): 75.4});
+      },
+    );
+
+    test('hsProfileWeightKg falls back to SharedPreferences before repo or profile loads', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final prevRepo = hsRepository;
+      addTearDown(() => hsRepository = prevRepo);
+      SharedPreferences.setMockInitialValues({
+        'local_profile_json': jsonEncode({'weight_kg': 75.0}),
+      });
+
+      // Before AppState sets hsRepository: must still read local_profile_json.
+      hsRepository = null;
+      expect(await hsProfileWeightKg(), 75.0);
+
+      // A household member's sole reading in the 30-day window is rejected.
       final collector = HsVitalsCollector(
-        scaleWeighings: () async => [
-          (kg: 76.2, atMs: oldScale.millisecondsSinceEpoch),
-          (kg: 75.0, atMs: day2.millisecondsSinceEpoch),
-        ],
+        profileWeightKg: hsProfileWeightKg,
         healthBody: _StaticHealthBody([
-          _hcPoint(HealthDataType.WEIGHT, 75.4, day2Eve),
+          _hcPoint(
+            HealthDataType.WEIGHT,
+            54.0,
+            day1,
+            sourceName: 'com.scale.shared',
+          ),
+          _hcPoint(
+            HealthDataType.BODY_FAT_PERCENTAGE,
+            28.0,
+            day1,
+            sourceName: 'com.scale.shared',
+          ),
         ]),
-        profileWeightKg: 75.5,
         now: () => kNow,
       );
-      final items = await collector.collect();
-      final byDay = {
-        for (final i in items)
-          if (i.metric == 'weight_kg') i.day: i.value,
-      };
-      expect(byDay, {
-        hsDay(oldScale): 76.2,
-        hsDay(day2): 75.4,
-      });
+      expect(await collector.collect(), isEmpty);
+
+      // After hsRepository is set, before AppState._loadProfile() populates user.
+      hsRepository = _FakeProfileRepo({'step_goal': 8000});
+      expect(await hsProfileWeightKg(), 75.0);
+
+      // Once AppState loads user, in-memory profile weight wins.
+      hsRepository = _FakeProfileRepo({'weight_kg': 78.5});
+      expect(await hsProfileWeightKg(), 78.5);
     });
+
+    test(
+      'collector fails closed on body vitals when profileWeightKg throws',
+      () async {
+        final collector = HsVitalsCollector(
+          days: FakeDays([
+            _vitalDayRow(hsDay(kNow, 1), readiness: 71, strain: 9.2),
+          ]),
+          profileWeightKg: () async => throw StateError('prefs unavailable'),
+          scaleWeighings: () async => [
+            (kg: 54.0, atMs: day1.millisecondsSinceEpoch),
+          ],
+          healthBody: _StaticHealthBody([
+            _hcPoint(
+              HealthDataType.WEIGHT,
+              54.0,
+              day1,
+              sourceName: 'com.scale.shared',
+            ),
+            _hcPoint(
+              HealthDataType.BODY_FAT_PERCENTAGE,
+              28.0,
+              day1,
+              sourceName: 'com.scale.shared',
+            ),
+          ]),
+          now: () => kNow,
+        );
+        final items = await collector.collect();
+        expect(
+          items.where(
+            (i) => i.metric == 'weight_kg' || i.metric == 'body_fat_pct',
+          ),
+          isEmpty,
+        );
+        expect({for (final i in items) i.metric}, {'recovery', 'strain'});
+      },
+    );
 
     test('reads Health Connect only when permission is already granted, never prompts', () async {
       final denied = _FakeHealth(
@@ -974,7 +1824,10 @@ void main() {
       final res2 = await src2.read(kNow);
       expect(weightOnly.readCalls, 1);
       expect(weightOnly.authCalls, 0);
-      expect(weightOnly.lastWindow!.$2.difference(weightOnly.lastWindow!.$1).inDays, 30);
+      expect(
+        weightOnly.lastWindow!.$2.difference(weightOnly.lastWindow!.$1).inDays,
+        30,
+      );
       expect(res2.points.map((p) => p.type).toList(), [HealthDataType.WEIGHT]);
 
       // Requesting permission asks only for weight and body fat.
@@ -989,7 +1842,9 @@ void main() {
   });
 
   group('settings screen', () {
-    testWidgets('shows Send to my desk deck default OFF, toggles ON and OFF', (t) async {
+    testWidgets('shows Send to my desk deck default OFF, toggles ON and OFF', (
+      t,
+    ) async {
       var askedPerm = 0;
       final hub = _Hub();
       final host = hostFor(
@@ -1000,20 +1855,30 @@ void main() {
           return true;
         },
         vitalsSource: () async => [
-          HsVital(day: hsDay(kNow), metric: 'recovery', value: 70, computedAt: kNow),
+          HsVital(
+            day: hsDay(kNow),
+            metric: 'recovery',
+            value: 70,
+            computedAt: kNow,
+          ),
         ],
       );
       await t.runAsync(host.load);
 
-      await t.pumpWidget(MaterialApp(
-        theme: buildTheme(Brightness.light),
-        home: HsServerScreen(host: host, open: (_) async {}),
-      ));
+      await t.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: HsServerScreen(host: host, open: (_) async {}),
+        ),
+      );
 
       final tile = find.widgetWithText(SwitchListTile, 'Send to my desk deck');
       expect(tile, findsOneWidget);
       expect(t.widget<SwitchListTile>(tile).value, isFalse);
-      expect(find.textContaining('Turning this off removes them from your server.'), findsOneWidget);
+      expect(
+        find.textContaining('Turning this off removes them from your server.'),
+        findsOneWidget,
+      );
 
       await t.tap(tile);
       await t.pumpAndSettle();

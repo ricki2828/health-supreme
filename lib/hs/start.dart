@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../compute/inputs/measurement_inputs.dart' show weighings;
 import '../data/db.dart' show LocalDb;
@@ -50,7 +53,10 @@ Future<HsStrainTarget?> _todayStrainTarget(String day) async {
     low: lo.toDouble(),
     high: hi.toDouble(),
     computedAt: builtAt is num
-        ? DateTime.fromMillisecondsSinceEpoch(builtAt.toInt() * 1000, isUtc: true)
+        ? DateTime.fromMillisecondsSinceEpoch(
+            builtAt.toInt() * 1000,
+            isUtc: true,
+          )
         : null,
   );
 }
@@ -58,16 +64,30 @@ Future<HsStrainTarget?> _todayStrainTarget(String day) async {
 Future<int?> _todayRecoveryPin(String day) async =>
     await LocalDb.headlinePinIsOwn() ? await LocalDb.headlinePinFor(day) : null;
 
-Future<double?> _profileWeightKg() async {
+/// Profile weight in kg for household filtering. Falls back to
+/// `SharedPreferences` (`local_profile_json`) when [hsRepository] is not wired
+/// yet or [AppState]'s profile load has not finished at startup.
+@visibleForTesting
+Future<double?> hsProfileWeightKg() async {
   final repo = hsRepository;
-  if (repo == null) return null;
-  final w = (await repo.getProfile())['weight_kg'];
-  return w is num && w.isFinite ? w.toDouble() : null;
+  if (repo != null) {
+    final w = (await repo.getProfile())['weight_kg'];
+    if (w is num && w.isFinite && w > 0) return w.toDouble();
+  }
+  final prefs = await SharedPreferences.getInstance();
+  final raw = prefs.getString('local_profile_json');
+  if (raw == null) return null;
+  final decoded = jsonDecode(raw) as Map;
+  final w = decoded['weight_kg'];
+  return w is num && w.isFinite && w > 0 ? w.toDouble() : null;
 }
 
 /// Edge finished deriving something. Cheap when nothing changed.
 void hsOnDayComputed() {
-  unawaited(HsOverlayHost.instance.value?.collect().catchError((_) {}) ?? Future.value());
+  unawaited(
+    HsOverlayHost.instance.value?.collect().catchError((_) {}) ??
+        Future.value(),
+  );
   unawaited(HsSleepModel.instance.value?.load() ?? Future.value());
   HsReadinessBrief.nudge(force: true);
   // A band sync that completes a Run's window ends in a derive: its post-run
@@ -86,20 +106,27 @@ Future<void> _start() async {
     final support = await getApplicationSupportDirectory();
     hsDaybookRoot = Directory('${support.path}/hs_daybook');
     hsRouteRoot = Directory('${support.path}/hs_routes');
-    unawaited(HsWatchRoutes(hsRouteRoot!, imports: hsImportedWorkouts).prune().then((_) {}, onError: (_) {}));
+    unawaited(
+      HsWatchRoutes(
+        hsRouteRoot!,
+        imports: hsImportedWorkouts,
+      ).prune().then((_) {}, onError: (_) {}),
+    );
     HsSleepModel.instance.value = HsSleepModel(
       days: const HsLocalDays(),
       hrNight: (day) async =>
-          OvernightStore(await overnightDir()).night(day, await overnightWindow(day)),
+          OvernightStore(await overnightDir())
+              .night(day, await overnightWindow(day)),
       now: DateTime.now,
     );
-    final dir = Directory('${support.path}/hs_overlay')..createSync(recursive: true);
+    final dir = Directory('${support.path}/hs_overlay')
+      ..createSync(recursive: true);
     final healthBody = HsPlatformHealthBodySource();
     final vitalsCollector = HsVitalsCollector(
       days: const HsSendableDays(),
       strainTarget: _todayStrainTarget,
       recoveryPin: _todayRecoveryPin,
-      profileWeightKg: _profileWeightKg,
+      profileWeightKg: hsProfileWeightKg,
       scaleWeighings: () => weighings(),
       healthBody: healthBody,
       now: DateTime.now,

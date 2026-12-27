@@ -8,6 +8,7 @@
 // Nothing here logs or prints a health value.
 library;
 
+import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:health/health.dart';
@@ -18,7 +19,6 @@ import '../compute/inputs/measurement_inputs.dart'
     show nearWeight, weighingChain;
 import '../data/day_label.dart' show dayLabelOf;
 import '../data/db.dart' show LocalDb;
-import '../data/series_codec.dart';
 import '../health/health_rhr_seed.dart' show isOwnHealthSample;
 import 'collector.dart';
 import 'vitals_upload.dart';
@@ -47,7 +47,14 @@ typedef HsRecoveryPinSource = Future<int?> Function(String day);
 typedef HsProfileWeightSource = Future<double?> Function();
 
 /// Paired-scale weighings `(kg, atMs)` over history.
-typedef HsScaleWeighingsSource = Future<List<({double kg, int atMs})>> Function();
+typedef HsScaleWeighingsSource =
+    Future<List<({double kg, int atMs})>> Function();
+
+/// Batch scalar reader (`LocalDb.recentDayScalars` shape) for past days.
+typedef HsDayScalarsSource = Future<List<Map<String, dynamic>>> Function(
+  int limit,
+  List<String> keys,
+);
 
 /// Non-prompting reader of weight and body fat from the platform health store.
 abstract interface class HsHealthBodySource {
@@ -142,6 +149,48 @@ class HsPlatformHealthBodySource implements HsHealthBodySource {
   }
 }
 
+Map<String, dynamic>? _decodePayloadMap(Object? payloadJson) {
+  if (payloadJson is! String || payloadJson.isEmpty) return null;
+  try {
+    final decoded = jsonDecode(payloadJson);
+    return decoded is Map ? decoded.cast<String, dynamic>() : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+List<HsVital> _vitalsFromPastScalars({
+  required String day,
+  required int computedAtMs,
+  required Object? rowReadiness,
+  required Map<String, dynamic>? scalars,
+}) {
+  num? n(Object? v) => v is num && v.isFinite ? v : null;
+  final computedAt = DateTime.fromMillisecondsSinceEpoch(
+    computedAtMs,
+    isUtc: true,
+  );
+  final out = <HsVital>[];
+  final rec = (n(rowReadiness) ?? n(scalars?['readiness']))?.toDouble();
+  if (rec != null && rec >= 0 && rec <= 100) {
+    out.add(
+      HsVital(day: day, metric: 'recovery', value: rec, computedAt: computedAt),
+    );
+  }
+  final strain = n(scalars?['strain'])?.toDouble();
+  if (strain != null && strain >= 0 && strain <= 21) {
+    out.add(
+      HsVital(
+        day: day,
+        metric: 'strain',
+        value: strain,
+        computedAt: computedAt,
+      ),
+    );
+  }
+  return out;
+}
+
 /// Extract recovery and strain for one stored `day_result` row.
 ///
 /// Imported, skipped and partial days return empty. Today's recovery is held
@@ -161,7 +210,9 @@ List<HsVital> hsVitalsFromDay(
   if (row['skipped'] == 1 || row['partial'] == 1 || row['imported'] == 1) {
     return const [];
   }
-  final payload = SeriesCodec.decodePayloadJson(row['payload_json']);
+  // Plain jsonDecode: no intra-day curves are read here, so avoid expanding
+  // compact SeriesCodec curves on the UI isolate.
+  final payload = _decodePayloadMap(row['payload_json']);
   if (payload == null || payload['imported'] == true) return const [];
 
   Map<Object?, Object?>? map(Object? v) => v is Map ? v : null;
@@ -178,7 +229,8 @@ List<HsVital> hsVitalsFromDay(
   final window = map(map(sleep?['window'])?['value']);
   final offset = n(window?['offset_ms']);
   final edge = n(payload['data_edge_sec']);
-  final settled = day != today ||
+  final settled =
+      day != today ||
       (offset != null &&
           edge != null &&
           overnightSettled(
@@ -192,12 +244,14 @@ List<HsVital> hsVitalsFromDay(
         ? todayRecoveryPin.toDouble()
         : (n(row['readiness']) ?? n(scalars?['readiness']))?.toDouble();
     if (rec != null && rec >= 0 && rec <= 100) {
-      out.add(HsVital(
-        day: day,
-        metric: 'recovery',
-        value: rec,
-        computedAt: computedAt,
-      ));
+      out.add(
+        HsVital(
+          day: day,
+          metric: 'recovery',
+          value: rec,
+          computedAt: computedAt,
+        ),
+      );
     }
   }
 
@@ -215,14 +269,16 @@ List<HsVital> hsVitalsFromDay(
         if (tAt != null && tAt.isAfter(strainAt)) strainAt = tAt;
       }
     }
-    out.add(HsVital(
-      day: day,
-      metric: 'strain',
-      value: strain,
-      low: lo,
-      high: hi,
-      computedAt: strainAt,
-    ));
+    out.add(
+      HsVital(
+        day: day,
+        metric: 'strain',
+        value: strain,
+        low: lo,
+        high: hi,
+        computedAt: strainAt,
+      ),
+    );
   }
 
   return out;
@@ -255,21 +311,13 @@ List<HsVital> hsVitalsFromBody({
       .millisecondsSinceEpoch;
   final near =
       profileWeightKg != null && profileWeightKg.isFinite && profileWeightKg > 0
-          ? profileWeightKg
-          : null;
+      ? profileWeightKg
+      : null;
 
-  final hcRawWeights = <({
-    double kg,
-    int atMs,
-    String sourceId,
-    String sourceName,
-  })>[];
-  final hcBodyFats = <({
-    double pct,
-    int atMs,
-    String sourceId,
-    String sourceName,
-  })>[];
+  final hcRawWeights =
+      <({double kg, int atMs, String sourceId, String sourceName})>[];
+  final hcBodyFats =
+      <({double pct, int atMs, String sourceId, String sourceName})>[];
 
   if (ownApp.isNotEmpty) {
     for (final p in healthPoints) {
@@ -322,7 +370,8 @@ List<HsVital> hsVitalsFromBody({
         atMs: w.atMs,
         sourceId: w.sourceId,
         sourceName: w.sourceName,
-        passed: w.kg.isFinite &&
+        passed:
+            w.kg.isFinite &&
             w.kg >= 20 &&
             w.kg <= 400 &&
             passedWeights.contains((kg: w.kg, atMs: w.atMs)),
@@ -394,6 +443,7 @@ List<HsVital> hsVitalsFromBody({
 class HsVitalsCollector {
   HsVitalsCollector({
     this.days,
+    this.dayScalars,
     this.strainTarget,
     this.recoveryPin,
     this.profileWeightKg,
@@ -403,6 +453,7 @@ class HsVitalsCollector {
   }) : _now = now ?? DateTime.now;
 
   final HsDaySource? days;
+  final HsDayScalarsSource? dayScalars;
   final HsStrainTargetSource? strainTarget;
   final HsRecoveryPinSource? recoveryPin;
   final HsProfileWeightSource? profileWeightKg;
@@ -411,7 +462,7 @@ class HsVitalsCollector {
   final DateTime Function() _now;
 
   /// Cache of past days already decoded at their current `computed_at`, so
-  /// repeated collects do not re-decode up to 183 full day bundles.
+  /// repeated collects do not re-read past days' scalars or rows.
   final Map<String, ({int computedAt, List<HsVital> items})> _dayCache = {};
 
   Future<List<HsVital>> collect() async {
@@ -465,12 +516,48 @@ class HsVitalsCollector {
 
     _dayCache.removeWhere((d, _) => d.compareTo(oldest) < 0 || d == today);
 
+    // On the real DB path (`HsSendableDays`) or when a batch scalar reader is
+    // provided, read past days in one SQLite/off-isolate query so cold launch
+    // never fetches or decodes up to 183 full day bundles on the UI isolate.
+    final HsDayScalarsSource? scalarsReader =
+        dayScalars ?? (own != null ? LocalDb.recentDayScalars : null);
+    Map<String, Map<String, dynamic>>? pastScalars;
+    if (scalarsReader != null) {
+      final needPast = meta.any((r) {
+        final id = r['day_id'];
+        final at = r['computed_at'];
+        if (id is! String || at is! num || id == today) return false;
+        if (id.compareTo(oldest) < 0 || id.compareTo(today) > 0) return false;
+        if (r['skipped'] == 1 || r['partial'] == 1 || r['imported'] == 1) {
+          return false;
+        }
+        if (own != null && !own.contains(id)) return false;
+        final cached = _dayCache[id];
+        return cached == null || cached.computedAt != at.toInt();
+      });
+      if (needPast) {
+        try {
+          final rows = await scalarsReader(queryLimit, const [
+            'readiness',
+            'strain',
+          ]);
+          pastScalars = {
+            for (final s in rows)
+              if (s['day_id'] is String) s['day_id'] as String: s,
+          };
+        } catch (_) {
+          // Leave pastScalars null so today can still be collected.
+        }
+      }
+    }
+
     for (final r in meta) {
       final id = r['day_id'];
       final at = r['computed_at'];
       if (id is! String || at is! num) continue;
       if (id.compareTo(oldest) < 0 || id.compareTo(today) > 0) continue;
-      if (r['skipped'] == 1 || r['partial'] == 1) continue;
+      if (r['skipped'] == 1 || r['partial'] == 1 || r['imported'] == 1)
+        continue;
       if (own != null && !own.contains(id)) continue;
 
       final atInt = at.toInt();
@@ -480,10 +567,24 @@ class HsVitalsCollector {
           out.addAll(cached.items);
           continue;
         }
+        if (scalarsReader != null) {
+          if (pastScalars == null) continue;
+          final items = _vitalsFromPastScalars(
+            day: id,
+            computedAtMs: atInt,
+            rowReadiness: r['readiness'],
+            scalars: pastScalars[id],
+          );
+          _dayCache[id] = (computedAt: atInt, items: items);
+          out.addAll(items);
+          continue;
+        }
       }
 
       try {
-        final row = own != null ? await LocalDb.dayResult(id) : await src.day(id);
+        final row = own != null
+            ? await LocalDb.dayResult(id)
+            : await src.day(id);
         if (row == null) continue;
         final items = hsVitalsFromDay(
           row,
@@ -506,9 +607,15 @@ class HsVitalsCollector {
     if (healthBody == null && scaleWeighings == null) return;
 
     double? profileKg;
-    try {
-      profileKg = await profileWeightKg?.call();
-    } catch (_) {}
+    if (profileWeightKg != null) {
+      try {
+        profileKg = await profileWeightKg!();
+      } catch (_) {
+        // Fail closed: continuing with profileKg == null would make nearWeight
+        // accept another household member's readings.
+        return;
+      }
+    }
 
     var scale = const <({double kg, int atMs})>[];
     if (scaleWeighings != null) {
@@ -532,13 +639,15 @@ class HsVitalsCollector {
 
     if (scale.isEmpty && hcPoints.isEmpty) return;
 
-    out.addAll(hsVitalsFromBody(
-      healthPoints: hcPoints,
-      ownApp: ownApp,
-      isApple: isApple,
-      now: now,
-      scaleWeighings: scale,
-      profileWeightKg: profileKg,
-    ));
+    out.addAll(
+      hsVitalsFromBody(
+        healthPoints: hcPoints,
+        ownApp: ownApp,
+        isApple: isApple,
+        now: now,
+        scaleWeighings: scale,
+        profileWeightKg: profileKg,
+      ),
+    );
   }
 }

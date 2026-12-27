@@ -13,12 +13,17 @@ import 'dart:io';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../data/day_label.dart' show dayLabelBefore, dayLabelOf;
+import 'atomic_file.dart';
 
 /// Most items in one `POST /v1/overlay/vitals` request.
 const int kHsVitalsMaxBatch = 200;
 
 /// Days back the server accepts (`[today - 183, today]`).
 const int kHsVitalsMaxDays = 183;
+
+/// How often the whole window is sent again even when values did not change
+/// (contract §6).
+const Duration kHsVitalsFullResendInterval = Duration(hours: 24);
 
 /// Format version of `vitals_queue.json`.
 const int _kFormat = 1;
@@ -126,11 +131,32 @@ class HsVitalsQueue {
   /// values are not sent again.
   final Map<String, String> _sent = {};
 
+  /// UTC time the last full-window send finished with every batch accepted.
+  DateTime? _fullSentAt;
+
+  /// True while a full-window resend pass is underway; cleared once every
+  /// queued batch is accepted or if a batch is dropped on 4xx.
+  bool _fullPass = false;
+
+  /// Serializes writes to [file] so concurrent persists never interleave or
+  /// let an older snapshot overwrite a newer one.
+  final _writer = HsAtomicWriter();
+
   Future<void>? _flushing;
   bool _stopped = false;
   int _epoch = 0;
 
   int get length => _pending.length;
+
+  /// UTC time the last full-window send finished with every batch accepted, or
+  /// null if none has completed yet (or after off/gate-off/clear).
+  DateTime? get fullSentAt => _fullSentAt;
+
+  bool get _fullResendDue {
+    final at = _fullSentAt;
+    return at == null ||
+        _now().toUtc().difference(at) >= kHsVitalsFullResendInterval;
+  }
 
   static String _key(String day, String metric) => '$day|$metric';
 
@@ -150,6 +176,11 @@ class HsVitalsQueue {
       if (j['format'] != _kFormat) return;
       enabled = j['on'] == true;
       pendingDelete = j['delete'] == true;
+      final fullSent = j['full_sent_at'];
+      _fullSentAt = fullSent is String
+          ? DateTime.tryParse(fullSent)?.toUtc()
+          : null;
+      _fullPass = false;
       final pending = j['pending'];
       if (pending is Map) {
         for (final e in pending.entries) {
@@ -168,21 +199,27 @@ class HsVitalsQueue {
       // A damaged file falls back to safe defaults (off, nothing queued).
       enabled = false;
       pendingDelete = false;
+      _fullSentAt = null;
+      _fullPass = false;
       _pending.clear();
       _sent.clear();
     }
   }
 
-  Future<void> _persist() async {
+  Future<void> _persist() => _writer.run(_persistNow);
+
+  Future<void> _persistNow() async {
     final f = file;
     if (f == null) return;
     try {
       // Written empty, not deleted: a delete that fails would bring a cleared
-      // queue back after a restart.
+      // queue back after a restart. Written in place so a read-only folder can
+      // still clear an existing file.
       if (!enabled &&
           !pendingDelete &&
           _pending.isEmpty &&
           _sent.isEmpty &&
+          _fullSentAt == null &&
           !await f.exists()) {
         return;
       }
@@ -191,6 +228,8 @@ class HsVitalsQueue {
           'format': _kFormat,
           'on': enabled,
           'delete': pendingDelete,
+          if (_fullSentAt != null)
+            'full_sent_at': _fullSentAt!.toUtc().toIso8601String(),
           'pending': _pending,
           'sent': _sent,
         }),
@@ -202,7 +241,9 @@ class HsVitalsQueue {
 
   /// Switch sending on or off. Turning off drops queued items, forgets what was
   /// sent, waits for any request in the air so a late POST cannot land after
-  /// the DELETE, and marks a server delete pending until confirmed.
+  /// the DELETE, and marks a server delete pending until confirmed. Turning on
+  /// also waits for any in-flight DELETE so the next flush sends fresh items
+  /// afterwards rather than attaching to the finishing DELETE.
   Future<void> setEnabled(bool on) async {
     _epoch++;
     final wasOn = enabled;
@@ -210,15 +251,16 @@ class HsVitalsQueue {
     if (!on) {
       _pending.clear();
       _sent.clear();
+      _fullSentAt = null;
+      _fullPass = false;
       if (wasOn) pendingDelete = true;
-      await _persist();
-      try {
-        await _flushing;
-      } catch (_) {}
     } else {
       pendingDelete = false;
-      await _persist();
     }
+    await _persist();
+    try {
+      await _flushing;
+    } catch (_) {}
   }
 
   /// Queue one reading. Ignored when off, deleting, stopped, unlinked, invalid
@@ -234,6 +276,12 @@ class HsVitalsQueue {
     if (oldest == null) return;
 
     var changed = false;
+    final fullDue = _fullResendDue;
+    if (fullDue && _sent.isNotEmpty) {
+      _sent.clear();
+      changed = true;
+    }
+
     final pendingBefore = _pending.length;
     final sentBefore = _sent.length;
     _pending.removeWhere((k, _) => _dayOfKey(k).compareTo(oldest) < 0);
@@ -255,7 +303,7 @@ class HsVitalsQueue {
         if (waiting != null && waiting.isAfter(v.computedAt)) continue;
       }
       final sig = _signature(body);
-      if (_sent[key] == sig) {
+      if (!fullDue && _sent[key] == sig) {
         if (_pending.remove(key) != null) changed = true;
       } else {
         if (existing == null ||
@@ -265,6 +313,9 @@ class HsVitalsQueue {
           changed = true;
         }
       }
+    }
+    if (fullDue && _pending.isNotEmpty) {
+      _fullPass = true;
     }
     if (changed) await _persist();
   }
@@ -332,7 +383,8 @@ class HsVitalsQueue {
           return;
         case 200:
           final answer = reply.json;
-          final rejected = answer is Map && answer['rejected'] is num
+          if (answer is! Map || answer['status'] != 'ok') return;
+          final rejected = answer['rejected'] is num
               ? (answer['rejected'] as num).toInt()
               : 0;
           final todayDay = dayLabelOf(_now());
@@ -349,9 +401,14 @@ class HsVitalsQueue {
             _sent[k] = _signature(body);
             if (identical(_pending[k], body)) _pending.remove(k);
           }
+          if (_pending.isEmpty && deferred.isEmpty && _fullPass) {
+            _fullSentAt = _now().toUtc();
+            _fullPass = false;
+          }
           await _persist();
         case >= 400 && < 500:
           // Never acceptable: drop this batch so it does not block the rest.
+          _fullPass = false;
           for (var i = 0; i < batchKeys.length; i++) {
             final k = batchKeys[i];
             if (identical(_pending[k], batch[i])) _pending.remove(k);
@@ -401,6 +458,8 @@ class HsVitalsQueue {
     _epoch++;
     _pending.clear();
     _sent.clear();
+    _fullSentAt = null;
+    _fullPass = false;
     await _persist();
   }
 
@@ -422,6 +481,8 @@ class HsVitalsQueue {
     pendingDelete = false;
     _pending.clear();
     _sent.clear();
+    _fullSentAt = null;
+    _fullPass = false;
     await _persist();
   }
 }
