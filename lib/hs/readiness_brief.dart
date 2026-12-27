@@ -347,7 +347,7 @@ class HsReadinessBrief {
     try {
       // A wipe in flight, or one that ran while this was reading or sending,
       // must not leave deleted figures in the cache.
-      if (ResetGate.active) return;
+      if (ResetGate.active || !LocalDb.strainScaleReady) return;
       final resetGen = ResetGate.generation;
       final clearGen = _clearGen;
       bool moved() => ResetGate.changedSince(resetGen) || _clearGen != clearGen;

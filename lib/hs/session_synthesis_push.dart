@@ -132,7 +132,7 @@ class HsSynthesisPush {
   /// so the last derive of a burst is not lost. Never throws.
   static void onDayComputed({int? nowSec, Duration? waitOverride}) {
     try {
-      if (ResetGate.active) return;
+      if (ResetGate.active || !LocalDb.strainScaleReady) return;
       final gen = ResetGate.generation;
       final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final wait = hsSynthesisDeriveWaitSec(lastPass: _lastDerivePass, now: now);
@@ -161,6 +161,7 @@ class HsSynthesisPush {
   /// One pass with the app's own database, channel and zone set. Never throws.
   static Future<void> runDefault({Set<String>? installed}) async {
     try {
+      if (!LocalDb.strainScaleReady) return;
       final here = installed ?? await _nativeInstalled();
       // No Run package: no database to open either.
       if (!here.any(kHsSynthesisTargets.contains)) return;
@@ -211,7 +212,7 @@ class HsSynthesisPush {
     HsSynthesisRows readRows,
     HsSynthesisZones readZones,
   ) async {
-    if (ResetGate.active) return;
+    if (ResetGate.active || !LocalDb.strainScaleReady) return;
     // A reset or unlink that begins or ends after this makes the pass stale.
     final gen = ResetGate.generation;
     final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -265,11 +266,14 @@ class HsSynthesisPush {
             strain['e'] == end &&
             strainValue != null &&
             strainCover != null;
-        if (!strainSent || st['f'] == true) continue;
+        final strainIsV2 = strain?['v'] == kHsStrainPushScaleVersion;
+        final scaleUpgrade =
+            strainIsV2 && st['v'] != kHsStrainPushScaleVersion;
+        if (!strainSent || (st['f'] == true && !scaleUpgrade)) continue;
         final cutoff = hsSynthesisCutoffPassed(now: now, end: end);
         final strainFinal = strain['f'] == true;
         // Partial sent and the final not yet possible: nothing to read for.
-        if (st['p'] == true && !strainFinal && !cutoff) continue;
+        if (st['p'] == true && !scaleUpgrade && !strainFinal && !cutoff) continue;
 
         if (fields == null && !readFailed) {
           try {
@@ -288,18 +292,20 @@ class HsSynthesisPush {
         if (readFailed || fields == null || noHeartRate) continue;
         // Settled by the rows THIS window's read returned, whatever source served
         // them; and never later than the cutoff.
-        final kind = hsSynthesisNext(
-          strainSent: strainSent,
-          strainFinal: strainFinal,
-          settled: hsSynthesisTailSettled(lastRecTs: fields.lastRecTs, end: end),
-          cutoff: cutoff,
-          partialSent: st['p'] == true,
-          finalSent: st['f'] == true,
-        );
+        final kind = st['f'] == true && scaleUpgrade
+            ? HsSynthesisKind.finalPush
+            : hsSynthesisNext(
+                strainSent: strainSent,
+                strainFinal: strainFinal,
+                settled: hsSynthesisTailSettled(lastRecTs: fields.lastRecTs, end: end),
+                cutoff: cutoff,
+                partialSent: st['p'] == true && !scaleUpgrade,
+                finalSent: st['f'] == true,
+              );
         if (kind == HsSynthesisKind.none) continue;
         final isFinal = kind == HsSynthesisKind.finalPush;
         final tag = isFinal ? 'f' : 'p';
-        if (st['r$tag'] == true) continue; // a receiver called this malformed
+        if (st['r$tag'] == true && !scaleUpgrade) continue; // a receiver called this malformed
         final fails = (st['n$tag'] as num?)?.toInt() ?? 0;
         if (fails >= kHsSynthesisMaxFails) continue;
         // A clock that went back is not a reason to wait longer.
@@ -340,14 +346,17 @@ class HsSynthesisPush {
         switch (out) {
           case HsStrainResult.sent:
             st[tag] = true;
+            if (strainIsV2) st['v'] = kHsStrainPushScaleVersion;
             st.remove('n$tag');
             st.remove('t$tag');
+            st.remove('r$tag');
           case HsStrainResult.rejectedCaller:
             // Nothing sent, nothing recorded.
             _blocked.add(pkg);
             continue;
           case HsStrainResult.rejectedPayload:
             st['r$tag'] = true;
+            if (strainIsV2) st['v'] = kHsStrainPushScaleVersion;
           case HsStrainResult.notInstalled:
           case HsStrainResult.error:
             st['n$tag'] = fails + 1;

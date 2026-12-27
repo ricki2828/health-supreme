@@ -97,7 +97,13 @@ typedef _Measured = ({double strain, bool estimated});
 /// Serializes `_measure` calls on this isolate so overlapping callers
 /// (`Activities.load()` and `workout_screen.dart`) never load stale copies of
 /// `kHsRunStrainPref` and overwrite each other's `'v': 2` migrations or scores.
-Future<void> _measureLock = Future<void>.value();
+///
+/// Cleared when idle (never retaining a completed `Future` across calls): a
+/// completed `Future` keeps the `Zone` it was created in, so awaiting one left
+/// over from an earlier `FakeAsync` widget test schedules its continuation on
+/// that dead zone and hangs the next test.
+Future<void>? _measureTail;
+Zone? _measureZone;
 
 /// Window to strain. Kept as `{s: strain or null, c: cover, f: final, v: 2}`:
 /// the raw heart rate is pruned after a few days. A figure is scored again
@@ -108,14 +114,21 @@ Future<void> _measureLock = Future<void>.value();
 /// and unstamped so the next call with a live scorer retries.
 Future<Map<String, _Measured>> _measure(List<HsSpan> runs, HsWindowScorer? score) {
   if (runs.isEmpty) return Future<Map<String, _Measured>>.value(const {});
-  final prev = _measureLock;
+  final zone = Zone.current;
+  final prev = identical(_measureZone, zone) ? _measureTail : null;
   final done = Completer<void>();
-  _measureLock = done.future;
+  final mine = done.future;
+  _measureTail = mine;
+  _measureZone = zone;
   return () async {
     try {
-      await prev;
+      if (prev != null) await prev;
       return await _measureSerialized(runs, score);
     } finally {
+      if (identical(_measureTail, mine)) {
+        _measureTail = null;
+        _measureZone = null;
+      }
       done.complete();
     }
   }();

@@ -466,6 +466,7 @@ class HsVitalsCollector {
   final Map<String, ({int computedAt, List<HsVital> items})> _dayCache = {};
 
   Future<List<HsVital>> collect() async {
+    if (!LocalDb.strainScaleReady) return const [];
     final now = _now();
     final today = hsDay(now);
     final oldest = hsDay(now, kHsVitalsMaxDays);

@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/hs/activities.dart';
 import 'package:openstrap_edge/hs/upload_queue.dart';
 import 'package:openstrap_edge/hs/workouts.dart';
@@ -194,6 +198,41 @@ void main() {
     await run();
     expect(q.pendingActivities, isEmpty);
     await w.gateOn();
+    await run();
+    expect(q.pendingActivities, isEmpty);
+  });
+
+  test('already-sent workout missing strain_v resends once with scale 2 and stamps strain_v: 2', () async {
+    final dir = Directory.systemTemp.createTempSync('hs_workouts_v2');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/workouts.json');
+    final r = row('suggestion:v1', kNow.add(const Duration(hours: 1)), strain: 12.6);
+    file.writeAsStringSync(jsonEncode({
+      'on': true, 'from': kNow.millisecondsSinceEpoch ~/ 1000, 'off': false, 'del': [],
+      'sent': {
+        'suggestion:v1': {
+          'op': 'old-op-v1', 'start': r['start_ts'], 'sig': '${r['start_ts']}-${r['end_ts']}-hockey',
+          'sport': 'hockey', 'kind': 'hockey', 'hr': true, 'strain': true, 'queued': true,
+        },
+      },
+    }));
+    w = HsWorkouts(source: rows, now: () => now, file: file);
+    rows.rows.add(r);
+    await run();
+    expect(deleted, ['old-op-v1']);
+    expect(q.pendingActivities.single['strain'], 12.6);
+    final saved = jsonDecode(file.readAsStringSync()) as Map;
+    expect(((saved['sent'] as Map)['suggestion:v1'] as Map)['strain_v'], 2);
+    // Second pass does not resend.
+    await q.clear();
+    await run();
+    expect(q.pendingActivities, isEmpty);
+  });
+
+  test('does not collect while strainScaleReady is false', () async {
+    LocalDb.strainScaleReady = false;
+    addTearDown(() => LocalDb.strainScaleReady = true);
+    rows.rows.add(row('suggestion:hold', kNow.add(const Duration(hours: 1))));
     await run();
     expect(q.pendingActivities, isEmpty);
   });

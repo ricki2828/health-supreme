@@ -174,6 +174,7 @@ class HsStrainPush {
       // The scorer is wired only once the profile and sensor sources are loaded
       // (AppState init): until then nothing here, the post-run picture included,
       // may read heart rate or send.
+      if (!LocalDb.strainScaleReady) return;
       final score = scorer;
       if (score == null) return;
       // Nothing to do (and no database to open) without a sibling.
@@ -220,7 +221,7 @@ class HsStrainPush {
     HsStrainTransport transport,
     HsStrainInstalled installedFn,
   ) async {
-    if (score == null) return;
+    if (score == null || !LocalDb.strainScaleReady) return;
     // A reset in flight, or one that begins before a send or a write below,
     // makes this pass stale: the wipe took the state it would write back.
     if (ResetGate.active) return;
@@ -308,7 +309,7 @@ class HsStrainPush {
         if (lastCover != null &&
             cover < lastCover &&
             (staleScale || !(isFinal && !lastFinal))) {
-          if (staleScale && last != null && (isFinal || last['f'] == true)) {
+          if (staleScale && (isFinal || last['f'] == true)) {
             saved[key(p)] = {
               ...last,
               'f': true,

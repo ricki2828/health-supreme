@@ -27,8 +27,6 @@ import '../data/day_label.dart';
 import 'onehz_pipeline.dart' show kSleepClockAnchorSec, needInputNote;
 import 'strain_scale.dart'
     show
-        kStrainScaleVersion,
-        kStrainScaleVersionKey,
         newStrainToOld,
         oldStrainToNew;
 
@@ -683,7 +681,6 @@ Map<String, dynamic> buildCrossDayBundle(
 
   return <String, dynamic>{
     'computed_at_marker': true,
-    kStrainScaleVersionKey: kStrainScaleVersion,
     'n_days': n,
     'illness': latestIllness?.toJson(),
     'anomaly': latestAnomaly?.toJson(),

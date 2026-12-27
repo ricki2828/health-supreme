@@ -13,7 +13,6 @@ import 'package:openstrap_edge/compute/manual_session.dart';
 import 'package:openstrap_edge/compute/onehz_pipeline.dart';
 import 'package:openstrap_edge/compute/profile.dart';
 import 'package:openstrap_edge/compute/step_cadence.dart';
-import 'package:openstrap_edge/compute/strain_backfill.dart';
 import 'package:openstrap_edge/compute/strain_scale.dart';
 import 'package:openstrap_edge/compute/substrate.dart';
 import 'package:openstrap_edge/data/db.dart';
@@ -442,7 +441,8 @@ void main() {
         ),
         isNull,
       );
-      // quietHrr at or above the exercise floor (0.40) or non-positive must abstain.
+      // quietHrr above the exercise floor (0.40) or non-positive must abstain;
+      // exactly 0.40 is accepted (matching openstrap_analytics maxQuietHrr).
       expect(
         strainScoreFromSeries(
           hrs,
@@ -451,7 +451,7 @@ void main() {
           quietHrr: kStrainActiveHrr,
           female: false,
         ),
-        isNull,
+        isNotNull,
       );
       expect(
         strainScoreFromSeries(
@@ -479,6 +479,16 @@ void main() {
           restingHr: 55,
           maxHr: 185,
           quietHrr: kStrainActiveHrr,
+          female: false,
+        ),
+        isNotNull,
+      );
+      expect(
+        strainCurveFromSeries(
+          hrs,
+          restingHr: 55,
+          maxHr: 185,
+          quietHrr: 0.45,
           female: false,
         ),
         isNull,
@@ -758,25 +768,12 @@ void main() {
         series: {'strain': whoopStrain},
       );
 
-      // Recent band day already derived on scale v2 (carried top-level mark).
-      const recentDay = '2030-01-25';
-      await LocalDb.putDayResult(
-        dayId: recentDay,
-        algoVersion: kAlgoVersion,
-        payloadJson: jsonEncode({
-          'date': recentDay,
-          kStrainScaleVersionKey: kStrainScaleVersion,
-          'scalars': {'strain': 14.2},
-        }),
-        windowJson: '{}',
-        finalized: false,
-        source: 'band',
-        series: {'strain': 14.2},
-      );
-
-      final first = await backfillStrainScale();
-      expect(first.bundleDays, 1);
-      expect(first.seriesDays, 1);
+      // Simulate a pre-v2 database by dropping sessions.strain_scale_v and reopening.
+      final db = await LocalDb.instance;
+      await db.execute('DROP VIEW IF EXISTS v_sessions');
+      await db.execute('ALTER TABLE sessions DROP COLUMN strain_scale_v');
+      await LocalDb.close();
+      await LocalDb.instance;
 
       final expectedMapped = oldStrainToNew(oldBandStrain);
       expect(await seriesStrain(oldBandDay), closeTo(expectedMapped, 1e-9));
@@ -785,7 +782,7 @@ void main() {
       expect((mappedRow!['algo_version'] as num).toInt(), kAlgoVersion - 1);
       final mappedPayload =
           SeriesCodec.decodePayloadJson(mappedRow['payload_json'])!;
-      expect(mappedPayload[kStrainScaleVersionKey], kStrainScaleVersion);
+      expect(mappedPayload.containsKey('strain_scale_v'), isFalse);
       expect(
         ((mappedPayload['scalars'] as Map)['strain'] as num).toDouble(),
         closeTo(expectedMapped, 1e-9),
@@ -802,9 +799,6 @@ void main() {
         closeTo(expectedMapped, 0.01),
       );
 
-      // Already-marked recent day is untouched.
-      expect(await seriesStrain(recentDay), closeTo(14.2, 1e-9));
-
       // WHOOP day is completely untouched.
       expect(await seriesStrain(whoopDay), closeTo(whoopStrain, 1e-9));
       final whoopRow = await LocalDb.dayResult(whoopDay);
@@ -818,9 +812,9 @@ void main() {
         closeTo(whoopStrain, 1e-9),
       );
 
-      // Second run is a no-op — marked rows are skipped and never doubled.
-      final second = await backfillStrainScale();
-      expect(second.didWork, isFalse);
+      // Reopen a second time: column is present so nothing changes.
+      await LocalDb.close();
+      await LocalDb.instance;
       expect(await seriesStrain(oldBandDay), closeTo(expectedMapped, 1e-9));
       expect(await seriesStrain(whoopDay), closeTo(whoopStrain, 1e-9));
     });

@@ -45,8 +45,6 @@ import 'profile.dart' show plausibleAgeYears, workoutSex;
 import 'step_cadence.dart' show cadenceSpmForMinutes;
 import 'strain_scale.dart'
     show
-        kStrainScaleVersion,
-        kStrainScaleVersionKey,
         strainCurveFromSeries,
         strainScoreFromSeries;
 // Same argument: a pure `DateTime` lookup, no DB / IO / Flutter binding. It is
@@ -2042,7 +2040,6 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
 
   return <String, dynamic>{
     'date': d.date,
-    kStrainScaleVersionKey: kStrainScaleVersion,
     'day_confidence': _round(d.dayConfidence, 4),
     'flags': d.dayFlags,
     'clinical': clinical,

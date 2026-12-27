@@ -11,6 +11,8 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import '../compute/strain_scale.dart' show kStrainScaleVersion;
+import '../data/db.dart' show LocalDb;
 import '../data/whoop_source.dart';
 import 'activities.dart';
 import 'sports.dart';
@@ -221,6 +223,7 @@ class HsWorkouts {
       _running ??= _collect(queue, delete).whenComplete(() => _running = null);
 
   Future<void> _collect(HsUploadQueue queue, Future<bool> Function(String) delete) async {
+    if (!LocalDb.strainScaleReady) return;
     await load();
     if (!_off) await _queueChanges(queue);
     for (final op in _deletes.toList()) {
@@ -278,18 +281,17 @@ class HsWorkouts {
         before['kind'] = hsWireKind(sport, coach: false);
       }
       // Only a figure appearing counts — EXCEPT a strain scale upgrade
-      // (`strain_scale_v` moving to 2), which replaces the old-scale copy on
-      // the server. One vanishing (Edge hides them when a device flag is off)
-      // must not strip the server copy.
+      // (stored entry missing `strain_v: 2` counts as old), which replaces the
+      // old-scale copy on the server once. One vanishing (Edge hides them when
+      // a device flag is off) must not strip the server copy.
       final hasHr = row['avg_hr'] != null, hasStrain = row['strain'] != null;
-      final strainV = (row['strain_scale_v'] as num?)?.toInt();
       final changed = before != null &&
           (before['sig'] != sig ||
               (before['sport'] != sport && before['kind'] != kind) ||
               (hard != null && before['hard'] != hard) ||
               (hasHr && before['hr'] != true) ||
               (hasStrain && before['strain'] != true) ||
-              (hasStrain && strainV != null && before['strain_v'] != strainV));
+              (hasStrain && before['strain_v'] != kStrainScaleVersion));
       if (before != null && !changed && before['queued'] != false) {
         // Off: the server keeps "other" for what it is now, so its switch
         // going on is no reason to send this again.
@@ -319,7 +321,7 @@ class HsWorkouts {
         'hard': ?told?['hard'],
         'hr': hasHr,
         'strain': hasStrain,
-        if (hasStrain && strainV != null) 'strain_v': strainV,
+        if (hasStrain) 'strain_v': kStrainScaleVersion,
         'queued': false,
       };
       _sent[e.key] = entry;

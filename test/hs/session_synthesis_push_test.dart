@@ -1030,4 +1030,73 @@ void main() {
       expect(kHsSynthesisTargets, kHsStrainTargets['run']);
     });
   });
+
+  group('strain scale v2 re-push', () {
+    test('re-pushes final once when sibling strain is v2 and synthesis entry is not', () async {
+      await session('run', 'run-0001-abcd');
+      bandSyncs();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        kHsStrainPushPref,
+        jsonEncode({
+          'app.runsupreme|run:run-0001-abcd': {
+            's': 14.3, 'f': true, 'c': 0.99, 'st': start, 'e': end, 'v': kHsStrainPushScaleVersion,
+          },
+        }),
+      );
+      await prefs.setString(
+        kHsSynthesisPushPref,
+        jsonEncode({
+          'app.runsupreme|run:run-0001-abcd': {'st': start, 'e': end, 'w': 1, 'f': true},
+        }),
+      );
+      await synth();
+      expect(calls, hasLength(1));
+      expect(calls.single.extras['final'], true);
+      expect(calls.single.extras['strain'], 14.3);
+      final saved = jsonDecode(prefs.getString(kHsSynthesisPushPref)!) as Map;
+      expect((saved['app.runsupreme|run:run-0001-abcd'] as Map)['v'], kHsStrainPushScaleVersion);
+      // Next pass does not push again.
+      await synth();
+      expect(calls, hasLength(1));
+    });
+
+    test('does not re-push when raw heart rate is pruned', () async {
+      await session('run', 'run-0001-abcd');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        kHsStrainPushPref,
+        jsonEncode({
+          'app.runsupreme|run:run-0001-abcd': {
+            's': 14.3, 'f': true, 'c': 0.99, 'st': start, 'e': end, 'v': kHsStrainPushScaleVersion,
+          },
+        }),
+      );
+      await prefs.setString(
+        kHsSynthesisPushPref,
+        jsonEncode({
+          'app.runsupreme|run:run-0001-abcd': {'st': start, 'e': end, 'w': 1, 'f': true},
+        }),
+      );
+      await HsSynthesisPush.run(
+        db: db,
+        nowSec: now,
+        transport: transport,
+        installed: () async => installed,
+        rows: (a, b) async => const [],
+        zones: () async => (zones: zones, age: 30, ready: true),
+      );
+      expect(calls, isEmpty);
+    });
+
+    test('waits while strainScaleReady is false', () async {
+      await session('run', 'run-0001-abcd');
+      bandSyncs();
+      LocalDb.strainScaleReady = false;
+      addTearDown(() => LocalDb.strainScaleReady = true);
+      await pass(finalFig);
+      expect(strainCalls, isEmpty);
+      expect(calls, isEmpty);
+    });
+  });
 }

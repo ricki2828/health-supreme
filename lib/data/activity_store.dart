@@ -6,7 +6,6 @@ import 'package:sqflite/sqflite.dart';
 import '../compute/manual_session.dart';
 import '../compute/derivation_engine.dart' show kAlgoVersion;
 import '../compute/nap_edits.dart';
-import '../compute/strain_scale.dart' show kStrainScaleVersion;
 import '../hs/detection_gate.dart';
 import '../hs/sibling_index.dart' show hsTouchesSibling;
 import '../hs/sibling_reconcile.dart';
@@ -724,10 +723,7 @@ class ActivityStore {
         throw StateError('Workout must be scored before commit');
       }
       linked = session['id'] as String;
-      await tx.insert(
-        'sessions',
-        {...session, 'strain_scale_v': kStrainScaleVersion},
-      );
+      await tx.insert('sessions', session);
       await supersede(tx, ActivityKind.workout, startTs, endTs);
     } else {
       if (!manualNapWindowIsValid(startTs, endTs)) {

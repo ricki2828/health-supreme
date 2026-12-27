@@ -30,10 +30,6 @@ const double kStrainMax = 21.0;
 /// ln(101) scale with active-minute cadence rule).
 const int kStrainScaleVersion = 2;
 
-/// Top-level JSON key carrying [kStrainScaleVersion] in non-imported
-/// `day_result` bundles, `crossday` baselines, and `wake_day_features` rows.
-const String kStrainScaleVersionKey = 'strain_scale_v';
-
 /// Load scale divisor in `21 * ln(1 + L / 4) / ln(1 + 400 / 4)`.
 const double kStrainLoadScale = 4.0;
 
@@ -156,10 +152,10 @@ bool _anchorsValid(double? restingHr, double? maxHr, double? quietHrr) {
   if (!restingHr.isFinite || !maxHr.isFinite || !quietHrr.isFinite) {
     return false;
   }
-  // Same gate as the analytics package (`maxQuietHrr`): a level at or above the
+  // Same gate as the analytics package (`maxQuietHrr`): a level above the
   // exercise floor would subtract the day's own training away.
   if (restingHr <= 0.0 || maxHr <= restingHr) return false;
-  if (quietHrr <= 0.0 || quietHrr >= kStrainActiveHrr) return false;
+  if (quietHrr <= 0.0 || quietHrr > kStrainActiveHrr) return false;
   return true;
 }
 
