@@ -296,6 +296,18 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_band_battery_info" />
         </receiver>
+        <!-- Not exported: only the system and this app send to it. -->
+        <receiver
+            android:name=".DeckWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_deck_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_deck_info" />
+        </receiver>
 
         <!-- Run Supreme and Gym Supreme report their sessions here, so a workout
              they recorded is not asked about again. Exported on purpose: another

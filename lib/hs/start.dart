@@ -10,6 +10,7 @@ import '../compute/inputs/measurement_inputs.dart' show weighings;
 import '../data/db.dart' show LocalDb;
 import '../data/local_repository.dart';
 import '../data/local_repository_impl.dart' show coachToday;
+import '../widget/widget_service.dart';
 
 import 'activities.dart';
 import 'collector.dart';
@@ -144,6 +145,7 @@ Future<void> _start() async {
       vitalsBodyPermissionStatus: healthBody.hasBodyPermission,
       vitalsHistoryStatus: healthBody.historyStatus,
       requestVitalsHistory: healthBody.requestHistoryPermission,
+      saveTiles: WidgetService.setDeckTiles,
     );
     HsOverlayHost.instance.value = host;
     await host.load();

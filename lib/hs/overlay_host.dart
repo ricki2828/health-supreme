@@ -18,6 +18,7 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'activities.dart';
 import 'collector.dart';
+import 'deck_tiles.dart';
 import 'detection_gate.dart';
 import 'health_age_tile.dart';
 import 'progress_inputs.dart';
@@ -107,6 +108,7 @@ class HsOverlayHost extends ChangeNotifier {
     Future<HsHealthHistoryStatus> Function()? vitalsHistoryStatus,
     Future<bool> Function()? requestVitalsHistory,
     Future<int> Function()? heldDays,
+    Future<void> Function(String? json)? saveTiles,
   }) : _progress = progress,
        _vitalsSource = vitalsSource,
        _requestVitalsPermission = requestVitalsPermission,
@@ -129,6 +131,9 @@ class HsOverlayHost extends ChangeNotifier {
       file: dataDir == null ? null : File('${dataDir.path}/vitals_queue.json'),
       now: _now,
     );
+    tiles = saveTiles == null
+        ? null
+        : HsDeckTiles(get: (path) => _authed('GET', path), save: saveTiles, now: now);
     workouts = sessions == null
         ? null
         : HsWorkouts(
@@ -182,6 +187,9 @@ class HsOverlayHost extends ChangeNotifier {
 
   /// Planning runs around other sports, as the server last said.
   final HsSports sports = HsSports();
+
+  /// The home-screen widget's copy of the deck's figures. Null in most tests.
+  late final HsDeckTiles? tiles;
 
   /// Null where there is no database to read (most tests).
   late final HsCollector? collector;
@@ -524,6 +532,12 @@ class HsOverlayHost extends ChangeNotifier {
     await uploads.flush();
     await _sendProgress();
     await _sendVitals();
+    // After the uploads, so the figures it gets already count them.
+    try {
+      await tiles?.refresh();
+    } catch (_) {
+      // The widget keeps what it has.
+    }
   }
 
   /// Daily vitals for the desk deck, or an unconfirmed server delete when off.
@@ -820,6 +834,7 @@ class HsOverlayHost extends ChangeNotifier {
       vitals.clear,
       () async => collector?.reset(),
       () async => workouts?.reset(),
+      () async => tiles?.clear(),
       _clearSources,
     ]) {
       try {

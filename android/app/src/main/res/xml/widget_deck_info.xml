@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+  Fitness widget: starts 5 wide and 5 high (one row stays free on a 6-row home screen) and can be dragged smaller.
+  updatePeriodMillis only draws the saved figures again, so "today" and the dates stay true while the app is closed.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="320dp"
+    android:minHeight="400dp"
+    android:minResizeWidth="250dp"
+    android:minResizeHeight="300dp"
+    android:targetCellWidth="5"
+    android:targetCellHeight="5"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_deck"
+    android:description="@string/widget_deck_description"
+    android:widgetCategory="home_screen" />

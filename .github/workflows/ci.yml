@@ -152,6 +152,37 @@ jobs:
             test/hs/live/failures/
           if-no-files-found: ignore
 
+  # The fitness widget as Android draws it, with invented figures.
+  widget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build apk --debug --config-only
+      - name: Draw the widget and check it
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest --tests '*Deck*Test'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          retention-days: 3
+          name: deck-widget
+          path: |
+            build/app/deck-widget/
+            build/app/reports/tests/
+
   apk:
     runs-on: ubuntu-latest
     steps:

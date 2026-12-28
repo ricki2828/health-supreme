@@ -11,4 +11,6 @@
     <string name="widget_overnight_description">Last night\'s HRV against your own baseline, and resting heart rate.</string>
     <string name="widget_hrv_label">HRV</string>
     <string name="widget_rhr_label">RESTING HR</string>
+    <string name="widget_deck_label">Fitness</string>
+    <string name="widget_deck_description">Health, Run and Gym figures from your desk deck, with trends.</string>
 </resources>

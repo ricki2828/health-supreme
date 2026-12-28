@@ -64,6 +64,10 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
@@ -127,4 +131,6 @@ dependencies {
     // code at compile time — declare it explicitly for our native Worker.
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     testImplementation("junit:junit:4.13.2")
+    // Draws the real fitness widget without a phone (DeckWidgetTest).
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

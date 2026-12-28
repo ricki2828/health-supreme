@@ -37,6 +37,11 @@ class WidgetService {
   static const String _batteryIOSName = 'OpenStrapBatteryWidget';
   static const String _androidName = 'OpenStrapWidgetProvider';
 
+  /// Android provider class for the fitness widget ([setDeckTiles]). The full
+  /// name: home_widget puts the application id before a short one, and this
+  /// app's classes live in another package.
+  static const String _deckAndroidName = 'wtf.openstrap.openstrap_edge.DeckWidgetProvider';
+
   /// Android provider class for the Band Battery widget.
   static const String _batteryAndroidName = 'OpenStrapBatteryWidgetProvider';
 
@@ -372,6 +377,20 @@ class WidgetService {
     }
   }
 
+  /// The fitness widget (Android only): the server's ready tiles as they came,
+  /// or null to take them off the home screen. Its own key: [push] never
+  /// touches it, and it never touches the rings.
+  static Future<void> setDeckTiles(String? json) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await init();
+      await HomeWidget.saveWidgetData<String>('deck_tiles', json ?? '');
+      await HomeWidget.updateWidget(qualifiedAndroidName: _deckAndroidName);
+    } catch (_) {
+      /* widgets unavailable: ignore */
+    }
+  }
+
   /// Blank the App Group snapshot — home widget, lock-screen battery widget,
   /// Watch mirror and the Siri intents all read it.
   ///
@@ -437,6 +456,8 @@ class WidgetService {
       ]) {
         await HomeWidget.saveWidgetData<bool>(k, false);
       }
+      // First: a refused update of another widget ends this block.
+      await setDeckTiles(null);
       await _reloadSnapshotWidgets();
       await HomeWidget.updateWidget(
         iOSName: _batteryIOSName,
