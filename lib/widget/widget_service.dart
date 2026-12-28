@@ -35,15 +35,20 @@ class WidgetService {
 
   /// WidgetKit "kind" for the lock-screen Band Battery widget (Swift).
   static const String _batteryIOSName = 'OpenStrapBatteryWidget';
-  static const String _androidName = 'OpenStrapWidgetProvider';
 
-  /// Android provider class for the fitness widget ([setDeckTiles]). The full
-  /// name: home_widget puts the application id before a short one, and this
-  /// app's classes live in another package.
-  static const String _deckAndroidName = 'wtf.openstrap.openstrap_edge.DeckWidgetProvider';
+  /// Where the Android provider classes live. Always pass the FULL name, as
+  /// `qualifiedAndroidName`: home_widget puts the application id
+  /// (`xyz.taiaroa.healthsupreme`) before a short one, finds no such class and
+  /// throws, so the widget waited for its own 30-minute timer.
+  static const String _androidPackage = 'wtf.openstrap.openstrap_edge';
+  static const String _androidName = '$_androidPackage.OpenStrapWidgetProvider';
+
+  /// Android provider class for the fitness widget ([setDeckTiles]).
+  static const String _deckAndroidName = '$_androidPackage.DeckWidgetProvider';
 
   /// Android provider class for the Band Battery widget.
-  static const String _batteryAndroidName = 'OpenStrapBatteryWidgetProvider';
+  static const String _batteryAndroidName =
+      '$_androidPackage.OpenStrapBatteryWidgetProvider';
 
   /// The other two faces on the same snapshot: last night's sleep, and the
   /// overnight autonomic pair (HRV + resting HR). They read the keys [push]
@@ -51,13 +56,13 @@ class WidgetService {
   /// nobody told it to re-read is the failure this list exists to stop.
   static const List<(String, String)> _snapshotWidgets = [
     (_iOSName, _androidName),
-    ('OpenStrapSleepWidget', 'SleepWidgetProvider'),
-    ('OpenStrapOvernightWidget', 'OvernightWidgetProvider'),
+    ('OpenStrapSleepWidget', '$_androidPackage.SleepWidgetProvider'),
+    ('OpenStrapOvernightWidget', '$_androidPackage.OvernightWidgetProvider'),
   ];
 
   static Future<void> _reloadSnapshotWidgets() async {
     for (final (ios, android) in _snapshotWidgets) {
-      await HomeWidget.updateWidget(iOSName: ios, androidName: android);
+      await HomeWidget.updateWidget(iOSName: ios, qualifiedAndroidName: android);
     }
   }
 
@@ -461,7 +466,7 @@ class WidgetService {
       await _reloadSnapshotWidgets();
       await HomeWidget.updateWidget(
         iOSName: _batteryIOSName,
-        androidName: _batteryAndroidName,
+        qualifiedAndroidName: _batteryAndroidName,
       );
       await _syncWatch();
     } catch (_) {
@@ -512,7 +517,7 @@ class WidgetService {
       await HomeWidget.saveWidgetData<int>(
           'batt_at', DateTime.now().millisecondsSinceEpoch ~/ 1000);
       await HomeWidget.updateWidget(
-          iOSName: _batteryIOSName, androidName: _batteryAndroidName);
+          iOSName: _batteryIOSName, qualifiedAndroidName: _batteryAndroidName);
       await _syncWatch();
     } catch (_) {/* widgets unavailable / not configured yet — ignore */}
   }
@@ -529,7 +534,7 @@ class WidgetService {
       // The battery widget shares the Ember/Char surface — retheme it too.
       await HomeWidget.updateWidget(
         iOSName: _batteryIOSName,
-        androidName: _batteryAndroidName,
+        qualifiedAndroidName: _batteryAndroidName,
       );
       await _syncWatch();
     } catch (_) {
