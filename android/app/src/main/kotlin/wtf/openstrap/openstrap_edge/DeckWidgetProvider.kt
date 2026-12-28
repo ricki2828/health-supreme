@@ -33,7 +33,7 @@ internal object DeckLayout {
     val ROWS = listOf(
         Row(172f, listOf("recovery", "strain", "sleep_min")),
         Row(122f, listOf("fitness_age", "vo2", "weight_kg", "body_fat_pct")),
-        Row(156f, listOf("run_5k_s", "run_8k_s", "x4_pace_s")),
+        Row(156f, listOf("x4_pace_s", "run_5k_s", "run_8k_s")),
         Row(120f, listOf("chin_ups", INFO)),
     )
     val VIEWS = intArrayOf(

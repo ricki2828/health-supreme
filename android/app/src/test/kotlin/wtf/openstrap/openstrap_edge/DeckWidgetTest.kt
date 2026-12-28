@@ -143,6 +143,7 @@ class DeckWidgetTest {
         val now = Instant.parse("2030-01-04T23:00:00Z")
         val board = read(File("../../test/hs/fixtures/deck_tiles_reply.json").readText(), now)!!
         assertEquals(DeckLayout.ROWS.flatMap { it.keys }.toSet() - DeckLayout.INFO, board.tiles.keys)
+        assertEquals("fastest first", listOf("x4_pace_s", "run_5k_s", "run_8k_s"), DeckLayout.ROWS[2].keys)
         assertEquals("Updated 07:00", board.updated)
         assertEquals("today" to "green", board.tiles["recovery"]!!.run { small to colour })
         assertEquals("target 14-17" to "amber", board.tiles["strain"]!!.run { small to colour })
