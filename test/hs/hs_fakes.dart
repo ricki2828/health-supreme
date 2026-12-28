@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:openstrap_edge/hs/collector.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
+import 'package:openstrap_edge/hs/vitals_collector.dart'
+    show HsHealthHistoryStatus;
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../../packages/supreme_overlay/test/fixtures.dart';
@@ -100,6 +102,9 @@ HsOverlayHost hostFor(
   HsProgressSource? progress,
   HsVitalsSource? vitalsSource,
   Future<bool> Function()? requestVitalsPermission,
+  Future<bool> Function()? vitalsBodyPermissionStatus,
+  Future<HsHealthHistoryStatus> Function()? vitalsHistoryStatus,
+  Future<bool> Function()? requestVitalsHistory,
   DateTime Function()? now,
   Future<int> Function()? heldDays,
 }) =>
@@ -108,6 +113,9 @@ HsOverlayHost hostFor(
       progress: progress,
       vitalsSource: vitalsSource,
       requestVitalsPermission: requestVitalsPermission,
+      vitalsBodyPermissionStatus: vitalsBodyPermissionStatus,
+      vitalsHistoryStatus: vitalsHistoryStatus,
+      requestVitalsHistory: requestVitalsHistory,
       heldDays: heldDays,
       transport: server,
       tokens: tokens,

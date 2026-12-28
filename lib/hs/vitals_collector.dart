@@ -1,8 +1,9 @@
 // Collects daily vitals for `POST /v1/overlay/vitals`:
 // - recovery and strain (with today's strain target only) from days this app
 //   measured itself, up to 183 days back;
-// - weight_kg and body_fat_pct from Health Connect (last 30 days, only when
-//   read permission is already granted) and paired scales (`weighings()`),
+// - weight_kg and body_fat_pct from Health Connect (last 30 days by default, or
+//   up to 183 days when READ_HEALTH_DATA_HISTORY is allowed, only when read
+//   permission is already granted) and paired scales (`weighings()`),
 //   filtered for own-source echoes and household members.
 //
 // Nothing here logs or prints a health value.
@@ -29,8 +30,17 @@ const List<HealthDataType> kHsVitalsHealthTypes = [
   HealthDataType.BODY_FAT_PERCENTAGE,
 ];
 
-/// Health Connect third-party read window (Android caps reads at 30 days).
+/// Default Health Connect third-party read window (Android caps reads at 30
+/// days unless `READ_HEALTH_DATA_HISTORY` is allowed).
 const int kHsVitalsHealthDays = 30;
+
+/// Whether Android Health Connect's >30-day history read is supported and
+/// allowed on this phone. Always [unavailable] on iOS and unsupported phones.
+enum HsHealthHistoryStatus {
+  unavailable,
+  notAllowed,
+  allowed,
+}
 
 /// How close in time a weight reading from the same source counts as belonging
 /// to the same weighing as a body-fat reading.
@@ -60,10 +70,14 @@ typedef HsDayScalarsSource = Future<List<Map<String, dynamic>>> Function(
 abstract interface class HsHealthBodySource {
   bool get isApple;
 
-  /// Returns the last 30 days of weight/body-fat points when permission is
-  /// already granted, plus this app's package/bundle id so own writes can be
-  /// excluded. Missing permission, locked store, or any error returns empty.
-  Future<({List<HealthDataPoint> points, String ownApp})> read(DateTime now);
+  /// Returns up to `windowDays` of weight/body-fat points when permission is
+  /// already granted (30 days by default, or 183 on Android when Health Connect
+  /// history access is allowed), plus this app's package/bundle id so own
+  /// writes can be excluded. Missing permission, locked store, or any error
+  /// returns empty.
+  Future<({List<HealthDataPoint> points, String ownApp, int windowDays})> read(
+    DateTime now,
+  );
 }
 
 /// Platform implementation over `health` + `PackageInfo`.
@@ -87,7 +101,8 @@ class HsPlatformHealthBodySource implements HsHealthBodySource {
       (await PackageInfo.fromPlatform()).packageName;
 
   /// Asks for READ access to weight and body fat. Called only when the user
-  /// switches "Send to my desk deck" on. Never throws.
+  /// switches "Send to my desk deck" on. Returns true when at least one of the
+  /// two types is granted. Never throws.
   Future<bool> requestPermission() async {
     try {
       await _health.configure();
@@ -97,10 +112,66 @@ class HsPlatformHealthBodySource implements HsHealthBodySource {
         permissions: perms,
       );
       if (already == true) return true;
-      return await _health.requestAuthorization(
+      final granted = await _health.requestAuthorization(
         kHsVitalsHealthTypes,
         permissions: perms,
       );
+      if (granted) return true;
+      for (final t in kHsVitalsHealthTypes) {
+        if (await _hasRead(t)) return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Non-prompting check of whether READ access is granted for at least one of
+  /// weight or body fat. Never throws.
+  Future<bool> hasBodyPermission() async {
+    try {
+      await _health.configure();
+      for (final t in kHsVitalsHealthTypes) {
+        if (await _hasRead(t)) return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Non-prompting check of Android Health Connect's `READ_HEALTH_DATA_HISTORY`
+  /// support and grant state. Always [HsHealthHistoryStatus.unavailable] on iOS
+  /// or when the check fails. Never throws.
+  Future<HsHealthHistoryStatus> historyStatus() async {
+    if (_isApple) return HsHealthHistoryStatus.unavailable;
+    try {
+      await _health.configure();
+      if (!await _health.isHealthConnectAvailable()) {
+        return HsHealthHistoryStatus.unavailable;
+      }
+      if (!await _health.isHealthDataHistoryAvailable()) {
+        return HsHealthHistoryStatus.unavailable;
+      }
+      return await _health.isHealthDataHistoryAuthorized()
+          ? HsHealthHistoryStatus.allowed
+          : HsHealthHistoryStatus.notAllowed;
+    } catch (_) {
+      return HsHealthHistoryStatus.unavailable;
+    }
+  }
+
+  /// Asks Android Health Connect for `READ_HEALTH_DATA_HISTORY` when supported
+  /// and not already granted. No-op (returns false) on iOS and unsupported
+  /// phones. Never throws.
+  Future<bool> requestHistoryPermission() async {
+    if (_isApple) return false;
+    try {
+      await _health.configure();
+      if (!await _health.isHealthConnectAvailable()) return false;
+      if (!await _health.isHealthDataHistoryAvailable()) return false;
+      if (await _health.isHealthDataHistoryAuthorized()) return true;
+      return await _health.requestHealthDataHistoryAuthorization();
     } catch (_) {
       return false;
     }
@@ -118,33 +189,48 @@ class HsPlatformHealthBodySource implements HsHealthBodySource {
     }
   }
 
+  Future<bool> _hasHistoryRead() async {
+    if (_isApple) return false;
+    try {
+      if (!await _health.isHealthConnectAvailable()) return false;
+      if (!await _health.isHealthDataHistoryAvailable()) return false;
+      return await _health.isHealthDataHistoryAuthorized();
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
-  Future<({List<HealthDataPoint> points, String ownApp})> read(
+  Future<({List<HealthDataPoint> points, String ownApp, int windowDays})> read(
     DateTime now,
   ) async {
+    const empty = (
+      points: <HealthDataPoint>[],
+      ownApp: '',
+      windowDays: kHsVitalsHealthDays,
+    );
     try {
       await _health.configure();
       final types = <HealthDataType>[];
       for (final t in kHsVitalsHealthTypes) {
         if (await _hasRead(t)) types.add(t);
       }
-      if (types.isEmpty) {
-        return (points: const <HealthDataPoint>[], ownApp: '');
-      }
+      if (types.isEmpty) return empty;
       final ownApp = await _packageName();
       // Without our own package/bundle id we cannot filter out our own
       // exported weighings, so read nothing from the health store.
-      if (ownApp.isEmpty) {
-        return (points: const <HealthDataPoint>[], ownApp: '');
-      }
+      if (ownApp.isEmpty) return empty;
+      final windowDays = !_isApple && await _hasHistoryRead()
+          ? kHsVitalsMaxDays
+          : kHsVitalsHealthDays;
       final points = await _health.getHealthDataFromTypes(
         types: types,
-        startTime: now.subtract(const Duration(days: kHsVitalsHealthDays)),
+        startTime: now.subtract(Duration(days: windowDays)),
         endTime: now,
       );
-      return (points: points, ownApp: ownApp);
+      return (points: points, ownApp: ownApp, windowDays: windowDays);
     } catch (_) {
-      return (points: const <HealthDataPoint>[], ownApp: '');
+      return empty;
     }
   }
 }
@@ -285,8 +371,9 @@ List<HsVital> hsVitalsFromDay(
 }
 
 /// Extract daily `weight_kg` and `body_fat_pct` from Health Connect points
-/// (last 30 days) and paired-scale weighings (up to 183 days back), newest
-/// reading per local day.
+/// (last [healthDays] days: 30 by default, up to 183 when history is allowed)
+/// and paired-scale weighings (up to 183 days back), newest reading per local
+/// day.
 ///
 /// - Leaves out readings this app wrote itself (`isOwnHealthSample`).
 /// - Filters weights through the existing household rule (`nearWeight` against
@@ -302,12 +389,14 @@ List<HsVital> hsVitalsFromBody({
   required DateTime now,
   List<({double kg, int atMs})> scaleWeighings = const [],
   double? profileWeightKg,
+  int healthDays = kHsVitalsHealthDays,
 }) {
   final today = hsDay(now);
   final oldest = hsDay(now, kHsVitalsMaxDays);
   final nowMs = now.millisecondsSinceEpoch;
+  final hcDays = healthDays.clamp(0, kHsVitalsMaxDays);
   final hcStartMs = now
-      .subtract(const Duration(days: kHsVitalsHealthDays))
+      .subtract(Duration(days: hcDays))
       .millisecondsSinceEpoch;
   final near =
       profileWeightKg != null && profileWeightKg.isFinite && profileWeightKg > 0
@@ -628,6 +717,7 @@ class HsVitalsCollector {
     var hcPoints = const <HealthDataPoint>[];
     var ownApp = '';
     var isApple = false;
+    var healthDays = kHsVitalsHealthDays;
     final hb = healthBody;
     if (hb != null) {
       isApple = hb.isApple;
@@ -635,6 +725,7 @@ class HsVitalsCollector {
         final read = await hb.read(now);
         hcPoints = read.points;
         ownApp = read.ownApp;
+        healthDays = read.windowDays;
       } catch (_) {}
     }
 
@@ -648,6 +739,7 @@ class HsVitalsCollector {
         now: now,
         scaleWeighings: scale,
         profileWeightKg: profileKg,
+        healthDays: healthDays,
       ),
     );
   }

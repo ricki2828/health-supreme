@@ -111,6 +111,9 @@
     <uses-permission android:name="android.permission.health.READ_HEIGHT" />
     <!-- Body fat is READ only, into the local profile; the app never writes it. -->
     <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
+    <!-- Desk deck vitals: lets Health Connect return weight and body fat up to
+         183 days back instead of the 30-day default when the user allows it. -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
     <!-- READ only, and there will never be a WRITE counterpart. These come
          from devices CLEARED to take them — a blood-pressure cuff, a CGM, a
          thermometer — and the whole value is that OpenStrap did not measure
