@@ -46,9 +46,10 @@ internal object DeckLayout {
         val rows = ROWS.sumOf { it.weight.toDouble() }.toFloat()
         return ROWS.flatMap { row ->
             val parts = row.keys.sumOf { if (it == INFO) 2 else 1 }
+            val free = w - 2 * MARGIN * row.keys.size       // Android takes the margins off first, then shares by weight
             row.keys.map { k ->
                 val part = if (k == INFO) 2 else 1
-                Triple(k, w * part / parts - 2 * MARGIN, h * row.weight / rows - 2 * MARGIN)
+                Triple(k, free * part / parts, h * row.weight / rows - 2 * MARGIN)
             }
         }
     }
