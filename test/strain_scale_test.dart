@@ -899,4 +899,124 @@ void main() {
       expect(s, closeTo(min0Only!, 1e-12));
     });
   });
+
+  group('lifting adds its minutes to the day', () {
+    ({int start, int end}) at(int fromMin, int toMin) =>
+        (start: _t0 + fromMin * 60, end: _t0 + toMin * 60);
+    List<List<int>> spans(List<({int start, int end})> s,
+            {int from = 0, int to = 1440}) =>
+        [
+          for (final x in liftSpans(s,
+              fromSec: _t0 + from * 60, toSec: _t0 + to * 60))
+            [(x[0] - _t0) ~/ 60, (x[1] - _t0) ~/ 60],
+        ];
+
+    test('loadFromStrain is the inverse of strainFromLoad', () {
+      for (final l in [0.0, 0.5, 4.0, 40.0, 150.0, 399.0]) {
+        expect(loadFromStrain(strainFromLoad(l)), closeTo(l, 1e-6));
+      }
+      expect(loadFromStrain(21.0), kStrainRefLoad);
+      expect(loadFromStrain(-1.0), 0.0);
+      expect(loadFromStrain(double.nan), 0.0);
+    });
+
+    test('short, forgotten, doubled and midnight sessions', () {
+      expect(spans([at(60, 69)]), isEmpty, reason: 'under 10 minutes');
+      expect(spans([at(60, 70)]), [
+        [60, 70]
+      ]);
+      expect(spans([at(60, 400)]), [
+        [60, 150]
+      ], reason: 'the first 90 minutes');
+      expect(spans([at(200, 240), at(60, 100), at(61, 101)]), [
+        [60, 101],
+        [200, 240]
+      ], reason: 'two copies of one session count once');
+      expect(spans([at(-20, 40)]), [
+        [0, 40]
+      ]);
+      expect(spans([at(-20, 40)], from: -1440, to: 0), [
+        [-20, 0]
+      ], reason: 'each day gets its own part');
+      expect(spans([at(-100, 40)]), isEmpty,
+          reason: 'its 90 minutes were over before midnight');
+    });
+
+    test('strain rises with the minutes, never past 21, never from nothing',
+        () {
+      final lift = liftSpans([at(60, 100)], fromSec: _t0, toSec: _t0 + 86400);
+      expect(strainWithLifting(null, lift), isNull);
+      expect(strainWithLifting(6.0, const []), 6.0);
+      expect(strainWithLifting(0.0, lift),
+          closeTo(strainFromLoad(40 * kLiftLoadPerMinute), 1e-12));
+      expect(
+          strainWithLifting(9.0, lift),
+          closeTo(
+              strainFromLoad(loadFromStrain(9.0) + 40 * kLiftLoadPerMinute),
+              1e-12));
+      expect(strainWithLifting(20.99, lift), 21.0);
+      expect(strainWithLifting(9.0, lift, untilSec: _t0 + 60 * 60), 9.0);
+      expect(strainWithLifting(9.0, lift, untilSec: _t0 + 80 * 60),
+          closeTo(strainFromLoad(loadFromStrain(9.0) + 20), 1e-12));
+    });
+
+    test('the day, its curve and its session floor agree', () {
+      const profile =
+          Profile(ageYears: 32, sex: 'm', weightKg: 74, heightCm: 178);
+      final daySub = _sub(const [(120, 62)]);
+      double? day(List<List<int>> lifts,
+          {List<Map<String, dynamic>> sessions = const [], double? rhr = 55}) {
+        final scalars = <String, dynamic>{};
+        DerivationEngine.applyDayActivity(
+          bundle: <String, dynamic>{},
+          scalars: scalars,
+          daySub: daySub,
+          profile: profile,
+          sleepOnsetSec: 0,
+          sleepOffsetSec: 0,
+          dayStartSec: daySub.tsSec.first,
+          dayCalendarEndSec: daySub.tsSec.last + 1,
+          dataNowSec: daySub.tsSec.last + 1,
+          restingHr: rhr,
+          sessions: sessions,
+          lifts: lifts,
+          quietHrrHistory: List<double>.filled(7, 0.15),
+        );
+        return (scalars['strain'] as num?)?.toDouble();
+      }
+
+      final lift = liftSpans([at(30, 70)], fromSec: _t0, toSec: _t0 + 86400);
+      expect(day(const []), 0.0);
+      final lifted = day(lift)!;
+      expect(lifted, closeTo(strainFromLoad(40 * kLiftLoadPerMinute), 1e-9));
+      expect(day(lift, rhr: null), isNull,
+          reason: 'no heart-rate figure, no day');
+      // The session's own figure is a floor, not added on top.
+      expect(
+          day(lift, sessions: [
+            {'status': 'done', 'strain': 3.0, 'end_ts': _t0 + 4200},
+          ]),
+          lifted);
+
+      final curve = [
+        for (var m = 0; m < 120; m++) {'t': _t0 + m * 60, 'v': 0.0},
+      ];
+      final out = DerivationEngine.strainCurveWithLifting(curve, lift);
+      expect(out[30]['v'], 0.0);
+      expect(out[50]['v'], closeTo(strainFromLoad(20), 0.006));
+      expect((out.last['v'] as num).toDouble(), closeTo(lifted, 0.006));
+      for (var i = 1; i < out.length; i++) {
+        expect(out[i]['v'] as num, greaterThanOrEqualTo(out[i - 1]['v'] as num));
+      }
+      expect(curve.every((p) => p['v'] == 0.0), isTrue);
+      expect(DerivationEngine.strainCurveWithLifting(curve, const []), curve);
+      expect(DerivationEngine.strainCurveWithLifting(const [], lift), isEmpty);
+      // Lifting after the last heart rate: one more point, on the headline.
+      final late =
+          DerivationEngine.strainCurveWithLifting(curve.sublist(0, 40), lift);
+      expect(late, hasLength(41));
+      expect(late.last['t'], _t0 + 70 * 60);
+      expect((late.last['v'] as num).toDouble(), closeTo(lifted, 0.006));
+    });
+  });
 }

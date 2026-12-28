@@ -75,6 +75,80 @@ double strainFromLoad(double load) {
   return s <= 0.0 ? 0.0 : s;
 }
 
+/// The load behind a figure on this scale: the inverse of [strainFromLoad].
+double loadFromStrain(double strain) {
+  if (!strain.isFinite || strain <= 0.0) return 0.0;
+  if (strain >= kStrainMax) return kStrainRefLoad;
+  return kStrainLoadScale *
+      (math
+              .pow(1.0 + kStrainRefLoad / kStrainLoadScale,
+                  strain / kStrainMax)
+              .toDouble() -
+          1.0);
+}
+
+/// Load one minute of a lifting session adds on top of its heart-rate load.
+///
+/// Lifting keeps heart rate low, so heart rate alone reads it far too light.
+/// Fitted so that a lifting session scores close to what WHOOP gives the same
+/// session, on sessions of 10 minutes and more and checked on later ones the fit
+/// had not seen. It counts minutes only: not weight, sets or rest.
+const double kLiftLoadPerMinute = 1.0;
+
+/// Shorter sessions add nothing (outside the fit, mostly opened by mistake).
+const int kLiftMinSec = 10 * 60;
+
+/// Only a session's first 90 minutes add load: a forgotten session must not.
+const int kLiftMaxSec = 90 * 60;
+
+/// The stretches of [sessions] (epoch seconds, finished lifting sessions) that
+/// add load inside [fromSec]..[toSec], in order. Overlapping ones (two copies
+/// of one session) count once.
+List<List<int>> liftSpans(
+  Iterable<({int start, int end})> sessions, {
+  required int fromSec,
+  required int toSec,
+}) {
+  final cut = <List<int>>[
+    for (final s in sessions)
+      if (s.end - s.start >= kLiftMinSec)
+        [
+          math.max(s.start, fromSec),
+          math.min(math.min(s.end, s.start + kLiftMaxSec), toSec),
+        ],
+  ]
+    ..removeWhere((s) => s[1] <= s[0])
+    ..sort((a, b) => a[0].compareTo(b[0]));
+  final out = <List<int>>[];
+  for (final s in cut) {
+    if (out.isNotEmpty && s[0] <= out.last[1]) {
+      out.last[1] = math.max(out.last[1], s[1]);
+    } else {
+      out.add(s);
+    }
+  }
+  return out;
+}
+
+/// Load the lifting in [spans] has added by [untilSec] (all of it when null).
+double liftLoad(List<List<int>> spans, {int? untilSec}) {
+  var sec = 0;
+  for (final s in spans) {
+    final end = untilSec == null ? s[1] : math.min(s[1], untilSec);
+    if (end > s[0]) sec += end - s[0];
+  }
+  return sec / 60.0 * kLiftLoadPerMinute;
+}
+
+/// [strain] with the lifting in [spans] added. Null (nothing measured) stays
+/// null: a session alone never makes a day's figure.
+double? strainWithLifting(double? strain, List<List<int>> spans,
+    {int? untilSec}) {
+  if (strain == null) return null;
+  final add = liftLoad(spans, untilSec: untilSec);
+  return add <= 0.0 ? strain : strainFromLoad(loadFromStrain(strain) + add);
+}
+
 /// Map a figure on the old 0–21 strain scale (`21 * ln(1 + 14*net/400) / ln(15)`)
 /// onto the new 0–21 strain scale (`21 * ln(1 + net/4) / ln(101)`).
 ///
