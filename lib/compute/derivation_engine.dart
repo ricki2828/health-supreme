@@ -31,7 +31,8 @@ import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'quiet_level_seed.dart' show seedQuietHrrHistoryOnce;
-import 'strain_scale.dart' show strainScoreFromSeries;
+import 'strain_scale.dart'
+    show liftSpans, strainScoreFromSeries, strainWithLifting;
 import 'stress_backfill.dart' show backfillStressScale;
 import 'readiness_calibration_backfill.dart'
     show backfillReadinessCalibration, seedRecentReadinessZ;
@@ -52,6 +53,7 @@ import '../data/db.dart';
 import '../data/day_label.dart';
 import '../data/series_codec.dart';
 import '../data/whoop_source.dart';
+import '../hs/sibling_index.dart' show HsSiblingIndex;
 import '../notify/fired_keys.dart';
 import '../notify/notification_center.dart';
 import '../notify/notification_event.dart';
@@ -2053,7 +2055,12 @@ import 'vendor_sleep.dart';
 // need bonus is unchanged. Days with raw HR re-derive here; older days without
 // raw HR are mapped once by `strain_backfill.dart` (`strain_rescale_v145`),
 // leaving imported WHOOP days untouched.
-const int kAlgoVersion = 145;
+// 145 → 146 (no analytics change): lifting counts in the day's strain. Each
+// minute of a finished Gym Supreme session (10 minutes or longer, its first 90)
+// adds `kLiftLoadPerMinute` to the day's load and its curve; heart-rate load is
+// unchanged, and so are `trimp`, `trimp_net` and a session's own figure. Imported
+// WHOOP days are not derived and keep WHOOP's figure, which counts lifting.
+const int kAlgoVersion = 146;
 
 /// From this version on a full derive takes nothing straight from an import.
 const int kOwnInputsAlgoVersion = 144;
@@ -3607,6 +3614,17 @@ class DerivationEngine {
     return (revision, generation);
   }
 
+  /// The lifting that adds to [dayId]'s strain, see [liftSpans].
+  Future<List<List<int>>> _liftSpansOf(String dayId) async {
+    final from = _localDayLabelToSec(dayId), to = _localNextDayLabelToSec(dayId);
+    return liftSpans(
+      await HsSiblingIndex.finishedGym(await LocalDb.instance,
+          fromSec: from, toSec: to),
+      fromSec: from,
+      toSec: to,
+    );
+  }
+
   Future<int?> _sessionCeilingRevision() async {
     try {
       return await LocalDb.sessionCeilingRevision();
@@ -3985,6 +4003,8 @@ class DerivationEngine {
       '$wearable',
       history.inputsBefore(dayId),
       finalized.join(','),
+      // Gym's reports are not among the rows [LocalDb.dayInputSignature] reads.
+      jsonEncode(await _liftSpansOf(dayId)),
     ].join('|');
     return sha1.convert(utf8.encode('$head#$rows')).toString();
   }
@@ -8199,6 +8219,7 @@ class DerivationEngine {
         for (final s in daySessions)
           if (!isImportedSession(s)) s,
       ];
+      final lifts = await _liftSpansOf(day.date);
       // The only use left: not asking about a bout the import already lists.
       final whoopSpans = [
         for (final s in daySessions)
@@ -8361,6 +8382,7 @@ class DerivationEngine {
         quietHrrHistory: history.valuesBefore('quiet_hrr', day.date,
             family: _baselineFamily('quiet_hrr', daySub.deviceFamily)),
         savedSessions: savedSessions,
+        liftSpans: lifts,
         wristOffSpans: wristOffSpans,
         chargingSpans: chargingSpans,
         mainTstMin: (scMap?['tst_min'] as num?)?.round(),
@@ -8478,7 +8500,7 @@ class DerivationEngine {
           bundle['series'] = seriesMap;
         }
       }
-      // A session floor raised the scalar above the HR-only envelope: the
+      // Lifting or a session floor raised the scalar above the HR-only envelope: the
       // envelope carries the same number and says why.
       final strainEnv = (bundle['clinical'] as Map?)?['strain'];
       final scStrain = scMap?['strain'];
@@ -8489,7 +8511,8 @@ class DerivationEngine {
         final hrStrain = (strainEnv['value'] as num).toDouble();
         strainEnv['value'] = scStrain;
         strainEnv['note'] = 'the day\'s headline strain, which a workout '
-            'logged this day can raise (heart-rate strain '
+            'logged this day can raise, and lifting minutes do (heart-rate '
+            'strain '
             '${hrStrain.toStringAsFixed(1)})';
       }
       // `series.strain_curve` is drawn right under that headline on the same
@@ -8503,7 +8526,7 @@ class DerivationEngine {
       if (scStrain is num && curveNow is List && curveNow.isNotEmpty) {
         final seriesMap = Map<String, dynamic>.from(seriesNow as Map);
         seriesMap['strain_curve'] = strainCurveFlooredAtSessions(
-          curveNow,
+          strainCurveWithLifting(curveNow, lifts),
           savedSessions,
           capSec: localNextMidnightSecForDayLabel(day.date) - 1,
         );
@@ -10554,6 +10577,8 @@ class DerivationEngine {
     /// zero-coverage credit below. Defaults to none — every existing caller
     /// keeps its old behaviour until it is threaded through.
     List<Map<String, dynamic>> sessions = const [],
+    /// Lifting that adds to this day's strain, see [liftSpans].
+    List<List<int>> lifts = const [],
     /// Step-counter calibration, read by the caller; null = uncalibrated.
     StepCalibrationProfile? counterProfile,
     int counterWearing = Wearing.wrist,
@@ -10627,6 +10652,9 @@ class DerivationEngine {
         wake['calories_session_credit'] = credited;
       }
     }
+    // Heart rate reads lifting far too light, so its minutes add their own load.
+    wake['strain'] =
+        strainWithLifting((wake['strain'] as num?)?.toDouble(), lifts);
     // A day can't have less strain than a workout inside it. The two are
     // priced on different windows and baselines, and a logged strain-8 run
     // under a strain-3 day reads as a bug. Only a scored day is floored; an
@@ -10677,6 +10705,38 @@ class DerivationEngine {
       if (v != null && v.isFinite && v > best) best = v;
     }
     return best;
+  }
+
+  /// [curve] with each point raised by the lifting done by then, so it ends on
+  /// the headline ([strainWithLifting]). Lifting after the last point adds one
+  /// point at its end. An empty curve stays empty.
+  @visibleForTesting
+  static List<Map<String, dynamic>> strainCurveWithLifting(
+    List curve,
+    List<List<int>> lifts,
+  ) {
+    // Two decimals, like the curve it starts from.
+    double lifted(num v, [int? untilSec]) =>
+        (strainWithLifting(v.toDouble(), lifts, untilSec: untilSec)! * 100)
+            .round() /
+        100;
+    final points = <Map<String, dynamic>>[];
+    num last = 0;
+    for (final p in curve.whereType<Map>()) {
+      final t = p['t'], v = p['v'];
+      if (t is! num || v is! num) continue;
+      last = v;
+      points.add(<String, dynamic>{
+        't': t,
+        'v': lifts.isEmpty ? v : lifted(v, t.toInt()),
+      });
+    }
+    if (points.isNotEmpty &&
+        lifts.isNotEmpty &&
+        lifts.last[1] > (points.last['t'] as num)) {
+      points.add(<String, dynamic>{'t': lifts.last[1], 'v': lifted(last)});
+    }
+    return points;
   }
 
   /// [curve] (`series.strain_curve`, `{t, v}` points) with each point raised
@@ -13098,6 +13158,7 @@ class DerivationEngine {
       dynHistoryDays: inp.dynHistoryDays,
       stepSpans: inp.stepSpans,
       sessions: inp.savedSessions,
+      lifts: inp.liftSpans,
       tonightSleepOnsetSec: inp.tonightSleepOnsetSec,
       quietHrrHistory: inp.quietHrrHistory,
     );
@@ -13906,6 +13967,9 @@ class _DayBlocksInput {
 
   final List<Map<String, dynamic>> savedSessions;
 
+  /// Lifting that adds to this day's strain, see `liftSpans`.
+  final List<List<int>> liftSpans;
+
   /// The user's nap edits for this day, replayed over the detector's output.
   final List<NapEdit> napEdits;
 
@@ -13970,6 +14034,7 @@ class _DayBlocksInput {
     required this.dynHistoryDays,
     this.quietHrrHistory = const [],
     required this.savedSessions,
+    this.liftSpans = const [],
     this.napEdits = const [],
     this.rejectedSleepSpans = const [],
     required this.wristOffSpans,

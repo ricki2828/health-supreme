@@ -200,6 +200,10 @@ void main() {
   test('an override, new data, a profile change and a version bump re-derive',
       () async {
     await _freshDb('unchanged_skip_triggers.db');
+    // Strain needs three earlier days' quiet level.
+    for (var d = 1; d <= 3; d++) {
+      await LocalDb.putMetricSeriesValue('2026-07-0$d', 'quiet_hrr', 0.20);
+    }
     Future<void> settle() async {
       for (var i = 0; i < 6; i++) {
         if ((await _pass()).derived == 0) return;
@@ -246,6 +250,24 @@ void main() {
           .derived,
       pending,
     );
+    await settle();
+
+    // A Gym session reported late, with no new heart rate: it adds to that day.
+    Future<double> strain() async => ((await (await LocalDb.instance).query(
+                'metric_series',
+                where: 'date = ? AND key = ?',
+                whereArgs: ['2026-07-14', 'strain']))
+            .single['value'] as num)
+        .toDouble();
+    final before = await strain();
+    final gym = SyntheticDay.sec(DateTime(2026, 7, 14, 15));
+    await (await LocalDb.instance).insert('sibling_session', {
+      'id': 'gym-0001-abcd', 'app': 'gym', 'kind': 'gym',
+      'start_ts': gym, 'end_ts': gym + 2400,
+      'open': 0, 'deleted': 0, 'sent_at': gym + 2400, 'source': 'signal',
+    });
+    expect((await _pass()).derived, greaterThanOrEqualTo(1));
+    expect(await strain(), greaterThan(before));
     await settle();
 
     DerivationEngine.debugFingerprintAlgoVersion = kAlgoVersion + 1;

@@ -179,6 +179,16 @@ class HsSiblingIndex {
     return out;
   }
 
+  /// Finished Gym sessions touching [fromSec]..[toSec], from the phone's own
+  /// reports and Health Connect, less deleted ones and copies.
+  static Future<List<HsSpan>> finishedGym(DatabaseExecutor db,
+          {required int fromSec, required int toSec}) async =>
+      [
+        for (final w in [...await local(db), ...await imported(db)])
+          if (w.app == 'gym' && !w.open && w.start < toSec && w.end > fromSec)
+            (start: w.start, end: w.end),
+      ];
+
   /// Every window, from one read of the report table.
   static Future<List<HsSiblingWindow>> all(
     DatabaseExecutor db, {
