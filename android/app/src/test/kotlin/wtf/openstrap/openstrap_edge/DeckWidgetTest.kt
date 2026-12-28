@@ -1,7 +1,10 @@
 package wtf.openstrap.openstrap_edge
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Typeface
@@ -17,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -134,7 +138,44 @@ class DeckWidgetTest {
         assertEquals(View.VISIBLE, draw("5x5", read(reply()), 416, 640).findViewById<View>(R.id.deck_rows).visibility)
     }
 
-    @Test fun aTapOpensTheAppOfTheFigure() {
+    /** Written by the server's own code (companion-server tests/test_deck_tiles.py) at 07:00 in Singapore, the day before in UTC. */
+    @Test fun theServersOwnSampleFillsTheBoard() {
+        val now = Instant.parse("2030-01-04T23:00:00Z")
+        val board = read(File("../../test/hs/fixtures/deck_tiles_reply.json").readText(), now)!!
+        assertEquals(DeckLayout.ROWS.flatMap { it.keys }.toSet() - DeckLayout.INFO, board.tiles.keys)
+        assertEquals("Updated 07:00", board.updated)
+        assertEquals("today" to "green", board.tiles["recovery"]!!.run { small to colour })
+        assertEquals("target 14-17" to "amber", board.tiles["strain"]!!.run { small to colour })
+        assertEquals("best, 28 Dec 2029", board.tiles["chin_ups"]!!.small)
+        assertTrue(board.tiles["run_5k_s"]!!.line.isNotEmpty())
+        draw("server-sample", board, 416, 640)
+    }
+
+    private fun install(pkg: String) {
+        val pm = shadowOf(context.packageManager)
+        val main = ComponentName(pkg, "$pkg.Main")
+        pm.addActivityIfNotPresent(main)
+        pm.addIntentFilterForActivity(main, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+    }
+
+    @Test fun eachTileOpensItsOwnApp() {
+        install("app.runsolo.dogfood")
+        install("app.gymsupreme")
+        assertEquals("app.runsolo.dogfood", DeckWidgetProvider.intentFor(context, "run").component!!.packageName)
+        assertEquals("app.gymsupreme", DeckWidgetProvider.intentFor(context, "gym").component!!.packageName)
+        install("app.runsupreme")       // the Play app comes first
+        assertEquals("app.runsupreme", DeckWidgetProvider.intentFor(context, "run").component!!.packageName)
+
+        // The taps as the widget holds them: three apps, none overwritten by another.
+        val root = draw("5x5", read(reply()), 416, 640)
+        fun tap(i: Int): String {
+            root.findViewById<View>(DeckLayout.VIEWS[i]).performClick()
+            return shadowOf(context as Application).nextStartedActivity.component!!.packageName
+        }
+        assertEquals(listOf(context.packageName, "app.runsupreme", "app.gymsupreme", context.packageName), listOf(0, 7, 10, 11).map(::tap))
+    }
+
+    @Test fun withoutTheAppATapOpensHealth() {
         val none = DeckWidgetProvider.intentFor(context, "run")
         assertNotNull(none.component)
         assertEquals(context.packageName, none.component!!.packageName)     // Run is not installed: this app

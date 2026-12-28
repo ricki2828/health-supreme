@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +60,13 @@ void main() {
     expect(saved, [kReply]);
     expect(s.sent.last.path, kHsTilesPath);
     expect(s.sent.last.headers['Authorization'], 'Bearer tok');
+  });
+
+  test("the server's own sample is kept", () async {
+    final sample = File('test/hs/fixtures/deck_tiles_reply.json').readAsStringSync();
+    expect(hsTilesUsable(sample), isTrue);
+    final (_, _, saved) = await linked(server: _Server(body: sample));
+    expect(saved, [sample]);
   });
 
   test('an older server, a busy one or an unreadable reply changes nothing', () async {
