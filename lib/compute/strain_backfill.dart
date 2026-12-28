@@ -1,295 +1,272 @@
-// ONE-SHOT BACKFILL — stored strain onto the recalibrated 0–21 scale.
-//
-// The headline strain map changed: it used to be `min(21, ln(TRIMP+1)/ln(1.5))`
-// over whole-waking-day TRIMP, which charged ~180 TRIMP of simply being awake
-// as training load and put an INACTIVE full-wear day at ~13/21. It is now the
-// load earned ABOVE a quiet-waking baseline that scales with the wake window.
-// Every day derived before that change carries a number on the old scale, so
-// trends, v_daily/coach SQL and the day-detail screen would show a step change
-// at the fix date rather than a real one in the user's training.
-//
-// WHY NOT JUST RE-DERIVE: raw 1 Hz substrate is pruned `rawRetentionDays`
-// behind the DATA EDGE. For anything older there is no substrate — the engine
-// logs "no substrate (raw pruned) — kept" and keeps the old row — so a
-// kAlgoVersion bump alone can only ever fix the last few days.
-//
-// It does not need raw. The lump-form strain is a pure function of (TRIMP,
-// wake minutes, sex, the user's quiet-waking level); `metric_series` stores
-// `trimp` and `quiet_hrr`, and the stored bundle carries `series.strain_curve`,
-// which is ONE POINT PER WAKE MINUTE — literally the series the pipeline
-// handed the scorer.
-//
-// THE WAKE WINDOW IS READ, NOT RECONSTRUCTED. This used to derive it as
-// `worn_min − tst_min`, which is a different quantity in both directions: the
-// pipeline's wake series skips minutes with no HR and skips the whole sleep
-// span, `worn_min` counts any minute with a record and applies no HR gate, and
-// `tst_min` excludes WASO. Measured against `strain_curve` on six real days it
-// was off by −15 to +22 minutes on all six, so the header's old claim that the
-// two are equal "on a real bundle" was false every time it was checkable. A day
-// whose bundle cannot supply the curve now ABSTAINS — the point of this file is
-// to remove a step artifact, not to introduce a smaller one.
+// One-time conversion of pre-v145 0–21 strain figures onto `strain_scale.dart`,
+// keyed solely on `sessions.strain_scale_v`: missing = old scale, present = v2.
 
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:openstrap_analytics/onehz.dart' as ana;
+import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:sqflite/sqflite.dart' show Database, DatabaseException, DatabaseExecutor;
 
-import '../data/day_label.dart';
-import '../data/db.dart';
-import 'derivation_engine.dart' show kAlgoVersion, rawRetentionDays;
-import 'quiet_level.dart';
+import '../data/whoop_source.dart' show isImportedSession;
+import 'strain_scale.dart' show mapOldStrainToNew, oldStrainToNew;
 
-/// `compute_freshness` key marking the rescale as already applied. Bumped with
-/// the algo version so a future rescale is a new one-shot rather than a no-op.
-const String kStrainRescaleKey = 'strain_rescale_v63';
+const String kStrainScaleColumn = 'strain_scale_v';
+const String _kHasStrainSql =
+    '(instr(payload_json, \'"strain"\') > 0 OR instr(payload_json, \'"strain_curve"\') > 0 '
+    'OR instr(payload_json, \'"strain_coach"\') > 0 OR instr(payload_json, \'"strain_target"\') > 0)';
 
-class StrainBackfillResult {
-  /// Days whose `metric_series` strain was rewritten (trends / v_daily).
-  final int seriesDays;
-
-  /// Days that got a fresh `day_result` row at the current algo version.
-  final int bundleDays;
-
-  /// Days left exactly as they were because they could not be rescaled.
-  final int skipped;
-
-  const StrainBackfillResult({
-    required this.seriesDays,
-    required this.bundleDays,
-    required this.skipped,
-  });
-
-  bool get didWork => seriesDays > 0 || bundleDays > 0;
+/// Conversion failure carrying only SQLite's result text — never SQL or args.
+class StrainScaleConversionException implements Exception {
+  const StrainScaleConversionException(this.result);
+  final String result;
+  @override
+  String toString() => 'StrainScaleConversionException: $result';
 }
 
-/// Rebuild one day's headline strain from its stored TRIMP and the wake window
-/// the pipeline actually priced it over ([wakeMinutes] = `strain_curve.length`).
-///
-/// Returns null when the day cannot be rescaled — no TRIMP to rescale from, no
-/// wake window to price the baseline over, or no [quietHrr] (this user's
-/// quiet-waking level) to price it at. A day that cannot be rescaled is LEFT
-/// ALONE: an un-rescalable day must not silently become 0, which is a number,
-/// not an absence.
-///
-/// THE LUMP FORM, deliberately. Everywhere else strain is scored from the
-/// per-minute series with exercise minutes protected
-/// (`ana.strainScoreFromSeries`); these days have only their TRIMP and the
-/// wake-minute count left, so the stored-TRIMP form is the only one possible.
-double? rescaledStrain({
-  required double? trimp,
-  required double? wakeMinutes,
-  required bool female,
-  required double? quietHrr,
-}) {
-  if (trimp == null ||
-      wakeMinutes == null ||
-      wakeMinutes <= 0 ||
-      quietHrr == null) {
-    return null;
+String _safeError(Object e) {
+  if (e is FileSystemException) return 'disk I/O error';
+  if (e is! DatabaseException) return 'conversion failed (${e.runtimeType})';
+  var s = e.toString();
+  if (s.startsWith('DatabaseException(')) {
+    final cut = s.indexOf(") sql '");
+    s = s.substring(18, cut != -1 ? cut : (s.endsWith(')') ? s.length - 1 : s.length));
   }
-  return ana.strainScore(
-    trimp,
-    wakeMinutes: wakeMinutes,
-    quietHrr: quietHrr,
-    female: female,
-  );
+  for (final sep in const ['\n', 'Causing statement', ' sql ', ' args ', ' parameters:']) {
+    final i = s.indexOf(sep);
+    if (i != -1) s = s.substring(0, i);
+  }
+  s = s.trim();
+  return s.isNotEmpty ? s : 'database error (code ${e.getResultCode() ?? -1})';
 }
 
-/// Rescale every stored day that can no longer be re-derived from raw.
-///
-/// [female] selects the Banister constant for the quiet-waking baseline; it has
-/// to match the constant the stored TRIMP was scored with or the subtraction is
-/// off by the male/female coefficient. Runs once — set [force] to re-run.
-Future<StrainBackfillResult> backfillStrainScale({
-  required bool female,
-  bool force = false,
-}) async {
-  const none = StrainBackfillResult(seriesDays: 0, bundleDays: 0, skipped: 0);
-  if (!force && await LocalDb.computeFreshness(kStrainRescaleKey) != null) {
-    return none;
-  }
+Future<Set<String>> _cols(DatabaseExecutor db, String table) async => {
+  for (final c in await db.rawQuery('PRAGMA table_info($table)'))
+    if (c['name'] is String) c['name'] as String,
+};
 
-  final strainRows = await LocalDb.metricSeries('strain');
-  // An empty store is NOT marked: rows a restore or import merges in later
-  // still need the rescale (same as the stress backfill).
-  if (strainRows.isEmpty) return none;
+Future<bool> hasStrainScaleColumn(DatabaseExecutor db) async =>
+    (await _cols(db, 'sessions')).contains(kStrainScaleColumn);
 
-  // This user's quiet level, resolved once. Without one there is nothing
-  // honest to rescale against, so return WITHOUT marking done: the one-shot
-  // runs again once three days of `quiet_hrr` exist. ONE level for every
-  // rescaled day, deliberately: these days predate any per-day level, so a
-  // trailing median per day would mostly be a median of nothing. A live
-  // derive prices each day on its own prior days; the difference is small.
-  final quiet = await personalQuietLevelBefore(LocalDb.localDayLabelNow());
-  final quietHrr = quiet.value?.hrr;
-  if (quietHrr == null) return none;
-
-  final trimpBy = await _byDate('trimp');
-
-  // The DATA EDGE is the newest day on disk, matching how the pruner measures
-  // retention (never the wall clock — a multi-day flash backfill received in
-  // one sync must not be treated as old). Days at or after the cutoff still
-  // have raw and are LEFT for a real re-derive: writing a patched row at
-  // kAlgoVersion here would satisfy the derive gate, which matches
-  // algo_version EXACTLY, and a partial patch would stand in for a full
-  // re-derivation of the day.
-  final days = <String>[
-    for (final r in strainRows) ?(r['date'] as String?),
-  ]..sort();
-  final cutoff = strainRescaleCutoff(days.last);
-
-  var seriesDays = 0;
-  var bundleDays = 0;
-  var skipped = 0;
-
-  // Days already complete at the current version were rescaled on a prior
-  // pass. Read as ONE query so the loop below does not open a `day_result` row
-  // just to close it again: this runs once per install-history, and the day
-  // this fires is the launch right after an update.
-  final alreadyCurrent = await LocalDb.dayResultIds(kAlgoVersion);
-
-  for (final day in days) {
-    if (day.compareTo(cutoff) >= 0) continue;
-    if (alreadyCurrent.contains(day)) continue;
-
-    // Cheapest gate first: a day with no stored TRIMP cannot be rescaled at
-    // all, and finding that out by opening its bundle was a round trip plus a
-    // payload materialisation per unrescalable day. The wake window itself has
-    // to come out of the bundle (`strain_curve`), so everything else waits for
-    // the row.
-    if (trimpBy[day] == null) {
-      skipped++;
-      continue;
-    }
-
-    final row = await LocalDb.dayResult(day);
-    // A partial/skipped row at the current version is not in `alreadyCurrent`
-    // but is still rescaled — same check as before, just reached less often.
-    if (row != null &&
-        ((row['algo_version'] as num?)?.toInt() ?? 0) >= kAlgoVersion) {
-      continue;
-    }
-
-    if (row == null) {
-      // A series row with no bundle behind it. The wake window lives in the
-      // bundle, so there is nothing to price the baseline over — leave the old
-      // value alone rather than rescale it against a window we guessed.
-      skipped++;
-      continue;
-    }
-
-    final payload = _decode(row['payload_json']);
-    if (payload == null) {
-      skipped++;
-      continue;
-    }
-    final scalars = payload['scalars'];
-    if (scalars is! Map) {
-      skipped++;
-      continue;
-    }
-    final series = payload['series'];
-    final next = rescaledStrain(
-      trimp: trimpBy[day],
-      // THE window the pipeline scored over: `strain_curve` emits exactly one
-      // point per wake minute (`_strainCurve` in onehz_pipeline.dart). Stored
-      // either as a legacy list or as SeriesCodec's columnar form, hence
-      // `_curveLength`.
-      wakeMinutes: _curveLength(
-        series is Map ? series['strain_curve'] : null,
-      )?.toDouble(),
-      female: female,
-      quietHrr: quietHrr,
-    );
-    if (next == null) {
-      skipped++;
-      continue;
-    }
-    scalars['strain'] = next;
-
-    // The intraday curve is cumulative strain, one point per wake minute, built
-    // from per-sample HR that no longer exists — it cannot be rescaled, and its
-    // last point IS the old headline. A curve ending at 12.79 under a headline
-    // of 9.03 contradicts itself, so it is DROPPED rather than left to disagree.
-    // (Its LENGTH was read above, before this removes it.)
-    if (series is Map) series.remove('strain_curve');
-
-    final partial = (row['partial'] as num?)?.toInt() == 1;
-    await LocalDb.putDayResult(
-      dayId: day,
-      algoVersion: kAlgoVersion,
-      payloadJson: jsonEncode(payload),
-      windowJson: (row['window_json'] as String?) ?? '{}',
-      finalized: (row['finalized'] as num?)?.toInt() == 1,
-      skipped: (row['skipped'] as num?)?.toInt() == 1,
-      partial: partial,
-      rhr: (row['rhr'] as num?)?.toDouble(),
-      rmssd: (row['rmssd'] as num?)?.toDouble(),
-      readiness: (row['readiness'] as num?)?.toDouble(),
-      // Rewriting a band-derived day's strain from its own stored payload —
-      // same provenance it already had (see export-provenance).
-      source: 'band',
-      // `putDayResult` skips the series write for a partial row, so only count
-      // the trend as rewritten when it actually was.
-      series: {'strain': next},
-    );
-    bundleDays++;
-    if (!partial) seriesDays++;
-  }
-
-  await _markDone();
-  return StrainBackfillResult(
-    seriesDays: seriesDays,
-    bundleDays: bundleDays,
-    skipped: skipped,
-  );
+/// True when `sessions` exists and still lacks [kStrainScaleColumn].
+Future<bool> needsStrainScaleConversion(DatabaseExecutor db) async {
+  final cols = await _cols(db, 'sessions');
+  return cols.isNotEmpty && !cols.contains(kStrainScaleColumn);
 }
 
-Future<void> _markDone() =>
-    LocalDb.putComputeFreshness(kStrainRescaleKey, jsonEncode({'done': true}));
-
-Future<Map<String, double>> _byDate(String key) async {
-  final out = <String, double>{};
-  for (final r in await LocalDb.metricSeries(key)) {
-    final d = r['date'] as String?;
-    final v = (r['value'] as num?)?.toDouble();
-    if (d != null && v != null) out[d] = v;
-  }
-  return out;
-}
-
-/// Number of samples in a stored curve, in either shape SeriesCodec can write:
-/// the legacy `[{t,v}, …]` list or the columnar `{t0, dt|to, v:[…]}` map.
-/// Null when there is no curve to count.
-int? _curveLength(Object? curve) {
-  if (curve is List) return curve.isEmpty ? null : curve.length;
-  if (curve is Map) {
-    final v = curve['v'];
-    if (v is List && v.isNotEmpty) return v.length;
-  }
-  return null;
-}
-
-Map<String, dynamic>? _decode(Object? json) {
-  if (json is! String) return null;
+/// Convert a database in ONE exclusive transaction, adding [kStrainScaleColumn]
+/// last. Wraps errors without SQL/arguments so logs and rebuild causes stay clean.
+Future<void> convertDatabaseStrainScale(Database db) async {
+  Object? first;
   try {
-    final v = jsonDecode(json);
-    return v is Map ? v.cast<String, dynamic>() : null;
+    if (!await needsStrainScaleConversion(db)) return;
+    var bad = 0;
+    await db.transaction((txn) async {
+      try {
+        if (!await needsStrainScaleConversion(txn)) return;
+        bad = await _convertInTxn(txn);
+        await txn.execute('ALTER TABLE sessions ADD COLUMN $kStrainScaleColumn INTEGER NOT NULL DEFAULT 2');
+      } catch (e) {
+        // On a full disk SQLite rolls back by itself; sqflite's own ROLLBACK then
+        // fails and hides this error, which decides between "retry" and "rebuild".
+        first = e;
+        rethrow;
+      }
+    }, exclusive: true);
+    if (bad > 0) debugPrint('[db] strain scale conversion skipped $bad unreadable row(s)');
+  } catch (e) {
+    if (e is StrainScaleConversionException) rethrow;
+    throw StrainScaleConversionException(_safeError(first ?? e));
+  }
+}
+
+Future<int> _convertInTxn(DatabaseExecutor txn) async {
+  final nowMs = DateTime.now().millisecondsSinceEpoch;
+  final srcCol = (await _cols(txn, 'sessions')).contains('source') ? 'source' : "'' AS source";
+  var bad = await _rescaleCol(txn, 'sessions', 'id', 'strain',
+      'SELECT rowid, id, $srcCol, strain FROM sessions WHERE strain IS NOT NULL', isImportedSession);
+
+  final importedDays = <String>{};
+  if ((await _cols(txn, 'metric_series_version')).contains('source')) {
+    for (final r in await txn.rawQuery(
+      "SELECT date AS d FROM metric_series_version WHERE date IS NOT NULL AND COALESCE(source, 'band') <> 'band'",
+    )) {
+      if (r['d'] is String) importedDays.add(r['d'] as String);
+    }
+  }
+  final drCols = await _cols(txn, 'day_result');
+  final hasImp = drCols.contains('imported');
+  if (drCols.contains('payload_json')) {
+    final impExpr = hasImp ? 'COALESCE(r.imported, 0)' : '0';
+    final impFilter = hasImp ? 'COALESCE(r.imported, 0) = 1 OR ' : '';
+    for (final r in await txn.rawQuery(
+      'SELECT r.rowid, r.day_id, $impExpr AS imp FROM day_result r '
+      'JOIN (SELECT day_id, MAX(algo_version) AS mv FROM day_result GROUP BY day_id) m '
+      'ON r.day_id = m.day_id AND r.algo_version = m.mv WHERE $impFilter'
+      'instr(r.payload_json, \'"imported"\') > 0 OR instr(r.payload_json, \'"whoop_export"\') > 0 '
+      'OR instr(r.payload_json, \'"cloud_v2"\') > 0',
+    )) {
+      final dayId = r['day_id'];
+      if (dayId is! String || r['rowid'] is! int) continue;
+      if (r['imp'] == 1) {
+        importedDays.add(dayId);
+      } else {
+        final got = await txn.rawQuery('SELECT payload_json FROM day_result WHERE rowid = ?', [r['rowid']]);
+        final p = got.isEmpty ? null : _decodeJsonMap(got.first['payload_json']);
+        if (p != null && _isImportedBundle(p)) importedDays.add(dayId);
+      }
+    }
+    final skipSql = drCols.contains('skipped') ? 'skipped = 0 AND ' : '';
+    final impSql = hasImp ? 'COALESCE(imported, 0) = 0 AND ' : '';
+    bad += await _updateJsonRows(txn, 'day_result', 'computed_at',
+        '$skipSql$impSql$_kHasStrainSql ORDER BY day_id ASC, algo_version ASC', nowMs,
+        (p) => !_isImportedBundle(p) && _convertDayBundle(p), skipDay: importedDays);
+  }
+  bad += await _rescaleCol(txn, 'metric_series', 'date', 'value',
+      "SELECT rowid, date, value FROM metric_series WHERE key = 'strain' AND value IS NOT NULL",
+      (r) => importedDays.contains(r['date']));
+  bad += await _updateJsonRows(txn, 'baselines', 'updated_at', "key = 'crossday' LIMIT 1", nowMs,
+      (cd) => cd['strain_coach'] is Map && _mapStrainCoach(cd['strain_coach'] as Map));
+  bad += await _updateJsonRows(txn, 'wake_day_features', 'computed_at',
+      'instr(payload_json, \'"strain"\') > 0', nowMs, (w) => _mapField(w, 'strain'));
+  return bad;
+}
+
+Future<int> _rescaleCol(
+  DatabaseExecutor txn, String table, String keyCol, String valCol, String sql,
+  bool Function(Map<String, Object?>) skip,
+) async {
+  if (!(await _cols(txn, table)).contains(valCol)) return 0;
+  var bad = 0;
+  for (final r in await txn.rawQuery(sql)) {
+    if (r['rowid'] is! int || r[keyCol] is! String) {
+      bad++;
+    } else if (!skip(r)) {
+      if (r[valCol] is! num) {
+        bad++;
+      } else if (_rescaled(r[valCol]) case final next?) {
+        await txn.update(table, {valCol: next}, where: 'rowid = ?', whereArgs: [r['rowid']]);
+      }
+    }
+  }
+  return bad;
+}
+
+Future<int> _updateJsonRows(
+  DatabaseExecutor txn, String table, String tsCol, String where, int nowMs,
+  bool Function(Map<String, dynamic>) fn, {Set<String>? skipDay}
+) async {
+  final c = await _cols(txn, table);
+  if (!c.contains('payload_json')) return 0;
+  final ts = c.contains(tsCol) ? tsCol : null;
+  final cols = ['rowid', ?ts, if (skipDay != null) 'day_id'].join(', ');
+  var bad = 0;
+  for (final k in await txn.rawQuery('SELECT $cols FROM $table WHERE $where')) {
+    final rowid = k['rowid'];
+    if (rowid is! int || (skipDay != null && k['day_id'] is! String)) {
+      bad++;
+    } else if (skipDay == null || !skipDay.contains(k['day_id'])) {
+      final got = await txn.rawQuery('SELECT payload_json FROM $table WHERE rowid = ?', [rowid]);
+      if (got.isEmpty) continue;
+      final m = _decodeJsonMap(got.first['payload_json']);
+      if (m == null) {
+        bad++;
+        continue;
+      }
+      String? encoded;
+      try {
+        if (fn(m)) encoded = jsonEncode(m);
+      } catch (_) {
+        bad++;
+      }
+      if (encoded != null) {
+        final orig = ts == null ? null : k[ts];
+        final vals = {'payload_json': encoded, ?ts: math.max(nowMs, (orig is num ? orig.toInt() : 0) + 1)};
+        await txn.update(table, vals, where: 'rowid = ?', whereArgs: [rowid]);
+      }
+    }
+  }
+  return bad;
+}
+
+Map<String, dynamic>? _decodeJsonMap(Object? raw) {
+  if (raw is! String) return null;
+  try {
+    final m = jsonDecode(raw);
+    return m is Map<String, dynamic> ? m : null;
   } catch (_) {
     return null;
   }
 }
 
-/// The first day still treated as having raw, [rawRetentionDays] CALENDAR days
-/// before the data edge [lastDay].
-///
-/// Calendar arithmetic, matching the pruner's cut on local day labels. An
-/// absolute `Duration` walk back from local midnight across a 23 h
-/// spring-forward day lands at 23:00 the day before, so the cutoff came out a
-/// day early and that day — already pruned — was skipped as "still has raw",
-/// then the one-shot marked itself done and left it on the old scale for good.
-/// A malformed label falls back to itself, which skips every day: leaving a
-/// day for a re-derive is the safe side.
-@visibleForTesting
-String strainRescaleCutoff(String lastDay) =>
-    dayLabelBefore(lastDay, rawRetentionDays) ?? lastDay;
+bool _isImportedBundle(Map p) =>
+    p['imported'] == true || p['source'] == 'whoop_export' || p['source'] == 'cloud_v2';
+
+double? _rescaled(Object? raw) {
+  if (raw is! num) return null;
+  final next = mapOldStrainToNew(raw.toDouble());
+  return next != null && next != raw ? next : null;
+}
+
+bool _mapField(Map m, String k) {
+  final next = _rescaled(m[k]);
+  if (next == null) return false;
+  m[k] = next;
+  return true;
+}
+
+bool _convertDayBundle(Map<String, dynamic> p) {
+  var changed = p['scalars'] is Map && _mapField(p['scalars'] as Map, 'strain');
+  if (p['clinical'] case {'strain': final Map s}) changed = _mapField(s, 'value') || changed;
+  if (p['series'] case final Map s when s['strain_curve'] != null) {
+    final (curve, did) = _mapStrainCurve(s['strain_curve']);
+    if (did) {
+      s['strain_curve'] = curve;
+      changed = true;
+    }
+  }
+  if (p['strain_coach'] case final Map sc) changed = _mapStrainCoach(sc) || changed;
+  if (p['coach'] case {'strain_target': final Map t}) changed = _mapCoachTarget(t) || changed;
+  return changed;
+}
+
+bool _mapStrainCoach(Map sc) {
+  if (sc['value'] case {'target_min': final num loRaw, 'target_max': final num hiRaw}) {
+    final v = sc['value'] as Map;
+    final lo = mapOldStrainToNew(loRaw.toDouble());
+    final hi = mapOldStrainToNew(hiRaw.toDouble());
+    if (lo == null || hi == null) return false;
+    v['target_min'] = lo;
+    v['target_max'] = hi;
+    return lo != loRaw || hi != hiRaw;
+  }
+  return false;
+}
+
+bool _mapCoachTarget(Map t) {
+  var changed = _mapField(t, 'low');
+  changed = _mapField(t, 'high') || changed;
+  if (!t.containsKey('value')) return changed;
+  if (t case {'low': final num lo, 'high': final num hi, 'value': final num old}) {
+    final mid = (lo + hi) / 2;
+    t['value'] = mid;
+    return changed || old != mid;
+  }
+  return _mapField(t, 'value') || changed;
+}
+
+(Object?, bool) _mapStrainCurve(Object? raw) {
+  var changed = false;
+  double mapOne(num v) {
+    final m = (oldStrainToNew(v.toDouble()) * 100).round() / 100;
+    if (m != v) changed = true;
+    return m;
+  }
+  if (raw is List) {
+    return ([for (final p in raw) p is Map && p['v'] is num ? {...p, 'v': mapOne(p['v'] as num)} : p], changed);
+  }
+  if (raw is Map && raw['v'] is List) {
+    return ({...raw, 'v': [for (final v in raw['v'] as List) v is num ? mapOne(v) : v]}, changed);
+  }
+  return (raw, false);
+}

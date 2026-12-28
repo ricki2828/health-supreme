@@ -40,6 +40,12 @@ const Map<String, List<String>> kHsStrainTargets = {
 };
 
 const String kHsStrainPushPref = 'hs_strain_push';
+
+/// Strain scale version stamped on `kHsStrainPushPref` entries (`'v': 2`).
+/// Entries without this version come from the pre-v145 scale and may be
+/// re-scored and pushed once when raw HR is still present.
+const int kHsStrainPushScaleVersion = 2;
+
 const String kHsStrainChannelName = 'openstrap/sibling_strain';
 
 /// Under this cover HS sends nothing; a receiver also refuses it.
@@ -250,7 +256,12 @@ class HsStrainPush {
       String key(String p) => '$p|$app:$id';
       final pkgs = [
         for (final p in kHsStrainTargets[app] ?? const <String>[])
-          if (here.contains(p) && !_blocked.contains(p) && !failed.contains(p) && saved[key(p)]?['f'] != true) p,
+          if (here.contains(p) &&
+              !_blocked.contains(p) &&
+              !failed.contains(p) &&
+              !(saved[key(p)]?['f'] == true &&
+                  saved[key(p)]?['v'] != null))
+            p,
       ];
       if (pkgs.isEmpty || end <= start || end - start > _kMaxWindowSec || !_idPattern.hasMatch(id)) continue;
       // Heart rate already landed after it and it still is under 80%: never.
@@ -286,13 +297,29 @@ class HsStrainPush {
 
       for (final p in pkgs) {
         final last = saved[key(p)];
-        final lastFinal = last?['f'] == true;
+        final staleScale = last != null && last['v'] == null;
+        final lastFinal = !staleScale && last?['f'] == true;
         final lastCover = (last?['c'] as num?)?.toDouble();
         // Less heart rate than last time (pruned): what was sent stands, unless
-        // this is the figure turning final.
-        if (lastCover != null && cover < lastCover && !(isFinal && !lastFinal)) continue;
+        // this is a current-scale figure turning final. When a legacy entry's
+        // raw HR shrank and the window is final (or already finalized), settle
+        // it on scale 1 (`v: 1`) so subsequent passes stop re-scoring it and
+        // session_synthesis_push does not resend the old figure as a v2 push.
+        if (lastCover != null &&
+            cover < lastCover &&
+            (staleScale || !(isFinal && !lastFinal))) {
+          if (staleScale && (isFinal || last['f'] == true)) {
+            saved[key(p)] = {
+              ...last,
+              'f': true,
+              'v': 1,
+            };
+            changed = true;
+          }
+          continue;
+        }
         if (!hsStrainShouldPush(
-          lastStrain: (last?['s'] as num?)?.toDouble(),
+          lastStrain: staleScale ? null : (last?['s'] as num?)?.toDouble(),
           lastFinal: lastFinal,
           strain: strain,
           isFinal: isFinal,
@@ -302,6 +329,7 @@ class HsStrainPush {
         // A receiver called this figure malformed: not again, nor a hair's change.
         final no = saved['$_kRefused|${key(p)}'];
         if (no != null &&
+            no['v'] == kHsStrainPushScaleVersion &&
             no['f'] == isFinal &&
             ((no['s'] as num?)?.toDouble() ?? -1) - strain < 0.1 - 1e-9 &&
             strain - ((no['s'] as num?)?.toDouble() ?? -1) < 0.1 - 1e-9) {
@@ -316,13 +344,29 @@ class HsStrainPush {
         }
         switch (out) {
           case HsStrainResult.sent:
-            saved[key(p)] = {'s': strain, 'f': isFinal, 'c': cover, 'st': start, 'e': end};
+            saved[key(p)] = {
+              's': strain,
+              'f': isFinal,
+              'c': cover,
+              'st': start,
+              'e': end,
+              'v': kHsStrainPushScaleVersion,
+            };
             saved.remove('$_kRefused|${key(p)}');
             changed = true;
+            // Persist each sent entry so a kill mid-pass never pushes it twice.
+            if (!ResetGate.changedSince(gen)) {
+              await prefs.setString(kHsStrainPushPref, jsonEncode(saved));
+            }
           case HsStrainResult.rejectedCaller:
             _blocked.add(p);
           case HsStrainResult.rejectedPayload:
-            saved['$_kRefused|${key(p)}'] = {'s': strain, 'f': isFinal, 'e': end};
+            saved['$_kRefused|${key(p)}'] = {
+              's': strain,
+              'f': isFinal,
+              'e': end,
+              'v': kHsStrainPushScaleVersion,
+            };
             changed = true;
           case HsStrainResult.notInstalled:
           case HsStrainResult.error:

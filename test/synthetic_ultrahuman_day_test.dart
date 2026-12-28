@@ -191,7 +191,7 @@ void main() {
     }
     expect(v('movement'), lessThan(0.1));
     expect(cells['strain']!['method'], 'hr_5min');
-    expect(v('strain'), inInclusiveRange(4, 15),
+    expect(v('strain'), inInclusiveRange(8, 18),
         reason: 'a 40-minute run at 150 bpm');
     expect(v('calories'), inInclusiveRange(200, 1500));
 

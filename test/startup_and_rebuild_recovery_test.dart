@@ -220,6 +220,8 @@ void main() {
         Exception('database or disk is full (code 13 SQLITE_FULL)'),
         Exception('disk I/O error (code 10 SQLITE_IOERR)'),
         Exception('unable to open database file (code 14 SQLITE_CANTOPEN)'),
+        Exception('out of memory (code 7 SQLITE_NOMEM)'),
+        Exception('cannot rollback - no transaction is active (code 1)'),
         const FileSystemException('rename failed'),
       ]) {
         expect(LocalDb.isTransientOpenError(e), isTrue, reason: '$e');

@@ -31,7 +31,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'quiet_level_seed.dart' show seedQuietHrrHistoryOnce;
-import 'strain_backfill.dart' show backfillStrainScale;
+import 'strain_scale.dart' show strainScoreFromSeries;
 import 'stress_backfill.dart' show backfillStressScale;
 import 'readiness_calibration_backfill.dart'
     show backfillReadinessCalibration, seedRecentReadinessZ;
@@ -2040,7 +2040,20 @@ import 'vendor_sleep.dart';
 // waking hours of the day before them. Band days move only on
 // installs that hold an import. A day whose raw and archive are both gone
 // keeps its old row, so nothing of it is sent ([kOwnInputsAlgoVersion]).
-const int kAlgoVersion = 144;
+// 144 → 145 (edge-side strain recalibration, no sibling repin): new 0–21
+// strain scale (`strain_scale.dart`). Active minutes (>= 40 % HRR, or measured
+// walking cadence >= 60 spm from credited step spans via
+// `cadenceSpmForMinutes`) count full Banister load f(x) with nothing
+// subtracted and never offset by calm minutes; other valid minutes net
+// f(x) - f(quiet) floored at 0 as one block. Total load L = active +
+// max(0, other) maps via min(21, 21 * ln(1 + L / 4) / ln(101)). `trimp` and
+// `trimp_net` keep their existing meanings. `strain_coach` targets and fixed
+// thresholds (`kHardStrain`) move onto the same scale via `oldStrainToNew`;
+// `sleepNeed` receives the inverse-mapped old-scale strain so tonight's sleep
+// need bonus is unchanged. Days with raw HR re-derive here; older days without
+// raw HR are mapped once by `strain_backfill.dart` (`strain_rescale_v145`),
+// leaving imported WHOOP days untouched.
+const int kAlgoVersion = 145;
 
 /// From this version on a full derive takes nothing straight from an import.
 const int kOwnInputsAlgoVersion = 144;
@@ -4036,6 +4049,8 @@ class DerivationEngine {
       }
     } catch (_) {}
 
+    var crossDayRefreshed = false;
+
     try {
       // From the flags, every pass: a headless wake derives before (or
       // without) the app's own start-up load.
@@ -4118,7 +4133,7 @@ class DerivationEngine {
         // it here; otherwise the reader keeps abstaining on the old zone.
         if (await _crossDayZoneStale()) {
           await _refreshBaselines();
-          await _runCrossDay(profile);
+          crossDayRefreshed = await _runCrossDay(profile);
         }
         return 0;
       }
@@ -4150,7 +4165,7 @@ class DerivationEngine {
         // clock: rebuild the rollup, or it keeps the old zone's reading.
         if (rescored > 0 || await _crossDayZoneStale()) {
           await _refreshBaselines();
-          await _runCrossDay(profile);
+          crossDayRefreshed = await _runCrossDay(profile);
           await _runNotifications();
         }
         await _pruneOldDecoded(scope.rawDays, dataNowSec);
@@ -4335,7 +4350,7 @@ class DerivationEngine {
         _diag['stage'] = 'baselines';
         await _refreshBaselines();
         _diag['stage'] = 'cross_day';
-        await _runCrossDay(profile);
+        crossDayRefreshed = await _runCrossDay(profile);
         _diag['stage'] = 'notifications';
         await _runNotifications();
       }
@@ -4393,42 +4408,10 @@ class DerivationEngine {
         _diag['stage'] = 'housekeeping';
         _endRetentionPass();
         await _runStorageHousekeeping(long: heavy || force);
-        // ONE-SHOT: rescale stored strain onto the recalibrated scale. Days
-        // inside the raw window re-derive from substrate above; everything older
-        // has none, so its headline is rebuilt from the stored TRIMP + wake
-        // window instead. No-ops after the first successful pass
-        // (`compute_freshness`), and never fatal — a failed rescale must not take
-        // the derive cycle down with it.
-        //
-        // AFTER the sweep, not before it. It used to be the first statement of
-        // run(), so the one launch where it actually fires — the first after the
-        // version bump, the launch the user is watching — spent a DB round trip
-        // and a bundle decode+encode PER DAY OF HISTORY before today's data was
-        // touched at all. Nothing in the sweep reads what it rewrites (it only
-        // ever touches days older than `rawRetentionDays`, which no pass
-        // re-derives), so the only thing the old ordering bought was that the
-        // FIRST cross-day rollup after the bump saw the rescaled history rather
-        // than the next one. Still holds `_running`, so nothing else can be
-        // reading day_result while it rewrites.
-        _diag['stage'] = 'strain_rescale';
-        var strainRescaled = false;
-        try {
-          final rescaled = await backfillStrainScale(
-            female: workoutSex(profile.sex) == 'female',
-          );
-          if (rescaled.didWork) {
-            strainRescaled = true;
-            _log('[derive] strain rescale: ${rescaled.bundleDays} day(s) '
-                'rebuilt, ${rescaled.skipped} skipped (no TRIMP or no wake '
-                'window)');
-          }
-        } catch (e) {
-          _log('[derive] strain rescale failed (kept old values): $e');
-        }
-        // Same one-shot shape as the strain rescale and for the same reason:
-        // low nights older than `rawRetentionDays` keep a floor-20 score that a
-        // version bump alone cannot reach. Pure function of each day's stored
-        // `stress.si`, so it needs no baseline (#631).
+        // Same one-shot shape for stress: low nights older than
+        // `rawRetentionDays` keep a floor-20 score that a version bump alone
+        // cannot reach. Pure function of each day's stored `stress.si`, so
+        // it needs no baseline (#631).
         _diag['stage'] = 'stress_rescale';
         var stressRescaled = false;
         try {
@@ -4445,13 +4428,13 @@ class DerivationEngine {
           stressRescaled = true;
           _log('[derive] stress rescale stopped, will retry next pass: $e');
         }
-        // ONE-SHOT, after the sweep for the same reason as the strain rescale:
-        // the rest of the readiness_z history, then a re-score of every day
-        // below v112 that has no raw substrate left (substrate days were just
-        // re-derived, or are retried next pass). A re-score rewrites stored
-        // days, so the baselines and the cross-day rollup are refreshed here —
-        // `finally` is reached by every early return, including "nothing to
-        // derive" and "no decoded data".
+        // ONE-SHOT, after the sweep: the rest of the readiness_z history,
+        // then a re-score of every day below v112 that has no raw substrate
+        // left (substrate days were just re-derived, or are retried next
+        // pass). A re-score rewrites stored days, so the baselines and the
+        // cross-day rollup are refreshed here — `finally` is reached by
+        // every early return, including "nothing to derive" and "no decoded
+        // data".
         _diag['stage'] = 'readiness_calibration';
         var crossDayRebuilt = false;
         try {
@@ -4476,15 +4459,15 @@ class DerivationEngine {
         } catch (e) {
           _log('[derive] readiness calibration failed (will retry): $e');
         }
-        // The strain or stress rescale rewrote stored days after the rollup of
-        // this pass was built from the old values. When the calibration above did not
-        // rebuild it (no work, or it failed), rebuild it here.
-        if ((strainRescaled || stressRescaled) && !crossDayRebuilt) {
+        // When the stress rescale rewrote stored days and this pass did not
+        // already rebuild the cross-day rollup (e.g. early return with nothing
+        // to derive or no decoded data), rebuild it now.
+        if (stressRescaled && !crossDayRebuilt && !crossDayRefreshed) {
           try {
             await _refreshBaselines();
             await _runCrossDay(profile);
           } catch (e) {
-            _log('[derive] cross-day refresh after the strain rescale failed: $e');
+            _log('[derive] cross-day refresh after rescale failed: $e');
           }
         }
         // Restamp Today's freshness here, not in each caller: the iOS
@@ -7353,17 +7336,18 @@ class DerivationEngine {
 
   /// All derivable substrate days (live + active wearable + archive-only band
   /// days whose derive window is actually covered, excluding imported vendor
-  /// snapshots) for quiet-level reachability/repass. Clipped/un-derivable
-  /// archived days are excluded so they never permanently stall quiet-level
-  /// readiness checks (Claude P1 #2).
+  /// snapshots) for quiet-level reachability/repass and strain backfill.
+  /// Clipped/un-derivable days — whether live or archived — are excluded so
+  /// they neither stall quiet-level readiness checks nor keep a partially
+  /// pruned boundary day stuck on the old strain scale.
   static Future<Set<String>> _allDerivableSubstrateDays() async {
     final base = await substrateDays();
     final arch = await LocalDb.archivedRecTsMaxByDay();
     final imported = await LocalDb.importedDayIds();
-    final out = {...base}..removeAll(imported);
+    final out = <String>{};
     final prunedBefore = await LocalDb.getCursorInt(_prunedBeforeCursor);
-    for (final day in arch.keys) {
-      if (imported.contains(day) || out.contains(day)) continue;
+    for (final day in {...base, ...arch.keys}) {
+      if (imported.contains(day)) continue;
       final effPruned = await _effectivePrunedBeforeForDay(
         day,
         prunedBefore,
@@ -7374,6 +7358,11 @@ class DerivationEngine {
     }
     return out;
   }
+
+  /// Test seam onto [_allDerivableSubstrateDays].
+  @visibleForTesting
+  static Future<Set<String>> debugAllDerivableSubstrateDays() =>
+      _allDerivableSubstrateDays();
 
   /// Whether a re-derive of [dayId] with its night from [sleepSource] (and
   /// [sleepOnsetSec] for a user-set window) would be declined by the prune
@@ -8481,6 +8470,12 @@ class DerivationEngine {
           // TRIMP", naming a sibling metric instead of the missing input.
           strainEnv['note'] =
               blocks.wake['strain_absent'] ?? kUnknownAbsenceNote;
+        }
+        final seriesNow = bundle['series'];
+        if (seriesNow is Map && seriesNow['strain_curve'] is List) {
+          final seriesMap = Map<String, dynamic>.from(seriesNow);
+          seriesMap['strain_curve'] = const <Map<String, num>>[];
+          bundle['series'] = seriesMap;
         }
       }
       // A session floor raised the scalar above the HR-only envelope: the
@@ -11487,11 +11482,9 @@ class DerivationEngine {
         // write) got female calorie coefficients and MALE TRIMP off the same
         // field. Banister publishes only two constants, so `nonbinary` has
         // nowhere else to go here.
-        final sexEnum =
-            _workoutSex(sex) == 'female' ? ana.Sex.female : ana.Sex.male;
-        // Banister TRIMP ABOVE this user's quiet level over `perMin`, the wake
-        // window. Exercise minutes (≥ 40 % HRR) are never offset by quiet ones,
-        // so a quiet afternoon cannot cancel a morning run.
+        final isFemale = _workoutSex(sex) == 'female';
+        final sexEnum = isFemale ? ana.Sex.female : ana.Sex.male;
+        // `trimp_net` keeps its existing analytics meaning.
         net = ana.netTrimpAboveQuiet(
           perMin,
           restingHr: rhrForTrimp,
@@ -11499,11 +11492,17 @@ class DerivationEngine {
           quietHrr: quiet.value!.hrr,
           sex: sexEnum,
         );
-        // The same map `strainScoreFromSeries` applies to the same NetTrimp —
-        // one pass, and the persisted `trimp_net` and `strain` cannot come
-        // from two different accumulations. (The calibrating confidence lives
-        // on the pipeline's envelope; this half writes a bare scalar.)
-        if (net != null) strain = ana.strainFromNetTrimp(net.net);
+        // Headline 0–21 strain from the single shared scale (`strain_scale.dart`),
+        // with active minutes (>= 40 % HRR or measured cadence >= 60 spm) never
+        // offset by calm minutes.
+        strain = strainScoreFromSeries(
+          perMin,
+          restingHr: rhrForTrimp,
+          maxHr: hrMax,
+          quietHrr: quiet.value!.hrr,
+          female: isFemale,
+          cadenceSpmPerMin: wakeCadence,
+        );
         // Every named input was there and the scorer still abstained. We do not
         // know why; saying so is the honest floor, and it is what the rule
         // "never a guessed cause" leaves when there is no cause to name.

@@ -25,6 +25,7 @@ import 'progress_upload.dart';
 import 'sports.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
+import 'vitals_collector.dart' show HsHealthHistoryStatus;
 import 'vitals_upload.dart';
 import 'workouts.dart';
 
@@ -102,12 +103,19 @@ class HsOverlayHost extends ChangeNotifier {
     HsProgressSource? progress,
     HsVitalsSource? vitalsSource,
     Future<bool> Function()? requestVitalsPermission,
+    Future<bool> Function()? vitalsBodyPermissionStatus,
+    Future<HsHealthHistoryStatus> Function()? vitalsHistoryStatus,
+    Future<bool> Function()? requestVitalsHistory,
     Future<int> Function()? heldDays,
   }) : _progress = progress,
        _vitalsSource = vitalsSource,
        _requestVitalsPermission = requestVitalsPermission,
+       _vitalsBodyPermissionStatus = vitalsBodyPermissionStatus,
+       _vitalsHistoryStatus = vitalsHistoryStatus,
+       _requestVitalsHistory = requestVitalsHistory,
        _heldDays = heldDays,
-       _now = now ?? DateTime.now {
+       _now = now ?? DateTime.now,
+       vitalsBodyAllowed = vitalsBodyPermissionStatus == null {
     scores = HsProgressQueue(
       transport: transport,
       token: () => _token,
@@ -189,23 +197,146 @@ class HsOverlayHost extends ChangeNotifier {
   }
 
   /// Switch "Send to my desk deck" on or off. Turning on asks for weight and
-  /// body-fat read permission; a refusal still enables and sends the rest.
-  /// Turning off drops queued items and calls `DELETE /v1/overlay/vitals`
-  /// until the server confirms.
+  /// body-fat read permission, then for older Health Connect history when the
+  /// phone supports it; a refusal still enables and sends the rest. Turning
+  /// off drops queued items and calls `DELETE /v1/overlay/vitals` until the
+  /// server confirms.
   Future<void> setSendVitals(bool on) async {
+    if (_askingVitalsPermission) return;
     if (on) {
+      if (!linked) return;
+      _askingVitalsPermission = true;
+      notifyListeners();
+      var enabled = false;
       try {
-        await _requestVitalsPermission?.call();
-      } catch (_) {}
+        var bodyGranted = _requestVitalsPermission == null;
+        if (_requestVitalsPermission != null) {
+          try {
+            bodyGranted = await _requestVitalsPermission();
+          } catch (_) {
+            bodyGranted = false;
+          }
+        }
+        if (!linked) return;
+        vitalsBodyAllowed = bodyGranted;
+        if (bodyGranted && _requestVitalsHistory != null) {
+          var historyGranted = false;
+          try {
+            historyGranted = await _requestVitalsHistory();
+          } catch (_) {}
+          if (!linked) return;
+          await refreshVitalsHistory();
+          if (!linked) return;
+          if (historyGranted && _vitalsHistoryStatus == null) {
+            vitalsHistory = HsHealthHistoryStatus.allowed;
+          }
+        } else if (_vitalsHistoryStatus != null ||
+            _vitalsBodyPermissionStatus != null) {
+          await refreshVitalsHistory();
+          if (!linked) return;
+        }
+        await vitals.setEnabled(true);
+        enabled = true;
+      } finally {
+        _askingVitalsPermission = false;
+        notifyListeners();
+      }
+      if (enabled) await collect();
+      return;
+    }
+    await vitals.setEnabled(false);
+    notifyListeners();
+    await vitals.flush();
+  }
+
+  /// Whether Health Connect >30-day weight and body-fat reads are actually
+  /// active: both weight/body-fat read permission and history permission are
+  /// granted.
+  bool get vitalsHistoryActive =>
+      vitalsBodyAllowed && vitalsHistory == HsHealthHistoryStatus.allowed;
+
+  /// Whether the "Allow older weight and body fat" button should be shown
+  /// under the desk-deck switch (already on, weight/body-fat read allowed,
+  /// supported by the phone, and history not yet allowed).
+  bool get canAllowVitalsHistory =>
+      linked &&
+      vitals.enabled &&
+      vitalsBodyAllowed &&
+      vitalsHistory == HsHealthHistoryStatus.notAllowed;
+
+  /// Whether a desk-deck Health Connect permission prompt (`setSendVitals` or
+  /// `allowVitalsHistory`) is currently in flight.
+  bool get askingVitalsPermission => _askingVitalsPermission;
+
+  bool get askingVitalsHistory => _askingVitalsPermission;
+  bool _askingVitalsPermission = false;
+
+  /// Refreshes [vitalsBodyAllowed] and [vitalsHistory] from Health Connect
+  /// without prompting.
+  Future<void> refreshVitalsHistory() async {
+    final checkBody = _vitalsBodyPermissionStatus;
+    final checkHistory = _vitalsHistoryStatus;
+    if (!linked || (checkBody == null && checkHistory == null)) return;
+    var nextBody = vitalsBodyAllowed;
+    if (checkBody != null) {
+      try {
+        nextBody = await checkBody();
+      } catch (_) {
+        nextBody = false;
+      }
       if (!linked) return;
     }
-    await vitals.setEnabled(on);
-    notifyListeners();
-    if (on) {
-      await collect();
-    } else {
-      await vitals.flush();
+    var nextHistory = vitalsHistory;
+    if (checkHistory != null) {
+      try {
+        nextHistory = await checkHistory();
+      } catch (_) {
+        nextHistory = HsHealthHistoryStatus.unavailable;
+      }
+      if (!linked) return;
     }
+    if (nextBody != vitalsBodyAllowed || nextHistory != vitalsHistory) {
+      vitalsBodyAllowed = nextBody;
+      vitalsHistory = nextHistory;
+      notifyListeners();
+    }
+  }
+
+  /// Asks Android Health Connect for older weight and body fat history for
+  /// people who already have the desk-deck switch on and weight/body-fat read
+  /// permission granted. After a yes, reads again and sends.
+  Future<void> allowVitalsHistory() async {
+    if (!linked ||
+        !vitals.enabled ||
+        !vitalsBodyAllowed ||
+        _askingVitalsPermission ||
+        _requestVitalsHistory == null) {
+      return;
+    }
+    _askingVitalsPermission = true;
+    notifyListeners();
+    var granted = false;
+    var send = false;
+    try {
+      try {
+        granted = await _requestVitalsHistory();
+      } catch (_) {}
+      if (!linked) return;
+      await refreshVitalsHistory();
+      if (!linked) return;
+      if (granted && _vitalsHistoryStatus == null) {
+        vitalsHistory = HsHealthHistoryStatus.allowed;
+        notifyListeners();
+      }
+      send = vitals.enabled &&
+          vitalsBodyAllowed &&
+          (granted || vitalsHistory == HsHealthHistoryStatus.allowed);
+    } finally {
+      _askingVitalsPermission = false;
+      notifyListeners();
+    }
+    // After the guard: a slow upload must not keep the switch blocked.
+    if (send) await collect();
   }
 
   /// Nights on offer for the one-time backfill; 0 for none.
@@ -300,7 +431,17 @@ class HsOverlayHost extends ChangeNotifier {
   late final HsVitalsQueue vitals;
   final HsVitalsSource? _vitalsSource;
   final Future<bool> Function()? _requestVitalsPermission;
+  final Future<bool> Function()? _vitalsBodyPermissionStatus;
+  final Future<HsHealthHistoryStatus> Function()? _vitalsHistoryStatus;
+  final Future<bool> Function()? _requestVitalsHistory;
   final DateTime Function() _now;
+
+  /// Whether Health Connect READ permission is granted for weight or body fat.
+  bool vitalsBodyAllowed;
+
+  /// Current state of Health Connect >30-day history permission for desk
+  /// vitals. Always [HsHealthHistoryStatus.unavailable] on iOS.
+  HsHealthHistoryStatus vitalsHistory = HsHealthHistoryStatus.unavailable;
 
   String? _token;
   bool loaded = false;
@@ -329,7 +470,10 @@ class HsOverlayHost extends ChangeNotifier {
       // Last: until then a restart must ask for it all again.
       await uploads.save();
     }
-    if (linked) await _loadSources();
+    if (linked) {
+      await _loadSources();
+      await refreshVitalsHistory();
+    }
     notifyListeners();
     if (linked) {
       await controller.open();
@@ -346,6 +490,7 @@ class HsOverlayHost extends ChangeNotifier {
 
   Future<void> _resume() async {
     if (!linked) return;
+    await refreshVitalsHistory();
     await controller.resume();
     await _sendUploads();
   }
@@ -486,6 +631,7 @@ class HsOverlayHost extends ChangeNotifier {
         _token = token;
         enrolment = null;
         await _turnOn();
+        await refreshVitalsHistory();
         try {
           await workouts?.begin();
           await collector?.begin();
@@ -661,6 +807,8 @@ class HsOverlayHost extends ChangeNotifier {
 
   Future<void> _unlink() async {
     _token = null;
+    vitalsBodyAllowed = _vitalsBodyPermissionStatus == null;
+    vitalsHistory = HsHealthHistoryStatus.unavailable;
     sports.clear();
     controller.enabled = false;
     // The token first: if a file delete fails, the link must not come back.

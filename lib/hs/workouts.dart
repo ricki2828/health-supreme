@@ -11,6 +11,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import '../compute/strain_scale.dart' show kStrainScaleVersion;
 import '../data/whoop_source.dart';
 import 'activities.dart';
 import 'sports.dart';
@@ -277,15 +278,18 @@ class HsWorkouts {
         before['sport'] = sport;
         before['kind'] = hsWireKind(sport, coach: false);
       }
-      // Only a figure appearing counts. One vanishing (Edge hides them when a
-      // device flag is off) must not strip the server copy.
+      // Only a figure appearing counts — EXCEPT a strain scale upgrade
+      // (stored entry missing `strain_v: 2` counts as old), which replaces the
+      // old-scale copy on the server once. One vanishing (Edge hides them when
+      // a device flag is off) must not strip the server copy.
       final hasHr = row['avg_hr'] != null, hasStrain = row['strain'] != null;
       final changed = before != null &&
           (before['sig'] != sig ||
               (before['sport'] != sport && before['kind'] != kind) ||
               (hard != null && before['hard'] != hard) ||
               (hasHr && before['hr'] != true) ||
-              (hasStrain && before['strain'] != true));
+              (hasStrain && before['strain'] != true) ||
+              (hasStrain && before['strain_v'] != kStrainScaleVersion));
       if (before != null && !changed && before['queued'] != false) {
         // Off: the server keeps "other" for what it is now, so its switch
         // going on is no reason to send this again.
@@ -315,6 +319,7 @@ class HsWorkouts {
         'hard': ?told?['hard'],
         'hr': hasHr,
         'strain': hasStrain,
+        if (hasStrain) 'strain_v': kStrainScaleVersion,
         'queued': false,
       };
       _sent[e.key] = entry;

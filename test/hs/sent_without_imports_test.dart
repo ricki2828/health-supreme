@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/compute/derivation_engine.dart'
     show DerivationEngine, kAlgoVersion, kOwnInputsKey;
-import 'package:openstrap_edge/compute/strain_backfill.dart';
+import 'package:openstrap_edge/compute/strain_scale.dart' show oldStrainToNew;
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository_impl.dart';
 import 'package:openstrap_edge/hs/collector.dart';
@@ -169,13 +169,21 @@ void main() {
 
   test('the strain backfill does not make an old day look proven', () async {
     for (var b = 30; b >= 12; b--) {
-      await day(b, proven: false, strain: 20.5);
+      await day(b, proven: false, strain: 12.0);
     }
     for (var b = 5; b >= 0; b--) {
       await day(b);
     }
-    final r = await backfillStrainScale(female: false, force: true);
-    expect(r.bundleDays, greaterThan(0), reason: 'the backfill has to touch them');
+    // Simulate opening a pre-v2 database so onOpen converts stored figures.
+    final db = await LocalDb.instance;
+    await db.execute('DROP VIEW IF EXISTS v_sessions');
+    await db.execute('ALTER TABLE sessions DROP COLUMN strain_scale_v');
+    await LocalDb.close();
+    await LocalDb.instance;
+    final converted = (await LocalDb.metricSeries('strain'))
+        .firstWhere((r) => r['date'] == id(12))['value'] as num;
+    expect(converted.toDouble(), closeTo(oldStrainToNew(12.0), 1e-6),
+        reason: 'onOpen conversion has to touch them');
     expect(nights(await send()).where((d) => '$d'.compareTo(id(12)) <= 0), isEmpty);
   });
 
@@ -342,7 +350,6 @@ void main() {
     // A new writer has to be read for this: does it store old numbers again?
     expect(writers, {
       'lib/compute/derivation_engine.dart': 2,
-      'lib/compute/strain_backfill.dart': 1,
       'lib/compute/readiness_calibration_backfill.dart': 1,
       'lib/import/whoop_import.dart': 1,
       'lib/cloud/cloud_import.dart': 1,

@@ -13,7 +13,6 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:openstrap_edge/compute/quiet_level.dart';
 import 'package:openstrap_edge/compute/quiet_level_seed.dart';
-import 'package:openstrap_edge/compute/strain_backfill.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/series_codec.dart';
 
@@ -131,9 +130,8 @@ void main() {
     });
 
     test('seeds once, even with the strain rescale long since done', () async {
-      // The population this exists for: an install whose v63 strain rescale
-      // already ran, so `backfillStrainScale` returns at its freshness check.
-      await LocalDb.putComputeFreshness(kStrainRescaleKey, '{"done":true}');
+      // The population this exists for: an install whose stored days are
+      // already on strain scale v2.
       for (final d in ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04']) {
         await day(d);
       }
@@ -144,7 +142,6 @@ void main() {
       await day('2026-09-08');
       await LocalDb.putMetricSeriesValue('2026-09-08', 'quiet_hrr', 0.3);
 
-      expect((await backfillStrainScale(female: false)).didWork, isFalse);
       expect(await seedQuietHrrHistoryOnce(ageYears: 35), 4);
 
       final rows = await quietRows();

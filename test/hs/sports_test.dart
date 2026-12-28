@@ -103,7 +103,7 @@ void main() {
       'sent': {
         'suggestion:a': {
           'op': 'old-op-0001', 'start': r['start_ts'], 'sig': '${r['start_ts']}-${r['end_ts']}-other',
-          'hr': true, 'strain': true, 'queued': true,
+          'hr': true, 'strain': true, 'strain_v': 2, 'queued': true,
         },
       },
     }));

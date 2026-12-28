@@ -2,10 +2,14 @@
 // heart rate, not the server's per-hour estimate.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../compute/strain_scale.dart' show oldStrainToNew;
+import '../sync/reset_gate.dart';
 import 'detection_gate.dart';
 import 'sibling_strain_push.dart';
 import 'timeline.dart';
@@ -18,6 +22,17 @@ typedef HsWindowScore = ({double? strain, double covered, bool after});
 typedef HsWindowScorer = Future<HsWindowScore?> Function(int start, int end);
 
 const String kHsRunStrainPref = 'hs_run_strain';
+
+/// Strain scale version stamped on `kHsRunStrainPref` entries (`'v': 2`).
+/// Entries missing this version come from the pre-v145 scale and are either
+/// re-scored from raw HR (when still present at >= stored cover) or mapped once
+/// via [oldStrainToNew] and stamped `'v': 2`.
+const int kHsRunStrainScaleVersion = 2;
+
+/// Test seam invoked right after a legacy pre-v145 entry is migrated and saved
+/// to `SharedPreferences`, so tests can simulate a mid-pass kill.
+@visibleForTesting
+Future<void> Function(String key)? hsRunStrainDebugAfterMigrate;
 
 /// Cover from which a figure is final even before later heart rate lands.
 const double _kWhole = 0.98;
@@ -79,45 +94,167 @@ Future<List<HsSession>> hsMeasuredTimeline(List<HsSession> sessions, HsWindowSco
 
 typedef _Measured = ({double strain, bool estimated});
 
-/// Window to strain. Kept as `{s: strain or null, c: cover, f: final}`: the raw
-/// heart rate is pruned after a few days. A figure is scored again while the
-/// strap may still be syncing the window (under 98% cover and nothing later).
-Future<Map<String, _Measured>> _measure(List<HsSpan> runs, HsWindowScorer? score) async {
-  if (runs.isEmpty) return const {};
+/// Serializes `_measure` calls on this isolate so overlapping callers
+/// (`Activities.load()` and `workout_screen.dart`) never load stale copies of
+/// `kHsRunStrainPref` and overwrite each other's `'v': 2` migrations or scores.
+///
+/// Cleared when idle (never retaining a completed `Future` across calls): a
+/// completed `Future` keeps the `Zone` it was created in, so awaiting one left
+/// over from an earlier `FakeAsync` widget test schedules its continuation on
+/// that dead zone and hangs the next test.
+Future<void>? _measureTail;
+Zone? _measureZone;
+
+/// Window to strain. Kept as `{s: strain or null, c: cover, f: final, v: 2}`:
+/// the raw heart rate is pruned after a few days. A figure is scored again
+/// while the strap may still be syncing the window (under 98% cover and
+/// nothing later). Legacy entries missing `v: 2` are re-scored from raw HR
+/// when cover still holds, or mapped once via [oldStrainToNew] and stamped
+/// `v: 2`. When [score] is null or throws, legacy entries are left unmutated
+/// and unstamped so the next call with a live scorer retries.
+Future<Map<String, _Measured>> _measure(List<HsSpan> runs, HsWindowScorer? score) {
+  if (runs.isEmpty) return Future<Map<String, _Measured>>.value(const {});
+  final zone = Zone.current;
+  final prev = identical(_measureZone, zone) ? _measureTail : null;
+  final done = Completer<void>();
+  final mine = done.future;
+  _measureTail = mine;
+  _measureZone = zone;
+  return () async {
+    try {
+      if (prev != null) await prev;
+      return await _measureSerialized(runs, score);
+    } finally {
+      if (identical(_measureTail, mine)) {
+        _measureTail = null;
+        _measureZone = null;
+      }
+      done.complete();
+    }
+  }();
+}
+
+Future<Map<String, _Measured>> _measureSerialized(
+  List<HsSpan> runs,
+  HsWindowScorer? score,
+) async {
+  if (ResetGate.active) return const {};
+  final resetGen = ResetGate.generation;
   try {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
+    if (ResetGate.changedSince(resetGen)) return const {};
     final saved = <String, Map<String, Object?>>{
       for (final e in (jsonDecode(prefs.getString(kHsRunStrainPref) ?? '{}') as Map).entries)
         if (e.value is Map) '${e.key}': Map<String, Object?>.from(e.value as Map),
     };
+    final oldest = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 32 * 86400;
     var changed = false;
     for (final r in runs) {
+      if (ResetGate.changedSince(resetGen)) return const {};
       final key = '${r.start}-${r.end}';
       final had = saved[key];
-      if (had != null && had['f'] == true) continue;
+      if (had != null) {
+        final currentScale = had['v'] == kHsRunStrainScaleVersion;
+        if (currentScale && had['f'] == true) continue;
+
+        if (!currentScale) {
+          // Missing or throwing scorer must NEVER stamp `v: 2` or map onto
+          // the fallback curve: raw HR may still be on disk for the next
+          // call with a live scorer to re-score with walking cadence.
+          if (score == null) continue;
+          final oldStrain = had['s'];
+          final oldCover = (had['c'] as num?)?.toDouble() ?? 0.0;
+          final wasFinal = had['f'] == true;
+          if (oldStrain == null && wasFinal) {
+            saved[key] = {
+              's': null,
+              'c': oldCover,
+              'f': true,
+              'v': kHsRunStrainScaleVersion,
+            };
+          } else {
+            HsWindowScore? v;
+            var threw = false;
+            try {
+              v = await score(r.start, r.end);
+            } catch (_) {
+              threw = true;
+            }
+            if (threw) continue;
+            if (ResetGate.changedSince(resetGen)) return const {};
+            if (v != null && v.strain != null && v.covered >= oldCover) {
+              final done = v.after || v.covered >= _kWhole || wasFinal;
+              saved[key] = {
+                's': v.strain,
+                'c': v.covered,
+                'f': done,
+                'v': kHsRunStrainScaleVersion,
+              };
+            } else if (oldStrain is num) {
+              final mapped = oldStrainToNew(oldStrain.toDouble());
+              final done =
+                  (v != null && (v.after || v.covered >= _kWhole)) || wasFinal;
+              saved[key] = {
+                's': mapped,
+                'c': oldCover,
+                'f': done,
+                'v': kHsRunStrainScaleVersion,
+              };
+            } else {
+              saved[key] = {
+                's': null,
+                'c': oldCover,
+                'f': (v != null && v.after) || wasFinal,
+                'v': kHsRunStrainScaleVersion,
+              };
+            }
+          }
+          if (ResetGate.changedSince(resetGen)) return const {};
+          changed = true;
+          saved.removeWhere((k, _) => (int.tryParse(k.split('-').first) ?? 0) < oldest);
+          await prefs.setString(kHsRunStrainPref, jsonEncode(saved));
+          if (hsRunStrainDebugAfterMigrate != null) {
+            await hsRunStrainDebugAfterMigrate!(key);
+          }
+          continue;
+        }
+      }
+
+      if (score == null) continue;
       HsWindowScore? v;
       try {
-        v = await score?.call(r.start, r.end);
+        v = await score(r.start, r.end);
       } catch (_) {}
+      if (ResetGate.changedSince(resetGen)) return const {};
       if (v == null) continue;
       final done = v.after || v.covered >= _kWhole;
       final before = had == null ? null : (had['c'] as num).toDouble();
       if (v.strain != null && (before == null || v.covered >= before)) {
-        saved[key] = {'s': v.strain, 'c': v.covered, 'f': done};
+        saved[key] = {
+          's': v.strain,
+          'c': v.covered,
+          'f': done,
+          'v': kHsRunStrainScaleVersion,
+        };
       } else if (had != null) {
         // Less heart rate than last time (pruned): the figure stands.
         had['f'] = done;
       } else if (v.after && v.covered < 0.8) {
-        saved[key] = {'s': null, 'c': v.covered, 'f': true};
+        saved[key] = {
+          's': null,
+          'c': v.covered,
+          'f': true,
+          'v': kHsRunStrainScaleVersion,
+        };
       } else {
         continue;
       }
       changed = true;
     }
+    if (ResetGate.changedSince(resetGen)) return const {};
     if (changed) {
       // The lists look back 31 days.
-      final oldest = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 32 * 86400;
       saved.removeWhere((k, _) => (int.tryParse(k.split('-').first) ?? 0) < oldest);
       await prefs.setString(kHsRunStrainPref, jsonEncode(saved));
       // The band may have synced since: tell Run and Gym what moved.

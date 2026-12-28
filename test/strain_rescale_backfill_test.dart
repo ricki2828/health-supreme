@@ -1,291 +1,1232 @@
-// One-shot backfill of stored strain onto the recalibrated 0–21 scale.
-//
-// Raw 1 Hz substrate is pruned `rawRetentionDays` behind the data edge, so
-// history CANNOT be re-derived from raw — the engine logs "no substrate (raw
-// pruned) — kept" and keeps the old row. It does not need raw: strain is a pure
-// function of (TRIMP, wake minutes, sex). `metric_series` stores `trimp`, and
-// the wake window is READ from `series.strain_curve` (one point per wake
-// minute) rather than reconstructed as `worn_min − tst_min`, which is a
-// different quantity — measured −15..+22 min off on six of six real days.
+// Tests for one-time onOpen + restore/salvage strain scale conversion.
+// Real sqflite ffi; all figures and dates are invented.
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/compute/strain_backfill.dart'
+    show
+        StrainScaleConversionException,
+        convertDatabaseStrainScale,
+        hasStrainScaleColumn;
+import 'package:openstrap_edge/compute/strain_scale.dart' show oldStrainToNew;
+import 'package:openstrap_edge/data/db.dart';
+import 'package:openstrap_edge/data/disk_space.dart' show debugFreeDiskBytes;
+import 'package:openstrap_edge/data/series_codec.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:openstrap_edge/compute/derivation_engine.dart'
-    show kAlgoVersion, rawRetentionDays;
-import 'package:openstrap_edge/compute/strain_backfill.dart';
-import 'package:openstrap_edge/data/day_label.dart';
-import 'package:openstrap_edge/data/db.dart';
-
-/// Seed a derived day the way the engine would have before the rescale.
-Future<void> seedDay(
-  String day, {
-  required double? trimp,
-  required double? strain,
-  required double wornMin,
-  required double tstMin,
-  required int wakeMin,
-  bool finalized = true,
-  int algoVersion = 62,
-}) async {
-  await LocalDb.putDayResult(
-    dayId: day,
-    algoVersion: algoVersion,
-    payloadJson: jsonEncode({
-      'date': day,
-      'scalars': {
-        'trimp': trimp,
-        'strain': strain,
-        'worn_min': wornMin,
-        'tst_min': tstMin,
-      },
-      'series': {
-        'hr_curve': [
-          {'t': 1, 'v': 70},
-        ],
-        // ONE POINT PER WAKE MINUTE, as `_strainCurve` emits. Deliberately
-        // NOT `wornMin - tstMin` — that is the quantity the rescale used to
-        // guess, and these tests exist to show it no longer does.
-        'strain_curve': [
-          for (var i = 0; i < wakeMin; i++) {'t': i * 60, 'v': strain},
-        ],
-      },
-    }),
-    windowJson: '{}',
-    finalized: finalized,
-    series: {
-      'trimp': trimp,
-      'strain': strain,
-      'worn_min': wornMin,
-      'tst_min': tstMin,
-    },
-  );
-}
-
-Future<double?> seriesValue(String key, String day) async {
-  final rows = await LocalDb.metricSeries(key);
-  for (final r in rows) {
-    if (r['date'] == day) return (r['value'] as num?)?.toDouble();
-  }
-  return null;
-}
-
 void main() {
-  setUpAll(() async {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory tmp;
+  var seq = 0;
+
+  setUpAll(() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
-    LocalDb.dbName = 'openstrap_strain_backfill_test.db';
-    final dir = await databaseFactory.getDatabasesPath();
-    await databaseFactory.deleteDatabase(p.join(dir, LocalDb.dbName));
+    SharedPreferences.setMockInitialValues({});
+    tmp = Directory.systemTemp.createTempSync('strain_scale_open_test_');
   });
 
   tearDownAll(() async {
     await LocalDb.close();
-    final dir = await databaseFactory.getDatabasesPath();
-    await databaseFactory.deleteDatabase(p.join(dir, LocalDb.dbName));
+    if (tmp.existsSync()) tmp.deleteSync(recursive: true);
   });
 
-  group('rescaledStrain — pure recompute from stored scalars', () {
-    test('rebuilds the headline from TRIMP and the wake window', () {
-      // Real bundle 2026-07-09: TRIMP 177.8 over a 611-minute wake window.
-      // Old scale put this at 12.79; the rescale reads ~9.0. Unchanged by the
-      // wake-window fix — 611 is the same number, now read instead of guessed.
-      final s = rescaledStrain(
-        trimp: 177.80394321843846,
-        wakeMinutes: 611,
-        female: false,
-        quietHrr: 0.20,
-      );
-      expect(s, isNotNull);
-      expect(s!, closeTo(9.03, 0.05));
-    });
+  Future<String> freshDbName(String tag) async {
+    await LocalDb.close();
+    LocalDb.lastRebuild = null;
+    final name = 'strain_${tag}_${seq++}.db';
+    final path = p.join(await databaseFactory.getDatabasesPath(), name);
+    await databaseFactory.deleteDatabase(path);
+    LocalDb.dbName = name;
+    return path;
+  }
 
-    test('a short-wear inactive day rescales to zero', () {
-      // Real bundle 2026-07-10: 23 steps, 135 wake minutes.
+  /// Open a fresh DB, drop `sessions.strain_scale_v` so it looks like a pre-v2
+  /// database, run [seed] directly against SQLite, then close so the next
+  /// `LocalDb.instance` opens it as an old database.
+  Future<String> seedOldDb(
+    String tag,
+    Future<void> Function(Database db) seed,
+  ) async {
+    final path = await freshDbName(tag);
+    final db = await LocalDb.instance;
+    await db.execute('DROP VIEW IF EXISTS v_sessions');
+    await db.execute('ALTER TABLE sessions DROP COLUMN strain_scale_v');
+    await seed(db);
+    await LocalDb.close();
+    return path;
+  }
+
+  Future<void> insertDay(
+    Database db,
+    String dayId, {
+    int algoVersion = 144,
+    required Map<String, dynamic> payload,
+    int computedAt = 1000,
+    int finalized = 1,
+    int skipped = 0,
+    int imported = 0,
+    String? source = 'band',
+    double? seriesStrain,
+    bool columnar = false,
+  }) async {
+    final raw = jsonEncode(payload);
+    await db.insert('day_result', {
+      'day_id': dayId,
+      'algo_version': algoVersion,
+      'payload_json': columnar ? SeriesCodec.encodePayloadJson(raw) : raw,
+      'window_json': '{}',
+      'computed_at': computedAt,
+      'finalized': finalized,
+      'skipped': skipped,
+      'partial': 0,
+      'imported': imported,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    if (source != null) {
+      await db.insert('metric_series_version', {
+        'date': dayId,
+        'algo_version': algoVersion,
+        'source': source,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    if (seriesStrain != null) {
+      await db.insert('metric_series', {
+        'date': dayId,
+        'key': 'strain',
+        'value': seriesStrain,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+  }
+
+  Future<void> insertSession(
+    Database db,
+    String id, {
+    required Object? strain,
+    String source = 'manual',
+    int startTs = 1893500000,
+  }) => db.insert('sessions', {
+    'id': id,
+    'start_ts': startTs,
+    'end_ts': startTs + 1800,
+    'type': 'run',
+    'status': 'done',
+    'strain': strain,
+    'source': source,
+    'created_at': startTs,
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+  Future<double?> seriesValue(Database db, String day, String key) async {
+    final r = await db.query(
+      'metric_series',
+      where: 'date = ? AND key = ?',
+      whereArgs: [day, key],
+    );
+    return r.isEmpty ? null : (r.first['value'] as num?)?.toDouble();
+  }
+
+  test(
+    'new install gets strain_scale_v DEFAULT 2, repair does not add it, export keeps it',
+    () async {
+      await freshDbName('new_install');
+      final db = await LocalDb.instance;
+      expect(LocalDb.schemaVersion, 63);
+      final cols = await db.rawQuery('PRAGMA table_info(sessions)');
+      final col = cols.firstWhere((c) => c['name'] == 'strain_scale_v');
+      expect(col['notnull'], 1);
+      expect(col['dflt_value'], '2');
+
+      await LocalDb.putSession({
+        'id': 's_new',
+        'start_ts': 1893500000,
+        'end_ts': 1893501800,
+        'type': 'run',
+        'status': 'done',
+        'strain': 13.2,
+        'created_at': 1893500000,
+      });
+      expect((await LocalDb.session('s_new'))!['strain_scale_v'], 2);
+
+      // Exported copy contains sessions.strain_scale_v.
+      final exported = await LocalDb.exportCopy(includePrefs: false, into: tmp);
+      addTearDown(() => databaseFactory.deleteDatabase(exported));
+      final expDb = await databaseFactory.openDatabase(
+        exported,
+        options: OpenDatabaseOptions(readOnly: true),
+      );
+      expect(await hasStrainScaleColumn(expDb), isTrue);
+      await expDb.close();
+
+      // _repairOpenSchema alone must NOT add strain_scale_v without converting.
+      final rawPath = p.join(tmp.path, 'repair_only.db');
+      final rawDb = await databaseFactory.openDatabase(
+        rawPath,
+        options: OpenDatabaseOptions(version: 63),
+      );
+      await LocalDb.repairOpenSchemaForTest(rawDb);
+      expect(await hasStrainScaleColumn(rawDb), isFalse);
+      await rawDb.close();
+    },
+  );
+
+  test(
+    'old database converts all own figures once, respects WHOOP/seed/both curves/target keys, and reopen is a no-op',
+    () async {
+      await seedOldDb('old_full', (db) async {
+        await insertSession(db, 's_own', strain: 10.0);
+        await insertSession(
+          db,
+          'whoop_1',
+          strain: 11.0,
+          source: 'whoop',
+          startTs: 1893510000,
+        );
+        await insertSession(
+          db,
+          's_cloud',
+          strain: 12.0,
+          source: 'cloud',
+          startTs: 1893520000,
+        );
+
+        // Older algo_version (140, legacy [{t,v}] curve + coach.strain_target with value)
+        await insertDay(
+          db,
+          '2030-01-05',
+          algoVersion: 140,
+          computedAt: 500,
+          source: null,
+          payload: {
+            'date': '2030-01-05',
+            'scalars': {'strain': 8.0, 'rhr': 54.0},
+            'clinical': {
+              'strain': {'value': 8.0, 'confidence': 0.7},
+            },
+            'series': {
+              'strain_curve': [
+                {'t': 1893801600, 'v': 3.5},
+                {'t': 1893805200, 'v': 8.0},
+              ],
+              'hr_curve': [
+                {'t': 1893801600, 'v': 120},
+              ],
+            },
+            'coach': {
+              'strain_target': {'low': 9.0, 'high': 13.0, 'value': 11.0},
+            },
+          },
+        );
+        // Served algo_version (144, SeriesCodec columnar 3-point curve + strain_coach)
+        await insertDay(
+          db,
+          '2030-01-05',
+          algoVersion: 144,
+          computedAt: 1000,
+          seriesStrain: 10.0,
+          columnar: true,
+          payload: {
+            'date': '2030-01-05',
+            'scalars': {'strain': 10.0, 'rhr': 54.0},
+            'clinical': {
+              'strain': {'value': 10.0, 'confidence': 0.8},
+            },
+            'series': {
+              'strain_curve': [
+                {'t': 1893801600, 'v': 2.0},
+                {'t': 1893805200, 'v': 4.0},
+                {'t': 1893808800, 'v': 10.0},
+              ],
+              'hr_curve': [
+                {'t': 1893801600, 'v': 125},
+              ],
+            },
+            'strain_coach': {
+              'value': {'target_min': 8.0, 'target_max': 12.0},
+            },
+          },
+        );
+        await db.insert('metric_series', {
+          'date': '2030-01-05',
+          'key': 'rhr',
+          'value': 54.0,
+        });
+
+        // Band day with WHOOP baseline_seed and coach.strain_target WITHOUT 'value' key.
+        await insertDay(
+          db,
+          '2030-01-06',
+          computedAt: 1000,
+          seriesStrain: 9.0,
+          payload: {
+            'date': '2030-01-06',
+            'baseline_seed': {'source': 'whoop_export', 'days': 14},
+            'scalars': {'strain': 9.0},
+            'coach': {
+              'strain_target': {'low': 8.0, 'high': 12.0},
+            },
+          },
+        );
+        // WHOOP day -> NEVER converted.
+        await insertDay(
+          db,
+          '2030-01-07',
+          computedAt: 1000,
+          imported: 1,
+          source: 'whoop_export',
+          seriesStrain: 11.5,
+          payload: {
+            'date': '2030-01-07',
+            'imported': true,
+            'source': 'whoop_export',
+            'scalars': {'strain': 11.5},
+            'clinical': {
+              'strain': {'value': 11.5},
+            },
+          },
+        );
+        // Cloud day (without imported=1 column) -> NEVER converted.
+        await insertDay(
+          db,
+          '2030-01-08',
+          computedAt: 1000,
+          source: 'cloud_v2',
+          seriesStrain: 12.5,
+          payload: {
+            'date': '2030-01-08',
+            'source': 'cloud_v2',
+            'scalars': {'strain': 12.5},
+          },
+        );
+        // Own day without any strain -> untouched (computed_at stays 1000).
+        await insertDay(
+          db,
+          '2030-01-09',
+          computedAt: 1000,
+          payload: {
+            'date': '2030-01-09',
+            'scalars': {'rhr': 56.0},
+          },
+        );
+
+        await db.insert('baselines', {
+          'key': 'crossday',
+          'payload_json': jsonEncode({
+            'strain_coach': {
+              'value': {'target_min': 8.0, 'target_max': 12.0},
+            },
+            'n_days': 20,
+          }),
+          'updated_at': 1000,
+        });
+        await db.insert('wake_day_features', {
+          'day_id': '2030-01-05',
+          'algo_version': 144,
+          'payload_json': jsonEncode({'strain': 10.0, 'active_min': 45}),
+          'computed_at': 1000,
+        });
+      });
+
+      final db = await LocalDb.instance;
+      expect(await hasStrainScaleColumn(db), isTrue);
+
+      // Sessions: own converted, WHOOP & cloud unchanged.
       expect(
-        rescaledStrain(trimp: 23.416868457643158, wakeMinutes: 135,
-            female: false, quietHrr: 0.20),
-        0.0,
+        (await LocalDb.session('s_own'))!['strain'],
+        closeTo(oldStrainToNew(10.0), 1e-9),
       );
-    });
+      expect((await LocalDb.session('whoop_1'))!['strain'], 11.0);
+      expect((await LocalDb.session('s_cloud'))!['strain'], 12.0);
 
-    test('the wake window it is given is the window it prices', () {
-      // The measured error of the old `worn_min − tst_min` reconstruction ran
-      // −15..+22 min. It is small but it is not nothing: 22 minutes of extra
-      // quiet-waking allowance is a real slice of a light day's headline.
-      final measured = rescaledStrain(
-          trimp: 177.80394321843846, wakeMinutes: 611, female: false, quietHrr: 0.20)!;
-      final guessed = rescaledStrain(
-          trimp: 177.80394321843846, wakeMinutes: 633, female: false, quietHrr: 0.20)!;
-      expect(guessed, lessThan(measured));
-    });
-
-    test('abstains rather than guessing when an input is missing', () {
-      // No TRIMP → nothing to rescale from. Must leave the day alone, not zero it.
+      // Day 2030-01-05: BOTH algo versions converted, computed_at raised, both curve forms, no JSON mark.
+      final v140 = (await db.query(
+        'day_result',
+        where: "day_id = '2030-01-05' AND algo_version = 140",
+      )).single;
+      expect((v140['computed_at'] as int), greaterThan(500));
+      final p140 =
+          jsonDecode(v140['payload_json'] as String) as Map<String, dynamic>;
+      expect(p140.containsKey('strain_scale_v'), isFalse);
       expect(
-        rescaledStrain(trimp: null, wakeMinutes: 611, female: false, quietHrr: 0.20),
-        isNull,
+        (p140['scalars'] as Map)['strain'],
+        closeTo(oldStrainToNew(8.0), 1e-9),
       );
-      // No curve in the bundle → no window to price the baseline over. The old
-      // code reached for `worn_min − tst_min` here; abstaining is the fix.
+      expect((p140['scalars'] as Map)['rhr'], 54.0);
       expect(
-        rescaledStrain(trimp: 177.8, wakeMinutes: null, female: false, quietHrr: 0.20),
-        isNull,
+        ((p140['clinical'] as Map)['strain'] as Map)['value'],
+        closeTo(oldStrainToNew(8.0), 1e-9),
       );
       expect(
-        rescaledStrain(trimp: 177.8, wakeMinutes: 0, female: false, quietHrr: 0.20),
-        isNull,
+        (((p140['series'] as Map)['strain_curve'] as List).last as Map)['v'],
+        closeTo(oldStrainToNew(8.0), 0.01),
       );
-    });
-
-    test('abstains without this user\'s quiet-waking level', () {
-      // The 0.20 population reference used to be passed here. No level, no
-      // rescale — the day keeps its old value rather than a stand-in one.
       expect(
-        rescaledStrain(
-            trimp: 177.8, wakeMinutes: 611, female: false, quietHrr: null),
-        isNull,
+        (((p140['series'] as Map)['hr_curve'] as List).single as Map)['v'],
+        120,
       );
-    });
+      final tgt = (p140['coach'] as Map)['strain_target'] as Map;
+      expect(tgt['low'], closeTo(oldStrainToNew(9.0), 1e-9));
+      expect(tgt['high'], closeTo(oldStrainToNew(13.0), 1e-9));
+      expect(
+        tgt['value'],
+        closeTo((oldStrainToNew(9.0) + oldStrainToNew(13.0)) / 2, 1e-9),
+      );
 
-    test('sex changes the baseline, matching how the TRIMP was scored', () {
-      final male = rescaledStrain(
-          trimp: 300, wakeMinutes: 900, female: false, quietHrr: 0.20)!;
-      final female = rescaledStrain(
-          trimp: 300, wakeMinutes: 900, female: true, quietHrr: 0.20)!;
-      // The female quiet-waking allowance is larger (0.86·e^0.334 vs
-      // 0.64·e^0.384), so the same TRIMP nets less strain.
-      expect(female, lessThan(male));
-    });
-  });
+      final v144 = (await db.query(
+        'day_result',
+        where: "day_id = '2030-01-05' AND algo_version = 144",
+      )).single;
+      final firstAt = v144['computed_at'] as int;
+      expect(firstAt, greaterThan(1000));
+      final p144Raw =
+          jsonDecode(v144['payload_json'] as String) as Map<String, dynamic>;
+      expect(p144Raw.containsKey('strain_scale_v'), isFalse);
+      // Columnar form preserved in raw stored JSON and decoded cleanly.
+      final rawCurve = (p144Raw['series'] as Map)['strain_curve'];
+      expect(rawCurve, isA<Map>());
+      expect(
+        ((rawCurve as Map)['v'] as List).last,
+        closeTo(oldStrainToNew(10.0), 0.01),
+      );
+      final p144 = SeriesCodec.decodePayloadJson(v144['payload_json'])!;
+      expect(
+        (p144['scalars'] as Map)['strain'],
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(
+        (((p144['series'] as Map)['strain_curve'] as List).last as Map)['v'],
+        closeTo(oldStrainToNew(10.0), 0.01),
+      );
+      expect(
+        (((p144['strain_coach'] as Map)['value'] as Map)['target_min']),
+        closeTo(oldStrainToNew(8.0), 1e-9),
+      );
+      expect(
+        await seriesValue(db, '2030-01-05', 'strain'),
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(await seriesValue(db, '2030-01-05', 'rhr'), 54.0);
 
-  group('backfillStrainScale — the stored history', () {
-    test('an empty store is left UNMARKED for a later restore', () async {
-      final r = await backfillStrainScale(female: false);
-      expect(r.didWork, isFalse);
-      expect(await LocalDb.computeFreshness(kStrainRescaleKey), isNull);
-    });
+      // Band day with WHOOP baseline_seed converted; target must NOT gain a 'value' key.
+      expect(
+        await seriesValue(db, '2030-01-06', 'strain'),
+        closeTo(oldStrainToNew(9.0), 1e-9),
+      );
+      final d6 = jsonDecode(
+        (await db.query('day_result', where: "day_id = '2030-01-06'"))
+            .single['payload_json'] as String,
+      ) as Map;
+      final d6Target = (d6['coach'] as Map)['strain_target'] as Map;
+      expect(d6Target['low'], closeTo(oldStrainToNew(8.0), 1e-9));
+      expect(d6Target['high'], closeTo(oldStrainToNew(12.0), 1e-9));
+      expect(d6Target.containsKey('value'), isFalse);
 
-    test('waits, UNMARKED, until a quiet-waking level exists', () async {
-      await seedDay('2026-07-09',
-          trimp: 177.80394321843846, strain: 12.790964777435558,
-          wornMin: 827, tstMin: 216, wakeMin: 611);
-      final r = await backfillStrainScale(female: false);
-      expect(r.didWork, isFalse);
-      // Not marked done: the one-shot must run once a level exists.
-      expect(await LocalDb.computeFreshness(kStrainRescaleKey), isNull);
-      expect(await seriesValue('strain', '2026-07-09'),
-          closeTo(12.790964777435558, 1e-9));
-      // A settled week at the reference level, so the rescaled values below
-      // stay comparable with the pure tests.
-      for (var d = 1; d <= 7; d++) {
-        await LocalDb.putMetricSeriesValue('2026-05-0$d', 'quiet_hrr', 0.20);
+      // WHOOP/cloud days untouched; no-strain day untouched.
+      expect(await seriesValue(db, '2030-01-07', 'strain'), 11.5);
+      expect(await seriesValue(db, '2030-01-08', 'strain'), 12.5);
+      final noStrain = (await db.query(
+        'day_result',
+        where: "day_id = '2030-01-09'",
+      )).single;
+      expect(noStrain['computed_at'], 1000);
+
+      // baselines('crossday') and wake_day_features converted, without JSON mark.
+      final cd = jsonDecode(
+        (await LocalDb.baseline('crossday'))!['payload_json'] as String,
+      ) as Map;
+      expect(cd.containsKey('strain_scale_v'), isFalse);
+      expect(
+        ((cd['strain_coach'] as Map)['value'] as Map)['target_min'],
+        closeTo(oldStrainToNew(8.0), 1e-9),
+      );
+      expect(
+        ((cd['strain_coach'] as Map)['value'] as Map)['target_max'],
+        closeTo(oldStrainToNew(12.0), 1e-9),
+      );
+      final wake = jsonDecode(
+        (await db.query('wake_day_features')).single['payload_json'] as String,
+      ) as Map;
+      expect(wake.containsKey('strain_scale_v'), isFalse);
+      expect(wake['strain'], closeTo(oldStrainToNew(10.0), 1e-9));
+      expect(wake['active_min'], 45);
+
+      // Reopen again: nothing changes.
+      await LocalDb.close();
+      final db2 = await LocalDb.instance;
+      expect(
+        await seriesValue(db2, '2030-01-05', 'strain'),
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(
+        (await db2.query(
+          'day_result',
+          where: "day_id = '2030-01-05' AND algo_version = 144",
+        )).single['computed_at'],
+        firstAt,
+      );
+      expect(
+        (await LocalDb.session('s_own'))!['strain'],
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+    },
+  );
+
+  test(
+    'metric_series converts own points without/skipped/unreadable day_result and protects imported days even without strain',
+    () async {
+      await seedOldDb('series_edges', (db) async {
+        // No day_result at all -> own, MUST convert.
+        await db.insert('metric_series', {
+          'date': '2030-01-20',
+          'key': 'strain',
+          'value': 10.0,
+        });
+        // Skipped non-imported day_result -> MUST convert.
+        await insertDay(
+          db,
+          '2030-01-21',
+          skipped: 1,
+          seriesStrain: 9.0,
+          payload: {'date': '2030-01-21', 'scalars': {'strain': 9.0}},
+        );
+        // Unreadable/malformed non-imported day_result -> MUST convert.
+        await db.insert('day_result', {
+          'day_id': '2030-01-22',
+          'algo_version': 144,
+          'payload_json': '{unreadable "strain": 8.0',
+          'window_json': '{}',
+          'computed_at': 1000,
+          'finalized': 1,
+          'skipped': 0,
+          'partial': 0,
+          'imported': 0,
+        });
+        await db.insert('metric_series', {
+          'date': '2030-01-22',
+          'key': 'strain',
+          'value': 8.0,
+        });
+        // No day_result, but metric_series_version says whoop_export -> MUST NOT convert.
+        await db.insert('metric_series_version', {
+          'date': '2030-01-23',
+          'algo_version': 144,
+          'source': 'whoop_export',
+        });
+        await db.insert('metric_series', {
+          'date': '2030-01-23',
+          'key': 'strain',
+          'value': 11.0,
+        });
+        // Served day_result has imported=0 column, top-level source=whoop_export, NO strain key -> MUST NOT convert.
+        await insertDay(
+          db,
+          '2030-01-25',
+          imported: 0,
+          source: null,
+          seriesStrain: 11.5,
+          payload: {
+            'date': '2030-01-25',
+            'source': 'whoop_export',
+            'scalars': {'rhr': 53.0},
+          },
+        );
+        // Served day_result has imported=0 column, top-level imported=true, NO strain key -> MUST NOT convert.
+        await insertDay(
+          db,
+          '2030-01-26',
+          imported: 0,
+          source: null,
+          seriesStrain: 12.5,
+          payload: {
+            'date': '2030-01-26',
+            'imported': true,
+            'scalars': {'rhr': 54.0},
+          },
+        );
+      });
+
+      final db = await LocalDb.instance;
+      expect(
+        await seriesValue(db, '2030-01-20', 'strain'),
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(
+        await seriesValue(db, '2030-01-21', 'strain'),
+        closeTo(oldStrainToNew(9.0), 1e-9),
+      );
+      expect(
+        await seriesValue(db, '2030-01-22', 'strain'),
+        closeTo(oldStrainToNew(8.0), 1e-9),
+      );
+      expect(await seriesValue(db, '2030-01-23', 'strain'), 11.0);
+      expect(await seriesValue(db, '2030-01-25', 'strain'), 11.5);
+      expect(await seriesValue(db, '2030-01-26', 'strain'), 12.5);
+    },
+  );
+
+  test(
+    'transient mid-transaction failure rethrows without quarantine, hides payload, leaves DB unchanged, and next open converts',
+    () async {
+      const canary = 'canary_private_payload_99';
+      final dbPath = await seedOldDb('rollback_transient', (db) async {
+        await insertSession(db, 's_rb', strain: 10.0);
+        await insertDay(
+          db,
+          '2030-02-01',
+          seriesStrain: 10.0,
+          payload: {
+            'date': '2030-02-01',
+            'note': canary,
+            'scalars': {'strain': 10.0},
+          },
+        );
+        await db.execute(
+          "CREATE TRIGGER fail_mid_convert BEFORE UPDATE ON day_result "
+          "BEGIN SELECT RAISE(ABORT, 'database or disk is full (code 13 SQLITE_FULL)'); END",
+        );
+      });
+
+      Object? caught;
+      try {
+        await LocalDb.instance;
+      } catch (e) {
+        caught = e;
       }
-    });
+      expect(caught, isA<StrainScaleConversionException>());
+      expect(LocalDb.isTransientOpenError(caught!), isTrue);
+      expect(
+        LocalDb.lastRebuild,
+        isNull,
+        reason: 'transient conversion failure must not quarantine',
+      );
+      final text = '$caught';
+      expect(text, contains('disk is full'));
+      expect(text, isNot(contains(canary)));
+      expect(text, isNot(contains('payload_json')));
+      expect(text, isNot(contains('parameters:')));
+      expect(text, isNot(contains('args [')));
 
-    test('rescales a raw-pruned historical day in series AND bundle', () async {
-      // worn − tst would be 611 here too, but the curve is what counts and it
-      // is seeded at 611 to keep the pinned 9.03 comparable with the pure test.
-      await seedDay('2026-07-09',
-          trimp: 177.80394321843846, strain: 12.790964777435558,
-          wornMin: 827, tstMin: 216, wakeMin: 611);
-      // Data edge, well inside the retention window — must be left for the
-      // engine to re-derive from raw rather than patched here.
-      await seedDay('2026-07-20',
-          trimp: 200, strain: 13.0, wornMin: 900, tstMin: 400, wakeMin: 500,
-          finalized: false);
+      // Database file is untouched and all writes rolled back.
+      final check = await databaseFactory.openDatabase(
+        dbPath,
+        options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+      );
+      expect(await hasStrainScaleColumn(check), isFalse);
+      expect(
+        (await check.query('sessions', where: "id = 's_rb'")).single['strain'],
+        10.0,
+      );
+      expect(await seriesValue(check, '2030-02-01', 'strain'), 10.0);
+      await check.close();
 
-      final r = await backfillStrainScale(female: false);
-      expect(r.seriesDays, 1);
-      expect(r.bundleDays, 1);
+      // Remove trigger and reopen: next open converts everything cleanly.
+      final fix = await databaseFactory.openDatabase(
+        dbPath,
+        options: OpenDatabaseOptions(singleInstance: false),
+      );
+      await fix.execute('DROP TRIGGER fail_mid_convert');
+      await fix.close();
 
-      // The trend series now carries the rescaled value.
-      expect(await seriesValue('strain', '2026-07-09'), closeTo(9.03, 0.05));
-      // …and so does the bundle the day-detail screen reads.
-      final row = await LocalDb.dayResult('2026-07-09');
-      expect((row!['algo_version'] as num).toInt(), kAlgoVersion);
-      final scalars = (jsonDecode(row['payload_json'] as String)
-          as Map)['scalars'] as Map;
-      expect((scalars['strain'] as num).toDouble(), closeTo(9.03, 0.05));
-      // TRIMP is the input, not the output — it must survive untouched.
-      expect((scalars['trimp'] as num).toDouble(),
-          closeTo(177.80394321843846, 1e-9));
-    });
+      final db2 = await LocalDb.instance;
+      expect(LocalDb.lastRebuild, isNull);
+      expect(await hasStrainScaleColumn(db2), isTrue);
+      expect(
+        (await LocalDb.session('s_rb'))!['strain'],
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(
+        await seriesValue(db2, '2030-02-01', 'strain'),
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+    },
+  );
 
-    test('leaves days inside the raw-retention window for a real re-derive',
-        () async {
-      // Patching these would write a row AT kAlgoVersion, and the derive gate
-      // matches algo_version EXACTLY — the engine would then skip the day and
-      // a partial patch would stand in for a full re-derivation.
-      expect(await seriesValue('strain', '2026-07-20'), closeTo(13.0, 1e-9));
-      final row = await LocalDb.dayResult('2026-07-20');
-      expect((row!['algo_version'] as num).toInt(), 62);
-    });
+  test(
+    'a full disk is still named when the plugin fails to roll back afterwards',
+    () async {
+      final path = await seedOldDb('hidden_error', (db) async {
+        await insertSession(db, 's_hidden', strain: 10.0);
+        await db.execute(
+          "CREATE TRIGGER fail_full BEFORE UPDATE ON sessions "
+          "BEGIN SELECT RAISE(ABORT, 'database or disk is full (code 13 SQLITE_FULL)'); END",
+        );
+      });
+      final db = await databaseFactory.openDatabase(
+        path,
+        options: OpenDatabaseOptions(singleInstance: false),
+      );
+      await expectLater(
+        convertDatabaseStrainScale(_RollbackFails(db)),
+        throwsA(
+          isA<StrainScaleConversionException>()
+              .having((e) => e.result, 'result', contains('disk is full'))
+              .having(
+                (e) => e.result,
+                'result',
+                isNot(contains('cannot rollback')),
+              ),
+        ),
+      );
+      expect(await hasStrainScaleColumn(db), isFalse);
+      await db.close();
+    },
+  );
 
-    test('drops the stale intraday curve rather than contradicting the headline',
-        () async {
-      // `series.strain_curve` is cumulative strain, one point per wake minute,
-      // and its last point IS the old headline (12.79 for 2026-07-09). It was
-      // built from per-sample HR that no longer exists, so it cannot be
-      // rescaled — and a curve ending at 12.79 under a headline of 9.03 is
-      // worse than no curve. The UI already renders a missing curve honestly.
-      final row = await LocalDb.dayResult('2026-07-09');
-      final payload = jsonDecode(row!['payload_json'] as String) as Map;
-      final series = payload['series'] as Map?;
-      expect(series?['strain_curve'], isNull);
-      // Everything else in the block survives.
-      expect(series?['hr_curve'], isNotNull);
-    });
+  test(
+    'one malformed bundle and one wrong column type leave those rows alone and convert the rest',
+    () async {
+      await seedOldDb('malformed', (db) async {
+        await insertSession(db, 's_good', strain: 10.0);
+        await insertSession(
+          db,
+          's_bad_type',
+          strain: 'not-a-number',
+          startTs: 1893510000,
+        );
+        await db.insert('day_result', {
+          'day_id': '2030-02-10',
+          'algo_version': 144,
+          'payload_json': '{broken "strain": 10',
+          'window_json': '{}',
+          'computed_at': 1000,
+          'finalized': 1,
+          'skipped': 0,
+          'partial': 0,
+          'imported': 0,
+        });
+        await insertDay(
+          db,
+          '2030-02-11',
+          seriesStrain: 10.0,
+          payload: {
+            'date': '2030-02-11',
+            'scalars': {'strain': 10.0},
+          },
+        );
+        await insertDay(
+          db,
+          '2030-02-12',
+          payload: {
+            'date': '2030-02-12',
+            'scalars': {'strain': 9.0},
+          },
+        );
+        await db.insert('metric_series', {
+          'date': '2030-02-12',
+          'key': 'strain',
+          'value': 'wrong-type',
+        });
+      });
 
-    test('is idempotent — a second run rewrites nothing', () async {
-      final again = await backfillStrainScale(female: false);
-      expect(again.seriesDays, 0);
-      expect(again.bundleDays, 0);
-      expect(await seriesValue('strain', '2026-07-09'), closeTo(9.03, 0.05));
-    });
+      final db = await LocalDb.instance;
+      expect(await hasStrainScaleColumn(db), isTrue);
+      expect(
+        (await LocalDb.session('s_good'))!['strain'],
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect((await LocalDb.session('s_bad_type'))!['strain'], 'not-a-number');
+      expect(
+        (await db.query(
+          'day_result',
+          where: "day_id = '2030-02-10'",
+        )).single['payload_json'],
+        '{broken "strain": 10',
+      );
+      expect(
+        await seriesValue(db, '2030-02-11', 'strain'),
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(
+        (await db.query(
+          'metric_series',
+          where: "date = '2030-02-12' AND key = 'strain'",
+        )).single['value'],
+        'wrong-type',
+      );
+    },
+  );
 
-    test('a day with no stored TRIMP is skipped, not zeroed', () async {
-      await LocalDb.putComputeFreshness(kStrainRescaleKey, '{}');
-      await seedDay('2026-06-01',
-          trimp: null, strain: 11.5, wornMin: 800, tstMin: 200, wakeMin: 600);
+  test(
+    'restore old / new / over local rows / twice converts temp copy only and never alters source file',
+    () async {
+      // 1. Build an OLD backup (no sessions.strain_scale_v).
+      final oldPath = p.join(tmp.path, 'old_backup.db');
+      await databaseFactory.deleteDatabase(oldPath);
+      final oldSrc = await seedOldDb('src_old', (db) async {
+        await insertSession(db, 's_local', strain: 8.0, startTs: 1893600000);
+        await insertSession(db, 's_from_old', strain: 10.0, startTs: 1893610000);
+        await insertSession(
+          db,
+          'whoop_bak',
+          strain: 11.0,
+          source: 'whoop',
+          startTs: 1893620000,
+        );
+        await insertDay(
+          db,
+          '2030-03-01',
+          seriesStrain: 10.0,
+          payload: {
+            'date': '2030-03-01',
+            'scalars': {'strain': 10.0},
+          },
+        );
+        await insertDay(
+          db,
+          '2030-03-02',
+          imported: 1,
+          source: 'whoop_export',
+          seriesStrain: 11.4,
+          payload: {
+            'date': '2030-03-02',
+            'imported': true,
+            'source': 'whoop_export',
+            'scalars': {'strain': 11.4},
+          },
+        );
+        await insertDay(
+          db,
+          '2030-03-10',
+          seriesStrain: 7.0,
+          payload: {
+            'date': '2030-03-10',
+            'scalars': {'strain': 7.0},
+          },
+        );
+        await insertDay(
+          db,
+          '2030-03-11',
+          finalized: 0,
+          seriesStrain: 9.0,
+          payload: {
+            'date': '2030-03-11',
+            'scalars': {'strain': 9.0},
+          },
+        );
+        await db.insert('baselines', {
+          'key': 'crossday',
+          'payload_json': jsonEncode({
+            'strain_coach': {
+              'value': {'target_min': 8.0, 'target_max': 12.0},
+            },
+          }),
+          'updated_at': 1000,
+        });
+      });
+      File(oldSrc).copySync(oldPath);
 
-      final r = await backfillStrainScale(female: false, force: true);
-      expect(r.skipped, greaterThanOrEqualTo(1));
-      // Left exactly as it was — an un-rescalable day must not become 0.
-      expect(await seriesValue('strain', '2026-06-01'), closeTo(11.5, 1e-9));
-    });
+      // 2. Build a NEW backup (has sessions.strain_scale_v).
+      final newPath = p.join(tmp.path, 'new_backup.db');
+      await databaseFactory.deleteDatabase(newPath);
+      final newSrc = await freshDbName('src_new');
+      final newDb = await LocalDb.instance;
+      await insertSession(newDb, 's_from_new', strain: 14.0, startTs: 1893630000);
+      await insertDay(
+        newDb,
+        '2030-04-01',
+        seriesStrain: 14.0,
+        payload: {
+          'date': '2030-04-01',
+          'scalars': {'strain': 14.0},
+        },
+      );
+      await LocalDb.close();
+      File(newSrc).copySync(newPath);
 
-    test('a day with no strain curve is skipped, not guessed at', () async {
-      // `worn_min` and `tst_min` are both present and would have produced a
-      // number under the old reconstruction. Without the curve there is no
-      // record of the window the TRIMP was actually scored over, so the day
-      // keeps its old headline rather than getting a differently-wrong one.
-      await LocalDb.putComputeFreshness(kStrainRescaleKey, '{}');
-      await seedDay('2026-06-02',
-          trimp: 177.8, strain: 12.79, wornMin: 827, tstMin: 216, wakeMin: 0);
+      // 3. Open converted local DB with existing local sessions & days.
+      await freshDbName('dest_local');
+      final db = await LocalDb.instance;
+      await insertSession(db, 's_local', strain: 14.5, startTs: 1893600000);
+      await insertDay(
+        db,
+        '2030-03-10',
+        finalized: 1,
+        seriesStrain: 15.0,
+        payload: {
+          'date': '2030-03-10',
+          'scalars': {'strain': 15.0},
+        },
+      );
+      await insertDay(
+        db,
+        '2030-03-11',
+        finalized: 0,
+        seriesStrain: 13.0,
+        payload: {
+          'date': '2030-03-11',
+          'scalars': {'strain': 13.0},
+        },
+      );
+      await insertDay(
+        db,
+        '2030-03-12',
+        finalized: 0,
+        seriesStrain: 12.0,
+        payload: {
+          'date': '2030-03-12',
+          'scalars': {'strain': 12.0},
+        },
+      );
 
-      final r = await backfillStrainScale(female: false, force: true);
-      expect(r.skipped, greaterThanOrEqualTo(1));
-      expect(await seriesValue('strain', '2026-06-02'), closeTo(12.79, 1e-9));
-    });
-  });
+      await LocalDb.importFromDbFile(oldPath);
+      expect((await LocalDb.session('s_local'))!['strain'], 14.5);
+      expect(await seriesValue(db, '2030-03-10', 'strain'), 15.0);
+      expect(await seriesValue(db, '2030-03-12', 'strain'), 12.0);
+      expect(
+        (await LocalDb.session('s_from_old'))!['strain'],
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(
+        await seriesValue(db, '2030-03-01', 'strain'),
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(
+        await seriesValue(db, '2030-03-11', 'strain'),
+        closeTo(oldStrainToNew(9.0), 1e-9),
+      );
+      expect((await LocalDb.session('whoop_bak'))!['strain'], 11.0);
+      expect(await seriesValue(db, '2030-03-02', 'strain'), 11.4);
+      final cd = jsonDecode(
+        (await LocalDb.baseline('crossday'))!['payload_json'] as String,
+      ) as Map;
+      expect(
+        ((cd['strain_coach'] as Map)['value'] as Map)['target_min'],
+        closeTo(oldStrainToNew(8.0), 1e-9),
+      );
 
-  group('strainRescaleCutoff — calendar days back from the data edge', () {
-    test('counts calendar days across a spring-forward week', () {
-      // 2027-03-14 is the US spring-forward day (23 h). From local midnight on
-      // 2027-03-16 an absolute walk of rawRetentionDays * 24 h lands at 23:00
-      // the day before the calendar answer, which the pruner has already
-      // cleared. Fails before the fix under TZ=America/New_York.
-      const edge = '2027-03-16';
-      final expected = dayLabelOf(DateTime(2027, 3, 16 - rawRetentionDays));
-      expect(strainRescaleCutoff(edge), expected);
-    });
+      // The user's backup file was never modified.
+      final orig = await databaseFactory.openDatabase(
+        oldPath,
+        options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+      );
+      expect(await hasStrainScaleColumn(orig), isFalse);
+      expect(
+        (await orig.query('sessions', where: "id = 's_from_old'"))
+            .single['strain'],
+        10.0,
+      );
+      await orig.close();
 
-    test('a malformed edge label skips everything rather than throwing', () {
-      expect(strainRescaleCutoff('bad'), 'bad');
-    });
-  });
+      // 4. Restoring the same old backup a second time never double-converts.
+      await LocalDb.importFromDbFile(oldPath);
+      expect(
+        (await LocalDb.session('s_from_old'))!['strain'],
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(
+        await seriesValue(db, '2030-03-01', 'strain'),
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(
+        await seriesValue(db, '2030-03-11', 'strain'),
+        closeTo(oldStrainToNew(9.0), 1e-9),
+      );
+
+      // 5. Restore of a NEW backup converts nothing.
+      await LocalDb.importFromDbFile(newPath);
+      expect((await LocalDb.session('s_from_new'))!['strain'], 14.0);
+      expect(await seriesValue(db, '2030-04-01', 'strain'), 14.0);
+    },
+  );
+
+  test(
+    'restore of an old backup lacking some tables and columns converts cleanly',
+    () async {
+      final partialPath = p.join(tmp.path, 'partial_old.db');
+      await databaseFactory.deleteDatabase(partialPath);
+      final src = await databaseFactory.openDatabase(
+        partialPath,
+        options: OpenDatabaseOptions(singleInstance: false),
+      );
+      await src.execute('''
+        CREATE TABLE sessions (
+          id TEXT PRIMARY KEY,
+          start_ts INTEGER NOT NULL,
+          end_ts INTEGER,
+          type TEXT NOT NULL,
+          status TEXT NOT NULL,
+          strain REAL,
+          created_at INTEGER NOT NULL
+        )
+      ''');
+      await src.execute('''
+        CREATE TABLE day_result (
+          day_id TEXT NOT NULL,
+          algo_version INTEGER NOT NULL,
+          payload_json TEXT NOT NULL,
+          window_json TEXT NOT NULL,
+          computed_at INTEGER NOT NULL,
+          finalized INTEGER NOT NULL DEFAULT 1,
+          PRIMARY KEY (day_id, algo_version)
+        )
+      ''');
+      await src.execute('''
+        CREATE TABLE metric_series (
+          date TEXT NOT NULL,
+          key TEXT NOT NULL,
+          value REAL,
+          PRIMARY KEY (date, key)
+        )
+      ''');
+      await src.insert('sessions', {
+        'id': 's_partial',
+        'start_ts': 1893700000,
+        'end_ts': 1893701800,
+        'type': 'run',
+        'status': 'done',
+        'strain': 10.0,
+        'created_at': 1893700000,
+      });
+      await src.insert('day_result', {
+        'day_id': '2030-04-10',
+        'algo_version': 144,
+        'payload_json': jsonEncode({
+          'date': '2030-04-10',
+          'scalars': {'strain': 9.0},
+        }),
+        'window_json': '{}',
+        'computed_at': 1000,
+        'finalized': 1,
+      });
+      await src.insert('metric_series', {
+        'date': '2030-04-10',
+        'key': 'strain',
+        'value': 9.0,
+      });
+      await src.close();
+
+      await freshDbName('dest_partial');
+      final db = await LocalDb.instance;
+      await LocalDb.importFromDbFile(partialPath);
+
+      expect(
+        (await LocalDb.session('s_partial'))!['strain'],
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(
+        await seriesValue(db, '2030-04-10', 'strain'),
+        closeTo(oldStrainToNew(9.0), 1e-9),
+      );
+      final day = jsonDecode(
+        (await db.query('day_result', where: "day_id = '2030-04-10'"))
+            .single['payload_json'] as String,
+      ) as Map;
+      expect(
+        (day['scalars'] as Map)['strain'],
+        closeTo(oldStrainToNew(9.0), 1e-9),
+      );
+    },
+  );
+
+  test(
+    'restore that fails during conversion fails loudly before merge and changes nothing',
+    () async {
+      final failPath = p.join(tmp.path, 'fail_old.db');
+      await databaseFactory.deleteDatabase(failPath);
+      final failSrc = await seedOldDb('src_fail', (db) async {
+        await db.insert('journal', {
+          'date': '2030-04-20',
+          'tags_json': '[]',
+          'note': 'from failing backup',
+          'updated_at': 2000,
+        });
+        await insertSession(db, 's_fail_bak', strain: 10.0, startTs: 1893800000);
+        await db.execute(
+          "CREATE TRIGGER fail_convert BEFORE UPDATE ON sessions "
+          "BEGIN SELECT RAISE(ABORT, 'simulated conversion error'); END",
+        );
+      });
+      File(failSrc).copySync(failPath);
+
+      final spacePath = p.join(tmp.path, 'space_old.db');
+      await databaseFactory.deleteDatabase(spacePath);
+      final spaceSrc = await seedOldDb('src_space', (db) async {
+        await insertSession(db, 's_space', strain: 10.0, startTs: 1893810000);
+      });
+      File(spaceSrc).copySync(spacePath);
+
+      await freshDbName('dest_fail_check');
+      final db = await LocalDb.instance;
+      await db.insert('journal', {
+        'date': '2030-04-19',
+        'tags_json': '[]',
+        'note': 'local note',
+        'updated_at': 1000,
+      });
+      final genBefore = LocalDb.storeGeneration;
+
+      await expectLater(
+        LocalDb.importFromDbFile(failPath),
+        throwsA(isA<StrainScaleConversionException>()),
+      );
+      expect(LocalDb.storeGeneration, genBefore);
+      expect(
+        await db.query('journal', where: "date = '2030-04-20'"),
+        isEmpty,
+        reason: 'nothing may merge when conversion fails',
+      );
+      expect(await LocalDb.session('s_fail_bak'), isNull);
+      expect(
+        (await db.query('journal', where: "date = '2030-04-19'"))
+            .single['note'],
+        'local note',
+      );
+
+      // Low disk space also fails loudly before merge.
+      debugFreeDiskBytes = () async => 0;
+      addTearDown(() => debugFreeDiskBytes = null);
+      await expectLater(
+        LocalDb.importFromDbFile(spacePath),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(LocalDb.storeGeneration, genBefore);
+      expect(await LocalDb.session('s_space'), isNull);
+    },
+  );
+
+  test(
+    'rebuild/salvage of an unopenable old database converts copy and keeps quarantine file untouched',
+    () async {
+      await seedOldDb('salvage_old', (db) async {
+        await insertSession(db, 's_salvage', strain: 10.0);
+        await insertDay(
+          db,
+          '2030-05-01',
+          seriesStrain: 10.0,
+          payload: {
+            'date': '2030-05-01',
+            'scalars': {'strain': 10.0},
+          },
+        );
+        // Break an unrelated table so _repairOpenSchema throws and triggers _openOrRebuild.
+        await db.execute('DROP TABLE sync_quarantine');
+        await db.execute('CREATE TABLE sync_quarantine (bogus INTEGER)');
+      });
+
+      final db = await LocalDb.instance;
+      expect(LocalDb.lastRebuild, isNotNull);
+      expect(await hasStrainScaleColumn(db), isTrue);
+      expect(
+        (await LocalDb.session('s_salvage'))!['strain'],
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+      expect(
+        await seriesValue(db, '2030-05-01', 'strain'),
+        closeTo(oldStrainToNew(10.0), 1e-9),
+      );
+
+      // Quarantined file stays untouched on disk.
+      final qDb = await databaseFactory.openDatabase(
+        LocalDb.lastRebuild!.quarantinePath,
+        options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+      );
+      expect(await hasStrainScaleColumn(qDb), isFalse);
+      await qDb.close();
+    },
+  );
+
+  test(
+    'salvage of an unconvertible old database keeps every day, with its old strain figure',
+    () async {
+      const canary = 'canary_salvage_note_77';
+      await seedOldDb('salvage_unconvertible', (db) async {
+        await db.insert('journal', {
+          'date': '2030-05-10',
+          'tags_json': '[]',
+          'note': 'kept journal entry',
+          'updated_at': 1000,
+        });
+        await insertSession(db, 's_unconv', strain: 10.0);
+        await insertDay(
+          db,
+          '2030-05-10',
+          seriesStrain: 10.0,
+          payload: {
+            'date': '2030-05-10',
+            'note': canary,
+            'scalars': {'strain': 10.0, 'rhr': 55.0},
+          },
+        );
+        await db.insert('metric_series', {
+          'date': '2030-05-10',
+          'key': 'rhr',
+          'value': 55.0,
+        });
+        await db.insert('baselines', {
+          'key': 'crossday',
+          'payload_json': jsonEncode({
+            'strain_coach': {
+              'value': {'target_min': 8.0, 'target_max': 12.0},
+            },
+          }),
+          'updated_at': 1000,
+        });
+        await db.insert('baselines', {
+          'key': 'sleep_user_profile',
+          'payload_json': jsonEncode({'nights': 5}),
+          'updated_at': 1000,
+        });
+        // Non-transient conversion failure on both live open and temp copy.
+        await db.execute(
+          "CREATE TRIGGER fail_corrupt BEFORE UPDATE ON day_result "
+          "BEGIN SELECT RAISE(ABORT, 'database disk image is malformed (code 11)'); END",
+        );
+      });
+
+      final db = await LocalDb.instance;
+      expect(LocalDb.lastRebuild, isNotNull);
+      expect(LocalDb.lastRebuild!.cause, isNot(contains(canary)));
+      expect(await hasStrainScaleColumn(db), isTrue);
+
+      // Non-strain data survives.
+      expect(
+        (await db.query('journal', where: "date = '2030-05-10'"))
+            .single['note'],
+        'kept journal entry',
+      );
+      expect(await seriesValue(db, '2030-05-10', 'rhr'), 55.0);
+      expect(await LocalDb.baseline('sleep_user_profile'), isNotNull);
+
+      // No day is lost over one figure: the old strain stays as it was.
+      expect((await LocalDb.session('s_unconv'))!['strain'], 10.0);
+      expect(await seriesValue(db, '2030-05-10', 'strain'), 10.0);
+      expect(await db.query('day_result'), hasLength(1));
+
+      // Quarantined file stays untouched.
+      final qDb = await databaseFactory.openDatabase(
+        LocalDb.lastRebuild!.quarantinePath,
+        options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+      );
+      expect(await hasStrainScaleColumn(qDb), isFalse);
+      await qDb.close();
+    },
+  );
+}
+
+// As on Android and iOS: SQLite has rolled back already, so the plugin's own
+// ROLLBACK throws and takes the place of the first error.
+class _RollbackFails implements Database {
+  _RollbackFails(this._db);
+  final Database _db;
+  @override
+  Future<List<Map<String, Object?>>> rawQuery(
+    String sql, [
+    List<Object?>? arguments,
+  ]) => _db.rawQuery(sql, arguments);
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function(Transaction txn) action, {
+    bool? exclusive,
+  }) async {
+    try {
+      return await _db.transaction(action, exclusive: exclusive);
+    } catch (_) {
+      throw Exception('cannot rollback - no transaction is active');
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

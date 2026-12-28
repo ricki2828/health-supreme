@@ -58,6 +58,9 @@ import 'backup_extras.dart';
 import '../models/activity_suggestion.dart';
 import '../compute/accepted_naps.dart';
 import '../compute/nap_edits.dart' show NapEditKind;
+import '../compute/strain_backfill.dart'
+    show convertDatabaseStrainScale, needsStrainScaleConversion;
+import 'disk_space.dart' show freeDiskBytes;
 import '../compute/inputs/garmin_inputs.dart' show kHrCadenceSec;
 import '../compute/manual_session.dart' show sampleSpansSec;
 import '../compute/vendor_sleep.dart' show VendorEpoch, VendorNight;
@@ -528,7 +531,10 @@ class LocalDb {
   static final _transientOpenError = RegExp(
     r'database is locked|database table is locked|sqlite_busy|sqlite_locked'
     r'|disk is full|sqlite_full|disk i/o error|sqlite_ioerr'
-    r'|unable to open database file|sqlite_cantopen',
+    r'|unable to open database file|sqlite_cantopen|out of memory|sqlite_nomem'
+    // SQLite rolls back by itself only for passing causes (full, io, memory);
+    // sqflite's second ROLLBACK then hides which one it was.
+    r'|cannot rollback',
   );
 
   static Future<void> close() => _withReaderInvalidated(() async {
@@ -1650,6 +1656,7 @@ class LocalDb {
         } catch (e) {
           debugPrint('[db] archive window check skipped: $e');
         }
+        await convertDatabaseStrainScale(db);
       },
       version: schemaVersion,
     );
@@ -12034,7 +12041,10 @@ class LocalDb {
       },
       // Same additive repair the live DB runs on every open, so the export's
       // tables carry every column the source rows do (sessions.avg_hr etc.).
-      onOpen: _repairOpenSchema,
+      onOpen: (db) async {
+        await _repairOpenSchema(db);
+        await convertDatabaseStrainScale(db);
+      },
     );
 
     // Every source read on the export path is PAGED on rowid. A day-ranged
@@ -13301,15 +13311,70 @@ class LocalDb {
   }) => _withReaderInvalidated(() =>
       _mergeFromDbFileImpl(path, only: only, tolerant: tolerant, skip: skip));
 
+  static Future<({String path, Directory? workDir})>
+      _prepareMergeSource(String path, {required bool tolerant}) async {
+    Directory? work;
+    try {
+      final probe =
+          await openDatabase(path, readOnly: true, singleInstance: false);
+      final bool needsConvert;
+      try {
+        needsConvert = await needsStrainScaleConversion(probe);
+      } finally {
+        await probe.close();
+      }
+      if (!needsConvert) return (path: path, workDir: null);
+
+      var needed = 0;
+      for (final suffix in const ['', '-wal', '-shm']) {
+        final f = File('$path$suffix');
+        if (await f.exists()) needed += await f.length();
+      }
+      final free = await freeDiskBytes();
+      if (free != null && free < needed + (needed ~/ 4)) {
+        throw const FileSystemException(
+          'Not enough free space to convert backup',
+        );
+      }
+
+      work = await Directory.systemTemp.createTemp('openstrap_strain_');
+      final copyPath = p.join(work.path, 'source.db');
+      for (final suffix in const ['', '-wal', '-shm']) {
+        final f = File('$path$suffix');
+        if (await f.exists()) await f.copy('$copyPath$suffix');
+      }
+      final copyDb = await openDatabase(copyPath, singleInstance: false);
+      try {
+        await convertDatabaseStrainScale(copyDb);
+      } finally {
+        await copyDb.close();
+      }
+      return (path: copyPath, workDir: work);
+    } catch (_) {
+      if (work != null) {
+        try {
+          if (work.existsSync()) await work.delete(recursive: true);
+        } catch (_) {}
+      }
+      if (!tolerant) rethrow;
+      // Salvage of a damaged file whose copy cannot be converted: take the rows
+      // as they are. Those older strain figures stay on the old scale (lower),
+      // which is better than losing whole days of history over one figure.
+      return (path: path, workDir: null);
+    }
+  }
+
   static Future<Map<String, int>> _mergeFromDbFileImpl(
     String path, {
     List<String>? only,
     bool tolerant = false,
     Set<String> skip = const {},
   }) async {
+    final prepared = await _prepareMergeSource(path, tolerant: tolerant);
     var pageCommitted = false;
     try {
-      return await _mergeFromDbFileBody(path,
+      return await _mergeFromDbFileBody(
+        prepared.path,
         only: only,
         tolerant: tolerant,
         skip: skip,
@@ -13319,6 +13384,13 @@ class LocalDb {
         onPageCommitted: () => pageCommitted = true,
       );
     } finally {
+      if (prepared.workDir != null) {
+        try {
+          if (prepared.workDir!.existsSync()) {
+            await prepared.workDir!.delete(recursive: true);
+          }
+        } catch (_) {}
+      }
       // A later page, source close or follow-up write can fail after a durable
       // replacement. Invalidate on every such exit, but never on a rolled-back
       // first page. Keep the flag local so concurrent merges cannot share it.
@@ -13338,7 +13410,7 @@ class LocalDb {
     Set<String> skip = const {},
   }) async {
     final db = await instance;
-    final src = await openDatabase(path, readOnly: true);
+    final src = await openDatabase(path, readOnly: true, singleInstance: false);
     const tables = _restoreTables;
     const bulkTables = {
       'decoded_onehz',
