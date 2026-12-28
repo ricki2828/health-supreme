@@ -9,7 +9,6 @@ import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -103,7 +102,7 @@ class DeckWidgetTest {
         var bytes = 0L
         DeckLayout.sizes(w.toFloat(), h.toFloat()).forEachIndexed { i, (key, tw, th) ->
             val v = root.findViewById<ImageView>(DeckLayout.VIEWS[i])
-            if (v.visibility != View.VISIBLE) return@forEachIndexed
+            if (board == null || v.visibility != View.VISIBLE) return@forEachIndexed
             assertTrue("$name $key width ${v.width / d} vs $tw", abs(v.width / d - tw) < 1.5f)
             assertTrue("$name $key height ${v.height / d} vs $th", abs(v.height / d - th) < 1.5f)
             assertTrue("$name $key is tapped", v.hasOnClickListeners())
@@ -127,9 +126,12 @@ class DeckWidgetTest {
     @Test fun nextDay() { draw("next-day", read(reply(), made.plusSeconds(30L * 3600)), 416, 640) }
 
     @Test fun beforeTheFirstReplyOnlyTheNoteShows() {
-        val root = draw("empty", null, 416, 640) as LinearLayout
-        val shown = DeckLayout.VIEWS.filter { root.findViewById<View>(it).visibility == View.VISIBLE }
-        assertEquals(listOf(R.id.deck_11), shown)
+        val root = draw("empty", null, 416, 640)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.deck_rows).visibility)
+        val note = root.findViewById<ImageView>(R.id.deck_note)
+        assertEquals(View.VISIBLE, note.visibility)
+        assertTrue(note.hasOnClickListeners() && note.contentDescription == "Open Health Supreme to fill this widget")
+        assertEquals(View.VISIBLE, draw("5x5", read(reply()), 416, 640).findViewById<View>(R.id.deck_rows).visibility)
     }
 
     @Test fun aTapOpensTheAppOfTheFigure() {
