@@ -6,7 +6,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/compute/strain_backfill.dart'
-    show StrainScaleConversionException, hasStrainScaleColumn;
+    show
+        StrainScaleConversionException,
+        convertDatabaseStrainScale,
+        hasStrainScaleColumn;
 import 'package:openstrap_edge/compute/strain_scale.dart' show oldStrainToNew;
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/disk_space.dart' show debugFreeDiskBytes;
@@ -641,6 +644,37 @@ void main() {
   );
 
   test(
+    'a full disk is still named when the plugin fails to roll back afterwards',
+    () async {
+      final path = await seedOldDb('hidden_error', (db) async {
+        await insertSession(db, 's_hidden', strain: 10.0);
+        await db.execute(
+          "CREATE TRIGGER fail_full BEFORE UPDATE ON sessions "
+          "BEGIN SELECT RAISE(ABORT, 'database or disk is full (code 13 SQLITE_FULL)'); END",
+        );
+      });
+      final db = await databaseFactory.openDatabase(
+        path,
+        options: OpenDatabaseOptions(singleInstance: false),
+      );
+      await expectLater(
+        convertDatabaseStrainScale(_RollbackFails(db)),
+        throwsA(
+          isA<StrainScaleConversionException>()
+              .having((e) => e.result, 'result', contains('disk is full'))
+              .having(
+                (e) => e.result,
+                'result',
+                isNot(contains('cannot rollback')),
+              ),
+        ),
+      );
+      expect(await hasStrainScaleColumn(db), isFalse);
+      await db.close();
+    },
+  );
+
+  test(
     'one malformed bundle and one wrong column type leave those rows alone and convert the rest',
     () async {
       await seedOldDb('malformed', (db) async {
@@ -1169,4 +1203,30 @@ void main() {
       await qDb.close();
     },
   );
+}
+
+// As on Android and iOS: SQLite has rolled back already, so the plugin's own
+// ROLLBACK throws and takes the place of the first error.
+class _RollbackFails implements Database {
+  _RollbackFails(this._db);
+  final Database _db;
+  @override
+  Future<List<Map<String, Object?>>> rawQuery(
+    String sql, [
+    List<Object?>? arguments,
+  ]) => _db.rawQuery(sql, arguments);
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function(Transaction txn) action, {
+    bool? exclusive,
+  }) async {
+    try {
+      return await _db.transaction(action, exclusive: exclusive);
+    } catch (_) {
+      throw Exception('cannot rollback - no transaction is active');
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -57,18 +57,26 @@ Future<bool> needsStrainScaleConversion(DatabaseExecutor db) async {
 /// Convert a database in ONE exclusive transaction, adding [kStrainScaleColumn]
 /// last. Wraps errors without SQL/arguments so logs and rebuild causes stay clean.
 Future<void> convertDatabaseStrainScale(Database db) async {
+  Object? first;
   try {
     if (!await needsStrainScaleConversion(db)) return;
     var bad = 0;
     await db.transaction((txn) async {
-      if (!await needsStrainScaleConversion(txn)) return;
-      bad = await _convertInTxn(txn);
-      await txn.execute('ALTER TABLE sessions ADD COLUMN $kStrainScaleColumn INTEGER NOT NULL DEFAULT 2');
+      try {
+        if (!await needsStrainScaleConversion(txn)) return;
+        bad = await _convertInTxn(txn);
+        await txn.execute('ALTER TABLE sessions ADD COLUMN $kStrainScaleColumn INTEGER NOT NULL DEFAULT 2');
+      } catch (e) {
+        // On a full disk SQLite rolls back by itself; sqflite's own ROLLBACK then
+        // fails and hides this error, which decides between "retry" and "rebuild".
+        first = e;
+        rethrow;
+      }
     }, exclusive: true);
     if (bad > 0) debugPrint('[db] strain scale conversion skipped $bad unreadable row(s)');
   } catch (e) {
     if (e is StrainScaleConversionException) rethrow;
-    throw StrainScaleConversionException(_safeError(e));
+    throw StrainScaleConversionException(_safeError(first ?? e));
   }
 }
 

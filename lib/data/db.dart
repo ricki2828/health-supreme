@@ -531,7 +531,10 @@ class LocalDb {
   static final _transientOpenError = RegExp(
     r'database is locked|database table is locked|sqlite_busy|sqlite_locked'
     r'|disk is full|sqlite_full|disk i/o error|sqlite_ioerr'
-    r'|unable to open database file|sqlite_cantopen',
+    r'|unable to open database file|sqlite_cantopen|out of memory|sqlite_nomem'
+    // SQLite rolls back by itself only for passing causes (full, io, memory);
+    // sqflite's second ROLLBACK then hides which one it was.
+    r'|cannot rollback',
   );
 
   static Future<void> close() => _withReaderInvalidated(() async {
