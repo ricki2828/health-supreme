@@ -176,8 +176,7 @@ class P {
   Color get pill => zone != null ? kHsZoneWhite.withValues(alpha: .27) : card2;
   Color get onPill => zone != null ? kHsZoneInk : ink;
 
-  /// Ink for BIG numerals. Equals [ink] except on zone 5, where small text is
-  /// white and big text is ink.
+  /// Ink for BIG numerals. Equals [ink] in every zone.
   Color get big => zone != null ? hsZoneBigInk(zone!) : ink;
 
   // Ledger light (docs/design/ledger-spec.md v2): gated like the other Ledger
