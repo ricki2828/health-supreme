@@ -95,6 +95,13 @@ void hsOnDayComputed() {
   HsSynthesisPush.onDayComputed();
 }
 
+/// Every 10 minutes while the band is connected, also in the background: a new
+/// day result, which sends everything, can be 45 minutes away.
+void hsOnBandTick() => unawaited(
+  HsOverlayHost.instance.value?.sendWeighIn().catchError((_) {}) ??
+      Future.value(),
+);
+
 /// Called once by main(). Never delays or fails startup.
 void startHsOverlay() => unawaited(_start());
 
@@ -141,6 +148,7 @@ Future<void> _start() async {
       approx: hsHrOnlyNight,
       progress: _progressSeries,
       vitalsSource: vitalsCollector.collect,
+      bodySource: vitalsCollector.collectBody,
       requestVitalsPermission: healthBody.requestPermission,
       vitalsBodyPermissionStatus: healthBody.hasBodyPermission,
       vitalsHistoryStatus: healthBody.historyStatus,

@@ -283,8 +283,13 @@ class HsVitalsQueue {
   Future<void> add(HsVital vital, {String? today}) =>
       addAll([vital], today: today);
 
-  /// Queue a set of readings with a single persist.
-  Future<void> addAll(Iterable<HsVital> vitals, {String? today}) async {
+  /// Queue a set of readings with a single persist. [some]: only a few of the
+  /// figures, so they never count as the daily send of everything.
+  Future<void> addAll(
+    Iterable<HsVital> vitals, {
+    String? today,
+    bool some = false,
+  }) async {
     if (!enabled || pendingDelete || _stopped || token() == null) return;
     final now = _now();
     final todayDay = today ?? dayLabelOf(now);
@@ -294,7 +299,7 @@ class HsVitalsQueue {
     var changed = false;
     final nowUtc = now.toUtc();
     final startingFullPass =
-        _isFullResendDue(nowUtc) && !_hasFreshFullPass(nowUtc);
+        !some && _isFullResendDue(nowUtc) && !_hasFreshFullPass(nowUtc);
     if (startingFullPass) {
       if (_sent.isNotEmpty) {
         _sent.clear();

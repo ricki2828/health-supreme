@@ -103,6 +103,7 @@ class HsOverlayHost extends ChangeNotifier {
     HsSessionSource? sessions,
     HsProgressSource? progress,
     HsVitalsSource? vitalsSource,
+    HsVitalsSource? bodySource,
     Future<bool> Function()? requestVitalsPermission,
     Future<bool> Function()? vitalsBodyPermissionStatus,
     Future<HsHealthHistoryStatus> Function()? vitalsHistoryStatus,
@@ -111,6 +112,7 @@ class HsOverlayHost extends ChangeNotifier {
     Future<void> Function(String? json)? saveTiles,
   }) : _progress = progress,
        _vitalsSource = vitalsSource,
+       _bodySource = bodySource,
        _requestVitalsPermission = requestVitalsPermission,
        _vitalsBodyPermissionStatus = vitalsBodyPermissionStatus,
        _vitalsHistoryStatus = vitalsHistoryStatus,
@@ -438,6 +440,7 @@ class HsOverlayHost extends ChangeNotifier {
   /// Daily vitals on their way to the desk deck.
   late final HsVitalsQueue vitals;
   final HsVitalsSource? _vitalsSource;
+  final HsVitalsSource? _bodySource;
   final Future<bool> Function()? _requestVitalsPermission;
   final Future<bool> Function()? _vitalsBodyPermissionStatus;
   final Future<HsHealthHistoryStatus> Function()? _vitalsHistoryStatus;
@@ -561,6 +564,28 @@ class HsOverlayHost extends ChangeNotifier {
       }
     }
     await vitals.flush();
+  }
+
+  /// A new weigh-in for the desk deck and the widget, between two sends of the
+  /// rest. Nothing goes out when there is none; one that could not be sent is
+  /// tried again here.
+  Future<void> sendWeighIn() async {
+    final read = _bodySource;
+    if (read == null || !loaded || !linked || controller.serverOff) return;
+    if (!vitals.enabled || vitals.pendingDelete) return;
+    try {
+      final at = _now();
+      await vitals.addAll(await read(), today: hsDay(at), some: true);
+    } catch (_) {
+      return; // Unreadable now; the next check tries again.
+    }
+    if (vitals.length == 0) return;
+    await vitals.flush();
+    try {
+      await tiles?.refresh();
+    } catch (_) {
+      // The widget keeps what it has.
+    }
   }
 
   /// Today's score, as Today works it out, and anything still waiting.

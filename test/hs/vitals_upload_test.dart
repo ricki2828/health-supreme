@@ -3174,4 +3174,70 @@ void main() {
       },
     );
   });
+
+  group('a weigh-in between two sends', () {
+    HsVital kg(double v, [int minute = 0]) => HsVital(
+      day: hsDay(kNow),
+      metric: 'weight_kg',
+      value: v,
+      computedAt: kNow.toUtc().subtract(Duration(minutes: 30 - minute)),
+    );
+
+    Future<(HsOverlayHost, _Hub, List<HsVital>)> rig({bool on = true}) async {
+      final hub = _Hub();
+      final body = <HsVital>[];
+      final host = hostFor(
+        hub,
+        MemoryTokens('tok'),
+        vitalsSource: () async => fail('the band days must not be read'),
+        bodySource: () async => [...body],
+      );
+      await host.load();
+      if (on) await host.vitals.setEnabled(true);
+      hub.posts.clear();
+      return (host, hub, body);
+    }
+
+    test('goes once, by itself, and a second one the same day replaces it', () async {
+      final (host, hub, body) = await rig();
+      await host.sendWeighIn();
+      expect(hub.posts, isEmpty);
+      body.add(kg(75.5));
+      await host.sendWeighIn();
+      await host.sendWeighIn();
+      expect([for (final x in hub.allItems) (x['metric'], x['value'])], [
+        ('weight_kg', 75.5),
+      ]);
+      body[0] = kg(75.1, 10);
+      await host.sendWeighIn();
+      expect(hub.allItems.last['value'], 75.1);
+      expect(hub.posts, hasLength(2));
+    });
+
+    test('never counts as the daily send of everything', () async {
+      final (host, _, body) = await rig();
+      body.add(kg(75.5));
+      await host.sendWeighIn();
+      expect(host.vitals.fullSentAt, isNull);
+    });
+
+    test('offline: the next check sends it', () async {
+      final (host, hub, body) = await rig();
+      body.add(kg(75.5));
+      hub.down = true;
+      await host.sendWeighIn();
+      expect(hub.posts, isEmpty);
+      hub.down = false;
+      await host.sendWeighIn();
+      expect(hub.allItems.single['value'], 75.5);
+    });
+
+    test('switch off: nothing is read or sent', () async {
+      final (host, hub, body) = await rig(on: false);
+      body.add(kg(75.5));
+      await host.sendWeighIn();
+      expect(hub.posts, isEmpty);
+      expect(host.vitals.length, 0);
+    });
+  });
 }
