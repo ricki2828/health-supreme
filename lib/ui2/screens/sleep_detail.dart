@@ -2062,14 +2062,16 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
     final t = scrubbed ? _scrubT! : t1;
 
     final (known, stage) = SleepData.stageAt(n, t);
-    final pigment = stage == null ? null : Hypnogram.pigment[stage];
-    final stageInk = pigment == null ? null : p.on(pigment);
+    // The swatch is the lane's own colour; the word is that colour made
+    // readable.
+    final swatch = stage == null ? null : Hypnogram.cols(p)[stage];
+    final stageInk = swatch == null ? null : p.on(swatch);
     String sentence(String s) =>
         s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
     final cells = <ChartPanelCell>[
       if (known)
         ChartPanelCell(sentence(l?.sleepDetailUnitStage ?? 'stage'),
-            color: stageInk,
+            color: swatch,
             // A hole has no pigment; it keeps the swatch's width all the same.
             reserveSwatch: true,
             value: stage == null
@@ -2161,7 +2163,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: coloured
-                        ? nameStyle.copyWith(color: ink[s])
+                        ? nameStyle.copyWith(color: p.on(ink[s]!))
                         : F.over.copyWith(color: p.ink2),
                   ),
                 ),
