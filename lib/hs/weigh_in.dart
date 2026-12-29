@@ -89,7 +89,8 @@ Future<HsWeighIns> hsLoadWeighIns(
   Future<HsPhoneWeights?> Function(DateTime now)? phone,
   Duration phoneLimit = const Duration(seconds: 8),
 }) {
-  final ask = phone ?? HsPlatformHealthBodySource().readWeights;
+  Future<HsPhoneWeights?> ask(DateTime n) async =>
+      await (phone ?? HsPlatformHealthBodySource().readWeights)(n);
   final load = _turn.then(
     // What was typed is waiting behind it: too slow is no answer.
     (_) => _load(now, (n) => ask(n).timeout(phoneLimit, onTimeout: () => null)),
