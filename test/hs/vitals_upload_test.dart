@@ -13,7 +13,8 @@ import 'package:openstrap_edge/compute/derivation_engine.dart'
 import 'package:openstrap_edge/data/db.dart' show LocalDb;
 import 'package:openstrap_edge/data/local_repository.dart' show LocalRepository;
 import 'package:openstrap_edge/hs/collector.dart';
-import 'package:openstrap_edge/hs/overlay_host.dart' show HsOverlayHost;
+import 'package:openstrap_edge/hs/overlay_host.dart'
+    show HsOverlayHost, HsVitalsSource;
 import 'package:openstrap_edge/hs/server_settings.dart';
 import 'package:openstrap_edge/hs/start.dart'
     show hsProfileWeightKg, hsRepository;
