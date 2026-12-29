@@ -111,6 +111,20 @@ class _JournalComposeState extends State<JournalCompose> {
     });
   }
 
+  /// A weight typed for today carries the time it was typed, so it stands over
+  /// a scale reading from before it (see [weightByDay]). Unchanged, it is left
+  /// as it was stored. A past day has no true time to give.
+  void _setWeight(double? v) {
+    final loaded = _loadedValues['weight_kg'];
+    if (v == null || _date != todayLabel()) return _set('weight_kg', v);
+    final now = DateTime.now();
+    setState(() {
+      _values['weight_kg'] = v == loaded?.value
+          ? loaded!
+          : JournalMetricValue(v, atMinuteOfDay: now.hour * 60 + now.minute);
+    });
+  }
+
   void _set(String key, double? v) {
     setState(() {
       if (v == null) {
@@ -359,7 +373,7 @@ class _JournalComposeState extends State<JournalCompose> {
                                   if (s.key == 'weight_kg')
                                     _WeightRow(
                                       kg: _values[s.key]?.value,
-                                      onChanged: (v) => _set(s.key, v),
+                                      onChanged: _setWeight,
                                     )
                                   else
                                     FieldStepper(

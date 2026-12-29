@@ -1,6 +1,7 @@
 // FoldColumn: a later child the bottom edge would cut to less than the peek
 // starts at the edge; everything else is a plain column.
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/ui2/fold_column.dart';
 
@@ -83,8 +84,16 @@ void main() {
     await t.tap(find.text('row'));
     expect(taps, 1);
     // What a screen reader outlines is where the row is drawn.
-    final box = t.getSemantics(find.byType(TextButton));
-    expect(t.getRect(find.byType(TextButton)).bottom, lessThanOrEqualTo(600));
-    expect(box.rect.height, t.getSize(find.byType(TextButton)).height);
+    final button = find.byType(TextButton);
+    expect(t.getRect(button).bottom, lessThanOrEqualTo(600));
+    var spoken = t.getSemantics(button).rect;
+    for (SemanticsNode? n = t.getSemantics(button); n != null; n = n.parent) {
+      final m = n.transform;
+      if (m != null) spoken = MatrixUtils.transformRect(m, spoken);
+    }
+    // Semantics are in physical pixels at the root.
+    final scale = t.view.devicePixelRatio;
+    expect(spoken.top / scale, closeTo(t.getRect(button).top, .5));
+    expect(spoken.bottom / scale, closeTo(t.getRect(button).bottom, .5));
   });
 }

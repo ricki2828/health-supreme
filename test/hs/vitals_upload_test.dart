@@ -2035,6 +2035,41 @@ void main() {
       },
     );
 
+    test('weights for the weigh-in card: an answer is not a silence', () async {
+      Future<HsPhoneWeights?> read(_FakeHealth h, {bool apple = false}) =>
+          HsPlatformHealthBodySource(
+            health: h,
+            isApple: apple,
+            packageName: () async => _kOwnApp,
+          ).readWeights(kNow);
+      const yes = {HealthDataType.WEIGHT: true};
+      final denied = _FakeHealth(granted: {HealthDataType.WEIGHT: false});
+      expect(await read(denied), isNull);
+      expect(denied.readCalls + denied.authCalls, 0);
+      expect(await read(_FakeHealth(granted: yes, throwOnRead: true)), isNull);
+
+      final points = [
+        _hcPoint(HealthDataType.WEIGHT, 75.0, day1),
+        _hcPoint(HealthDataType.WEIGHT, 80.0, day1, sourceName: _kOwnApp),
+      ];
+      final h = _FakeHealth(granted: yes, points: points);
+      final got = (await read(h))!;
+      expect(got.weights, [(kg: 75.0, atMs: day1.millisecondsSinceEpoch)]);
+      expect(kNow.difference(got.from).inDays, 30);
+      expect(h.authCalls, 0);
+      expect((await read(_FakeHealth(granted: yes)))!.weights, isEmpty);
+
+      final all = _FakeHealth(
+        granted: yes,
+        points: points,
+        historyAvailable: true,
+        historyAuthorized: true,
+      );
+      expect(kNow.difference((await read(all))!.from).inDays, 3650);
+      // iOS does not say it refused: nothing at all is no answer.
+      expect(await read(_FakeHealth(granted: yes), apple: true), isNull);
+    });
+
     test('reads Health Connect only when permission is already granted, never prompts', () async {
       final denied = _FakeHealth(
         granted: {

@@ -14,6 +14,7 @@ const Map<String, String> kPrefsNotBackedUp = {
   'hs_overnight_force': 'a testing switch; never carried to another install',
   'hs_known_sessions': 'a cache of the server\'s run times; fetched again',
   'hs_known_at': 'when that cache was last asked for',
+  'hs_weigh_in_last_read': 'the last weight the health store gave this phone; read again after a restore',
   'hs_held_bouts': 'detections waiting to be announced on this install',
   'hs_run_strain': 'strain of Run sessions worked out from this phone\'s strap data',
   'hs_strain_push': 'which strain figures this phone already sent to Run and Gym; sent again if needed',

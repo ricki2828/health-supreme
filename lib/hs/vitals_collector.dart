@@ -80,6 +80,15 @@ abstract interface class HsHealthBodySource {
   );
 }
 
+/// What the phone's health store answered about weight, and since when.
+typedef HsPhoneWeights = ({
+  List<({double kg, int atMs})> weights,
+  DateTime from,
+});
+
+/// How far back weights are asked for where the store allows it: ten years.
+const int _kWeightHistoryDays = 3650;
+
 /// Platform implementation over `health` + `PackageInfo`.
 class HsPlatformHealthBodySource implements HsHealthBodySource {
   HsPlatformHealthBodySource({
@@ -197,6 +206,48 @@ class HsPlatformHealthBodySource implements HsHealthBodySource {
       return await _health.isHealthDataHistoryAuthorized();
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Every weight the phone's store will hand over, for the weigh-in card, and
+  /// [HsPhoneWeights.from]: how far back it was asked. Null when it gave no
+  /// answer: not allowed, locked, or an error. That is not an empty answer.
+  /// This app's own writes are left out. Never prompts, never throws.
+  Future<HsPhoneWeights?> readWeights(DateTime now) async {
+    try {
+      await _health.configure();
+      if (!await _hasRead(HealthDataType.WEIGHT)) return null;
+      final ownApp = await _packageName();
+      if (ownApp.isEmpty) return null;
+      final from = now.subtract(
+        Duration(
+          days: _isApple || await _hasHistoryRead()
+              ? _kWeightHistoryDays
+              : kHsVitalsHealthDays,
+        ),
+      );
+      final points = await _health.getHealthDataFromTypes(
+        types: const [HealthDataType.WEIGHT],
+        startTime: from,
+        endTime: now,
+      );
+      // iOS answers a refused read with an empty list.
+      if (_isApple && points.isEmpty) return null;
+      return (
+        from: from,
+        weights: [
+          for (final p in points)
+            if (p.type == HealthDataType.WEIGHT &&
+                !isOwnHealthSample(p.sourceId, p.sourceName, ownApp))
+              if (p.value case final NumericHealthValue v)
+                (
+                  kg: v.numericValue.toDouble(),
+                  atMs: p.dateTo.millisecondsSinceEpoch,
+                ),
+        ],
+      );
+    } catch (_) {
+      return null;
     }
   }
 

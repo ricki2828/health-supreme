@@ -13,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../compute/inputs/measurement_inputs.dart'
-    show weighingChain, weighings;
+    show nearWeight, weighingChain, weighings;
 import '../data/day_label.dart';
 import '../data/db.dart';
 import '../data/journal_fields.dart';
@@ -23,9 +23,8 @@ import '../ui2/screens/journal_compose.dart'
     show askWeight, kWeightTrendDays, weightByDay, weightTrendPage;
 import '../ui2/screens/log_workout.dart' show bumpInsights;
 import '../ui2/ui2.dart';
-import 'overlay_host.dart';
 import 'start.dart' show hsProfileWeightKg;
-import 'vitals_upload.dart' show HsVital;
+import 'vitals_collector.dart' show HsPhoneWeights, HsPlatformHealthBodySource;
 
 const Key kHsWeighIn = ValueKey('hs-weigh-in');
 const Key kHsWeighInLog = ValueKey('hs-weigh-in-log');
@@ -70,42 +69,71 @@ class HsWeighIns {
 
 typedef HsWeighInLoader = Future<HsWeighIns> Function(DateTime now);
 
-/// The newest reading a scale or the health store has given, kept because the
-/// store hands over only 30 days (more with the history permission) and may
-/// refuse to answer: a weight that was shown does not go away for that.
-const String _kLastRead = 'hs_weigh_in_last_read';
-
 typedef _Reading = ({double kg, int atMs});
 
-/// The journal, every weighing of the paired scale, and the phone's health
-/// store. The last comes through the desk deck's own reader, which leaves out
-/// this app's own writes and other people's weighings.
-Future<HsWeighIns> hsLoadWeighIns(DateTime now) async {
+/// The last weight the phone's health store gave. It hands over only 30 days
+/// without the history permission, and sometimes does not answer: a weight
+/// that was shown does not go away for that. The paired scale needs none of
+/// this, its readings are in this app's own database.
+const String _kLastRead = 'hs_weigh_in_last_read';
+
+/// One load at a time, so an earlier answer never overwrites a later one's
+/// kept reading.
+Future<void> _turn = Future.value();
+
+/// The journal, the paired scale and the phone's health store, by the desk
+/// deck's rules: near the profile's weight (a scale weighs whoever steps on
+/// it) and never this app's own writes.
+Future<HsWeighIns> hsLoadWeighIns(
+  DateTime now, {
+  Future<HsPhoneWeights?> Function(DateTime now)? phone,
+}) {
+  final load = _turn.then(
+    (_) => _load(now, phone ?? HsPlatformHealthBodySource().readWeights),
+  );
+  _turn = load.then((_) {}, onError: (_) {});
+  return load;
+}
+
+Future<HsWeighIns> _load(
+  DateTime now,
+  Future<HsPhoneWeights?> Function(DateTime now) phone,
+) async {
   final typed = await LocalDb.journalMetricsByDay();
-  // Each on its own: a locked health store must not hide what was typed.
-  final read = <_Reading>[];
-  try {
-    read.addAll(await weighings());
-  } catch (_) {}
-  try {
-    for (final v
-        in await HsOverlayHost.instance.value?.bodyReadings() ??
-            const <HsVital>[]) {
-      if (v.metric != 'weight_kg') continue;
-      final r = (kg: v.value, atMs: v.computedAt.millisecondsSinceEpoch);
-      // The scale's own record of the same weighing.
-      if (!read.contains(r)) read.add(r);
-    }
-  } catch (_) {}
-  try {
-    await _withLastRead(read, now);
-  } catch (_) {}
   double? profile;
+  var scale = const <_Reading>[];
+  var fromPhone = const <_Reading>[];
+  // Each on its own: a locked health store must not hide what was typed.
   try {
     profile = await hsProfileWeightKg();
-  } catch (_) {}
+    bool his(_Reading r) =>
+        r.kg >= kWeighInMinKg &&
+        r.kg <= kWeighInMaxKg &&
+        r.atMs <= now.millisecondsSinceEpoch &&
+        nearWeight(r.kg, profile);
+    try {
+      scale = (await weighings()).where(his).toList();
+    } catch (_) {}
+    HsPhoneWeights? answer;
+    try {
+      answer = await phone(now);
+    } catch (_) {}
+    fromPhone = await _withKept(
+      answer == null
+          ? null
+          : (weights: answer.weights.where(his).toList(), from: answer.from),
+      scale,
+    );
+  } catch (_) {
+    // Without the profile nobody can say whose readings they are.
+  }
   return HsWeighIns(
-    byDay: weightByDay(typed, read, nowMs: now.millisecondsSinceEpoch),
+    byDay: weightByDay(
+      typed,
+      // The same weighing can come by both ways.
+      {...scale, ...fromPhone}.toList(),
+      nowMs: now.millisecondsSinceEpoch,
+    ),
     typed: {
       for (final e in typed.entries)
         if (e.value['weight_kg'] case final v?) e.key: v.value,
@@ -114,29 +142,38 @@ Future<HsWeighIns> hsLoadWeighIns(DateTime now) async {
   );
 }
 
-/// Adds the kept reading to [read] when it is missing there, and keeps the
-/// newest one for next time.
-Future<void> _withLastRead(List<_Reading> read, DateTime now) async {
+/// The phone's readings with the kept one, when the phone could not have given
+/// it: no answer, or older than it was asked for. A kept reading inside the
+/// time asked for and missing from the answer was deleted there, and goes.
+Future<List<_Reading>> _withKept(
+  HsPhoneWeights? answer,
+  List<_Reading> scale,
+) async {
   final prefs = await SharedPreferences.getInstance();
   _Reading? kept;
-  final raw = prefs.getStringList(_kLastRead);
-  if (raw != null && raw.length == 2) {
-    final kg = double.tryParse(raw[0]), atMs = int.tryParse(raw[1]);
-    if (kg != null && atMs != null) kept = (kg: kg, atMs: atMs);
+  if (prefs.getStringList(_kLastRead) case [final kg, final atMs]) {
+    final k = double.tryParse(kg), t = int.tryParse(atMs);
+    if (k != null && t != null) kept = (kg: k, atMs: t);
   }
-  if (kept != null && !read.any((r) => r.atMs == kept!.atMs)) {
-    // An older reading came back and this one did not, so it was reached and
-    // is gone: deleted there, and so here.
-    if (read.every((r) => r.atMs > kept!.atMs)) read.add(kept);
-  }
-  _Reading? newest;
+  if (answer == null) return [?kept];
+  final out = [
+    if (kept != null && kept.atMs < answer.from.millisecondsSinceEpoch) kept,
+    ...answer.weights,
+  ];
   // Through the household rule, so a guest's weighing is never the one kept.
-  for (final r in weighingChain(read)) {
-    if (r.atMs > now.millisecondsSinceEpoch) continue;
+  final his = weighingChain({...scale, ...out}).toSet();
+  _Reading? newest;
+  for (final r in out) {
+    if (!his.contains(r)) continue;
     if (newest == null || r.atMs > newest.atMs) newest = r;
   }
-  if (newest == null || newest == kept) return;
-  await prefs.setStringList(_kLastRead, ['${newest.kg}', '${newest.atMs}']);
+  if (newest == kept) return out;
+  if (newest == null) {
+    await prefs.remove(_kLastRead);
+  } else {
+    await prefs.setStringList(_kLastRead, ['${newest.kg}', '${newest.atMs}']);
+  }
+  return out;
 }
 
 class HsWeighInCard extends StatefulWidget {
