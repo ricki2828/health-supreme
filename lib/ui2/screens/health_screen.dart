@@ -34,6 +34,7 @@ import '../../hs/simple_parts.dart' show HsHeading;
 import '../../hs/trend_page.dart' show HsTrendLoader, hsMetricScreen;
 import '../../hs/trajectory_card.dart' show HsTrajectoryCard;
 import '../../hs/trends_list.dart' show HsTrendsList;
+import '../../hs/weigh_in.dart' show HsWeighInCard, HsWeighIns;
 import '../profile/profile.dart' show ProfileAvatar;
 import '../profile/wearable_numbers.dart'
     show WearableCells, kHealthWearableRows;
@@ -539,6 +540,9 @@ class HealthScreen extends StatefulWidget {
   /// How the five measures are read, for tests (see [HsTrendsList]).
   final HsTrendLoader? trendLoader;
 
+  /// The weigh-ins, for tests and goldens (see [HsWeighInCard]).
+  final HsWeighIns? weighIns;
+
   /// The wall clock, injected only by tests. The illness watch ages by the
   /// calendar, so a test of "a day later" needs to move it.
   final DateTime? now;
@@ -554,6 +558,7 @@ class HealthScreen extends StatefulWidget {
       this.pushed = false,
       this.trends,
       this.trendLoader,
+      this.weighIns,
       this.now});
 
   @override
@@ -1295,6 +1300,13 @@ class _HealthScreenState extends State<HealthScreen>
       HsTrajectoryCard(data: widget.trends, loader: widget.trendLoader),
       HsTrendsList(rows: true, data: widget.trends, loader: widget.trendLoader),
       HsHealthDoors(
+        // Handed its data with no weigh-ins, there is nothing behind it to read.
+        weighIn: widget.data != null && widget.weighIns == null
+            ? null
+            : HsWeighInCard(
+                data: widget.weighIns,
+                now: () => widget.now ?? DateTime.now(),
+              ),
         measureCount: _e?.measureCount,
         logSub: _cycleTrackingOn(c)
             ? (l?.healthWellbeingAllSubCycle ??

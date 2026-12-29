@@ -864,7 +864,9 @@ class _WeightRow extends StatelessWidget {
     final l = AppLocalizations.of(c);
     return showDialog<({double? value})>(
       context: c,
-      builder: (dc) => AlertDialog(
+      builder: (dc) => _Owns(
+        ctrl,
+        child: AlertDialog(
         backgroundColor: P.of(dc).card,
         title: Text(
           l?.journalComposeWeightToday ?? 'Weight today',
@@ -929,9 +931,32 @@ class _WeightRow extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
-    ).whenComplete(ctrl.dispose);
+    );
   }
+}
+
+/// Disposes [controller] when the dialog is off the screen, not when it is
+/// popped: the field is still drawn while the dialog fades out.
+class _Owns extends StatefulWidget {
+  const _Owns(this.controller, {required this.child});
+  final TextEditingController controller;
+  final Widget child;
+
+  @override
+  State<_Owns> createState() => _OwnsState();
+}
+
+class _OwnsState extends State<_Owns> {
+  @override
+  void dispose() {
+    widget.controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Per-day weight for the trend: the journal's [manual] value and the scale
@@ -943,7 +968,6 @@ class _WeightRow extends StatelessWidget {
 /// The chain runs over every weighing in [scaled]; only those at or after
 /// [fromMs] are plotted, so the window's start does not decide which readings
 /// anchor the chain (and the same data charts the same on every day).
-@visibleForTesting
 Map<String, double> weightByDay(
   Map<String, Map<String, JournalMetricValue>> manual,
   List<({double kg, int atMs})> scaled, {
@@ -980,25 +1004,40 @@ Map<String, double> weightByDay(
   return out;
 }
 
+/// The typed entry the journal uses, for the weigh-in card on Health: the new
+/// value in a box (null inside it: clear today's), or null when backed out.
+Future<({double? value})?> askWeight(
+  BuildContext c,
+  UnitsController? u,
+  double? kg,
+) => _WeightRow._askWeight(c, u, kg);
+
+/// The trend page over [byDay], for a caller that has read the days already.
+Widget weightTrendPage(Map<String, double> byDay) => _WeightTrend(byDay: byDay);
+
 /// The trend, and only the trend.
 ///
 /// One line, no headline number, no delta, no arrow, no target and no colour
 /// that means good or bad. If a future change wants to add any of those, the
 /// answer is in the ceiling at the top of this section.
 class _WeightTrend extends StatefulWidget {
-  const _WeightTrend();
+  const _WeightTrend({this.byDay});
+
+  /// Shown as handed in; read from the journal and the scale when null.
+  final Map<String, double>? byDay;
 
   @override
   State<_WeightTrend> createState() => _WeightTrendState();
 }
 
 class _WeightTrendState extends State<_WeightTrend> {
-  Map<String, double> _byDay = const {};
-  bool _loading = true;
+  late Map<String, double> _byDay = widget.byDay ?? const {};
+  late bool _loading = widget.byDay == null;
 
   @override
   void initState() {
     super.initState();
+    if (widget.byDay != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 

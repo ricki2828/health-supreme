@@ -441,6 +441,11 @@ class HsOverlayHost extends ChangeNotifier {
   late final HsVitalsQueue vitals;
   final HsVitalsSource? _vitalsSource;
   final HsVitalsSource? _bodySource;
+
+  /// Weight and body fat as the desk deck would be sent them, for the weigh-in
+  /// card. Reads only; nothing is sent. Empty when there is no source.
+  Future<List<HsVital>> bodyReadings() async =>
+      await _bodySource?.call() ?? const [];
   final Future<bool> Function()? _requestVitalsPermission;
   final Future<bool> Function()? _vitalsBodyPermissionStatus;
   final Future<HsHealthHistoryStatus> Function()? _vitalsHistoryStatus;
