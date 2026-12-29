@@ -2317,7 +2317,7 @@
   "activityLiveFinishSessionLabel": "Training beenden",
   "activityLiveHoldTime": "Halten · {time}",
   "activityLiveIncrease": "{label} erhöhen",
-  "activityLiveIntervalSubtitle": "{workSec} S ARBEIT · {restSec} S PAUSE",
+  "activityLiveIntervalSubtitle": "{workSec}s Arbeit · {restSec}s Pause",
   "activityLiveKcalEstUnit": "kcal · geschätzt",
   "activityLiveKgVolumeUnit": "kg Volumen",
   "activityLiveLapButtonLabel": "BAHN",

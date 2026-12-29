@@ -15,6 +15,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/theme/supreme_theme.dart';
 import 'package:openstrap_edge/ui2/charts.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 
@@ -197,6 +198,15 @@ void main() {
     // …and that the fix is a nudge, not a repaint: it must still read green.
     expect(p.on(C.green).g, greaterThan(p.on(C.green).b));
     expect(p.on(C.green).g, greaterThan(p.on(C.green).r));
+  });
+
+  test('SupremeColors.activity (#1A7842) clears AA on warm surfaces', () {
+    const p = P(false);
+    expect(SupremeColors.activity, const Color(0xFF1A7842));
+    for (final surface in [p.bg, p.card, p.card2]) {
+      expect(P.contrast(SupremeColors.activity, surface),
+          greaterThanOrEqualTo(_aa));
+    }
   });
 
   test('solving is memoised — a repaint is not a search', () {

@@ -11303,9 +11303,9 @@
       }
     }
   },
-  "activityLiveIntervalSubtitle": "{workSec} S WORK · {restSec} S REST",
+  "activityLiveIntervalSubtitle": "{workSec}s work · {restSec}s rest",
   "@activityLiveIntervalSubtitle": {
-    "description": "Live interval screen: shell subtitle stating the work/rest split, e.g. '45 S WORK · 30 S REST'.",
+    "description": "Live interval screen: shell subtitle stating the work/rest split, e.g. '45s work · 30s rest'.",
     "placeholders": {
       "workSec": {
         "type": "int"

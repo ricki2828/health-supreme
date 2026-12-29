@@ -5275,7 +5275,7 @@
       }
     }
   },
-  "activityLiveIntervalSubtitle": "{workSec} С РАБОТА · {restSec} С ОТДЫХ",
+  "activityLiveIntervalSubtitle": "{workSec}с работа · {restSec}с отдых",
   "@activityLiveIntervalSubtitle": {
     "placeholders": {
       "workSec": {

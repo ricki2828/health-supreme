@@ -201,6 +201,42 @@ void main() {
       });
     });
 
+    for (final scale in [1.0, 1.3]) {
+      testWidgets('header uses two structured lines and rail is inset 8dp x$scale', (
+        t,
+      ) async {
+        await run(t, () async {
+          final f = feed(4, const [4, 9, 12, 5, 1]);
+          await open(
+            t,
+            LiveInterval(a, feed: () => f, weightKg: 75),
+            height: 800,
+            scale: scale,
+          );
+          await hold(t);
+          final name = find.text('JUMP ROPE');
+          final split = find.text('45s work · 30s rest');
+          expect(name, findsOneWidget);
+          expect(split, findsOneWidget);
+          final nameRect = t.getRect(name);
+          final splitRect = t.getRect(split);
+          expect(nameRect.bottom, lessThanOrEqualTo(splitRect.top));
+          // Each structured subtitle line stays on one single line (no wrap).
+          expect(nameRect.height, lessThan(14 * scale * 1.6));
+          expect(splitRect.height, lessThan(14 * scale * 1.6));
+
+          // _ZoneRail is inset 8dp from the right edge with uniform rounded corners.
+          final rail = t.getRect(_key('zone-rail-4-filled'));
+          expect(360.0 - rail.right, closeTo(S.x2, 0.5));
+          final box =
+              t.widget<Container>(_key('zone-rail-4-filled')).decoration!
+                  as BoxDecoration;
+          expect(box.borderRadius, R.rSm);
+          await t.pumpWidget(const SizedBox());
+        });
+      });
+    }
+
     for (final tag in ['de', 'fr', 'es', 'ru', 'th', 'hi', 'zh']) {
       testWidgets('$tag fits at 320 wide x1.3', (t) async {
         await run(t, () async {

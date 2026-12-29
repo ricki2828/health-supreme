@@ -2227,7 +2227,7 @@
   "activityLiveFinishSessionLabel": "Terminer la séance",
   "activityLiveHoldTime": "Maintenir · {time}",
   "activityLiveIncrease": "Augmenter {label}",
-  "activityLiveIntervalSubtitle": "{workSec} S TRAVAIL · {restSec} S REPOS",
+  "activityLiveIntervalSubtitle": "{workSec}s travail · {restSec}s repos",
   "activityLiveKcalEstUnit": "kcal · est.",
   "activityLiveKgVolumeUnit": "kg de volume",
   "activityLiveLapButtonLabel": "LONGUEUR",
