@@ -121,6 +121,8 @@ jobs:
 
   # Health Supreme screens. The core tabs are compared with their committed
   # baselines (test/hs/goldens); the others are drawn, for the lead to look at.
+  # After a deliberate change, commit the pictures this job drew (artifact
+  # hs-goldens, failures/*_testImage.png): an ARM machine differs by a few pixels.
   goldens:
     runs-on: ubuntu-latest
     env:
