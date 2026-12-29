@@ -794,10 +794,10 @@ enum SleepStage { awake, rem, light, deep }
 /// The four stage colours, defined once (the Sleep tab's strip
 /// and bars, the hypnogram, the night ring).
 const Map<SleepStage, Color> kSleepStageColors = {
-  SleepStage.deep: Color(0xFF1B3FA0),
-  SleepStage.light: Color(0xFF7FA4F2),
-  SleepStage.rem: Color(0xFF6D3FE0),
-  SleepStage.awake: Color(0xFFE86A1C),
+  SleepStage.deep: C.stageDeep,
+  SleepStage.light: C.stageLight,
+  SleepStage.rem: C.stageRem,
+  SleepStage.awake: C.stageAwake,
 };
 
 extension SleepStageX on SleepStage {

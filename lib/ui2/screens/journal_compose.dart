@@ -922,7 +922,7 @@ class _WeightRow extends StatelessWidget {
               }
               final kgIn = u == null
                   ? Typed.of(ctrl.text).value
-                  : u.weightToKg(ctrl.text);
+                  : u.weightToKgKeeping(ctrl.text, kg);
               Navigator.of(dc).pop((value: kgIn));
             },
             child: Text(
@@ -962,7 +962,8 @@ class _OwnsState extends State<_Owns> {
 /// Per-day weight for the trend: the journal's [manual] value and the scale
 /// [scaled] weighings (see `weighings`: flag-on, in band), bucketed by LOCAL
 /// day, the day's latest weighing standing for it. When a day has both, the
-/// later one wins: the journal's time of day against the weighing's, and a
+/// later one wins (typed on a tie, which only holds the minute): the
+/// journal's time of day against the weighing's, and a
 /// journal value with no time loses to the scale. Days with neither are absent.
 /// Scale weighings dated after [nowMs] (a band clock set ahead) are dropped.
 /// The chain runs over every weighing in [scaled]; only those at or after
@@ -995,7 +996,7 @@ Map<String, double> weightByDay(
     if (at[day] != null && at[day]! >= w.atMs) continue;
     final m = t.hour * 60 + t.minute;
     final jm = manual[day]?['weight_kg']?.atMinuteOfDay;
-    if (out.containsKey(day) && !at.containsKey(day) && jm != null && jm > m) {
+    if (out.containsKey(day) && !at.containsKey(day) && jm != null && jm >= m) {
       continue;
     }
     at[day] = w.atMs;

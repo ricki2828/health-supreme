@@ -2065,7 +2065,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
     // The swatch is the lane's own colour; the word is that colour made
     // readable.
     final swatch = stage == null ? null : Hypnogram.cols(p)[stage];
-    final stageInk = swatch == null ? null : p.on(swatch);
+    final stageInk = stage == null ? null : p.on(Hypnogram.pigment[stage]!);
     String sentence(String s) =>
         s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
     final cells = <ChartPanelCell>[

@@ -9,12 +9,15 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
-import '../compute/inputs/measurement_inputs.dart' show weighings;
+import '../compute/inputs/measurement_inputs.dart'
+    show weighingChain, weighings;
 import '../data/day_label.dart';
 import '../data/db.dart';
 import '../data/journal_fields.dart';
+import '../state/units_controller.dart' show UnitsController;
 import '../ui2/screens/home_screen.dart' show go, prettyDay, repoOf, unitsOf;
 import '../ui2/screens/journal_compose.dart'
     show askWeight, kWeightTrendDays, weightByDay, weightTrendPage;
@@ -22,6 +25,7 @@ import '../ui2/screens/log_workout.dart' show bumpInsights;
 import '../ui2/ui2.dart';
 import 'overlay_host.dart';
 import 'start.dart' show hsProfileWeightKg;
+import 'vitals_upload.dart' show HsVital;
 
 const Key kHsWeighIn = ValueKey('hs-weigh-in');
 const Key kHsWeighInLog = ValueKey('hs-weigh-in-log');
@@ -36,14 +40,18 @@ const double kWeighInMinKg = 20, kWeighInMaxKg = 400;
 /// Every weigh-in the app can see, one per local day.
 @immutable
 class HsWeighIns {
-  const HsWeighIns({this.byDay = const {}, this.typedToday, this.profileKg});
+  const HsWeighIns({
+    this.byDay = const {},
+    this.typed = const {},
+    this.profileKg,
+  });
 
   /// Kilograms by `yyyy-MM-dd`: typed, from a paired scale, or from the
   /// phone's health store. The latest of a day stands for it.
   final Map<String, double> byDay;
 
-  /// What was typed for today, for the box to start from.
-  final double? typedToday;
+  /// The typed ones only, for the box to start from.
+  final Map<String, double> typed;
 
   /// The profile's weight: shown when there is no weigh-in, so the figure is
   /// never simply gone.
@@ -62,22 +70,35 @@ class HsWeighIns {
 
 typedef HsWeighInLoader = Future<HsWeighIns> Function(DateTime now);
 
-/// The journal, the paired scale and the phone's health store. The last two
-/// come through the desk deck's own reader, which leaves out this app's own
-/// writes and other people's weighings.
+/// The newest reading a scale or the health store has given, kept because the
+/// store hands over only 30 days (more with the history permission) and may
+/// refuse to answer: a weight that was shown does not go away for that.
+const String _kLastRead = 'hs_weigh_in_last_read';
+
+typedef _Reading = ({double kg, int atMs});
+
+/// The journal, every weighing of the paired scale, and the phone's health
+/// store. The last comes through the desk deck's own reader, which leaves out
+/// this app's own writes and other people's weighings.
 Future<HsWeighIns> hsLoadWeighIns(DateTime now) async {
   final typed = await LocalDb.journalMetricsByDay();
   // Each on its own: a locked health store must not hide what was typed.
-  var read = const <({double kg, int atMs})>[];
+  final read = <_Reading>[];
   try {
-    final host = HsOverlayHost.instance.value;
-    read = host == null
-        ? await weighings()
-        : [
-            for (final v in await host.bodyReadings())
-              if (v.metric == 'weight_kg')
-                (kg: v.value, atMs: v.computedAt.millisecondsSinceEpoch),
-          ];
+    read.addAll(await weighings());
+  } catch (_) {}
+  try {
+    for (final v
+        in await HsOverlayHost.instance.value?.bodyReadings() ??
+            const <HsVital>[]) {
+      if (v.metric != 'weight_kg') continue;
+      final r = (kg: v.value, atMs: v.computedAt.millisecondsSinceEpoch);
+      // The scale's own record of the same weighing.
+      if (!read.contains(r)) read.add(r);
+    }
+  } catch (_) {}
+  try {
+    await _withLastRead(read, now);
   } catch (_) {}
   double? profile;
   try {
@@ -85,9 +106,37 @@ Future<HsWeighIns> hsLoadWeighIns(DateTime now) async {
   } catch (_) {}
   return HsWeighIns(
     byDay: weightByDay(typed, read, nowMs: now.millisecondsSinceEpoch),
-    typedToday: typed[dayLabelOf(now)]?['weight_kg']?.value,
+    typed: {
+      for (final e in typed.entries)
+        if (e.value['weight_kg'] case final v?) e.key: v.value,
+    },
     profileKg: profile,
   );
+}
+
+/// Adds the kept reading to [read] when it is missing there, and keeps the
+/// newest one for next time.
+Future<void> _withLastRead(List<_Reading> read, DateTime now) async {
+  final prefs = await SharedPreferences.getInstance();
+  _Reading? kept;
+  final raw = prefs.getStringList(_kLastRead);
+  if (raw != null && raw.length == 2) {
+    final kg = double.tryParse(raw[0]), atMs = int.tryParse(raw[1]);
+    if (kg != null && atMs != null) kept = (kg: kg, atMs: atMs);
+  }
+  if (kept != null && !read.any((r) => r.atMs == kept!.atMs)) {
+    // An older reading came back and this one did not, so it was reached and
+    // is gone: deleted there, and so here.
+    if (read.every((r) => r.atMs > kept!.atMs)) read.add(kept);
+  }
+  _Reading? newest;
+  // Through the household rule, so a guest's weighing is never the one kept.
+  for (final r in weighingChain(read)) {
+    if (r.atMs > now.millisecondsSinceEpoch) continue;
+    if (newest == null || r.atMs > newest.atMs) newest = r;
+  }
+  if (newest == null || newest == kept) return;
+  await prefs.setStringList(_kLastRead, ['${newest.kg}', '${newest.atMs}']);
 }
 
 class HsWeighInCard extends StatefulWidget {
@@ -152,29 +201,35 @@ class _HsWeighInCardState extends State<HsWeighInCard>
     }
   }
 
-  Future<void> _log(HsWeighIns d) async {
+  /// [u] comes from the build: [unitsOf] answers null outside one, and a
+  /// typed pound would be stored as a kilogram.
+  Future<void> _log(HsWeighIns d, UnitsController? u) async {
     final repo = repoOf(context);
-    final next = await askWeight(context, unitsOf(context), d.typedToday);
+    // The day the box was opened on: saved after midnight, it is still that
+    // evening's weight.
+    final at = widget.now();
+    final day = dayLabelOf(at);
+    final before = d.typed[day];
+    final next = await askWeight(context, u, before);
     if (next == null || !mounted) return;
     final kg = next.value;
-    if (kg == null && d.typedToday == null) return;
+    // Untouched: a new time would put an old figure over a later scale one.
+    if (kg == before) return;
     if (kg != null && (kg < kWeighInMinKg || kg > kWeighInMaxKg)) {
-      final u = unitsOf(context);
       String w(double v) => u?.weight(v) ?? '${v.round()} kg';
       _say('Not saved. Enter ${w(kWeighInMinKg)} to ${w(kWeighInMaxKg)}.');
       return;
     }
-    final now = widget.now();
     try {
       if (repo == null) throw StateError('no database');
-      await repo.editJournalMetrics(dayLabelOf(now), (day) {
+      await repo.editJournalMetrics(day, (m) {
         if (kg == null) {
-          day.remove('weight_kg');
+          m.remove('weight_kg');
         } else {
           // With its time, so it stands over a scale reading from earlier today.
-          day['weight_kg'] = JournalMetricValue(
+          m['weight_kg'] = JournalMetricValue(
             kg,
-            atMinuteOfDay: now.hour * 60 + now.minute,
+            atMinuteOfDay: at.hour * 60 + at.minute,
           );
         }
       });
@@ -183,8 +238,8 @@ class _HsWeighInCardState extends State<HsWeighInCard>
       return;
     }
     if (!mounted) return;
+    // Every tab reads again, this card with them (RevisionReload).
     bumpInsights(context);
-    reload();
   }
 
   void _say(String words) => ScaffoldMessenger.maybeOf(context)
@@ -192,17 +247,21 @@ class _HsWeighInCardState extends State<HsWeighInCard>
     ..showSnackBar(SnackBar(content: Text(words)));
 
   void _openTrend(HsWeighIns d) {
+    go(context, weightTrendPage(_trendDays(d)));
+  }
+
+  /// The days the trend is made from, the same for the card and its page.
+  Map<String, double> _trendDays(HsWeighIns d) {
     final now = widget.now();
     final from = dayLabelOf(
       DateTime(now.year, now.month, now.day - (kWeightTrendDays - 1)),
     );
-    go(
-      context,
-      weightTrendPage({
-        for (final e in d.byDay.entries)
-          if (e.key.compareTo(from) >= 0) e.key: e.value,
-      }),
-    );
+    final today = dayLabelOf(now);
+    return {
+      for (final e in d.byDay.entries)
+        if (e.key.compareTo(from) >= 0 && e.key.compareTo(today) <= 0)
+          e.key: e.value,
+    };
   }
 
   @override
@@ -239,11 +298,8 @@ class _HsWeighInCardState extends State<HsWeighInCard>
       } else {
         words = when;
       }
-      final trend = weightTrendEwma({
-        for (final e in d.byDay.entries)
-          if (e.key.compareTo(today) <= 0) e.key: e.value,
-      });
-      if (trend.length > 1) {
+      final trend = weightTrendEwma(_trendDays(d));
+      if (trend.length > 1 && trend.containsKey(day)) {
         words = [
           if (words.isNotEmpty) words,
           '7-day trend ${weight(trend[day]!)}',
@@ -251,10 +307,10 @@ class _HsWeighInCardState extends State<HsWeighInCard>
       }
     } else if (d.profileKg != null) {
       figure = weight(d.profileKg!);
-      words = 'From your profile. No weigh-in yet.';
+      words = 'From your profile. No weigh-in found.';
     } else {
       figure = null;
-      words = 'No weigh-in yet';
+      words = 'No weigh-in found';
     }
 
     final VoidCallback? open = d == null
@@ -343,7 +399,7 @@ class _HsWeighInCardState extends State<HsWeighInCard>
               Pressable(
                 key: kHsWeighInLog,
                 semanticLabel: 'Log a weigh-in',
-                onTap: d == null ? null : () => _log(d),
+                onTap: d == null ? null : () => _log(d, u),
                 child: Container(
                   constraints: const BoxConstraints(
                     minHeight: 44,

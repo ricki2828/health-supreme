@@ -151,9 +151,12 @@ void main() {
     testWidgets('no weigh-in: the profile, and says so', (t) async {
       await pump(t, data: const HsWeighIns(profileKg: 71));
       expect(find.text('71 kg'), findsOneWidget);
-      expect(find.text('From your profile. No weigh-in yet.'), findsOneWidget);
+      expect(
+        find.text('From your profile. No weigh-in found.'),
+        findsOneWidget,
+      );
       await pump(t, data: const HsWeighIns());
-      expect(find.text('No weigh-in yet'), findsOneWidget);
+      expect(find.text('No weigh-in found'), findsOneWidget);
     });
 
     testWidgets('pounds when the app is in pounds', (t) async {
@@ -232,8 +235,73 @@ void main() {
         repo.days[_today]!['weight_kg'],
         const JournalMetricValue(72.3, atMinuteOfDay: 9 * 60 + 30),
       );
-      expect(reads, greaterThan(first));
+      expect(reads, first + 1);
       expect(app.insightsRevision.value, greaterThan(before));
+    });
+
+    testWidgets('opened before midnight, saved after: still that day', (
+      t,
+    ) async {
+      var now = DateTime(2026, 11, 24, 23, 59);
+      final repo = await pump(
+        t,
+        data: const HsWeighIns(byDay: {_today: 72}, typed: {_today: 72}),
+        now: () => now,
+      );
+      await t.tap(find.byKey(kHsWeighInLog));
+      await t.pumpAndSettle();
+      now = DateTime(2026, 11, 25, 0, 1);
+      await t.enterText(find.byType(EditableText), '72.3');
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      expect(repo.days.keys, [_today]);
+      expect(
+        repo.days[_today]!['weight_kg'],
+        const JournalMetricValue(72.3, atMinuteOfDay: 23 * 60 + 59),
+      );
+    });
+
+    testWidgets("yesterday's figure is not in the box after midnight", (
+      t,
+    ) async {
+      await pump(
+        t,
+        data: const HsWeighIns(byDay: {_today: 72}, typed: {_today: 72}),
+        now: () => DateTime(2026, 11, 25, 0, 1),
+      );
+      await t.tap(find.byKey(kHsWeighInLog));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<EditableText>(find.byType(EditableText)).controller.text,
+        '',
+      );
+    });
+
+    for (final imperial in [false, true]) {
+      testWidgets('saved untouched changes nothing, imperial $imperial', (
+        t,
+      ) async {
+        final repo = await pump(
+          t,
+          data: const HsWeighIns(byDay: {_today: 72.4}, typed: {_today: 72.4}),
+          imperial: imperial,
+        );
+        await t.tap(find.byKey(kHsWeighInLog));
+        await t.pumpAndSettle();
+        expect(
+          t.widget<EditableText>(find.byType(EditableText)).controller.text,
+          imperial ? '160' : '72.4',
+        );
+        await t.tap(find.text('Save'));
+        await t.pumpAndSettle();
+        expect(repo.days, isEmpty);
+      });
+    }
+
+    testWidgets('typed in pounds, stored in kilograms', (t) async {
+      final repo = await pump(t, data: const HsWeighIns(), imperial: true);
+      await type(t, '160');
+      expect(repo.days[_today]!['weight_kg']!.value, closeTo(72.57, .01));
     });
 
     testWidgets('a slip of the finger is refused in words', (t) async {
@@ -253,7 +321,7 @@ void main() {
     testWidgets('clearing takes only the weight of the day away', (t) async {
       final repo = await pump(
         t,
-        data: const HsWeighIns(byDay: {_today: 72}, typedToday: 72),
+        data: const HsWeighIns(byDay: {_today: 72}, typed: {_today: 72}),
       );
       repo.days[_today] = {
         'weight_kg': const JournalMetricValue(72),
@@ -265,6 +333,18 @@ void main() {
       await t.pumpAndSettle();
       expect(repo.days[_today]!.keys, ['mood']);
     });
+  });
+
+  testWidgets('the card and its page make the trend from the same days', (
+    t,
+  ) async {
+    // 181 days before: outside what the page draws, so no trend here either.
+    await pump(
+      t,
+      data: const HsWeighIns(byDay: {'2026-05-27': 80, _today: 72}),
+    );
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.textContaining('trend'), findsNothing);
   });
 
   testWidgets('the card opens the trend over the same readings', (t) async {
@@ -327,7 +407,7 @@ void main() {
       );
       final d = await hsLoadWeighIns(_now);
       expect(d.byDay, {'2026-11-20': 73.0, _today: 72.4});
-      expect(d.typedToday, isNull);
+      expect(d.typed, {'2026-11-20': 73.0});
       expect(d.profileKg, 71.5);
     });
 
@@ -346,6 +426,52 @@ void main() {
       },
     );
 
+    test('typed in the same minute as the scale: typed stands', () async {
+      phone(() async => [_weight(72.4, DateTime(2026, 11, 24, 9, 30, 5))]);
+      await LocalDb.putJournalMetrics(_today, {
+        'weight_kg': const JournalMetricValue(72, atMinuteOfDay: 9 * 60 + 30),
+      });
+      final later = _now.add(const Duration(minutes: 5));
+      expect((await hsLoadWeighIns(later)).byDay[_today], 72);
+    });
+
+    test('a reading once seen stays when the store stops giving it', () async {
+      phone(() async => [_weight(72.4, DateTime(2026, 10, 26, 7))]);
+      await hsLoadWeighIns(_now);
+      // Out of the store's 30 days, then refused, then no host at all.
+      phone(() async => const []);
+      expect((await hsLoadWeighIns(_now)).byDay, {'2026-10-26': 72.4});
+      phone(() async => throw StateError('locked'));
+      expect((await hsLoadWeighIns(_now)).byDay, {'2026-10-26': 72.4});
+      HsOverlayHost.instance.value = null;
+      expect((await hsLoadWeighIns(_now)).byDay, {'2026-10-26': 72.4});
+      // A newer one takes its place as the kept one.
+      phone(() async => [_weight(72, DateTime(2026, 11, 20, 7))]);
+      await hsLoadWeighIns(_now);
+      phone(() async => const []);
+      expect((await hsLoadWeighIns(_now)).byDay, {'2026-11-20': 72.0});
+    });
+
+    test('a reading deleted in the store goes', () async {
+      final old = _weight(73, DateTime(2026, 11, 20, 7));
+      phone(() async => [old, _weight(72.4, DateTime(2026, 11, 22, 7))]);
+      await hsLoadWeighIns(_now);
+      phone(() async => [old]);
+      expect((await hsLoadWeighIns(_now)).byDay, {'2026-11-20': 73.0});
+    });
+
+    test("a guest's weighing is not the one kept", () async {
+      phone(
+        () async => [
+          _weight(72.4, DateTime(2026, 11, 20, 7)),
+          _weight(95, DateTime(2026, 11, 22, 7)),
+        ],
+      );
+      await hsLoadWeighIns(_now);
+      phone(() async => const []);
+      expect((await hsLoadWeighIns(_now)).byDay, {'2026-11-20': 72.4});
+    });
+
     test('a locked health store does not hide what was typed', () async {
       phone(() async => throw StateError('locked'));
       await LocalDb.putJournalMetrics('2026-01-02', {
@@ -353,7 +479,6 @@ void main() {
       });
       final d = await hsLoadWeighIns(_now);
       expect(d.byDay, {'2026-01-02': 73.0});
-      expect(d.typedToday, isNull);
     });
   });
 }

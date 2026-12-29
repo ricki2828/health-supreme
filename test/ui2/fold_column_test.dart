@@ -68,7 +68,7 @@ void main() {
             FoldColumn(
               fold: 600,
               children: [
-                const SizedBox(height: 550),
+                const SizedBox(height: 590),
                 TextButton(onPressed: () => taps++, child: const Text('row')),
               ],
             ),
@@ -76,9 +76,15 @@ void main() {
         ),
       ),
     );
-    await t.ensureVisible(find.text('row'));
+    final row = find.text('row', skipOffstage: false);
+    expect(t.getTopLeft(row).dy, greaterThanOrEqualTo(600));
+    await t.ensureVisible(row);
     await t.pump();
     await t.tap(find.text('row'));
     expect(taps, 1);
+    // What a screen reader outlines is where the row is drawn.
+    final box = t.getSemantics(find.byType(TextButton));
+    expect(t.getRect(find.byType(TextButton)).bottom, lessThanOrEqualTo(600));
+    expect(box.rect.height, t.getSize(find.byType(TextButton)).height);
   });
 }

@@ -8,6 +8,7 @@
 export 'app_shell.dart';
 export 'charts.dart';
 export 'community_links.dart';
+export 'fold_column.dart';
 export 'grammar.dart';
 export 'kit_icon.dart';
 export 'live_hr.dart';

@@ -33,7 +33,6 @@ import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 // file. The rule this file keeps is no AppState and no LocalDb: the live
 // screens describe a session, the caller owns it. Prefs is a synchronous
 // key/value façade, not the app.
-import '../fold_column.dart';
 import '../../gps/gps_source.dart' show GpsPermissionStatus;
 import '../../hs/trend_chart.dart' show hsZoneLabel;
 import '../../hs_flags.dart';
@@ -46,6 +45,7 @@ import '../../state/units_controller.dart';
 import '../kit_icon.dart';
 import '../screens/home_screen.dart' show unitsOf;
 import '../charts.dart';
+import '../fold_column.dart';
 import '../grammar.dart';
 import '../paint_activity.dart';
 import '../theme.dart';
