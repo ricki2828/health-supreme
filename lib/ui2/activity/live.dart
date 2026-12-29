@@ -966,7 +966,11 @@ class LiveShellState extends State<LiveShell> {
                           _zoneHeader(p, l, a),
                           _zoneHeart(p, l),
                           _bodyArea(),
-                          if (widget.zoneStrip) _zoneStrip(p, l),
+                          // A phone on its side has no height for it; the zone
+                          // is still named in the heading and on the tabs.
+                          if (widget.zoneStrip &&
+                              MediaQuery.sizeOf(c).height >= 480)
+                            _zoneStrip(p, l),
                           if (widget.footer != null)
                             Padding(
                               padding:

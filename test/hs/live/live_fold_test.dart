@@ -135,6 +135,35 @@ void main() {
       }
     }
 
+    for (final (w, h) in [(640.0, 320.0), (800.0, 360.0), (915.0, 412.0)]) {
+      for (final scale in [1.0, 1.3]) {
+        testWidgets('on its side, $w x $h x$scale, the buttons and the zone '
+            'are there', (t) async {
+          await run(t, () async {
+            final f = feed(4, const [4, 9, 12, 5, 1]);
+            await open(
+              t,
+              LiveInterval(a, feed: () => f),
+              width: w,
+              height: h,
+              scale: scale,
+            );
+            await hold(t);
+            expect(t.takeException(), isNull);
+            expect(t.getRect(_tap('Pause')).bottom, lessThanOrEqualTo(h));
+            final zone = find.textContaining(
+              RegExp('zone 4', caseSensitive: false),
+            );
+            expect(
+              t.getRect(zone.first).bottom,
+              lessThan(t.getRect(_tap('Pause')).top),
+            );
+            await t.pumpWidget(const SizedBox());
+          });
+        });
+      }
+    }
+
     testWidgets('no reading: no zone is named, and the card says why', (
       t,
     ) async {
@@ -199,6 +228,7 @@ void main() {
       int sets, {
       required double height,
       required double scale,
+      double width = 360,
     }) async {
       SharedPreferences.setMockInitialValues({});
       await Prefs.ensureLoaded();
@@ -231,6 +261,7 @@ void main() {
           ),
         ),
         height: height,
+        width: width,
         scale: scale,
       );
     }
@@ -263,6 +294,17 @@ void main() {
           });
         });
       }
+    }
+
+    for (final scale in [1.0, 1.3]) {
+      testWidgets('on its side x$scale the buttons are there', (t) async {
+        await run(t, () async {
+          await lift(t, 1, height: 360, width: 800, scale: scale);
+          expect(t.takeException(), isNull);
+          expect(t.getRect(_tap('Resume')).bottom, lessThanOrEqualTo(360));
+          await t.pumpWidget(const SizedBox());
+        });
+      });
     }
 
     testWidgets('reps come before weight, on solid ink buttons', (t) async {
