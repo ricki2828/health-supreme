@@ -791,6 +791,15 @@ class MacroRing extends CustomPainter implements GuideRing {
 /// The four sleep lanes, top to bottom: awake, REM, light, deep.
 enum SleepStage { awake, rem, light, deep }
 
+/// The four stage colours, defined once (the Sleep tab's strip
+/// and bars, the hypnogram, the night ring).
+const Map<SleepStage, Color> kSleepStageColors = {
+  SleepStage.deep: C.stageDeep,
+  SleepStage.light: C.stageLight,
+  SleepStage.rem: C.stageRem,
+  SleepStage.awake: C.stageAwake,
+};
+
 extension SleepStageX on SleepStage {
   /// The name printed beside the lane and in any key, in the reader's
   /// language. English only as the fallback for a tree with no localizations.
@@ -822,12 +831,7 @@ class Hypnogram extends CustomPainter implements GuidePlot {
 
   Hypnogram(this.stages, this.p, {this.t = 1});
 
-  static const pigment = <SleepStage, Color>{
-    SleepStage.awake: C.orange,
-    SleepStage.rem: C.teal,
-    SleepStage.light: C.sky,
-    SleepStage.deep: C.blue,
-  };
+  static const pigment = kSleepStageColors;
 
   /// Contrast each lane is drawn at against the worst surface it can sit on,
   /// lightest lane first. Ordered so the ramp runs light to dark in BOTH
@@ -840,7 +844,12 @@ class Hypnogram extends CustomPainter implements GuidePlot {
   /// The lane colours as drawn. Each keeps its hue and is pushed lighter or
   /// darker until it hits its step on the ramp, so the four lanes differ by
   /// lightness as well as hue and by lane position on top of that.
-  static Map<SleepStage, Color> cols(P p) => {
+  ///
+  /// On Supreme's paper the four are drawn as they are: a stage is then the
+  /// same colour here as on the Sleep tab (Ricki's choice, card
+  /// b_3e1cd2bc00d8). Light measures 2.5:1 on a card, so it is a mark only:
+  /// words in a stage colour go through [P.on].
+  static Map<SleepStage, Color> cols(P p) => p.supreme ? pigment : {
         for (final s in SleepStage.values)
           s: _shade(p, pigment[s]!,
               (p.dark ? _darkTheme : _lightTheme)[s.index]),

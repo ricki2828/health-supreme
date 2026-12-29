@@ -58,6 +58,12 @@ class C {
   static const sky = Color(0xFF7DD3FC);
   static const blueSoft = Color(0xFF93C5FD);
 
+  /// The four sleep stages (kSleepStageColors), as Ricki chose them.
+  static const stageDeep = Color(0xFF1B3FA0);
+  static const stageLight = Color(0xFF7FA4F2);
+  static const stageRem = Color(0xFF6D3FE0);
+  static const stageAwake = Color(0xFFE86A1C);
+
   /// The route ramp, and only the route ramp.
   ///
   /// Brighter and more saturated than the UI accents on purpose: this is the
@@ -176,8 +182,7 @@ class P {
   Color get pill => zone != null ? kHsZoneWhite.withValues(alpha: .27) : card2;
   Color get onPill => zone != null ? kHsZoneInk : ink;
 
-  /// Ink for BIG numerals. Equals [ink] except on zone 5, where small text is
-  /// white and big text is ink.
+  /// Ink for BIG numerals. Equals [ink] in every zone.
   Color get big => zone != null ? hsZoneBigInk(zone!) : ink;
 
   // Ledger light (docs/design/ledger-spec.md v2): gated like the other Ledger

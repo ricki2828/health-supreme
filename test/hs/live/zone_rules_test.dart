@@ -68,9 +68,9 @@ void main() {
   group('contrast', () {
     for (var z = 1; z <= 5; z++) {
       final bg = kHsZoneColors[z - 1];
-      test('zone $z: small text clears 4.5:1, big text 3:1', () {
+      test('zone $z: small text clears 4.5:1, and big text is the same ink', () {
         expect(P.contrast(hsZoneSmallInk(z), bg), greaterThanOrEqualTo(4.5));
-        expect(P.contrast(hsZoneBigInk(z), bg), greaterThanOrEqualTo(3.0));
+        expect(hsZoneBigInk(z), hsZoneSmallInk(z));
       });
       test('zone $z: skinned surfaces keep the small ink at 4.5:1', () {
         final p = P(false, supreme: true, zone: z);
@@ -92,7 +92,7 @@ void main() {
           final card2 = Color.alphaBlend(p.card2, bg);
           expect(P.contrast(ink, card2), greaterThanOrEqualTo(4.5));
         }
-        expect(P.contrast(p.big, bg), greaterThanOrEqualTo(3.0));
+        expect(P.contrast(p.big, bg), greaterThanOrEqualTo(4.5));
         // Pause, stop and the round buttons: the pale pill, its own ink.
         final pill = Color.alphaBlend(p.pill, bg);
         expect(P.contrast(p.onPill, pill), greaterThanOrEqualTo(4.5),
@@ -114,7 +114,7 @@ void main() {
       expect(P.contrast(kHsZoneInk, kHsZoneColors[0]), lessThan(4.5));
       expect(hsZoneSmallInk(5), kHsZoneWhite);
       expect(hsZoneSmallInk(1), kHsZoneWhite);
-      expect(hsZoneBigInk(5), kHsZoneInk);
+      expect(hsZoneBigInk(5), kHsZoneWhite);
     });
 
     test('print the figures', () {

@@ -119,10 +119,20 @@ jobs:
       - run: flutter pub get
       - run: bash .github/scripts/test_shard.sh ${{ matrix.shard }} 14
 
-  # Health Supreme screens. Until baselines are committed this writes them, for
-  # the lead to look at; after that it compares.
+  # Health Supreme screens. The core tabs are compared with their committed
+  # baselines (test/hs/goldens); the others are drawn, for the lead to look at.
+  # After a deliberate change, commit the pictures this job drew (artifact
+  # hs-goldens, failures/*_testImage.png): an ARM machine differs by a few pixels.
   goldens:
     runs-on: ubuntu-latest
+    env:
+      CORE: >-
+        test/hs/today_progress_golden.dart
+        test/hs/today_usual_golden.dart
+        test/hs/sleep_one_golden.dart
+        test/hs/sleep_golden.dart
+        test/hs/activity_one_golden.dart
+        test/hs/health_one_golden.dart
     steps:
       - uses: actions/checkout@v4
         with:
@@ -135,12 +145,14 @@ jobs:
       - run: flutter pub get
       - name: Live screen is unchanged (committed baselines, compare only)
         run: flutter test test/hs/live/live_golden.dart
-      - name: Render or compare
+      - name: Core tabs are unchanged (committed baselines, compare only)
+        if: always()
+        run: flutter test $CORE
+      - name: Draw the others
         if: always()
         run: |
-          mode=""
-          [ -d test/hs/goldens ] || mode="--update-goldens"
-          flutter test $mode test/hs/*_golden.dart
+          flutter test --update-goldens \
+            $(ls test/hs/*_golden.dart | grep -vxF "$(tr ' ' '\n' <<<"$CORE")")
       - uses: actions/upload-artifact@v4
         if: always()
         with:

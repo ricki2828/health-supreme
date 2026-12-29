@@ -20,9 +20,9 @@ const List<String> kHsZoneNames = ['Easy', 'Steady', 'Tempo', 'Hard', 'Max'];
 const Color kHsZoneInk = Color(0xFF111317);
 const Color kHsZoneWhite = Color(0xFFFFFFFF);
 
-/// Ink for BIG text only (at least 19 px bold or 24 px regular). Ink on zone 5
-/// measures 3.75:1, which is enough for that size and no smaller.
-Color hsZoneBigInk(int zone) => zone == 1 ? kHsZoneWhite : kHsZoneInk;
+/// Ink for BIG text. The same as [hsZoneSmallInk]: one ink per screen. Zone 5
+/// used to mix black figures (3.75:1) with white words (4.98:1) on one red.
+Color hsZoneBigInk(int zone) => hsZoneSmallInk(zone);
 
 /// Ink for any text: white on zones 1 and 5 (5.28:1 and 4.98:1), ink on 2 to 4
 /// (5.4:1 or better).

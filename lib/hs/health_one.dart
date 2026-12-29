@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../ui2/theme.dart';
 import 'simple_parts.dart';
 
 const Key kHsDoorLog = ValueKey('hs-door-log');
@@ -12,7 +13,7 @@ const Key kHsDoorMeasures = ValueKey('hs-door-measures');
 const Key kHsDoorAdvanced = ValueKey('hs-door-advanced');
 const Key kHsDoorReport = ValueKey('hs-door-report');
 
-/// LOG and LOOK CLOSER: five doors in two cards.
+/// LOG and LOOK CLOSER: the weigh-in card and five doors in two cards.
 class HsHealthDoors extends StatelessWidget {
   const HsHealthDoors({
     super.key,
@@ -23,7 +24,11 @@ class HsHealthDoors extends StatelessWidget {
     required this.onMeasures,
     required this.onAdvanced,
     required this.onReport,
+    this.weighIn,
   });
+
+  /// The weigh-in card, first under Log. Left out when null.
+  final Widget? weighIn;
 
   /// How many measures the All measures list holds; null until it is read.
   final int? measureCount;
@@ -37,6 +42,7 @@ class HsHealthDoors extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const HsHeading('Log'),
+        if (weighIn != null) ...[weighIn!, const SizedBox(height: S.x3)],
         HsDoorList(
           doors: [
             HsDoor(

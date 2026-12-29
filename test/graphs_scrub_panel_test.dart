@@ -619,10 +619,10 @@ void main() {
         final panel = find.byKey(_panelKey).first;
         final p = P.of(t.element(panel));
         for (final (at, stage, pigment) in [
-          (0.0, 'Light sleep', C.sky),
-          (.25, 'Deep sleep', C.blue),
-          (.75, 'REM', C.teal),
-          (1.0, 'Awake', C.orange),
+          (0.0, 'Light sleep', C.stageLight),
+          (.25, 'Deep sleep', C.stageDeep),
+          (.75, 'REM', C.stageRem),
+          (1.0, 'Awake', C.stageAwake),
         ]) {
           await scrub(t, 'Hypnogram', at == 1 ? .9999 : at);
           final caption = find.descendant(

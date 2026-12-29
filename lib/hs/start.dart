@@ -67,7 +67,6 @@ Future<int?> _todayRecoveryPin(String day) async =>
 /// Profile weight in kg for household filtering. Falls back to
 /// `SharedPreferences` (`local_profile_json`) when [hsRepository] is not wired
 /// yet or [AppState]'s profile load has not finished at startup.
-@visibleForTesting
 Future<double?> hsProfileWeightKg() async {
   final repo = hsRepository;
   if (repo != null) {

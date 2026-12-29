@@ -2035,6 +2035,43 @@ void main() {
       },
     );
 
+    test('weights for the weigh-in card: nothing is not said to be none', () async {
+      Future<List<({double kg, int atMs})>?> read(_FakeHealth h) =>
+          HsPlatformHealthBodySource(
+            health: h,
+            isApple: false,
+            packageName: () async => _kOwnApp,
+          ).readWeights(kNow);
+      const yes = {HealthDataType.WEIGHT: true};
+      final denied = _FakeHealth(granted: {HealthDataType.WEIGHT: false});
+      expect(await read(denied), isNull);
+      expect(denied.readCalls + denied.authCalls, 0);
+      expect(await read(_FakeHealth(granted: yes, throwOnRead: true)), isNull);
+
+      final points = [
+        _hcPoint(HealthDataType.WEIGHT, 75.0, day1),
+        _hcPoint(HealthDataType.WEIGHT, 80.0, day1, sourceName: _kOwnApp),
+      ];
+      final h = _FakeHealth(granted: yes, points: points);
+      final got = (await read(h))!;
+      expect(got, [(kg: 75.0, atMs: day1.millisecondsSinceEpoch)]);
+      expect(kNow.difference(h.lastWindow!.$1).inDays, 30);
+      expect(h.authCalls, 0);
+      // The plugin gives an empty list for a failed read as well.
+      expect(await read(_FakeHealth(granted: yes)), isNull);
+      final own = _FakeHealth(granted: yes, points: [points.last]);
+      expect(await read(own), isEmpty);
+
+      final all = _FakeHealth(
+        granted: yes,
+        points: points,
+        historyAvailable: true,
+        historyAuthorized: true,
+      );
+      await read(all);
+      expect(kNow.difference(all.lastWindow!.$1).inDays, 3650);
+    });
+
     test('reads Health Connect only when permission is already granted, never prompts', () async {
       final denied = _FakeHealth(
         granted: {

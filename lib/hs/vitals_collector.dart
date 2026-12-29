@@ -80,6 +80,9 @@ abstract interface class HsHealthBodySource {
   );
 }
 
+/// How far back weights are asked for where the store allows it: ten years.
+const int _kWeightHistoryDays = 3650;
+
 /// Platform implementation over `health` + `PackageInfo`.
 class HsPlatformHealthBodySource implements HsHealthBodySource {
   HsPlatformHealthBodySource({
@@ -197,6 +200,41 @@ class HsPlatformHealthBodySource implements HsHealthBodySource {
       return await _health.isHealthDataHistoryAuthorized();
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Every weight the phone's store will hand over, for the weigh-in card: the
+  /// last 30 days, or ten years where the history permission is given. Null
+  /// when it gave nothing at all: not allowed, or an empty list, which is also
+  /// what the plugin makes of a failed read. Empty when it holds only this
+  /// app's own writes. Never prompts, never throws.
+  Future<List<({double kg, int atMs})>?> readWeights(DateTime now) async {
+    try {
+      await _health.configure();
+      if (!await _hasRead(HealthDataType.WEIGHT)) return null;
+      final ownApp = await _packageName();
+      if (ownApp.isEmpty) return null;
+      final days = _isApple || await _hasHistoryRead()
+          ? _kWeightHistoryDays
+          : kHsVitalsHealthDays;
+      final points = await _health.getHealthDataFromTypes(
+        types: const [HealthDataType.WEIGHT],
+        startTime: now.subtract(Duration(days: days)),
+        endTime: now,
+      );
+      if (points.isEmpty) return null;
+      return [
+        for (final p in points)
+          if (p.type == HealthDataType.WEIGHT &&
+              !isOwnHealthSample(p.sourceId, p.sourceName, ownApp))
+            if (p.value case final NumericHealthValue v)
+              (
+                kg: v.numericValue.toDouble(),
+                atMs: p.dateTo.millisecondsSinceEpoch,
+              ),
+      ];
+    } catch (_) {
+      return null;
     }
   }
 

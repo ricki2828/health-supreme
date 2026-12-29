@@ -10,6 +10,7 @@ box 20.0,183.0,320.0,119.0
 paint 35.2,204.7,16.0,16.0
 text 60.0,199.0,264.0,29.0 15.0 600 "No heart rate"
 text 36.0,236.0,288.0,50.0 13.0 400 "The band is not connected, so nothing is arriving for this session."
+box 0.0,640.0,360.0,68.0
 box 20.0,653.0,320.0,55.0
 box 20.0,653.0,320.0,55.0
 paint 70.9,671.5,18.0,18.0
