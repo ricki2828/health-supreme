@@ -2036,10 +2036,10 @@ void main() {
     );
 
     test('weights for the weigh-in card: an answer is not a silence', () async {
-      Future<HsPhoneWeights?> read(_FakeHealth h, {bool apple = false}) =>
+      Future<HsPhoneWeights?> read(_FakeHealth h) =>
           HsPlatformHealthBodySource(
             health: h,
-            isApple: apple,
+            isApple: false,
             packageName: () async => _kOwnApp,
           ).readWeights(kNow);
       const yes = {HealthDataType.WEIGHT: true};
@@ -2057,7 +2057,10 @@ void main() {
       expect(got.weights, [(kg: 75.0, atMs: day1.millisecondsSinceEpoch)]);
       expect(kNow.difference(got.from).inDays, 30);
       expect(h.authCalls, 0);
-      expect((await read(_FakeHealth(granted: yes)))!.weights, isEmpty);
+      // The plugin gives an empty list for a failed read as well.
+      expect(await read(_FakeHealth(granted: yes)), isNull);
+      final own = _FakeHealth(granted: yes, points: [points.last]);
+      expect((await read(own))!.weights, isEmpty);
 
       final all = _FakeHealth(
         granted: yes,
@@ -2066,8 +2069,6 @@ void main() {
         historyAuthorized: true,
       );
       expect(kNow.difference((await read(all))!.from).inDays, 3650);
-      // iOS does not say it refused: nothing at all is no answer.
-      expect(await read(_FakeHealth(granted: yes), apple: true), isNull);
     });
 
     test('reads Health Connect only when permission is already granted, never prompts', () async {

@@ -211,7 +211,8 @@ class HsPlatformHealthBodySource implements HsHealthBodySource {
 
   /// Every weight the phone's store will hand over, for the weigh-in card, and
   /// [HsPhoneWeights.from]: how far back it was asked. Null when it gave no
-  /// answer: not allowed, locked, or an error. That is not an empty answer.
+  /// answer: not allowed, locked, an error, or nothing at all, which
+  /// the plugin cannot tell from an error.
   /// This app's own writes are left out. Never prompts, never throws.
   Future<HsPhoneWeights?> readWeights(DateTime now) async {
     try {
@@ -231,8 +232,9 @@ class HsPlatformHealthBodySource implements HsHealthBodySource {
         startTime: from,
         endTime: now,
       );
-      // iOS answers a refused read with an empty list.
-      if (_isApple && points.isEmpty) return null;
+      // Not a word about why: the plugin turns a failed read into an empty
+      // list on Android, and iOS does the same with a refused one.
+      if (points.isEmpty) return null;
       return (
         from: from,
         weights: [

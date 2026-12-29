@@ -87,9 +87,12 @@ Future<void> _turn = Future.value();
 Future<HsWeighIns> hsLoadWeighIns(
   DateTime now, {
   Future<HsPhoneWeights?> Function(DateTime now)? phone,
+  Duration phoneLimit = const Duration(seconds: 8),
 }) {
+  final ask = phone ?? HsPlatformHealthBodySource().readWeights;
   final load = _turn.then(
-    (_) => _load(now, phone ?? HsPlatformHealthBodySource().readWeights),
+    // What was typed is waiting behind it: too slow is no answer.
+    (_) => _load(now, (n) => ask(n).timeout(phoneLimit, onTimeout: () => null)),
   );
   _turn = load.then((_) {}, onError: (_) {});
   return load;
@@ -99,33 +102,33 @@ Future<HsWeighIns> _load(
   DateTime now,
   Future<HsPhoneWeights?> Function(DateTime now) phone,
 ) async {
+  // The journal and the paired scale are one database: when it cannot be read,
+  // the card says so, or keeps what it shows.
   final typed = await LocalDb.journalMetricsByDay();
   double? profile;
-  var scale = const <_Reading>[];
-  var fromPhone = const <_Reading>[];
-  // Each on its own: a locked health store must not hide what was typed.
+  var known = true;
   try {
     profile = await hsProfileWeightKg();
-    bool his(_Reading r) =>
-        r.kg >= kWeighInMinKg &&
-        r.kg <= kWeighInMaxKg &&
-        r.atMs <= now.millisecondsSinceEpoch &&
-        nearWeight(r.kg, profile);
-    try {
-      scale = (await weighings()).where(his).toList();
-    } catch (_) {}
+  } catch (_) {
+    // Without the profile nobody can say whose readings they are.
+    known = false;
+  }
+  bool his(_Reading r) =>
+      r.kg >= kWeighInMinKg &&
+      r.kg <= kWeighInMaxKg &&
+      r.atMs <= now.millisecondsSinceEpoch &&
+      nearWeight(r.kg, profile);
+  final scale = known
+      ? (await weighings()).where(his).toList()
+      : const <_Reading>[];
+  var fromPhone = const <_Reading>[];
+  if (known) {
+    // A locked health store must not hide what was typed.
     HsPhoneWeights? answer;
     try {
       answer = await phone(now);
     } catch (_) {}
-    fromPhone = await _withKept(
-      answer == null
-          ? null
-          : (weights: answer.weights.where(his).toList(), from: answer.from),
-      scale,
-    );
-  } catch (_) {
-    // Without the profile nobody can say whose readings they are.
+    fromPhone = await _withKept(answer, scale, his);
   }
   return HsWeighIns(
     byDay: weightByDay(
@@ -148,6 +151,7 @@ Future<HsWeighIns> _load(
 Future<List<_Reading>> _withKept(
   HsPhoneWeights? answer,
   List<_Reading> scale,
+  bool Function(_Reading) his,
 ) async {
   final prefs = await SharedPreferences.getInstance();
   _Reading? kept;
@@ -155,16 +159,21 @@ Future<List<_Reading>> _withKept(
     final k = double.tryParse(kg), t = int.tryParse(atMs);
     if (k != null && t != null) kept = (kg: k, atMs: t);
   }
+  // By today's profile, like every other reading.
+  if (kept != null && !his(kept)) {
+    kept = null;
+    await prefs.remove(_kLastRead);
+  }
   if (answer == null) return [?kept];
   final out = [
     if (kept != null && kept.atMs < answer.from.millisecondsSinceEpoch) kept,
-    ...answer.weights,
+    ...answer.weights.where(his),
   ];
   // Through the household rule, so a guest's weighing is never the one kept.
-  final his = weighingChain({...scale, ...out}).toSet();
+  final chain = weighingChain({...scale, ...out}).toSet();
   _Reading? newest;
   for (final r in out) {
-    if (!his.contains(r)) continue;
+    if (!chain.contains(r)) continue;
     if (newest == null || r.atMs > newest.atMs) newest = r;
   }
   if (newest == kept) return out;

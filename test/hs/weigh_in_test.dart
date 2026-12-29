@@ -454,6 +454,31 @@ void main() {
       expect((await load(null)).byDay, {'2026-11-20': 72.4});
     });
 
+    test('a kept reading goes by the profile of today', () async {
+      SharedPreferences.setMockInitialValues({});
+      expect((await load([at(95, DateTime(2026, 11, 20, 7))])).byDay, {
+        '2026-11-20': 95.0,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('local_profile_json', '{"weight_kg": 72}');
+      expect((await load(null)).byDay, isEmpty);
+    });
+
+    test('a phone that never answers holds nothing up', () async {
+      await LocalDb.putJournalMetrics(_today, {
+        'weight_kg': const JournalMetricValue(72),
+      });
+      Future<HsWeighIns> stuck() => hsLoadWeighIns(
+        _now,
+        phone: (_) => Completer<HsPhoneWeights?>().future,
+        phoneLimit: const Duration(milliseconds: 20),
+      );
+      final both = await Future.wait([stuck(), stuck()]);
+      for (final d in both) {
+        expect(d.byDay, {_today: 72.0});
+      }
+    });
+
     test('two loads at once keep the later answer', () async {
       final slow = Completer<HsPhoneWeights?>();
       final from = _now.subtract(const Duration(days: 30));
