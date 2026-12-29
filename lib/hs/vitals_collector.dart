@@ -205,13 +205,13 @@ class HsPlatformHealthBodySource implements HsHealthBodySource {
 
   /// Every weight the phone's store will hand over, for the weigh-in card: the
   /// last 30 days, or ten years where the history permission is given. Null
-  /// when it gave nothing at all: the plugin turns a failed read into an empty
-  /// list, so the two cannot be told apart. Empty when it is not allowed or
-  /// holds only this app's own writes. Never prompts, never throws.
+  /// when it gave nothing at all: not allowed, or an empty list, which is also
+  /// what the plugin makes of a failed read. Empty when it holds only this
+  /// app's own writes. Never prompts, never throws.
   Future<List<({double kg, int atMs})>?> readWeights(DateTime now) async {
     try {
       await _health.configure();
-      if (!await _hasRead(HealthDataType.WEIGHT)) return const [];
+      if (!await _hasRead(HealthDataType.WEIGHT)) return null;
       final ownApp = await _packageName();
       if (ownApp.isEmpty) return null;
       final days = _isApple || await _hasHistoryRead()

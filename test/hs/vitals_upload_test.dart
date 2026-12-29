@@ -2044,8 +2044,7 @@ void main() {
           ).readWeights(kNow);
       const yes = {HealthDataType.WEIGHT: true};
       final denied = _FakeHealth(granted: {HealthDataType.WEIGHT: false});
-      // Not allowed: nothing to wait for or to report.
-      expect(await read(denied), isEmpty);
+      expect(await read(denied), isNull);
       expect(denied.readCalls + denied.authCalls, 0);
       expect(await read(_FakeHealth(granted: yes, throwOnRead: true)), isNull);
 

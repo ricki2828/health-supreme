@@ -8,6 +8,7 @@
 // how old it is. It never asks for one.
 library;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
@@ -176,6 +177,7 @@ class _HsWeighInCardState extends State<HsWeighInCard>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     reload();
+    _readPhone();
   }
 
   @override
@@ -187,38 +189,39 @@ class _HsWeighInCardState extends State<HsWeighInCard>
   // Stepping on the scale happens while the app is away.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) reload();
+    if (state != AppLifecycleState.resumed) return;
+    reload();
+    _readPhone();
   }
 
   @override
   void reload() {
-    if (widget.data == null) _read();
+    if (widget.data == null) _readOwn();
   }
 
-  Future<void> _read() async {
-    final token = beginRead(#weighIns);
-    // Side by side: what this app holds never waits for the phone.
-    await Future.wait([_readOwn(token), _readPhone(token)]);
-  }
-
-  Future<void> _readOwn(int token) async {
+  // Apart from [_readPhone]: what this app holds never waits for the phone, and
+  // the phone is asked when the card comes up, not after every change in here.
+  Future<void> _readOwn() async {
+    final token = beginRead(#ownWeights);
     try {
       final own = await widget.own();
-      if (stillNewest(#weighIns, token)) {
+      if (stillNewest(#ownWeights, token)) {
         setState(() => (_own = own, _failed = false));
       }
     } catch (_) {
       // What is on screen stays.
-      if (stillNewest(#weighIns, token)) setState(() => _failed = true);
+      if (stillNewest(#ownWeights, token)) setState(() => _failed = true);
     }
   }
 
-  Future<void> _readPhone(int token) async {
+  Future<void> _readPhone() async {
+    if (widget.data != null) return;
+    final token = beginRead(#phoneWeights);
     List<HsWeighing>? got;
     try {
       got = await widget.phone(widget.now());
     } catch (_) {}
-    if (!stillNewest(#weighIns, token)) return;
+    if (!stillNewest(#phoneWeights, token)) return;
     setState(() {
       _phone = got ?? _phone;
       _phoneSilent = got == null;
@@ -344,11 +347,14 @@ class _HsWeighInCardState extends State<HsWeighInCard>
       figure = null;
       words = 'No weigh-in found';
     }
+    final store = defaultTargetPlatform == TargetPlatform.iOS
+        ? 'Apple Health'
+        : 'Health Connect';
     final note = switch (0) {
       _ when d == null || widget.data != null => null,
       _ when _failed => 'Could not read them again',
-      _ when _phoneSilent => 'No weight from Health Connect',
-      _ when _phone == null => 'Checking Health Connect',
+      _ when _phoneSilent => 'No weight from $store',
+      _ when _phone == null => 'Checking $store',
       _ => null,
     };
 

@@ -525,6 +525,11 @@ void main() {
       final before = t.widget<Text>(find.textContaining('trend')).data;
       app.insightsRevision.value++;
       await t.pump();
+      expect(calls, 1, reason: 'the phone is asked on coming back only');
+      for (final s in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        t.binding.handleAppLifecycleStateChanged(s);
+      }
+      await t.pump();
       await t.pump();
       expect(calls, 2);
       expect(find.text('72.4 kg'), findsOneWidget);
