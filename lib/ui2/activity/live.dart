@@ -973,6 +973,9 @@ class LiveShellState extends State<LiveShell> {
                   child: _LiveZoneScope(
                     true,
                     child: Stack(children: [
+                      // Reserve the rail width plus its 8dp outer inset; every
+                      // child below carries S.x5 (20dp) horizontal padding,
+                      // keeping a symmetric 20dp gutter on both sides.
                       Padding(
                         padding: const EdgeInsets.only(
                             right: _railWidth + _railInset),

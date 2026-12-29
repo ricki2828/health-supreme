@@ -11,11 +11,12 @@
 // shrink far enough: five still overflow 360 pt, and at 1.5x text every set is
 // wider than any phone. The row has to scroll, so it has to say so.
 //
-// What it says: the tail of the content dissolves and a chevron sits at the
-// edge, both scaled by how much is genuinely left to reach. Nothing is drawn
-// at all when nothing is off-screen — no mask, no layer, no widget — and both
-// are gone by the last pixel of the scroll. An edge treatment that is always
-// on is decoration, and decoration that lies is worse than nothing.
+// What it says: each edge with off-screen content dissolves symmetrically, and
+// a chevron sits at the trailing edge, each scaled by how much is genuinely
+// left to reach. Nothing is drawn at all when nothing is off-screen — no mask
+// fade, no chevron — and each edge clears by the last pixel of the scroll. An
+// edge treatment that is always on is decoration, and decoration that lies is
+// worse than nothing.
 //
 // The chevron is not garnish on the fade. A fade only reads as "more" when
 // there are glyphs under it to dissolve, and a row can clip with nothing but a
@@ -130,10 +131,10 @@ class _ScrollHintState extends State<ScrollHint> {
                         // its hue. An opaque ink is used rather than a raw
                         // white because the vocabulary has no raw colours in it.
                         colors: [
-                          p.ink.withValues(alpha: 1 - tBefore),
+                          tBefore > 0 ? const Color(0x00000000) : opaque,
                           opaque,
                           opaque,
-                          p.ink.withValues(alpha: 1 - tAfter),
+                          tAfter > 0 ? const Color(0x00000000) : opaque,
                         ],
                         stops: [0, startStop, endStop, 1],
                       ).createShader(r, textDirection: dir);
@@ -150,8 +151,12 @@ class _ScrollHintState extends State<ScrollHint> {
                           alignment: AlignmentDirectional.centerEnd,
                           child: Opacity(
                             opacity: tAfter,
-                            child: LaneGlyph(LaneIcons.chevronRight,
-                                size: S.x4, color: p.ink3),
+                            child: LaneGlyph(
+                                dir == TextDirection.rtl
+                                    ? LaneIcons.chevronLeft
+                                    : LaneIcons.chevronRight,
+                                size: S.x4,
+                                color: p.ink3),
                           ),
                         ),
                       ),

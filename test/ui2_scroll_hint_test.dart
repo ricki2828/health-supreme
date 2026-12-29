@@ -303,7 +303,16 @@ void main() {
       expect(atStart.mid, greaterThan(230));
       expect(atStart.right, lessThan(80));
 
-      // 2. Scrolled to middle: BOTH leading and trailing edges fade symmetrically.
+      // 2. Small scroll offset: leading edge still dissolves to transparent
+      // at the boundary instead of hard-clipping at high alpha.
+      controller.jumpTo(8);
+      await t.pumpAndSettle();
+      final atSmall = await t.runAsync(sampleAlpha);
+      expect(atSmall!.left, lessThan(120));
+      expect(atSmall.mid, greaterThan(230));
+      expect(atSmall.right, lessThan(80));
+
+      // 3. Scrolled to middle: BOTH leading and trailing edges fade symmetrically.
       controller.jumpTo(150);
       await t.pumpAndSettle();
       final atMid = await t.runAsync(sampleAlpha);
@@ -311,7 +320,7 @@ void main() {
       expect(atMid.mid, greaterThan(230));
       expect(atMid.right, lessThan(80));
 
-      // 3. Scrolled to end: leading edge fades, trailing edge is opaque.
+      // 4. Scrolled to end: leading edge fades, trailing edge is opaque.
       controller.jumpTo(controller.position.maxScrollExtent);
       await t.pumpAndSettle();
       final atEnd = await t.runAsync(sampleAlpha);
@@ -320,7 +329,7 @@ void main() {
       expect(atEnd.right, greaterThan(230));
       expect(findGlyph(LucideIcons.chevronRight), findsNothing);
 
-      // 4. Content fits exactly: neither edge fades.
+      // 5. Content fits exactly: neither edge fades.
       await t.pumpWidget(probe(240));
       await t.pumpAndSettle();
       final fits = await t.runAsync(sampleAlpha);
