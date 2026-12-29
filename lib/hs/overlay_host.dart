@@ -496,6 +496,8 @@ class HsOverlayHost extends ChangeNotifier {
       await _sendUploads();
       await _countHeld();
       notifyListeners();
+    } else {
+      _opened = true; // unlinked meanwhile: nothing is kept any more
     }
   }
 

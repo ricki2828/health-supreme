@@ -3275,6 +3275,37 @@ void main() {
       expect((reads, hub.posts.length), (0, 0));
     });
 
+    test('server off or not linked: nothing is read or sent', () async {
+      var (host, hub, body) = await rig();
+      body.add(kg(75.5));
+      await host.controller.markServerOff();
+      await host.sendWeighIn();
+      expect((reads, hub.posts.length, widgetCalls(hub)), (0, 0, 0));
+
+      (host, hub, body) = await rig();
+      body.add(kg(75.5));
+      slow = () async => host.controller.markServerOff();
+      await host.sendWeighIn();
+      expect((reads, hub.posts.length, host.vitals.length), (1, 0, 0));
+
+      reads = 0;
+      final bare = hostFor(
+        hub,
+        MemoryTokens(),
+        bodySource: () async => fail('not linked'),
+      );
+      await bare.load();
+      await bare.sendWeighIn();
+    });
+
+    test('a weighing the server puts off does not ask for the widget', () async {
+      final (host, hub, body) = await rig();
+      body.add(kg(75.5));
+      hub.rejected = 1;
+      await host.sendWeighIn();
+      expect((hub.posts.length, widgetCalls(hub)), (1, 0));
+    });
+
     test('switched off during the read: nothing is kept or sent', () async {
       final (host, hub, body) = await rig();
       body.add(kg(75.5));
