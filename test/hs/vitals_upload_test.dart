@@ -3198,10 +3198,12 @@ void main() {
     }) async {
       final hub = _Hub();
       final body = <HsVital>[];
+      var clock = kNow;
       final host = hostFor(
         hub,
         MemoryTokens('tok'),
         saveTiles: (_) async {},
+        now: () => clock,
         vitalsSource: all ?? () async => fail('the band days must not be read'),
         bodySource: () async {
           reads++;
@@ -3212,6 +3214,9 @@ void main() {
       );
       await host.load();
       if (on) await host.vitals.setEnabled(true);
+      // The start asked for the widget, which may ask once in 2 minutes: later
+      // it is free again, so a call that must not come would show.
+      clock = kNow.add(const Duration(minutes: 10));
       hub.posts.clear();
       hub.sent.clear();
       return (host, hub, body);
