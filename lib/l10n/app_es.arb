@@ -2241,7 +2241,7 @@
   "activityLiveFinishSessionLabel": "Finalizar sesión",
   "activityLiveHoldTime": "Mantén · {time}",
   "activityLiveIncrease": "Subir {label}",
-  "activityLiveIntervalSubtitle": "{workSec} S TRABAJO · {restSec} S DESCANSO",
+  "activityLiveIntervalSubtitle": "{workSec}s trabajo · {restSec}s descanso",
   "activityLiveKcalEstUnit": "kcal · est.",
   "activityLiveKgVolumeUnit": "kg de volumen",
   "activityLiveLapButtonLabel": "LARGO",

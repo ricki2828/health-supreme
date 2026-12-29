@@ -1798,8 +1798,8 @@ void main() {
           _frame(liveFor(a, weightKg: 72.4), Brightness.light, 1.0));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('50 S WORK'), findsOneWidget);
-      expect(find.textContaining('20 S REST'), findsOneWidget);
+      expect(find.textContaining('50s work'), findsOneWidget);
+      expect(find.textContaining('20s rest'), findsOneWidget);
       expect(find.text('0:50'), findsOneWidget,
           reason: 'the countdown starts from the chosen work length');
       expect(tester.takeException(), isNull);
@@ -1819,8 +1819,8 @@ void main() {
           _frame(liveFor(a, weightKg: 72.4), Brightness.light, 1.0));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('45 S WORK'), findsOneWidget);
-      expect(find.textContaining('30 S REST'), findsOneWidget);
+      expect(find.textContaining('45s work'), findsOneWidget);
+      expect(find.textContaining('30s rest'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -1890,7 +1890,7 @@ void main() {
       await tester.tap(find.text('Start'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('50 S WORK'), findsOneWidget);
+      expect(find.textContaining('50s work'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

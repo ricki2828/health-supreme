@@ -11,7 +11,10 @@
 // when it does not, gone at the end of the scroll.
 
 
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
@@ -231,6 +234,149 @@ void main() {
       await t.tapAt(Offset(box.right - 1, box.center.dy));
       await t.pumpAndSettle();
       expect(tapped, isNot(-1), reason: 'the overlay swallowed the tap');
+    });
+
+    testWidgets('symmetric left and right shader fades track both edges', (
+      t,
+    ) async {
+      _phone(t);
+      final boundaryKey = GlobalKey();
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+
+      Widget probe(double contentWidth) => MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: MaterialApp(
+              theme: buildTheme(Brightness.light),
+              home: ColoredBox(
+                color: Colors.transparent,
+                child: Center(
+                  child: RepaintBoundary(
+                    key: boundaryKey,
+                    child: SizedBox(
+                      width: 240,
+                      height: S.tap,
+                      child: ScrollHint(
+                        child: SingleChildScrollView(
+                          controller: controller,
+                          scrollDirection: Axis.horizontal,
+                          child: SizedBox(
+                            width: contentWidth,
+                            height: S.tap,
+                            child: const ColoredBox(color: Color(0xFF111317)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+      Future<({int left, int mid, int right})> sampleAlpha() async {
+        final boundary =
+            boundaryKey.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        final image = await boundary.toImage(pixelRatio: 1);
+        final bytes =
+            (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        int alphaAt(int x) {
+          final y = image.height ~/ 2;
+          return bytes.getUint8((y * image.width + x) * 4 + 3);
+        }
+
+        final res = (
+          left: alphaAt(2),
+          mid: alphaAt(image.width ~/ 2),
+          right: alphaAt(image.width - 3),
+        );
+        image.dispose();
+        return res;
+      }
+
+      // 1. At scroll start: leading edge is opaque, trailing edge fades.
+      await t.pumpWidget(probe(600));
+      await t.pumpAndSettle();
+      final atStart = await t.runAsync(sampleAlpha);
+      expect(atStart!.left, greaterThan(230));
+      expect(atStart.mid, greaterThan(230));
+      expect(atStart.right, lessThan(80));
+
+      // 2. Small scroll offset: leading edge still dissolves to transparent
+      // at the boundary instead of hard-clipping at high alpha.
+      controller.jumpTo(8);
+      await t.pumpAndSettle();
+      final atSmall = await t.runAsync(sampleAlpha);
+      expect(atSmall!.left, lessThan(120));
+      expect(atSmall.mid, greaterThan(230));
+      expect(atSmall.right, lessThan(80));
+
+      // 3. Scrolled to middle: BOTH leading and trailing edges fade symmetrically.
+      controller.jumpTo(150);
+      await t.pumpAndSettle();
+      final atMid = await t.runAsync(sampleAlpha);
+      expect(atMid!.left, lessThan(80));
+      expect(atMid.mid, greaterThan(230));
+      expect(atMid.right, lessThan(80));
+
+      // 4. Scrolled to end: leading edge fades, trailing edge is opaque.
+      controller.jumpTo(controller.position.maxScrollExtent);
+      await t.pumpAndSettle();
+      final atEnd = await t.runAsync(sampleAlpha);
+      expect(atEnd!.left, lessThan(80));
+      expect(atEnd.mid, greaterThan(230));
+      expect(atEnd.right, greaterThan(230));
+      expect(findGlyph(LucideIcons.chevronRight), findsNothing);
+
+      // 5. Content fits exactly: neither edge fades.
+      await t.pumpWidget(probe(240));
+      await t.pumpAndSettle();
+      final fits = await t.runAsync(sampleAlpha);
+      expect(fits!.left, greaterThan(230));
+      expect(fits.right, greaterThan(230));
+    });
+
+    testWidgets('leading edge fade never takes a tap from the chip underneath',
+        (t) async {
+      _phone(t);
+      var tapped = -1;
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await t.pumpWidget(MediaQuery(
+        data: const MediaQueryData(),
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                height: S.tap,
+                child: ScrollHint(
+                  child: ListView.separated(
+                    controller: controller,
+                    scrollDirection: Axis.horizontal,
+                    itemCount: 6,
+                    separatorBuilder: (_, _) => const SizedBox(width: S.x2),
+                    itemBuilder: (_, i) => Pressable(
+                      onTap: () => tapped = i,
+                      child: SizedBox(
+                          width: 300,
+                          child: Center(child: Pill('Tab $i', C.blue))),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await t.pumpAndSettle();
+      controller.jumpTo(150);
+      await t.pumpAndSettle();
+      final box = t.getRect(find.byType(ScrollHint));
+      await t.tapAt(Offset(box.left + 1, box.center.dy));
+      await t.pumpAndSettle();
+      expect(tapped, isNot(-1), reason: 'leading fade swallowed the tap');
     });
   });
 }

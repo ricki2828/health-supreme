@@ -578,8 +578,12 @@ class LiveShell extends StatefulWidget {
   /// The large title of the zone layout, e.g. "ROUND 1 OF 8" or "FOOTBALL,
   /// SET 3". Null: the activity's name. [zoneSub] is the small line under it;
   /// null: the subtitle when there is no [zoneTitle], else nothing.
+  /// [zoneSub2] is an optional second structured line under [zoneSub] (e.g.
+  /// the interval work/rest split under the activity name), rendered as its
+  /// own single line so it never leaves a dangling separator or wraps mid-unit.
   final String? zoneTitle;
   final String? zoneSub;
+  final String? zoneSub2;
 
   /// Whether the whole screen may take the heart-rate zone's colour: the
   /// Health Supreme build only, so the upstream suite keeps today's screens.
@@ -606,6 +610,7 @@ class LiveShell extends StatefulWidget {
     this.totalInHeader = false,
     this.zoneTitle,
     this.zoneSub,
+    this.zoneSub2,
   });
 
   @override
@@ -864,6 +869,7 @@ class LiveShellState extends State<LiveShell> {
         (widget.zoneTitle == null && widget.subtitle.isNotEmpty
             ? widget.subtitle
             : null);
+    final sub2 = widget.zoneSub2;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: S.x5),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -881,7 +887,14 @@ class LiveShellState extends State<LiveShell> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: F.title.copyWith(color: p.big)),
-              if (sub != null)
+              if (sub != null && sub2 != null) ...[
+                Text(sub,
+                    style: _zoneLabel(p),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                _OneLine(sub2, _zoneLabel(p)),
+              ] else if (sub != null)
                 Text(sub,
                     style: _zoneLabel(p), maxLines: 2, overflow: TextOverflow.ellipsis),
             ]),
@@ -929,6 +942,7 @@ class LiveShellState extends State<LiveShell> {
 
   // ── the zone look ─────────────────────────────────────────────────────
   static const double _railWidth = 28;
+  static const double _railInset = S.x2;
 
   Widget _zoneShell(BuildContext c, AppLocalizations? l, Activity a) {
     return ValueListenableBuilder<_ZoneView>(
@@ -959,9 +973,12 @@ class LiveShellState extends State<LiveShell> {
                   child: _LiveZoneScope(
                     true,
                     child: Stack(children: [
+                      // Reserve the rail width plus its 8dp outer inset; every
+                      // child below carries S.x5 (20dp) horizontal padding,
+                      // keeping a symmetric 20dp gutter on both sides.
                       Padding(
                         padding: const EdgeInsets.only(
-                            right: _railWidth + S.x2),
+                            right: _railWidth + _railInset),
                         child: Column(children: [
                           _zoneHeader(p, l, a),
                           _zoneHeart(p, l),
@@ -981,7 +998,7 @@ class LiveShellState extends State<LiveShell> {
                         ]),
                       ),
                       Positioned(
-                        right: 0,
+                        right: _railInset,
                         top: S.x3,
                         bottom: S.x3,
                         width: _railWidth,
@@ -1386,7 +1403,7 @@ class _ZoneRail extends StatelessWidget {
               decoration: BoxDecoration(
                 color: n == live ? p.big : null,
                 border: Border.all(color: p.line, width: 1.5),
-                borderRadius: BorderRadius.horizontal(left: R.rPill.topLeft),
+                borderRadius: R.rSm,
               ),
               child: Text('$n',
                   style: F.n24.copyWith(color: n == live ? p.bg : p.ink)),
@@ -3842,6 +3859,9 @@ class _LiveIntervalState extends State<LiveInterval> {
   @override
   Widget build(BuildContext c) {
     final l = AppLocalizations.of(c);
+    final split =
+        l?.activityLiveIntervalSubtitle(widget.workSec, widget.restSec) ??
+            '${widget.workSec}s work · ${widget.restSec}s rest';
     return LiveShell(
       widget.a,
       zoneFeed: widget.feed,
@@ -3849,10 +3869,9 @@ class _LiveIntervalState extends State<LiveInterval> {
       zoneTitle: l?.activityLiveRoundOfLabel(
               round, round > widget.rounds ? round : widget.rounds) ??
           'ROUND $round OF ${round > widget.rounds ? round : widget.rounds}',
-      zoneSub:
-          '${widget.a.displayName(c).toUpperCase()} · ${l?.activityLiveIntervalSubtitle(widget.workSec, widget.restSec) ?? '${widget.workSec} S WORK · ${widget.restSec} S REST'}',
-      subtitle: l?.activityLiveIntervalSubtitle(widget.workSec, widget.restSec) ??
-          '${widget.workSec} S WORK · ${widget.restSec} S REST',
+      zoneSub: widget.a.displayName(c).toUpperCase(),
+      zoneSub2: split,
+      subtitle: split,
       private: widget.private,
       weightKg: widget.weightKg,
       onFinish: widget.onFinish,
