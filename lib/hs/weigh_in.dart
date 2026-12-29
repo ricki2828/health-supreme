@@ -12,8 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
-import '../compute/inputs/measurement_inputs.dart'
-    show nearWeight, weighingChain, weighings;
+import '../compute/inputs/measurement_inputs.dart' show nearWeight, weighings;
 import '../data/day_label.dart';
 import '../data/db.dart';
 import '../data/journal_fields.dart';
@@ -71,15 +70,17 @@ typedef HsWeighInLoader = Future<HsWeighIns> Function(DateTime now);
 
 typedef _Reading = ({double kg, int atMs});
 
-/// The last weight the phone's health store gave. It hands over only 30 days
-/// without the history permission, and sometimes does not answer: a weight
-/// that was shown does not go away for that. The paired scale needs none of
-/// this, its readings are in this app's own database.
-const String _kLastRead = 'hs_weigh_in_last_read';
+/// The weights the phone's health store last gave. It hands over only 30 days
+/// without the history permission, and sometimes does not answer: neither a
+/// weight that was shown nor the trend may change for that. The paired scale
+/// needs none of this, its readings are in this app's own database.
+const String _kLastRead = 'hs_weigh_in_phone';
 
 /// One load at a time, so an earlier answer never overwrites a later one's
-/// kept reading.
+/// kept readings, and at most one waiting: it has read nothing yet, so it does
+/// for everybody who asks meanwhile.
 Future<void> _turn = Future.value();
+Future<HsWeighIns>? _waiting;
 
 /// The journal, the paired scale and the phone's health store, by the desk
 /// deck's rules: near the profile's weight (a scale weighs whoever steps on
@@ -89,12 +90,15 @@ Future<HsWeighIns> hsLoadWeighIns(
   Future<HsPhoneWeights?> Function(DateTime now)? phone,
   Duration phoneLimit = const Duration(seconds: 8),
 }) {
+  if (_waiting case final w?) return w;
   Future<HsPhoneWeights?> ask(DateTime n) async =>
       await (phone ?? HsPlatformHealthBodySource().readWeights)(n);
-  final load = _turn.then(
+  final load = _turn.then((_) {
+    _waiting = null;
     // What was typed is waiting behind it: too slow is no answer.
-    (_) => _load(now, (n) => ask(n).timeout(phoneLimit, onTimeout: () => null)),
-  );
+    return _load(now, (n) => ask(n).timeout(phoneLimit, onTimeout: () => null));
+  });
+  _waiting = load;
   _turn = load.then((_) {}, onError: (_) {});
   return load;
 }
@@ -129,7 +133,7 @@ Future<HsWeighIns> _load(
     try {
       answer = await phone(now);
     } catch (_) {}
-    fromPhone = await _withKept(answer, scale, his);
+    fromPhone = await _withKept(answer, now, his);
   }
   return HsWeighIns(
     byDay: weightByDay(
@@ -146,43 +150,39 @@ Future<HsWeighIns> _load(
   );
 }
 
-/// The phone's readings with the kept one, when the phone could not have given
-/// it: no answer, or older than it was asked for. A kept reading inside the
-/// time asked for and missing from the answer was deleted there, and goes.
+/// The phone's readings, with the kept ones it could not have given: all of
+/// them when it did not answer, else those older than it was asked for. A kept
+/// reading inside that time and missing from the answer was deleted there, and
+/// goes. What comes out is what is kept: the days a trend is made from, and
+/// the newest however old.
 Future<List<_Reading>> _withKept(
   HsPhoneWeights? answer,
-  List<_Reading> scale,
+  DateTime now,
   bool Function(_Reading) his,
 ) async {
   final prefs = await SharedPreferences.getInstance();
-  _Reading? kept;
-  if (prefs.getStringList(_kLastRead) case [final kg, final atMs]) {
-    final k = double.tryParse(kg), t = int.tryParse(atMs);
-    if (k != null && t != null) kept = (kg: k, atMs: t);
+  final kept = <_Reading>[];
+  for (final line in prefs.getStringList(_kLastRead) ?? const <String>[]) {
+    if (line.split('@') case [final kg, final atMs]) {
+      final k = double.tryParse(kg), t = int.tryParse(atMs);
+      if (k != null && t != null) kept.add((kg: k, atMs: t));
+    }
   }
-  // By today's profile, like every other reading.
-  if (kept != null && !his(kept)) {
-    kept = null;
-    await prefs.remove(_kLastRead);
-  }
-  if (answer == null) return [?kept];
+  if (answer == null) return kept.where(his).toList();
+  final from = answer.from.millisecondsSinceEpoch;
   final out = [
-    if (kept != null && kept.atMs < answer.from.millisecondsSinceEpoch) kept,
-    ...answer.weights.where(his),
-  ];
-  // Through the household rule, so a guest's weighing is never the one kept.
-  final chain = weighingChain({...scale, ...out}).toSet();
-  _Reading? newest;
-  for (final r in out) {
-    if (!chain.contains(r)) continue;
-    if (newest == null || r.atMs > newest.atMs) newest = r;
-  }
-  if (newest == kept) return out;
-  if (newest == null) {
-    await prefs.remove(_kLastRead);
-  } else {
-    await prefs.setStringList(_kLastRead, ['${newest.kg}', '${newest.atMs}']);
-  }
+    ...kept.where((r) => r.atMs < from),
+    ...answer.weights,
+  ].where(his).toList()..sort((a, b) => a.atMs.compareTo(b.atMs));
+  final trendFrom = DateTime(
+    now.year,
+    now.month,
+    now.day - (kWeightTrendDays - 1),
+  ).millisecondsSinceEpoch;
+  await prefs.setStringList(_kLastRead, [
+    for (final (i, r) in out.indexed)
+      if (r.atMs >= trendFrom || i == out.length - 1) '${r.kg}@${r.atMs}',
+  ]);
   return out;
 }
 

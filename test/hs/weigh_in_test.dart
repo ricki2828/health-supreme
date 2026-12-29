@@ -479,16 +479,48 @@ void main() {
       }
     });
 
-    test('two loads at once keep the later answer', () async {
+    test('a failed read does not move the trend', () async {
+      await LocalDb.putJournalMetrics(_today, {
+        'weight_kg': const JournalMetricValue(73, atMinuteOfDay: 9 * 60),
+      });
+      final two = [
+        at(71, DateTime(2026, 11, 22, 7)),
+        at(72, DateTime(2026, 11, 23, 7)),
+      ];
+      final before = weightTrendEwma((await load(two)).byDay);
+      expect(before, hasLength(3));
+      expect(weightTrendEwma((await load(null)).byDay), before);
+    });
+
+    test('loads take turns, and one waits for all who ask', () async {
       final slow = Completer<HsPhoneWeights?>();
       final from = _now.subtract(const Duration(days: 30));
-      final first = hsLoadWeighIns(_now, phone: (_) => slow.future);
-      final second = load([at(72, DateTime(2026, 11, 23, 7))]);
-      // Long enough for the second to finish first if nothing held it back.
+      var asked = 0;
+      final first = hsLoadWeighIns(
+        _now,
+        phone: (_) {
+          asked++;
+          return slow.future;
+        },
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      Future<HsWeighIns> more() => hsLoadWeighIns(
+        _now,
+        phone: (_) async {
+          asked++;
+          return (weights: [at(72, DateTime(2026, 11, 23, 7))], from: from);
+        },
+      );
+      final rest = [more(), more(), more()];
+      // Long enough for them to finish first if nothing held them back.
       await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(asked, 1);
       slow.complete((weights: [at(73, DateTime(2026, 11, 20, 7))], from: from));
-      await first;
-      await second;
+      expect((await first).byDay, {'2026-11-20': 73.0});
+      for (final d in await Future.wait(rest)) {
+        expect(d.byDay, {'2026-11-23': 72.0});
+      }
+      expect(asked, 2);
       expect((await load(null)).byDay, {'2026-11-23': 72.0});
     });
   });
