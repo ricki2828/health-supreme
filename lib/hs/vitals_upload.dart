@@ -146,6 +146,15 @@ class HsVitalsQueue {
 
   Future<void>? _flushing;
   bool _stopped = false;
+
+  /// Sending is stopped while the server is being cleared.
+  bool get stopped => _stopped;
+
+  /// Items the server has taken since the start.
+  int accepted = 0;
+
+  bool waitsFor(Set<String> metrics) =>
+      _pending.values.any((v) => metrics.contains(v['metric']));
   int _epoch = 0;
 
   int get length => _pending.length;
@@ -429,6 +438,7 @@ class HsVitalsQueue {
               continue;
             }
             _sent[k] = _signature(body);
+            accepted++;
             if (identical(_pending[k], body)) _pending.remove(k);
           }
           if (_pending.isEmpty &&
