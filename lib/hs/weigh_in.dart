@@ -82,9 +82,8 @@ const String _kLastRead = 'hs_weigh_in_phone';
 Future<void> _turn = Future.value();
 Future<HsWeighIns>? _waiting;
 
-/// The journal, the paired scale and the phone's health store, by the desk
-/// deck's rules: near the profile's weight (a scale weighs whoever steps on
-/// it) and never this app's own writes.
+/// The journal, the paired scale and the phone's health store, without this
+/// app's own writes and other people's weighings ([hisWeighings]).
 Future<HsWeighIns> hsLoadWeighIns(
   DateTime now, {
   Future<HsPhoneWeights?> Function(DateTime now)? phone,
@@ -110,36 +109,22 @@ Future<HsWeighIns> _load(
   // The journal and the paired scale are one database: when it cannot be read,
   // the card says so, or keeps what it shows.
   final typed = await LocalDb.journalMetricsByDay();
+  final scale = await weighings();
   double? profile;
-  var known = true;
   try {
     profile = await hsProfileWeightKg();
-  } catch (_) {
-    // Without the profile nobody can say whose readings they are.
-    known = false;
-  }
-  bool his(_Reading r) =>
-      r.kg >= kWeighInMinKg &&
-      r.kg <= kWeighInMaxKg &&
-      r.atMs <= now.millisecondsSinceEpoch &&
-      nearWeight(r.kg, profile);
-  final scale = known
-      ? (await weighings()).where(his).toList()
-      : const <_Reading>[];
-  var fromPhone = const <_Reading>[];
-  if (known) {
-    // A locked health store must not hide what was typed.
-    HsPhoneWeights? answer;
-    try {
-      answer = await phone(now);
-    } catch (_) {}
-    fromPhone = await _withKept(answer, now, his);
-  }
+  } catch (_) {}
+  // A locked health store must not hide what was typed.
+  HsPhoneWeights? answer;
+  try {
+    answer = await phone(now);
+  } catch (_) {}
+  final fromPhone = await _withKept(answer, now);
   return HsWeighIns(
     byDay: weightByDay(
       typed,
       // The same weighing can come by both ways.
-      {...scale, ...fromPhone}.toList(),
+      hisWeighings({...scale, ...fromPhone}, now, profile),
       nowMs: now.millisecondsSinceEpoch,
     ),
     typed: {
@@ -150,16 +135,39 @@ Future<HsWeighIns> _load(
   );
 }
 
+/// Which of [all] are this user's, in time order. A scale weighs whoever steps
+/// on it, so they start at the first one near the [profile]'s weight, and
+/// [weightByDay] follows the weight from there. None near it: the profile is
+/// out of date (nothing updates it from the phone) if the last three agree
+/// with each other, and until then they are somebody else's.
+List<({double kg, int atMs})> hisWeighings(
+  Iterable<({double kg, int atMs})> all,
+  DateTime now,
+  double? profile,
+) {
+  final ws = [
+    for (final w in all)
+      if (w.kg >= kWeighInMinKg &&
+          w.kg <= kWeighInMaxKg &&
+          w.atMs <= now.millisecondsSinceEpoch)
+        w,
+  ]..sort((a, b) => a.atMs.compareTo(b.atMs));
+  final first = ws.indexWhere((w) => nearWeight(w.kg, profile));
+  if (first >= 0) return ws.sublist(first);
+  final n = ws.length;
+  final agree =
+      n >= 3 &&
+      nearWeight(ws[n - 2].kg, ws[n - 3].kg) &&
+      nearWeight(ws[n - 1].kg, ws[n - 2].kg);
+  return agree ? ws : const [];
+}
+
 /// The phone's readings, with the kept ones it could not have given: all of
 /// them when it did not answer, else those older than it was asked for. A kept
 /// reading inside that time and missing from the answer was deleted there, and
 /// goes. What comes out is what is kept: the days a trend is made from, and
 /// the newest however old.
-Future<List<_Reading>> _withKept(
-  HsPhoneWeights? answer,
-  DateTime now,
-  bool Function(_Reading) his,
-) async {
+Future<List<_Reading>> _withKept(HsPhoneWeights? answer, DateTime now) async {
   final prefs = await SharedPreferences.getInstance();
   final kept = <_Reading>[];
   for (final line in prefs.getStringList(_kLastRead) ?? const <String>[]) {
@@ -168,12 +176,10 @@ Future<List<_Reading>> _withKept(
       if (k != null && t != null) kept.add((kg: k, atMs: t));
     }
   }
-  if (answer == null) return kept.where(his).toList();
+  if (answer == null) return kept;
   final from = answer.from.millisecondsSinceEpoch;
-  final out = [
-    ...kept.where((r) => r.atMs < from),
-    ...answer.weights,
-  ].where(his).toList()..sort((a, b) => a.atMs.compareTo(b.atMs));
+  final out = [...kept.where((r) => r.atMs < from), ...answer.weights]
+    ..sort((a, b) => a.atMs.compareTo(b.atMs));
   final trendFrom = DateTime(
     now.year,
     now.month,

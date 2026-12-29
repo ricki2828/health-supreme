@@ -464,6 +464,29 @@ void main() {
       expect((await load(null)).byDay, isEmpty);
     });
 
+    test('a profile weight long out of date hides nothing', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('local_profile_json', '{"weight_kg": 90}');
+      List<({double kg, int atMs})> days(int n) => [
+        for (var i = 0; i < n; i++)
+          at(72 + i / 10, DateTime(2026, 11, 20 + i, 7)),
+      ];
+      // One or two could be a guest; three that agree are a stale profile.
+      expect((await load(days(2))).byDay, isEmpty);
+      expect((await load(days(3))).byDay, hasLength(3));
+    });
+
+    test('a long loss keeps its whole trend', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('local_profile_json', '{"weight_kg": 90}');
+      final d = await load([
+        for (final (i, kg) in const [90.0, 86.0, 82.0, 78.0, 74.0].indexed)
+          at(kg, DateTime(2026, 11, 1 + i * 5, 7)),
+      ]);
+      expect(d.byDay, hasLength(5));
+      expect(d.latestDay(_today), '2026-11-21');
+    });
+
     test('a phone that never answers holds nothing up', () async {
       await LocalDb.putJournalMetrics(_today, {
         'weight_kg': const JournalMetricValue(72),

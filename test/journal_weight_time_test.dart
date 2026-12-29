@@ -21,8 +21,9 @@ class _Repo extends LocalRepository {
     ...kJournalFields.where((f) => f.key == 'weight_kg'),
   ];
   @override
-  Future<Map<String, JournalMetricValue>> getJournalMetrics(String _) async =>
-      {...metrics};
+  Future<Map<String, JournalMetricValue>> getJournalMetrics(String _) async => {
+    ...metrics,
+  };
   @override
   Future<void> postJournalMetrics(
     String _,
@@ -62,12 +63,17 @@ void main() {
       await t.tap(
         find.descendant(
           of: find.byType(AlertDialog),
-          matching: find.text('Save'),
+          matching: find.textContaining(
+            RegExp(r'^save$', caseSensitive: false),
+          ),
         ),
       );
       await t.pumpAndSettle();
     }
-    await t.tap(find.text('Save').first);
+    // The Ledger look, on in the shipped build, writes its buttons in capitals.
+    await t.tap(
+      find.textContaining(RegExp(r'^save$', caseSensitive: false)).first,
+    );
     await t.pumpAndSettle();
     return repo.metrics['weight_kg']!;
   }
