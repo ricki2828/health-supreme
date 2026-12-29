@@ -2035,8 +2035,8 @@ void main() {
       },
     );
 
-    test('weights for the weigh-in card: an answer is not a silence', () async {
-      Future<HsPhoneWeights?> read(_FakeHealth h) =>
+    test('weights for the weigh-in card: nothing is not said to be none', () async {
+      Future<List<({double kg, int atMs})>?> read(_FakeHealth h) =>
           HsPlatformHealthBodySource(
             health: h,
             isApple: false,
@@ -2044,7 +2044,8 @@ void main() {
           ).readWeights(kNow);
       const yes = {HealthDataType.WEIGHT: true};
       final denied = _FakeHealth(granted: {HealthDataType.WEIGHT: false});
-      expect(await read(denied), isNull);
+      // Not allowed: nothing to wait for or to report.
+      expect(await read(denied), isEmpty);
       expect(denied.readCalls + denied.authCalls, 0);
       expect(await read(_FakeHealth(granted: yes, throwOnRead: true)), isNull);
 
@@ -2054,13 +2055,13 @@ void main() {
       ];
       final h = _FakeHealth(granted: yes, points: points);
       final got = (await read(h))!;
-      expect(got.weights, [(kg: 75.0, atMs: day1.millisecondsSinceEpoch)]);
-      expect(kNow.difference(got.from).inDays, 30);
+      expect(got, [(kg: 75.0, atMs: day1.millisecondsSinceEpoch)]);
+      expect(kNow.difference(h.lastWindow!.$1).inDays, 30);
       expect(h.authCalls, 0);
       // The plugin gives an empty list for a failed read as well.
       expect(await read(_FakeHealth(granted: yes)), isNull);
       final own = _FakeHealth(granted: yes, points: [points.last]);
-      expect((await read(own))!.weights, isEmpty);
+      expect(await read(own), isEmpty);
 
       final all = _FakeHealth(
         granted: yes,
@@ -2068,7 +2069,8 @@ void main() {
         historyAvailable: true,
         historyAuthorized: true,
       );
-      expect(kNow.difference((await read(all))!.from).inDays, 3650);
+      await read(all);
+      expect(kNow.difference(all.lastWindow!.$1).inDays, 3650);
     });
 
     test('reads Health Connect only when permission is already granted, never prompts', () async {

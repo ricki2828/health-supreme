@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/journal_fields.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
-import 'package:openstrap_edge/hs/vitals_collector.dart';
 import 'package:openstrap_edge/hs/weigh_in.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/state/units_controller.dart';
@@ -36,11 +35,25 @@ class _Repo extends LocalRepository {
   }
 }
 
+/// This app's own weights: [typed] by day, nothing from a scale.
+HsOwnWeights _own([Map<String, double> typed = const {}, double? profile]) => (
+  typed: {
+    for (final e in typed.entries)
+      e.key: {'weight_kg': JournalMetricValue(e.value)},
+  },
+  scale: const [],
+  profileKg: profile,
+);
+
+HsWeighing _at(double kg, DateTime t) =>
+    (kg: kg, atMs: t.millisecondsSinceEpoch);
+
 void main() {
   Future<_Repo> pump(
     WidgetTester t, {
     HsWeighIns? data,
-    HsWeighInLoader? loader,
+    Future<HsOwnWeights> Function()? own,
+    Future<List<HsWeighing>?> Function(DateTime now)? phone,
     double scale = 1,
     double width = 360,
     bool imperial = false,
@@ -80,7 +93,8 @@ void main() {
               children: [
                 HsWeighInCard(
                   data: data,
-                  loader: loader ?? (_) async => const HsWeighIns(),
+                  own: own ?? () async => _own(),
+                  phone: phone ?? (_) async => const [],
                   now: now ?? () => _now,
                 ),
               ],
@@ -127,6 +141,9 @@ void main() {
       await pump(t, data: const HsWeighIns(byDay: {'2026-09-02': 72.4}));
       expect(find.text('72.4 kg'), findsOneWidget);
       expect(find.textContaining('Sep'), findsOneWidget);
+      expect(find.textContaining('2026'), findsNothing);
+      await pump(t, data: const HsWeighIns(byDay: {'2025-09-02': 72.4}));
+      expect(find.textContaining('2025'), findsOneWidget);
     });
 
     testWidgets('a day ahead of the clock is not the latest', (t) async {
@@ -165,9 +182,8 @@ void main() {
       var calls = 0;
       await pump(
         t,
-        loader: (_) async => ++calls == 1
-            ? throw StateError('locked')
-            : const HsWeighIns(byDay: {_today: 72.4}),
+        own: () async =>
+            ++calls == 1 ? throw StateError('locked') : _own({_today: 72.4}),
       );
       await t.pump();
       expect(find.textContaining('Could not read'), findsOneWidget);
@@ -215,9 +231,9 @@ void main() {
       final repo = await pump(
         t,
         app: app,
-        loader: (_) async {
+        own: () async {
           reads++;
-          return const HsWeighIns();
+          return _own();
         },
       );
       final first = reads;
@@ -299,7 +315,10 @@ void main() {
       final repo = await pump(t, data: const HsWeighIns());
       await type(t, '7.2');
       expect(repo.days, isEmpty);
-      expect(find.textContaining('Not saved. Enter 20 kg'), findsOneWidget);
+      expect(
+        find.textContaining('Not saved. Enter 20 to 400 kg'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a save that fails says so', (t) async {
@@ -370,181 +389,147 @@ void main() {
       });
       await (await LocalDb.instance).delete('journal_metric');
     });
-    ({double kg, int atMs}) at(double kg, DateTime t) =>
-        (kg: kg, atMs: t.millisecondsSinceEpoch);
 
-    /// Loads with the phone answering [weights] over the last [days], or not
-    /// answering at all (null).
-    Future<HsWeighIns> load(
-      List<({double kg, int atMs})>? weights, {
-      int days = 30,
-      DateTime? now,
-    }) => hsLoadWeighIns(
-      now ?? _now,
-      phone: (n) async => weights == null
-          ? null
-          : (weights: weights, from: n.subtract(Duration(days: days))),
+    test('the app reads its journal, all of it, and the profile', () async {
+      await LocalDb.putJournalMetrics('2025-01-02', {
+        'weight_kg': const JournalMetricValue(73),
+      });
+      final own = await hsOwnWeights();
+      expect(own.typed['2025-01-02']!['weight_kg']!.value, 73);
+      expect(own.scale, isEmpty);
+      expect(own.profileKg, 71.5);
+    });
+  });
+
+  group('one series', () {
+    HsWeighIns of(
+      List<HsWeighing> phone, {
+      Map<String, Map<String, JournalMetricValue>> typed = const {},
+      double? profile = 71.5,
+    }) => HsWeighIns.of(
+      (typed: typed, scale: const [], profileKg: profile),
+      phone,
+      _now,
     );
 
-    test('typed and phone readings make one series', () async {
-      await LocalDb.putJournalMetrics('2026-11-20', {
-        'weight_kg': const JournalMetricValue(73),
-        'mood': const JournalMetricValue(4),
-      });
-      final d = await load([at(72.4, DateTime(2026, 11, 24, 7))]);
+    test('typed and phone readings', () {
+      final d = of(
+        [_at(72.4, DateTime(2026, 11, 24, 7))],
+        typed: {
+          '2026-11-20': {
+            'weight_kg': const JournalMetricValue(73),
+            'mood': const JournalMetricValue(4),
+          },
+        },
+      );
       expect(d.byDay, {'2026-11-20': 73.0, _today: 72.4});
       expect(d.typed, {'2026-11-20': 73.0});
       expect(d.profileKg, 71.5);
     });
 
-    test('typed after the scale stands, before it does not', () async {
-      final seven = [at(72.4, DateTime(2026, 11, 24, 7, 0, 5))];
-      for (final (minute, kg) in [(570, 72.0), (420, 72.0), (360, 72.4)]) {
-        await LocalDb.putJournalMetrics(_today, {
-          'weight_kg': JournalMetricValue(72, atMinuteOfDay: minute),
-        });
+    test('typed after the scale stands, before it does not', () {
+      for (final (minute, kg) in [(540, 72.0), (420, 72.0), (360, 72.4)]) {
+        final d = of(
+          [_at(72.4, DateTime(2026, 11, 24, 7, 0, 5))],
+          typed: {
+            _today: {
+              'weight_kg': JournalMetricValue(72, atMinuteOfDay: minute),
+            },
+          },
+        );
         // 420 is the scale's own minute: typed stands.
-        expect((await load(seven)).byDay[_today], kg, reason: '$minute');
+        expect(d.byDay[_today], kg, reason: '$minute');
       }
     });
 
-    test('no answer from the phone hides nothing', () async {
-      await LocalDb.putJournalMetrics('2026-11-18', {
-        'weight_kg': const JournalMetricValue(73),
-      });
-      final wed = at(72.4, DateTime(2026, 11, 20, 7));
-      await load([wed]);
-      const all = {'2026-11-18': 73.0, '2026-11-20': 72.4};
-      expect((await load(null)).byDay, all);
-      expect(
-        (await hsLoadWeighIns(
-          _now,
-          phone: (_) async => throw StateError('locked'),
-        )).byDay,
-        all,
-      );
-      // Still there the time after that.
-      expect((await load(null)).byDay, all);
+    List<HsWeighing> days(List<double> kgs) => [
+      for (final (i, kg) in kgs.indexed) _at(kg, DateTime(2026, 11, 10 + i, 7)),
+    ];
+
+    test("a guest's weighing is not his, first or last", () {
+      expect(of(days([95])).byDay, isEmpty);
+      expect(of(days([95, 72.4, 95])).byDay, {'2026-11-11': 72.4});
     });
 
-    test('a reading older than the phone goes back stays', () async {
-      await load([at(72.4, DateTime(2026, 10, 26, 7))]);
-      final later = DateTime(2026, 12, 20);
-      expect((await load([], now: later)).byDay, {'2026-10-26': 72.4});
-      // Asked for further back, and not there: it was deleted.
-      expect((await load([], days: 100, now: later)).byDay, isEmpty);
-      expect((await load(null, now: later)).byDay, isEmpty);
-    });
-
-    test('a reading deleted on the phone goes, the only one too', () async {
-      final old = at(73, DateTime(2026, 11, 20, 7));
-      final last = at(72.4, DateTime(2026, 11, 22, 7));
-      await load([old, last]);
-      expect((await load([old])).byDay, {'2026-11-20': 73.0});
-      expect((await load([])).byDay, isEmpty);
-      expect((await load(null)).byDay, isEmpty);
-    });
-
-    test("a guest's weighing is not his, first or last", () async {
-      final guest1 = at(95, DateTime(2026, 11, 18, 7));
-      final mine = at(72.4, DateTime(2026, 11, 20, 7));
-      final guest2 = at(95, DateTime(2026, 11, 22, 7));
-      expect((await load([guest1])).byDay, isEmpty);
-      expect((await load([guest1, mine, guest2])).byDay, {'2026-11-20': 72.4});
-      expect((await load(null)).byDay, {'2026-11-20': 72.4});
-    });
-
-    test('a kept reading goes by the profile of today', () async {
-      SharedPreferences.setMockInitialValues({});
-      expect((await load([at(95, DateTime(2026, 11, 20, 7))])).byDay, {
-        '2026-11-20': 95.0,
-      });
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('local_profile_json', '{"weight_kg": 72}');
-      expect((await load(null)).byDay, isEmpty);
-    });
-
-    test('a profile weight long out of date hides nothing', () async {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('local_profile_json', '{"weight_kg": 90}');
-      List<({double kg, int atMs})> days(int n) => [
-        for (var i = 0; i < n; i++)
-          at(72 + i / 10, DateTime(2026, 11, 20 + i, 7)),
-      ];
+    test('a profile weight long out of date hides nothing', () {
       // One or two could be a guest; three that agree are a stale profile.
-      expect((await load(days(2))).byDay, isEmpty);
-      expect((await load(days(3))).byDay, hasLength(3));
+      expect(of(days([72, 72.1]), profile: 90).byDay, isEmpty);
+      expect(of(days([72, 72.1, 72.2]), profile: 90).byDay, hasLength(3));
+      // Nor does a guest after them take them away again.
+      final d = of(days([72, 72.1, 72.2, 110]), profile: 90);
+      expect(d.byDay.keys.last, '2026-11-12');
+      expect(d.byDay, hasLength(3));
     });
 
-    test('a long loss keeps its whole trend', () async {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('local_profile_json', '{"weight_kg": 90}');
-      final d = await load([
-        for (final (i, kg) in const [90.0, 86.0, 82.0, 78.0, 74.0].indexed)
-          at(kg, DateTime(2026, 11, 1 + i * 5, 7)),
-      ]);
-      expect(d.byDay, hasLength(5));
-      expect(d.latestDay(_today), '2026-11-21');
+    test('a long loss keeps its whole trend', () {
+      expect(of(days([90, 86, 82, 78, 74]), profile: 90).byDay, hasLength(5));
     });
+  });
 
-    test('a phone that never answers holds nothing up', () async {
-      await LocalDb.putJournalMetrics(_today, {
-        'weight_kg': const JournalMetricValue(72),
-      });
-      Future<HsWeighIns> stuck() => hsLoadWeighIns(
-        _now,
-        phone: (_) => Completer<HsPhoneWeights?>().future,
-        phoneLimit: const Duration(milliseconds: 20),
+  group('the phone', () {
+    final wed = _at(72.4, DateTime(2026, 11, 23, 7));
+
+    testWidgets('its own weights show, and can be logged, before it answers', (
+      t,
+    ) async {
+      final slow = Completer<List<HsWeighing>?>();
+      final repo = await pump(
+        t,
+        own: () async => _own({'2026-11-20': 73}),
+        phone: (_) => slow.future,
       );
-      final both = await Future.wait([stuck(), stuck()]);
-      for (final d in both) {
-        expect(d.byDay, {_today: 72.0});
-      }
+      await t.pump();
+      expect(find.text('73 kg'), findsOneWidget);
+      expect(find.text('Checking Health Connect'), findsOneWidget);
+      await t.tap(find.byKey(kHsWeighInLog));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(EditableText), '72.8');
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      expect(repo.days[_today]!['weight_kg']!.value, 72.8);
+
+      slow.complete([wed]);
+      await t.pump();
+      await t.pump();
     });
 
-    test('a failed read does not move the trend', () async {
-      await LocalDb.putJournalMetrics(_today, {
-        'weight_kg': const JournalMetricValue(73, atMinuteOfDay: 9 * 60),
-      });
-      final two = [
-        at(71, DateTime(2026, 11, 22, 7)),
-        at(72, DateTime(2026, 11, 23, 7)),
-      ];
-      final before = weightTrendEwma((await load(two)).byDay);
-      expect(before, hasLength(3));
-      expect(weightTrendEwma((await load(null)).byDay), before);
+    testWidgets('its newer weight takes over when it answers', (t) async {
+      await pump(
+        t,
+        own: () async => _own({'2026-11-20': 73}),
+        phone: (_) async => [wed],
+      );
+      await t.pump();
+      expect(find.text('72.4 kg'), findsOneWidget);
+      expect(find.textContaining('Health Connect'), findsNothing);
     });
 
-    test('loads take turns, and one waits for all who ask', () async {
-      final slow = Completer<HsPhoneWeights?>();
-      final from = _now.subtract(const Duration(days: 30));
-      var asked = 0;
-      final first = hsLoadWeighIns(
-        _now,
-        phone: (_) {
-          asked++;
-          return slow.future;
-        },
+    testWidgets('it gave nothing: said, not hidden', (t) async {
+      await pump(t, own: () async => _own({}, 71), phone: (_) async => null);
+      await t.pump();
+      expect(find.text('71 kg'), findsOneWidget);
+      expect(find.text('No weight from Health Connect'), findsOneWidget);
+    });
+
+    testWidgets('a later silence moves neither figure nor trend', (t) async {
+      var calls = 0;
+      final app = AppState.forTesting();
+      addTearDown(app.dispose);
+      await pump(
+        t,
+        app: app,
+        own: () async => _own({'2026-11-20': 73}),
+        phone: (_) async => ++calls == 1 ? [wed] : null,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      Future<HsWeighIns> more() => hsLoadWeighIns(
-        _now,
-        phone: (_) async {
-          asked++;
-          return (weights: [at(72, DateTime(2026, 11, 23, 7))], from: from);
-        },
-      );
-      final rest = [more(), more(), more()];
-      // Long enough for them to finish first if nothing held them back.
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      expect(asked, 1);
-      slow.complete((weights: [at(73, DateTime(2026, 11, 20, 7))], from: from));
-      expect((await first).byDay, {'2026-11-20': 73.0});
-      for (final d in await Future.wait(rest)) {
-        expect(d.byDay, {'2026-11-23': 72.0});
-      }
-      expect(asked, 2);
-      expect((await load(null)).byDay, {'2026-11-23': 72.0});
+      await t.pump();
+      final before = t.widget<Text>(find.textContaining('trend')).data;
+      app.insightsRevision.value++;
+      await t.pump();
+      await t.pump();
+      expect(calls, 2);
+      expect(find.text('72.4 kg'), findsOneWidget);
+      expect(t.widget<Text>(find.textContaining('trend')).data, before);
+      expect(find.text('No weight from Health Connect'), findsOneWidget);
     });
   });
 }
