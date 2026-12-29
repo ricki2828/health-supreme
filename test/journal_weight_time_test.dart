@@ -37,6 +37,7 @@ class _Repo extends LocalRepository {
 }
 
 void main() {
+  late int told;
   Future<JournalMetricValue> save(WidgetTester t, List<String> typed) async {
     SharedPreferences.setMockInitialValues({});
     t.view.physicalSize = const Size(390 * 3, 2400 * 3);
@@ -44,6 +45,7 @@ void main() {
     addTearDown(t.view.reset);
     final app = AppState.forTesting();
     addTearDown(app.dispose);
+    final before = app.insightsRevision.value;
     final repo = _Repo();
     app.repo = repo;
     await t.pumpWidget(
@@ -75,6 +77,7 @@ void main() {
       find.textContaining(RegExp(r'^save$', caseSensitive: false)).first,
     );
     await t.pumpAndSettle();
+    told = app.insightsRevision.value - before;
     return repo.metrics['weight_kg']!;
   }
 
@@ -83,6 +86,8 @@ void main() {
     final before = minute();
     final w = await save(t, ['72']);
     expect(w.value, 72);
+    // Or the card on Health would go on showing the old one.
+    expect(told, 1);
     expect(w.atMinuteOfDay, anyOf(before, minute()));
   });
 
@@ -91,5 +96,6 @@ void main() {
       await save(t, ['72', '73']),
       const JournalMetricValue(73, atMinuteOfDay: 1),
     );
+    expect(told, 0);
   });
 }

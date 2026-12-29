@@ -30,6 +30,7 @@ import '../../state/app_state.dart';
 import '../../state/units_controller.dart';
 import '../ui2.dart';
 import 'coach.dart' show coachReady;
+import 'log_workout.dart' show appOf;
 import 'home_screen.dart' show unitsOf;
 import 'custom_journal_field_sheet.dart';
 import 'metric_detail.dart' show detailScaffold;
@@ -277,6 +278,7 @@ class _JournalComposeState extends State<JournalCompose> {
   }
 
   Future<void> _write(LocalRepository repo) async {
+    final app = appOf(context);
     // Both writes REPLACE the day, and the strap's double-tap (a glass of
     // water, a moment tag) writes the same day while this screen is open.
     // Re-read and lay only this screen's own edits over it, or Save puts the
@@ -292,6 +294,10 @@ class _JournalComposeState extends State<JournalCompose> {
         }
       }
     });
+    // The weigh-in card on Health shows this one.
+    if (_values['weight_kg'] != _loadedValues['weight_kg']) {
+      app?.insightsRevision.value++;
+    }
     final tags = <String>{};
     for (final e in await repo.getJournal(range: '30d')) {
       if (e['date'] == _date) {
@@ -832,7 +838,7 @@ class _WeightRow extends StatelessWidget {
                 semanticLabel: l?.journalComposeEnterWeight ?? 'Enter weight',
                 onTap: () async {
                   final next = await _askWeight(c, u, v);
-                  if (next != null) onChanged(next.value);
+                  if (next != null && c.mounted) onChanged(next.value);
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(
