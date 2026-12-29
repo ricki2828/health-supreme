@@ -565,6 +565,13 @@ class HsVitalsCollector {
     return out;
   }
 
+  /// Weight and body fat only: no day of the band is read.
+  Future<List<HsVital>> collectBody() async {
+    final out = <HsVital>[];
+    await _collectBody(out, now: _now());
+    return out;
+  }
+
   Future<void> _collectDays(
     List<HsVital> out, {
     required DateTime now,

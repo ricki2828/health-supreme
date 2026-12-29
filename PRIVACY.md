@@ -77,7 +77,8 @@ Any request shows the receiving service your IP address.
   last 30 days (or up to 183 days on Android if you allow older Health Connect
   history) when **Send to my desk deck** is switched on (sent to your
   linked server as one figure per day, excluding readings this app wrote and
-  other people's weighings).
+  other people's weighings). With that switch on, weight and body fat are read
+  about every 10 minutes while your band is connected, also in the background.
 - **Daybook** notes are kept in their own file on the phone. On Android they are not
   backed up; they are never exported or sent anywhere. Reset all data deletes them.
 - **Location** is read while you record a workout, and routes stay on the phone.

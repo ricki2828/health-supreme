@@ -103,6 +103,7 @@ class HsOverlayHost extends ChangeNotifier {
     HsSessionSource? sessions,
     HsProgressSource? progress,
     HsVitalsSource? vitalsSource,
+    HsVitalsSource? bodySource,
     Future<bool> Function()? requestVitalsPermission,
     Future<bool> Function()? vitalsBodyPermissionStatus,
     Future<HsHealthHistoryStatus> Function()? vitalsHistoryStatus,
@@ -111,6 +112,7 @@ class HsOverlayHost extends ChangeNotifier {
     Future<void> Function(String? json)? saveTiles,
   }) : _progress = progress,
        _vitalsSource = vitalsSource,
+       _bodySource = bodySource,
        _requestVitalsPermission = requestVitalsPermission,
        _vitalsBodyPermissionStatus = vitalsBodyPermissionStatus,
        _vitalsHistoryStatus = vitalsHistoryStatus,
@@ -438,6 +440,7 @@ class HsOverlayHost extends ChangeNotifier {
   /// Daily vitals on their way to the desk deck.
   late final HsVitalsQueue vitals;
   final HsVitalsSource? _vitalsSource;
+  final HsVitalsSource? _bodySource;
   final Future<bool> Function()? _requestVitalsPermission;
   final Future<bool> Function()? _vitalsBodyPermissionStatus;
   final Future<HsHealthHistoryStatus> Function()? _vitalsHistoryStatus;
@@ -453,6 +456,9 @@ class HsOverlayHost extends ChangeNotifier {
 
   String? _token;
   bool loaded = false;
+
+  /// The kept answer "this server is off" has been read.
+  bool _opened = false;
   bool busy = false;
   String? problem;
   HsEnrolment? enrolment;
@@ -466,6 +472,7 @@ class HsOverlayHost extends ChangeNotifier {
       problem = 'Could not read the saved link.';
     }
     loaded = true;
+    _opened = !linked; // nothing was kept
     controller.enabled = linked;
     await uploads.load();
     await scores.load();
@@ -485,9 +492,12 @@ class HsOverlayHost extends ChangeNotifier {
     notifyListeners();
     if (linked) {
       await controller.open();
+      _opened = true;
       await _sendUploads();
       await _countHeld();
       notifyListeners();
+    } else {
+      _opened = true; // unlinked meanwhile: nothing is kept any more
     }
   }
 
@@ -549,18 +559,52 @@ class HsOverlayHost extends ChangeNotifier {
     }
     if (!vitals.enabled) return;
     final read = _vitalsSource;
-    if (read != null) {
-      try {
-        final at = _now();
-        final items = await read();
-        if (hsDay(at) == hsDay(_now())) {
-          await vitals.addAll(items, today: hsDay(at));
-        }
-      } catch (_) {
-        // Unreadable now; the next collect tries again.
-      }
-    }
+    if (read != null) await _queueVitals(read);
     await vitals.flush();
+  }
+
+  bool get _vitalsOpen =>
+      linked &&
+      !controller.serverOff &&
+      vitals.enabled &&
+      !vitals.pendingDelete &&
+      !vitals.stopped;
+
+  /// One read at a time: a slow one must not queue an older weighing after a
+  /// newer one went out.
+  Future<void> _queueVitals(HsVitalsSource read, {bool some = false}) =>
+      _reading = _reading.then((_) async {
+        if (!_vitalsOpen) return;
+        try {
+          final at = _now();
+          // One that never answers must not hold up every later one.
+          final items = await read().timeout(const Duration(minutes: 2));
+          if (!_vitalsOpen || hsDay(at) != hsDay(_now())) return;
+          await vitals.addAll(items, today: hsDay(at), some: some);
+        } catch (_) {
+          // Unreadable now; the next check tries again.
+        }
+      });
+  Future<void> _reading = Future.value();
+
+  /// A new weigh-in for the desk deck and the widget, between two sends of the
+  /// rest. Nothing goes out when there is none; one that could not be sent is
+  /// tried again here.
+  Future<void> sendWeighIn() async {
+    final read = _bodySource;
+    if (read == null || !_opened || !_vitalsOpen) return;
+    await _queueVitals(read, some: true);
+    if (!_vitalsOpen || !vitals.waitsFor(const {'weight_kg', 'body_fat_pct'})) {
+      return;
+    }
+    final before = vitals.accepted;
+    await vitals.flush();
+    if (vitals.accepted == before || !_vitalsOpen) return;
+    try {
+      await tiles?.refresh();
+    } catch (_) {
+      // The widget keeps what it has.
+    }
   }
 
   /// Today's score, as Today works it out, and anything still waiting.

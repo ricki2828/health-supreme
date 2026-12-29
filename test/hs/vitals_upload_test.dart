@@ -13,6 +13,8 @@ import 'package:openstrap_edge/compute/derivation_engine.dart'
 import 'package:openstrap_edge/data/db.dart' show LocalDb;
 import 'package:openstrap_edge/data/local_repository.dart' show LocalRepository;
 import 'package:openstrap_edge/hs/collector.dart';
+import 'package:openstrap_edge/hs/overlay_host.dart'
+    show HsOverlayHost, HsVitalsSource;
 import 'package:openstrap_edge/hs/server_settings.dart';
 import 'package:openstrap_edge/hs/start.dart'
     show hsProfileWeightKg, hsRepository;
@@ -3173,5 +3175,209 @@ void main() {
         expect(find.textContaining('Up to 6 months back.'), findsOneWidget);
       },
     );
+  });
+
+  group('a weigh-in between two sends', () {
+    HsVital kg(double v, [int minute = 0]) => HsVital(
+      day: hsDay(kNow),
+      metric: 'weight_kg',
+      value: v,
+      computedAt: kNow.toUtc().subtract(Duration(minutes: 30 - minute)),
+    );
+
+    var reads = 0;
+    Future<void> Function()? slow;
+    setUp(() {
+      reads = 0;
+      slow = null;
+    });
+
+    Future<(HsOverlayHost, _Hub, List<HsVital>)> rig({
+      bool on = true,
+      HsVitalsSource? all,
+    }) async {
+      final hub = _Hub();
+      final body = <HsVital>[];
+      var clock = kNow;
+      final host = hostFor(
+        hub,
+        MemoryTokens('tok'),
+        saveTiles: (_) async {},
+        now: () => clock,
+        vitalsSource: all ?? () async => fail('the band days must not be read'),
+        bodySource: () async {
+          reads++;
+          final now = [...body];
+          await slow?.call();
+          return now;
+        },
+      );
+      await host.load();
+      if (on) await host.vitals.setEnabled(true);
+      // The start asked for the widget, which may ask once in 2 minutes: later
+      // it is free again, so a call that must not come would show.
+      clock = kNow.add(const Duration(minutes: 10));
+      hub.posts.clear();
+      hub.sent.clear();
+      return (host, hub, body);
+    }
+
+    int widgetCalls(_Hub hub) =>
+        hub.sent.where((r) => r.path.endsWith('overlay/tiles')).length;
+
+    test('goes once, by itself, and a second one the same day replaces it', () async {
+      final (host, hub, body) = await rig();
+      await host.sendWeighIn();
+      expect(hub.posts, isEmpty);
+      body.add(kg(75.5));
+      await host.sendWeighIn();
+      await host.sendWeighIn();
+      expect([for (final x in hub.allItems) (x['metric'], x['value'])], [
+        ('weight_kg', 75.5),
+      ]);
+      body[0] = kg(75.1, 10);
+      await host.sendWeighIn();
+      expect(hub.allItems.last['value'], 75.1);
+      expect(hub.posts, hasLength(2));
+    });
+
+    test('never counts as the daily send of everything', () async {
+      final (host, _, body) = await rig();
+      body.add(kg(75.5));
+      await host.sendWeighIn();
+      expect(host.vitals.fullSentAt, isNull);
+    });
+
+    test('offline: the next check sends it', () async {
+      final (host, hub, body) = await rig();
+      body.add(kg(75.5));
+      hub.down = true;
+      await host.sendWeighIn();
+      expect(hub.posts, isEmpty);
+      hub.down = false;
+      await host.sendWeighIn();
+      expect(hub.allItems.single['value'], 75.5);
+    });
+
+    test('switch off, a delete waiting or the server being cleared: nothing is '
+        'read or sent', () async {
+      var (host, hub, body) = await rig(on: false);
+      body.add(kg(75.5));
+      await host.sendWeighIn();
+      expect((reads, hub.posts.length, host.vitals.length), (0, 0, 0));
+
+      (host, hub, body) = await rig();
+      body.add(kg(75.5));
+      hub.deleteStatus = 503;
+      await host.vitals.setEnabled(false);
+      expect(host.vitals.pendingDelete, isTrue);
+      await host.sendWeighIn();
+      expect((reads, hub.posts.length), (0, 0));
+
+      (host, hub, body) = await rig();
+      body.add(kg(75.5));
+      await host.vitals.stop();
+      await host.sendWeighIn();
+      expect((reads, hub.posts.length), (0, 0));
+    });
+
+    test('server off or not linked: nothing is read or sent', () async {
+      var (host, hub, body) = await rig();
+      body.add(kg(75.5));
+      await host.controller.markServerOff();
+      await host.sendWeighIn();
+      expect((reads, hub.posts.length, widgetCalls(hub)), (0, 0, 0));
+
+      (host, hub, body) = await rig();
+      body.add(kg(75.5));
+      slow = () async => host.controller.markServerOff();
+      await host.sendWeighIn();
+      expect((reads, hub.posts.length, host.vitals.length), (1, 0, 0));
+
+      reads = 0;
+      final bare = hostFor(
+        hub,
+        MemoryTokens(),
+        bodySource: () async => fail('not linked'),
+      );
+      await bare.load();
+      await bare.sendWeighIn();
+    });
+
+    test('a weighing the server puts off does not ask for the widget', () async {
+      final (host, hub, body) = await rig();
+      body.add(kg(75.5));
+      hub.rejected = 1;
+      await host.sendWeighIn();
+      expect((hub.posts.length, widgetCalls(hub)), (1, 0));
+    });
+
+    test('switched off during the read: nothing is kept or sent', () async {
+      final (host, hub, body) = await rig();
+      body.add(kg(75.5));
+      slow = () => host.vitals.setEnabled(false);
+      await host.sendWeighIn();
+      expect((reads, hub.posts.length, host.vitals.length), (1, 0, 0));
+    });
+
+    test('the widget asks again only after a weighing was taken', () async {
+      final (host, hub, body) = await rig();
+      await host.sendWeighIn();
+      body.add(kg(75.5));
+      hub.postStatus = 503;
+      await host.sendWeighIn();
+      expect(hub.posts, hasLength(1));
+      expect(widgetCalls(hub), 0);
+      hub.postStatus = 200;
+      await host.sendWeighIn();
+      expect(widgetCalls(hub), 1);
+      await host.sendWeighIn();
+      expect((hub.posts.length, widgetCalls(hub)), (2, 1));
+    });
+
+    test('another figure that waits is not sent every 10 minutes', () async {
+      final (host, hub, _) = await rig();
+      await host.vitals.add(
+        HsVital(
+          day: hsDay(kNow),
+          metric: 'recovery',
+          value: 60,
+          computedAt: kNow.toUtc(),
+        ),
+        today: hsDay(kNow),
+      );
+      await host.sendWeighIn();
+      expect((hub.posts.length, host.vitals.length), (0, 1));
+    });
+
+    test('a read that fails does not hold up a weighing that waits', () async {
+      final (host, hub, body) = await rig();
+      body.add(kg(75.5));
+      hub.down = true;
+      await host.sendWeighIn();
+      hub.down = false;
+      slow = () async => throw StateError('no health store');
+      await host.sendWeighIn();
+      expect(hub.allItems.single['value'], 75.5);
+    });
+
+    test('a slow read never sends an older weighing after a newer one', () async {
+      late List<HsVital> now;
+      final gate = Completer<void>();
+      final (host, hub, body) = await rig(all: () async => [...now]);
+      body.add(kg(75.0));
+      now = [kg(75.5, 10)];
+      slow = () => gate.future;
+      final old = host.sendWeighIn();
+      await pumpEventQueue();
+      final all = host.collect();
+      await pumpEventQueue();
+      gate.complete();
+      await Future.wait([old, all]);
+      expect(
+        hub.allItems.where((x) => x['metric'] == 'weight_kg').last['value'],
+        75.5,
+      );
+    });
   });
 }
