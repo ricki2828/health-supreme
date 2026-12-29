@@ -168,6 +168,7 @@ class _HsDaybookScreenState extends State<HsDaybookScreen> with WidgetsBindingOb
             decoration: const InputDecoration(
                 border: OutlineInputBorder(), hintText: 'How was the day?', counterText: ''),
           ),
+          const SizedBox(height: S.x3),
           Align(
             alignment: Alignment.centerLeft,
             child: FilledButton(

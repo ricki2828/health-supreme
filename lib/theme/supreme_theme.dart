@@ -23,6 +23,9 @@ abstract final class SupremeColors {
   static const Color restingHr = Color(0xFFC2336E);
   static const Color activity = Color(0xFF1B7A44);
   static const Color breathing = Color(0xFF4A4F5C);
+
+  /// Gym Supreme's magenta, for the button that opens it (white text 5.4:1).
+  static const Color gym = Color(0xFFC41E83);
 }
 
 abstract final class SupremeShapes {

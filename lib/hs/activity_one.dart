@@ -253,7 +253,7 @@ class HsStartButtons extends StatelessWidget {
             ),
             pill(
               const ValueKey('hs-act-weights'),
-              SupremeColors.progress,
+              SupremeColors.gym,
               'Weights',
               true,
               weightsLabel,
