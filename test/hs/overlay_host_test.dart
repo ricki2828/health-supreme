@@ -117,6 +117,16 @@ void main() {
     expect(server.sent.last.path, '/v1/overlay/app');
   });
 
+  test('refused while a waiting answer goes: off, and the copy is still there', () async {
+    final server = _NoHabits();
+    final host = hostFor(server, MemoryTokens('tok'));
+    await host.load();
+    await host.controller.setHabit(DateTime(2026, 11, 23), HabitRow.food, 'no');
+    server.status = 401;
+    await host.switchOff();
+    expect((host.linked, host.serverKept), (false, true));
+  });
+
   test('switch-off sends a waiting answer first, and stays on while it cannot', () async {
     final server = _NoHabits();
     final host = hostFor(server, MemoryTokens('tok'));
@@ -164,9 +174,10 @@ class DeleteReplies extends FakeServer {
 }
 
 class _NoHabits extends FakeServer {
+  int status = 503;
   @override
   Future<OverlayReply> send(OverlayRequest r) => r.path.endsWith('overlay/habits')
-      ? Future.value(const OverlayReply(503, ''))
+      ? Future.value(OverlayReply(status, ''))
       : super.send(r);
 }
 

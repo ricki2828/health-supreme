@@ -106,5 +106,7 @@ Any request shows the receiving service your IP address.
 
 **Settings › Reset all data** first deletes what this app sent to the server
 (and asks before continuing if the server cannot be reached), then wipes the
-phone. Uninstalling removes the data on the phone only. Delete Health Age
+phone. After **Switch off** this app can no longer delete the server's copy:
+link again and tap **Delete from server**, or use Run Supreme (Settings,
+Companion). Uninstalling removes the data on the phone only. Delete Health Age
 history from the app that shares it (Run Supreme) or from the server.

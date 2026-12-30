@@ -932,17 +932,29 @@ class HsOverlayHost extends ChangeNotifier {
           await controller.flush();
           await flushHabits();
           await uploads.flush();
+          if (vitals.pendingDelete) await vitals.flush();
         } catch (_) {}
-        if (_token == null) return; // refused meanwhile: already unlinked
+        if (_token == null) {
+          // Refused meanwhile, so already unlinked. The rows are still there.
+          await _setServerKept(true);
+          return;
+        }
         if (!controller.serverOff && (controller.hasPending || !habitQueue.isEmpty)) {
           problem = 'Still on: an answer has not reached your server yet. Try again.';
           return;
         }
+        if (vitals.pendingDelete) {
+          problem = 'Still on: the desk deck figures are not off your server yet. Try again.';
+          return;
+        }
         switch (await _stopped(() => _ask('POST', '/v1/devices/self/revoke'))) {
           case HsServerDelete.done || HsServerDelete.unauthorized:
-            await _unlink();
-            await _setServerKept(true);
-            _startQueues();
+            try {
+              await _unlink();
+              await _setServerKept(true);
+            } finally {
+              _startQueues();
+            }
           case HsServerDelete.unreachable:
             problem = 'Could not switch off. Nothing has changed. Try again.';
         }
@@ -974,8 +986,12 @@ class HsOverlayHost extends ChangeNotifier {
         if (_token == null) return;
         switch (await deleteServerRows()) {
           case HsServerDelete.done:
-            await _unlink();
-            _startQueues();
+            try {
+              await _unlink();
+              await _setServerKept(false);
+            } finally {
+              _startQueues();
+            }
           case HsServerDelete.unauthorized:
             await _unlink();
             await _setServerKept(true);
