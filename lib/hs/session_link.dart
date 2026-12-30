@@ -71,6 +71,18 @@ class HsReportedSessionData implements HsSessionData {
   Future<List<HsFix>?> route(int from, int to) async => const [];
 }
 
+typedef _Figure = ({double strain, double cover, bool currentScale});
+
+/// Enough heart rate first, then a figure scored on today's scale over a mapped
+/// one, then the fuller one; [sent] on a tie, as that is what the app shows.
+_Figure? _better(_Figure? sent, _Figure? measured) {
+  if (sent == null || measured == null) return sent ?? measured;
+  final sentEnough = sent.cover >= kHsStrainMinCover;
+  if (sentEnough != measured.cover >= kHsStrainMinCover) return sentEnough ? sent : measured;
+  if (sent.currentScale != measured.currentScale) return sent.currentScale ? sent : measured;
+  return sent.cover >= measured.cover ? sent : measured;
+}
+
 /// The session's detail from the band's rows, with the strain the sending app
 /// shows for it: what it was sent, unless more heart rate has landed since. Both
 /// outlive the heart rate itself, which is kept for a few days.
@@ -89,11 +101,7 @@ Future<HsSessionDetail?> hsLoadReportedSession(
   if (d == null) return null;
   final measured = await hsMeasuredWindow(s.start, s.end, score);
   final sent = await hsSentStrain(s.app, s.id, start: s.start, end: s.end);
-  final useSent = sent != null &&
-      (measured == null ||
-          measured.cover < kHsStrainMinCover ||
-          (sent.currentScale && sent.cover >= measured.cover));
-  final v = useSent ? (strain: sent.strain, cover: sent.cover) : measured;
+  final v = _better(sent, measured);
   final enough = v != null && v.cover >= kHsStrainMinCover;
   return d.reportedBy(
     s.app == 'run' ? kHsRunAppName : kHsGymAppName,

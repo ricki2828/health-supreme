@@ -223,6 +223,42 @@ void main() {
         final d = await open(now: (strain: 13.8, covered: 0.85, after: true));
         expect([d.figures.strain, d.strainApprox], [13.8, true]);
       });
+      Future<HsSessionDetail> openUnscored(Map<String, Object?> kept, [Map<String, Object?>? push]) async {
+        SharedPreferences.setMockInitialValues({
+          kHsRunStrainPref: jsonEncode({'$_start-$_end': kept}),
+          if (push != null) kHsStrainPushPref: jsonEncode(push),
+        });
+        return (await hsLoadReportedSession(_Data(hr: false), gym, const [], (_, _) async => throw StateError('busy')))!;
+      }
+
+      test('a kept old-scale figure is converted when it cannot be scored again', () async {
+        final d = await openUnscored({'s': 9.4, 'c': 0.97, 'f': true});
+        expect(d.figures.strain, closeTo(oldStrainToNew(9.4), 1e-6));
+      });
+      test('and it does not replace the figure sent on this scale', () async {
+        final d = await openUnscored(
+          {'s': 9.4, 'c': 0.99, 'f': true},
+          {'app.gymsupreme|gym:gym-0001-abcd': {'s': 11.4, 'f': true, 'c': 0.85, 'st': _start, 'e': _end, 'v': kHsStrainPushScaleVersion}},
+        );
+        expect(d.figures.strain, 11.4);
+      });
+      test('one unreadable entry does not hide the other package\'s, and v1 counts as old', () async {
+        Map<String, Object?> e(double s, double c, Object? v) => {'s': s, 'f': true, 'c': c, 'st': _start, 'e': _end, 'v': ?v};
+        SharedPreferences.setMockInitialValues({
+          kHsStrainPushPref: jsonEncode({
+            'app.gymsupreme|gym:gym-0001-abcd': e(10.0, 0.82, '2'),
+            'app.gymsupreme.dogfood|gym:gym-0001-abcd': e(11.4, 0.97, kHsStrainPushScaleVersion),
+          }),
+        });
+        expect((await open()).figures.strain, 11.4);
+        SharedPreferences.setMockInitialValues({
+          kHsStrainPushPref: jsonEncode({
+            'app.gymsupreme|gym:gym-0001-abcd': e(10.0, 0.99, null),
+            'app.gymsupreme.dogfood|gym:gym-0001-abcd': e(8.0, 0.82, 1),
+          }),
+        });
+        expect((await open()).figures.strain, closeTo(oldStrainToNew(10.0), 1e-6));
+      });
     });
     test("Health Connect's copy of the session is not an earlier one", () async {
       final d = (await hsLoadReportedSession(

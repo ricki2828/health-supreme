@@ -158,23 +158,22 @@ Future<({double strain, double cover, bool currentScale})?> hsSentStrain(
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final saved = jsonDecode(prefs.getString(kHsStrainPushPref) ?? '{}') as Map;
-    ({double strain, double cover, int version})? best;
+    ({double strain, double cover, bool currentScale})? best;
     for (final p in kHsStrainTargets[app] ?? const <String>[]) {
       final v = saved['$p|$app:$id'];
       if (v is! Map || v['st'] != start || v['e'] != end) continue;
       final s = v['s'], c = v['c'];
-      final ver = (v['v'] as num?)?.toInt() ?? 0;
-      if (s is num && c is num && (best == null || ver > best.version || (ver == best.version && c > best.cover))) {
-        best = (strain: s.toDouble(), cover: c.toDouble(), version: ver);
+      if (s is! num || c is! num) continue;
+      final current = v['v'] == kHsStrainPushScaleVersion;
+      if (best == null || (current == best.currentScale ? c > best.cover : current)) {
+        best = (
+          strain: current ? s.toDouble() : oldStrainToNew(s.toDouble()),
+          cover: c.toDouble(),
+          currentScale: current,
+        );
       }
     }
-    if (best == null) return null;
-    final current = best.version == kHsStrainPushScaleVersion;
-    return (
-      strain: current ? best.strain : oldStrainToNew(best.strain),
-      cover: best.cover,
-      currentScale: current,
-    );
+    return best;
   } catch (_) {
     return null;
   }
