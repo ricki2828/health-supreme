@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/compute/strain_scale.dart' show oldStrainToNew;
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/hs/match.dart';
 import 'package:openstrap_edge/hs/route.dart';
@@ -169,9 +170,16 @@ void main() {
     group('once the heart rate is pruned', () {
       Future<HsSessionDetail> open({HsWindowScore? now}) async =>
           (await hsLoadReportedSession(_Data(hr: false), gym, const [], (_, _) async => now))!;
-      void sent({int? start, double cover = 0.97}) => SharedPreferences.setMockInitialValues({
+      void sent({int? start, double cover = 0.97, int? v = kHsStrainPushScaleVersion}) => SharedPreferences.setMockInitialValues({
             kHsStrainPushPref: jsonEncode({
-              'app.gymsupreme|gym:gym-0001-abcd': {'s': 11.4, 'f': true, 'c': cover, 'st': start ?? _start, 'e': _end},
+              'app.gymsupreme|gym:gym-0001-abcd': {
+                's': 11.4,
+                'f': true,
+                'c': cover,
+                'st': start ?? _start,
+                'e': _end,
+                'v': ?v,
+              },
             }),
           });
 
@@ -205,6 +213,15 @@ void main() {
           }),
         });
         expect((await open()).figures.strain, 14.2);
+      });
+      test('a legacy-only sent figure is converted onto the current strain scale', () async {
+        sent(v: null);
+        expect((await open()).figures.strain, closeTo(oldStrainToNew(11.4), 1e-6));
+      });
+      test('a v2 measured figure beats a legacy-scale sent figure regardless of cover', () async {
+        sent(v: 1, cover: 0.99);
+        final d = await open(now: (strain: 13.8, covered: 0.85, after: true));
+        expect([d.figures.strain, d.strainApprox], [13.8, true]);
       });
     });
     test("Health Connect's copy of the session is not an earlier one", () async {

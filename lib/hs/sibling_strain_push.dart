@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../compute/strain_scale.dart' show oldStrainToNew;
 import '../data/db.dart';
 import 'run_strain.dart';
 import '../sync/reset_gate.dart';
@@ -143,9 +144,16 @@ bool hsStrainShouldPush({
   return (strain - lastStrain).abs() >= 0.1 - 1e-9;
 }
 
-/// The figure session [id] of [app] was last sent, with its cover; null when it
-/// was sent none for these times. Outlives the heart rate it came from.
-Future<({double strain, double cover})?> hsSentStrain(String app, String id, {required int start, required int end}) async {
+/// The figure session [id] of [app] was last sent, with its cover and whether
+/// it was sent on the current strain scale (`v == kHsStrainPushScaleVersion`);
+/// null when nothing was sent for these times. Pre-v145 entries are mapped onto
+/// the current scale via [oldStrainToNew] so Health never shows mixed scales.
+Future<({double strain, double cover, bool currentScale})?> hsSentStrain(
+  String app,
+  String id, {
+  required int start,
+  required int end,
+}) async {
   try {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
@@ -160,7 +168,13 @@ Future<({double strain, double cover})?> hsSentStrain(String app, String id, {re
         best = (strain: s.toDouble(), cover: c.toDouble(), version: ver);
       }
     }
-    return best == null ? null : (strain: best.strain, cover: best.cover);
+    if (best == null) return null;
+    final current = best.version == kHsStrainPushScaleVersion;
+    return (
+      strain: current ? best.strain : oldStrainToNew(best.strain),
+      cover: best.cover,
+      currentScale: current,
+    );
   } catch (_) {
     return null;
   }

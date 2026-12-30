@@ -89,7 +89,11 @@ Future<HsSessionDetail?> hsLoadReportedSession(
   if (d == null) return null;
   final measured = await hsMeasuredWindow(s.start, s.end, score);
   final sent = await hsSentStrain(s.app, s.id, start: s.start, end: s.end);
-  final v = sent != null && (measured == null || sent.cover >= measured.cover) ? sent : measured;
+  final useSent = sent != null &&
+      (measured == null ||
+          measured.cover < kHsStrainMinCover ||
+          (sent.currentScale && sent.cover >= measured.cover));
+  final v = useSent ? (strain: sent.strain, cover: sent.cover) : measured;
   final enough = v != null && v.cover >= kHsStrainMinCover;
   return d.reportedBy(
     s.app == 'run' ? kHsRunAppName : kHsGymAppName,
