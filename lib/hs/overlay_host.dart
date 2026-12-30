@@ -928,21 +928,21 @@ class HsOverlayHost extends ChangeNotifier {
   /// would be lost.
   Future<void> switchOff() => _guard(() async {
         if (_token == null) return;
-        bool waiting() =>
-            controller.hasPending || !habitQueue.isEmpty || (workouts?.hasPendingDeletes ?? false);
+        final joins = workouts?.collecting ?? false;
         for (final step in <Future<void> Function()>[
           controller.flush,
           flushHabits,
           // Finds workouts deleted or made private since the last visit too.
-          // Twice: the first may only have joined a pass already under way.
+          // Again if that only joined a pass already under way.
           () async => workouts?.collect(uploads, _tombstone),
-          () async => workouts?.collect(uploads, _tombstone),
+          () async => joins ? workouts?.collect(uploads, _tombstone) : null,
           uploads.flush,
           () async => vitals.pendingDelete ? vitals.flush() : null,
           // The check-in may have gone off in Run Supreme since: then nothing
           // that waits can be sent, and waiting for it would never end.
-          () async => waiting() ? controller.refresh() : null,
+          () async => controller.hasPending || !habitQueue.isEmpty ? controller.refresh() : null,
         ]) {
+          if (_token == null) break;
           try {
             await step();
           } catch (_) {
@@ -962,9 +962,7 @@ class HsOverlayHost extends ChangeNotifier {
           problem = 'Still on: the desk deck figures are not off your server yet. Try again.';
           return;
         }
-        // With the check-in off in Run Supreme the server may not know the
-        // workout; the delete is kept for the next link then.
-        if (!controller.serverOff && (workouts?.hasPendingDeletes ?? false)) {
+        if (workouts?.deleteFailed ?? false) {
           problem = 'Still on: a workout you took back is not off your server yet. Try again.';
           return;
         }
@@ -1145,15 +1143,16 @@ class HsOverlayHost extends ChangeNotifier {
   Future<bool> deleteActivity(String opId) async {
     // Written down first: a failed delete is retried on the next collect.
     await workouts?.tombstone(opId);
-    final gone = await _tombstone(opId);
+    final gone = await _tombstone(opId) ?? false;
     if (gone) await workouts?.tombstoned(opId);
     return gone;
   }
 
-  Future<bool> _tombstone(String opId) async {
+  /// 404: the check-in is off in Run Supreme and the server does not hold it.
+  Future<bool?> _tombstone(String opId) async {
     await uploads.dropActivity(opId);
     final r = await _authed('DELETE', '/v1/overlay/activities/${Uri.encodeComponent(opId)}');
-    return r != null && r.ok;
+    return r?.status == 404 ? null : r != null && r.ok;
   }
 
   /// "Delete everything": forgets the token and every local copy on the phone.

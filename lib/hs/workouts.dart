@@ -205,8 +205,12 @@ class HsWorkouts {
     await _persist();
   }
 
-  /// Something taken back is still on the server.
-  bool get hasPendingDeletes => _deletes.isNotEmpty;
+  /// The last pass could not delete something taken back that the server may
+  /// still hold.
+  bool get deleteFailed => _deleteFailed;
+  bool _deleteFailed = false;
+
+  bool get collecting => _running != null;
 
   /// A delete that must reach the server, however long that takes.
   Future<void> tombstone(String op) async {
@@ -220,18 +224,24 @@ class HsWorkouts {
     if (_deletes.remove(op)) await _persist();
   }
 
-  /// Queues new sessions and sends tombstones through [delete].
-  Future<void> collect(HsUploadQueue queue, Future<bool> Function(String opId) delete) =>
+  /// Queues new sessions and sends tombstones through [delete]: true is gone,
+  /// null is not held there now (kept for the next link), false is try again.
+  Future<void> collect(HsUploadQueue queue, Future<bool?> Function(String opId) delete) =>
       _running ??= _collect(queue, delete).whenComplete(() => _running = null);
 
-  Future<void> _collect(HsUploadQueue queue, Future<bool> Function(String) delete) async {
+  Future<void> _collect(HsUploadQueue queue, Future<bool?> Function(String) delete) async {
     await load();
+    _deleteFailed = _deletes.isNotEmpty; // stays so if this pass breaks off
     if (!_off) await _queueChanges(queue);
+    _deleteFailed = _deletes.isNotEmpty;
     for (final op in _deletes.toList()) {
-      if (!await delete(op)) break;
+      final gone = await delete(op);
+      if (gone == null) continue;
+      if (!gone) return;
       _deletes.remove(op);
       await _persist();
     }
+    _deleteFailed = false;
   }
 
   Future<void> _queueChanges(HsUploadQueue queue) async {

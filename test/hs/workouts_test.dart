@@ -157,20 +157,25 @@ void main() {
     expect(host.problem, contains('a workout you took back'));
     server.status = 200;
     await host.switchOff();
-    expect(w.hasPendingDeletes, isFalse);
+    expect(w.deleteFailed, isFalse);
     expect((host.linked, host.serverKept), (false, true));
   });
 
-  test('switch-off is not held up once the check-in is off in Run Supreme', () async {
-    final server = _Activities()..status = 404;
+  test('one the server does not hold holds up neither the rest nor the switch', () async {
+    final server = _Activities()
+      ..status = 200
+      ..unknown = 'op-unknown';
     final host = hostFor(server, MemoryTokens('tok'), sessions: rows);
     await host.load();
     final w = host.workouts!;
-    await w.tombstone('op-x');
-    server.off = true; // since the last fetch
+    await w.tombstone('op-unknown');
+    await w.tombstone('op-kept');
     await host.switchOff();
     expect((host.linked, host.problem), (false, null));
-    expect(w.hasPendingDeletes, isTrue); // goes with the next link
+    expect(server.asked, ['op-unknown', 'op-kept']);
+    server.asked.clear();
+    await w.collect(q, delete); // the first goes with the next link
+    expect(deleted, ['op-unknown']);
   });
 
   test('a failed delete is tried again', () async {
@@ -259,11 +264,15 @@ void main() {
 
 class _Activities extends FakeServer {
   int status = 503;
-  bool off = false;
+  String? unknown;
+  final asked = <String>[];
   @override
-  Future<OverlayReply> send(OverlayRequest r) => off && r.path.endsWith('v1/overlay')
-      ? Future.value(const OverlayReply(404, '{"detail":"not found"}'))
-      : r.path.contains('overlay/activities/')
-      ? Future.value(OverlayReply(status, '{"status":"deleted"}'))
-      : super.send(r);
+  Future<OverlayReply> send(OverlayRequest r) async {
+    if (!r.path.contains('overlay/activities/')) return super.send(r);
+    final op = r.path.split('/').last;
+    asked.add(op);
+    return op == unknown
+        ? const OverlayReply(404, '{"detail":"not found"}')
+        : OverlayReply(status, '{"status":"deleted"}');
+  }
 }
