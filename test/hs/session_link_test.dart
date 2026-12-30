@@ -197,6 +197,15 @@ void main() {
         sent(start: _start - 600);
         expect((await open()).figures.strain, isNull);
       });
+      test('a v2 figure wins over an older-scale entry for a sibling package', () async {
+        SharedPreferences.setMockInitialValues({
+          kHsStrainPushPref: jsonEncode({
+            'app.gymsupreme|gym:gym-0001-abcd': {'s': 10.0, 'f': true, 'c': 0.99, 'st': _start, 'e': _end},
+            'app.gymsupreme.dogfood|gym:gym-0001-abcd': {'s': 14.2, 'f': true, 'c': 0.97, 'st': _start, 'e': _end, 'v': kHsStrainPushScaleVersion},
+          }),
+        });
+        expect((await open()).figures.strain, 14.2);
+      });
     });
     test("Health Connect's copy of the session is not an earlier one", () async {
       final d = (await hsLoadReportedSession(
