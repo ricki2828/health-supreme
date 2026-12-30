@@ -4,6 +4,7 @@ import 'package:openstrap_edge/hs/collector.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
 import 'package:openstrap_edge/hs/vitals_collector.dart'
     show HsHealthHistoryStatus;
+import 'package:openstrap_edge/hs/activities.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../../packages/supreme_overlay/test/fixtures.dart';
@@ -112,6 +113,7 @@ HsOverlayHost hostFor(
   Future<bool> Function()? requestVitalsHistory,
   DateTime Function()? now,
   Future<int> Function()? heldDays,
+  HsSessionSource? sessions,
 }) =>
     HsOverlayHost(
       days: days,
@@ -124,6 +126,7 @@ HsOverlayHost hostFor(
       vitalsHistoryStatus: vitalsHistoryStatus,
       requestVitalsHistory: requestVitalsHistory,
       heldDays: heldDays,
+      sessions: sessions,
       transport: server,
       tokens: tokens,
       dataDir: null,

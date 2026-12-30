@@ -173,7 +173,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                       title: Text('Send workouts', style: t.label.copyWith(color: t.ink)),
                       value: w.enabled,
                       activeThumbColor: t.accent,
-                      onChanged: h.setSendWorkouts,
+                      onChanged: h.busy ? null : h.setSendWorkouts,
                     ),
                   ),
                   const SizedBox(height: S.x3),
@@ -202,7 +202,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                         ),
                         value: h.vitals.enabled,
                         activeThumbColor: t.accent,
-                        onChanged: h.askingVitalsPermission
+                        onChanged: h.busy || h.askingVitalsPermission
                             ? null
                             : h.setSendVitals,
                       ),
@@ -214,7 +214,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                             padding: EdgeInsets.zero,
                             tapTargetSize: MaterialTapTargetSize.padded,
                           ),
-                          onPressed: h.askingVitalsPermission
+                          onPressed: h.busy || h.askingVitalsPermission
                               ? null
                               : h.allowVitalsHistory,
                           child: const Text('Allow older weight and body fat'),
@@ -335,7 +335,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                 'Links to your own server through Telegram. Once linked it gets '
                 'your nights, workouts you record or accept, and activities you add.',
                 style: t.label),
-            if (!h.linked && h.serverKept) ...[
+            if (!h.linked && h.serverKept && h.problem == null) ...[
               const SizedBox(height: S.x2),
               Text(kHsServerKept, style: t.label),
             ],

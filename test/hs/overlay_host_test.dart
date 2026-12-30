@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/collector.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
 import 'package:openstrap_edge/hs/reset.dart';
+import 'package:openstrap_edge/hs/upload_queue.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'hs_fakes.dart';
@@ -127,6 +130,24 @@ void main() {
     expect((host.linked, host.serverKept), (false, true));
   });
 
+  test('refused by an upload still out when it is deleted: said as such', () async {
+    final server = _SlowUpload();
+    final tokens = MemoryTokens('tok');
+    final host = hostFor(server, tokens);
+    await host.load();
+    final gate = server.gate = Completer<void>();
+    final measured = host.uploads.addMeasured(
+        HsMeasured(day: hsDay(kNow, 1), source: 'strap', computedAt: kNow, steps: 100));
+    final sending = host.uploads.flush();
+    final off = host.deleteFromServer();
+    await pumpEventQueue();
+    gate.complete();
+    await Future.wait([measured, sending, off]);
+    expect((host.linked, host.serverKept), (false, true));
+    expect(host.problem, contains('may still be on the server'));
+    expect(server.sent.where((r) => r.method == 'DELETE'), isEmpty);
+  });
+
   test('switch-off sends a waiting answer first, and stays on while it cannot', () async {
     final server = _NoHabits();
     final host = hostFor(server, MemoryTokens('tok'));
@@ -171,6 +192,17 @@ class DeleteReplies extends FakeServer {
   Future<OverlayReply> send(OverlayRequest r) => r.method == 'DELETE' || r.path.endsWith('revoke')
       ? Future.value(OverlayReply(status, '{}'))
       : super.send(r);
+}
+
+/// Holds an upload, then refuses it.
+class _SlowUpload extends FakeServer {
+  Completer<void>? gate;
+  @override
+  Future<OverlayReply> send(OverlayRequest r) async {
+    if (!r.path.endsWith('overlay/measured')) return super.send(r);
+    await gate?.future;
+    return const OverlayReply(401, '');
+  }
 }
 
 class _NoHabits extends FakeServer {

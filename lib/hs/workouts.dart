@@ -205,6 +205,9 @@ class HsWorkouts {
     await _persist();
   }
 
+  /// Something taken back is still on the server.
+  bool get hasPendingDeletes => _deletes.isNotEmpty;
+
   /// A delete that must reach the server, however long that takes.
   Future<void> tombstone(String op) async {
     await load();

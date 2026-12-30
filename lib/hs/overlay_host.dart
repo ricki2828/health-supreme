@@ -931,6 +931,10 @@ class HsOverlayHost extends ChangeNotifier {
         try {
           await controller.flush();
           await flushHabits();
+          // Finds workouts deleted or made private since the last visit too.
+          await workouts?.collect(uploads, _tombstone);
+        } catch (_) {}
+        try {
           await uploads.flush();
           if (vitals.pendingDelete) await vitals.flush();
         } catch (_) {}
@@ -945,6 +949,12 @@ class HsOverlayHost extends ChangeNotifier {
         }
         if (vitals.pendingDelete) {
           problem = 'Still on: the desk deck figures are not off your server yet. Try again.';
+          return;
+        }
+        // With the check-in off in Run Supreme the server may not know the
+        // workout; the delete is kept for the next link then.
+        if (!controller.serverOff && (workouts?.hasPendingDeletes ?? false)) {
+          problem = 'Still on: a workout you took back is not off your server yet. Try again.';
           return;
         }
         switch (await _stopped(() => _ask('POST', '/v1/devices/self/revoke'))) {
@@ -1015,13 +1025,17 @@ class HsOverlayHost extends ChangeNotifier {
   }
 
   Future<HsServerDelete> _stopped(Future<HsServerDelete> Function() call) async {
+    final linkedBefore = _token != null;
     // An upload still in the air could land after the delete. They stay
     // stopped after a "done", until the caller has unlinked.
     await uploads.stop();
     await scores.stop();
     await habitQueue.stop();
     await vitals.stop();
-    final result = await call();
+    // One of those uploads may have been refused, which unlinks.
+    final result = linkedBefore && _token == null
+        ? HsServerDelete.unauthorized
+        : await call();
     if (result != HsServerDelete.done) _startQueues();
     return result;
   }

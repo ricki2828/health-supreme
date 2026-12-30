@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/activities.dart';
 import 'package:openstrap_edge/hs/upload_queue.dart';
 import 'package:openstrap_edge/hs/workouts.dart';
+import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'hs_fakes.dart';
 
@@ -145,6 +146,21 @@ void main() {
     expect(q.pendingActivities, isEmpty);
   });
 
+  test('switch-off waits until a workout taken back is deleted', () async {
+    final server = _Activities();
+    final host = hostFor(server, MemoryTokens('tok'), sessions: rows);
+    await host.load();
+    final w = host.workouts!;
+    await w.tombstone('op-x');
+    await host.switchOff();
+    expect(host.linked, isTrue);
+    expect(host.problem, contains('a workout you took back'));
+    server.status = 200;
+    await host.switchOff();
+    expect(w.hasPendingDeletes, isFalse);
+    expect((host.linked, host.serverKept), (false, true));
+  });
+
   test('a failed delete is tried again', () async {
     await w.tombstone('op-x');
     await w.collect(q, (_) async => false);
@@ -227,4 +243,12 @@ void main() {
     await run();
     expect(q.pendingActivities, isEmpty);
   });
+}
+
+class _Activities extends FakeServer {
+  int status = 503;
+  @override
+  Future<OverlayReply> send(OverlayRequest r) => r.path.contains('overlay/activities/')
+      ? Future.value(OverlayReply(status, '{"status":"deleted"}'))
+      : super.send(r);
 }
