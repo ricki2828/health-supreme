@@ -31,6 +31,10 @@ class _Server implements OverlayTransport {
       log.add('measured');
       return OverlayReply(measuredStatus, '{"status":"applied"}');
     }
+    if (r.path.endsWith('revoke')) {
+      log.add('revoke');
+      return OverlayReply(deleteStatus, '{"status":"ok","app":"health"}');
+    }
     if (r.method == 'DELETE') {
       log.add('delete');
       return OverlayReply(deleteStatus, '{"status":"ok","app":"health"}');
@@ -63,7 +67,9 @@ void main() {
   });
 
   test('a failed switch-off keeps the queue', () async {
-    final server = _Server()..deleteStatus = 500;
+    final server = _Server()
+      ..deleteStatus = 500
+      ..measuredStatus = 500;
     final host = hostFor(server, MemoryTokens('tok'));
     await host.load();
     await host.uploads.addMeasured(night('strap'));
@@ -79,7 +85,7 @@ void main() {
     await host.uploads.addMeasured(night('strap'));
     server.hold = Completer<void>();
     final flushing = host.uploads.flush();
-    final off = host.switchOff();
+    final off = host.deleteFromServer();
     await Future<void>.delayed(Duration.zero);
     expect(server.log, isEmpty);
     server.hold!.complete();

@@ -27,7 +27,7 @@ const String kHsUnreachableOnReset =
     'server copy stays until you delete it from Run (Settings, Companion) or '
     'Telegram.';
 
-/// There is no server call that revokes a token, so say what unlinking does.
+/// The wipe forgets the token without reaching the server, so say so.
 const String kHsLinkKept =
     'This phone forgets the link. Your server accepts the old link until you '
     'link this app again.';
@@ -119,10 +119,21 @@ Future<void> hsForgetOverlay() async {
   } catch (_) {}
 }
 
-/// Added to the reset dialog only while linked.
-String hsResetNote() => HsOverlayHost.instance.value?.linked ?? false
-    ? '\n\nWhat this app sent to your server is deleted first. If that fails, '
-          'you will be asked before anything on this phone is wiped.\n\n'
-          'Your Health Age history stays on your server; switch off Health Age '
-          'in Run to remove it.'
-    : '';
+/// What a switch-off left on the server, and where it can still be deleted.
+const String kHsServerKept =
+    'What this app sent is still on your server, private to you. To delete it, '
+    'use Delete my health data in Run Supreme (Settings, Companion).';
+
+/// Added to the reset dialog while linked, or while a switch-off left the
+/// server its copy.
+String hsResetNote() {
+  final host = HsOverlayHost.instance.value;
+  if (host == null) return '';
+  if (host.linked) {
+    return '\n\nWhat this app sent to your server is deleted first. If that fails, '
+        'you will be asked before anything on this phone is wiped.\n\n'
+        'Your check-in answers and Health Age history stay on your server; '
+        'delete them in Run Supreme (Settings, Companion).';
+  }
+  return host.serverKept ? '\n\n$kHsServerKept' : '';
+}

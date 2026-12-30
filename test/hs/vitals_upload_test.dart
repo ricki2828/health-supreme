@@ -600,6 +600,23 @@ void main() {
       expect(host.vitals.pendingDelete, isFalse);
     });
 
+    test('switch-off waits until the figures taken back are deleted', () async {
+      final hub = _Hub()..deleteStatus = 503;
+      final tokens = MemoryTokens('tok');
+      final host = hostFor(hub, tokens);
+      await host.load();
+      await host.setSendVitals(true);
+      await host.setSendVitals(false);
+      expect(host.vitals.pendingDelete, isTrue);
+      await host.switchOff();
+      expect(host.linked, isTrue);
+      expect(host.problem, contains('desk deck figures'));
+      hub.deleteStatus = 200;
+      await host.switchOff();
+      expect(host.vitals.pendingDelete, isFalse);
+      expect((host.linked, host.serverKept), (false, true));
+    });
+
     test('batches at most 200 items per POST', () async {
       final hub = _Hub();
       final items = <HsVital>[];

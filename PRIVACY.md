@@ -49,9 +49,11 @@ weight, and up to 30 days of weight and body fat from Health Connect (or up to
 reads back your Health Age, and the check-in data and week plan your other apps
 shared with the same server.
 
-**Switch off** deletes what only this app sent and makes the phone forget the
-link. Check-in answers and Health Age history are shared with your other apps
-and stay. The server accepts the old link until you link this app again.
+**Switch off** stops the sending and ends the link. Everything already on your
+server stays there, private to you. **Delete from server** is a separate button:
+after a confirmation it deletes what only this app sent and ends the link.
+Check-in answers, Health Age history and imported WHOOP history are shared with
+your other apps and stay; delete those in Run Supreme (Settings, Companion).
 
 ## Other requests the app can make
 
@@ -104,5 +106,7 @@ Any request shows the receiving service your IP address.
 
 **Settings › Reset all data** first deletes what this app sent to the server
 (and asks before continuing if the server cannot be reached), then wipes the
-phone. Uninstalling removes the data on the phone only. Delete Health Age
+phone. After **Switch off** this app can no longer delete the server's copy:
+link again and tap **Delete from server**, or use Run Supreme (Settings,
+Companion). Uninstalling removes the data on the phone only. Delete Health Age
 history from the app that shares it (Run Supreme) or from the server.
