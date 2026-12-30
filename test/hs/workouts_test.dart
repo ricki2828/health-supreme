@@ -161,6 +161,18 @@ void main() {
     expect((host.linked, host.serverKept), (false, true));
   });
 
+  test('switch-off is not held up once the check-in is off in Run Supreme', () async {
+    final server = _Activities()..status = 404;
+    final host = hostFor(server, MemoryTokens('tok'), sessions: rows);
+    await host.load();
+    final w = host.workouts!;
+    await w.tombstone('op-x');
+    server.off = true; // since the last fetch
+    await host.switchOff();
+    expect((host.linked, host.problem), (false, null));
+    expect(w.hasPendingDeletes, isTrue); // goes with the next link
+  });
+
   test('a failed delete is tried again', () async {
     await w.tombstone('op-x');
     await w.collect(q, (_) async => false);
@@ -247,8 +259,11 @@ void main() {
 
 class _Activities extends FakeServer {
   int status = 503;
+  bool off = false;
   @override
-  Future<OverlayReply> send(OverlayRequest r) => r.path.contains('overlay/activities/')
+  Future<OverlayReply> send(OverlayRequest r) => off && r.path.endsWith('v1/overlay')
+      ? Future.value(const OverlayReply(404, '{"detail":"not found"}'))
+      : r.path.contains('overlay/activities/')
       ? Future.value(OverlayReply(status, '{"status":"deleted"}'))
       : super.send(r);
 }

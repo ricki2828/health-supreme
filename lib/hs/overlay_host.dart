@@ -928,16 +928,27 @@ class HsOverlayHost extends ChangeNotifier {
   /// would be lost.
   Future<void> switchOff() => _guard(() async {
         if (_token == null) return;
-        try {
-          await controller.flush();
-          await flushHabits();
+        bool waiting() =>
+            controller.hasPending || !habitQueue.isEmpty || (workouts?.hasPendingDeletes ?? false);
+        for (final step in <Future<void> Function()>[
+          controller.flush,
+          flushHabits,
           // Finds workouts deleted or made private since the last visit too.
-          await workouts?.collect(uploads, _tombstone);
-        } catch (_) {}
-        try {
-          await uploads.flush();
-          if (vitals.pendingDelete) await vitals.flush();
-        } catch (_) {}
+          // Twice: the first may only have joined a pass already under way.
+          () async => workouts?.collect(uploads, _tombstone),
+          () async => workouts?.collect(uploads, _tombstone),
+          uploads.flush,
+          () async => vitals.pendingDelete ? vitals.flush() : null,
+          // The check-in may have gone off in Run Supreme since: then nothing
+          // that waits can be sent, and waiting for it would never end.
+          () async => waiting() ? controller.refresh() : null,
+        ]) {
+          try {
+            await step();
+          } catch (_) {
+            // One that fails must not keep the others from running.
+          }
+        }
         if (_token == null) {
           // Refused meanwhile, so already unlinked. The rows are still there.
           await _setServerKept(true);
@@ -1033,11 +1044,16 @@ class HsOverlayHost extends ChangeNotifier {
     await habitQueue.stop();
     await vitals.stop();
     // One of those uploads may have been refused, which unlinks.
-    final result = linkedBefore && _token == null
-        ? HsServerDelete.unauthorized
-        : await call();
-    if (result != HsServerDelete.done) _startQueues();
-    return result;
+    var done = false;
+    try {
+      final result = linkedBefore && _token == null
+          ? HsServerDelete.unauthorized
+          : await call();
+      done = result == HsServerDelete.done;
+      return result;
+    } finally {
+      if (!done) _startQueues();
+    }
   }
 
   Future<HsServerDelete> _ask(String method, String path) async {
