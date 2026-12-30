@@ -9,17 +9,22 @@
 // The hub never calls PUT week-plan: Run Supreme owns the week.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'activities.dart';
+import 'atomic_file.dart';
 import 'collector.dart';
 import 'deck_tiles.dart';
 import 'detection_gate.dart';
+import 'habit_queue.dart';
+import 'habit_score_model.dart';
 import 'health_age_tile.dart';
 import 'progress_inputs.dart';
 import 'progress_upload.dart';
@@ -154,8 +159,9 @@ class HsOverlayHost extends ChangeNotifier {
           );
     controller = OverlayController(
       client: OverlayClient(
-        transport: _SourceTap(transport, () => _token, (reply, on, sources) async {
+        transport: _SourceTap(transport, () => _token, () => _habitPosts, (reply, on, sources, posts) async {
           sports.read(reply);
+          await _saveHabitScore(reply['habit_score'], crossed: posts != _habitPosts);
           await collector?.gateOn();
           await workouts?.gateOn();
           await _saveSources(on, sources);
@@ -168,6 +174,11 @@ class HsOverlayHost extends ChangeNotifier {
       now: now,
     );
     _sourcesFile = dataDir == null ? null : File('${dataDir.path}/factor_sources.json');
+    _habitScoreFile = dataDir == null ? null : File('${dataDir.path}/habit_score.json');
+    habitQueue = HsHabitQueue(
+      send: _sendHabits,
+      file: dataDir == null ? null : File('${dataDir.path}/habit_queue.json'),
+    );
     uploads = HsUploadQueue(
       transport: transport,
       token: () => _token,
@@ -181,6 +192,7 @@ class HsOverlayHost extends ChangeNotifier {
         await collector?.gateOff();
         await workouts?.gateOff();
         await scores.clear();
+        await _clearHabitScore();
         await vitals.gateOff();
       },
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
@@ -430,6 +442,201 @@ class HsOverlayHost extends ChangeNotifier {
       // Never written.
     }
   }
+
+  /// The Daily Habit Score as it should look now: the server's last answer with
+  /// every press on top that has not arrived yet. Null on a server without it;
+  /// Today then keeps the older check-in card.
+  HsHabitScoreSnapshot? get habitScore {
+    var s = _habitServer;
+    if (s == null) return null;
+    // A kept answer from before 04:00 must not file today's presses under
+    // yesterday. The server says which day it was, the phone only how many
+    // times 04:00 has passed since: the two may be in different time zones.
+    final made = s.generatedTime;
+    if (made != null) {
+      // By the clock on the wall: on the two clock-change days 04:00 is not
+      // four hours after midnight.
+      DateTime day(DateTime t) {
+        final l = t.toLocal();
+        return DateTime.parse('${hsDay(l, l.hour < s!.rolloverHour ? 1 : 0)}T00:00:00Z');
+      }
+
+      final passed = day(_now()).difference(day(made)).inDays;
+      if (passed > 0) s = s.afterDays(passed);
+    }
+    for (final e in habitQueue.edits) {
+      final day = s!.days[e.day];
+      if (day != null) s = s.withOptimisticDay(day.withOptimisticPillar(e.pillar, e.value, e.editedAt.toUtc().toIso8601String()));
+    }
+    return s;
+  }
+
+  bool get habitScoreSaving => _habitSends > 0;
+
+  /// What to say under the check-in when a press has not been saved.
+  String? get habitNote => _habitRefused
+      ? 'Not saved. Tap it again.'
+      : !habitQueue.isEmpty && _habitSends == 0
+          ? 'Waiting for a connection. It sends by itself.'
+          : null;
+
+  HsHabitScoreSnapshot? _habitServer;
+  int _habitSends = 0;
+  bool _habitRefused = false;
+  static final _random = Random.secure();
+
+  /// Never made from the clock: after a restart the same moment can come again.
+  static String _habitOpId() =>
+      'hs-${[for (var i = 0; i < 16; i++) _random.nextInt(256).toRadixString(16).padLeft(2, '0')].join()}';
+  late final File? _habitScoreFile;
+  final _habitWriter = HsAtomicWriter();
+
+  /// Presses the server has not confirmed yet.
+  late final HsHabitQueue habitQueue;
+
+  /// Goes up with every answer to a press.
+  int _habitPosts = 0;
+
+  /// [crossed]: a press was answered while this reply was on its way.
+  Future<void> _saveHabitScore(Object? raw, {bool crossed = false}) async {
+    final parsed = HsHabitScoreSnapshot.fromJson(raw);
+    if (parsed == null) {
+      // The server no longer has it: the older check-in card comes back.
+      if (raw == null && (_habitServer != null || !habitQueue.isEmpty)) await _clearHabitScore();
+      return;
+    }
+    // Two answers can cross on the way: the older one must not undo a press.
+    // The server writes whole seconds, so equal times do not say which is older.
+    final was = _habitServer?.generatedTime, at = parsed.generatedTime;
+    if (was != null && at != null) {
+      if (crossed ? !at.isAfter(was) : at.isBefore(was) && was.difference(at) < const Duration(minutes: 10)) return;
+    }
+    _habitServer = parsed;
+    notifyListeners();
+    await _habitWriter.run(() async {
+      final f = _habitScoreFile;
+      if (f == null || !identical(_habitServer, parsed)) return;
+      try {
+        await hsReplace(f, jsonEncode(raw));
+      } on FileSystemException {
+        // Stays in memory only.
+      }
+    });
+  }
+
+  Future<void> _loadHabitScore() async {
+    await habitQueue.load();
+    try {
+      final f = _habitScoreFile;
+      if (f == null || !await f.exists()) return;
+      _habitServer ??= HsHabitScoreSnapshot.fromJson(jsonDecode(await f.readAsString()));
+    } catch (_) {
+      // Unreadable: the next answer brings it back.
+    }
+  }
+
+  Future<void> _forgetHabitScore() async {
+    _habitServer = null;
+    _habitRefused = false;
+    notifyListeners();
+    await _habitWriter.run(() async {
+      final f = _habitScoreFile;
+      if (f == null) return;
+      try {
+        await hsDelete(f);
+      } on FileSystemException {
+        // Never written.
+      }
+    });
+  }
+
+  Future<void> _clearHabitScore() async {
+    await habitQueue.clear();
+    await _forgetHabitScore();
+  }
+
+  Future<HsHabitSend> _sendHabits(List<HsHabitEdit> edits) async {
+    final bearer = _token;
+    if (bearer == null) return HsHabitSend.wait;
+    final r = await _authed('POST', '/v1/overlay/habits/v2', {
+      'edits': [for (final e in edits) e.toJson()],
+    });
+    if (r == null || _token != bearer) return HsHabitSend.wait;
+    if (!r.ok) {
+      final again = r.status == 401 || r.status == 408 || r.status == 425 || r.status == 429 || r.status >= 500;
+      return again ? HsHabitSend.wait : HsHabitSend.refused;
+    }
+    final j = r.json;
+    // Unreadable: the press stays, or it would go missing from the screen.
+    if (j is! Map || HsHabitScoreSnapshot.fromJson(j['habit_score']) == null) return HsHabitSend.wait;
+    _habitPosts++;
+    await _saveHabitScore(j['habit_score']);
+    final results = j['results'];
+    final refused = results is List && results.any((x) => x is Map && x['status'] == 'rejected');
+    return refused ? HsHabitSend.refused : HsHabitSend.done;
+  }
+
+  Future<bool> _logHabits(String day, Map<HsHabitPillarKind, String?> values) async {
+    final shown = habitScore?.days[day];
+    if (!linked || shown == null || values.entries.any((e) => !e.key.accepts(e.value))) return false;
+    // The phone's clock may be behind the laptop's, or be set back: this press
+    // is later than what it is pressed on, a waiting press included.
+    var at = _now().toUtc();
+    for (final p in values.keys) {
+      final seen = DateTime.tryParse(shown.pillar(p).editedAt ?? '');
+      if (seen != null && !at.isAfter(seen)) at = seen.toUtc().add(const Duration(seconds: 1));
+    }
+    _habitRefused = false;
+    final kept = habitQueue.add([
+      for (final e in values.entries)
+        HsHabitEdit(
+          opId: _habitOpId(),
+          day: day,
+          pillar: e.key,
+          value: e.value,
+          editedAt: at,
+        ),
+    ]);
+    notifyListeners();
+    await kept;
+    return flushHabits();
+  }
+
+  /// Sends what waits. False: something still waits or was refused.
+  Future<bool> flushHabits() async {
+    if (!linked || habitQueue.isEmpty) return habitQueue.isEmpty;
+    _habitSends++;
+    notifyListeners();
+    var out = HsHabitSend.wait;
+    try {
+      out = await habitQueue.flush();
+    } finally {
+      _habitSends--;
+      if (linked && out == HsHabitSend.refused) _habitRefused = true;
+      notifyListeners();
+    }
+    if (linked && out == HsHabitSend.done && habitQueue.isEmpty) {
+      unawaited(tiles?.refresh().catchError((_) {}) ?? Future.value());
+      return true;
+    }
+    return false;
+  }
+
+  /// One press. A null [value] clears it; Sleep and Exercise go back to automatic.
+  Future<bool> logHabitV2(String day, HsHabitPillarKind pillar, String? value) =>
+      _logHabits(day, {pillar: value});
+
+  /// No drinks, clean food, no sweets, in one press.
+  Future<bool> logHabitCleanDay(String day) => _logHabits(day, const {
+        HsHabitPillarKind.alcohol: 'none',
+        HsHabitPillarKind.nutrition: 'clean',
+        HsHabitPillarKind.sugar: 'none',
+      });
+
+  /// Clears every answer of [day].
+  Future<bool> resetHabitDay(String day) =>
+      _logHabits(day, {for (final p in HsHabitPillarKind.values) p: null});
+
   late final OverlayController controller;
   late final HsUploadQueue uploads;
 
@@ -487,6 +694,7 @@ class HsOverlayHost extends ChangeNotifier {
     }
     if (linked) {
       await _loadSources();
+      await _loadHabitScore();
       await refreshVitalsHistory();
     }
     notifyListeners();
@@ -508,6 +716,8 @@ class HsOverlayHost extends ChangeNotifier {
 
   Future<void> _resume() async {
     if (!linked) return;
+    // It may be a new day by now, also without a connection.
+    if (_habitServer != null) notifyListeners();
     await refreshVitalsHistory();
     await controller.resume();
     await _sendUploads();
@@ -523,6 +733,7 @@ class HsOverlayHost extends ChangeNotifier {
       }
       await uploads.clear();
       await scores.clear();
+      await _clearHabitScore();
       await vitals.gateOff();
       if (vitals.pendingDelete) await vitals.flush();
       await collector?.gateOff();
@@ -540,6 +751,7 @@ class HsOverlayHost extends ChangeNotifier {
       // Nor an unreadable session.
     }
     await uploads.flush();
+    await flushHabits();
     await _sendProgress();
     await _sendVitals();
     // After the uploads, so the figures it gets already count them.
@@ -712,6 +924,7 @@ class HsOverlayHost extends ChangeNotifier {
             await _unlink();
             uploads.start();
             scores.start();
+            habitQueue.start();
             vitals.start();
           case HsServerDelete.unauthorized:
             await _unlink();
@@ -729,11 +942,13 @@ class HsOverlayHost extends ChangeNotifier {
     // stopped after a "done", until the caller has unlinked.
     await uploads.stop();
     await scores.stop();
+    await habitQueue.stop();
     await vitals.stop();
     final result = await _delete();
     if (result != HsServerDelete.done) {
       uploads.start();
       scores.start();
+      habitQueue.start();
       vitals.start();
     }
     return result;
@@ -846,10 +1061,12 @@ class HsOverlayHost extends ChangeNotifier {
     problem = null;
     await uploads.stop();
     await scores.stop();
+    await habitQueue.stop();
     await vitals.stop();
     await _unlink();
     uploads.start();
     scores.start();
+    habitQueue.start();
     vitals.start();
   }
 
@@ -880,6 +1097,7 @@ class HsOverlayHost extends ChangeNotifier {
       () async => workouts?.reset(),
       () async => tiles?.clear(),
       _clearSources,
+      _clearHabitScore,
     ]) {
       try {
         await clear();
@@ -893,13 +1111,17 @@ class HsOverlayHost extends ChangeNotifier {
 }
 
 class _SourceTap implements OverlayTransport {
-  _SourceTap(this.inner, this.token, this.onSources);
+  _SourceTap(this.inner, this.token, this.posts, this.onSources);
   final OverlayTransport inner;
   final String? Function() token;
-  final Future<void> Function(Map reply, String? computedOn, Map<String, String>) onSources;
+
+  /// Read before the request leaves, to tell which answers crossed.
+  final int Function() posts;
+  final Future<void> Function(Map reply, String? computedOn, Map<String, String>, int posts) onSources;
 
   @override
   Future<OverlayReply> send(OverlayRequest request) async {
+    final before = posts();
     final reply = await inner.send(request);
     final j = request.method == 'GET' && reply.ok ? reply.json : null;
     // Only a reply the controller will accept, for the link that is still on:
@@ -921,7 +1143,7 @@ class _SourceTap implements OverlayTransport {
             if (f['key'] == 'vo2' && f['vo2_as_of'] is String)
               kHsVo2AsOf: f['vo2_as_of'] as String,
           },
-    });
+    }, before);
     return reply;
   }
 }

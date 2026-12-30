@@ -12,6 +12,7 @@ import '../ui2/grammar.dart' show Surface;
 import '../ui2/theme.dart';
 import 'activity_screen.dart';
 import 'daybook_screen.dart';
+import 'habit_score_card.dart';
 import 'overlay_host.dart';
 import 'sleep_card.dart';
 import 'sleep_model.dart';
@@ -126,6 +127,21 @@ class _HsTodaySectionState extends State<HsTodaySection>
     listenable: Listenable.merge([h, h.controller]),
     builder: (c, _) {
       if (!h.loaded || !h.controller.visible) return const SizedBox.shrink();
+      final hs = h.habitScore;
+      if (hs != null) {
+        return Padding(
+          padding: const EdgeInsets.only(top: S.x3),
+          child: HsHabitTodayBundle(
+            snapshot: hs,
+            saving: h.habitScoreSaving,
+            note: h.habitNote,
+            onTapPillar: (day, pillar, value) =>
+                unawaited(h.logHabitV2(day, pillar, value)),
+            onCleanDay: (day) => unawaited(h.logHabitCleanDay(day)),
+            onResetDay: (day) => unawaited(h.resetHabitDay(day)),
+          ),
+        );
+      }
       return Theme(
         data: Theme.of(c).copyWith(extensions: [hsOverlayTheme(c)]),
         child: Padding(
