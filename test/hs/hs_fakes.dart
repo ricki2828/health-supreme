@@ -37,6 +37,9 @@ class FakeServer implements OverlayTransport {
     if (r.method == 'DELETE') {
       return const OverlayReply(200, '{"status":"ok","app":"health"}');
     }
+    if (path == 'v1/devices/self/revoke') {
+      return const OverlayReply(200, '{"status":"ok","app":"health"}');
+    }
     if (path == 'v1/enrol/start') {
       return OverlayReply(200, jsonEncode({'nonce': 'n', 'poll_secret': 's', 'links': {'telegram': 'https://t.me/x'}}));
     }

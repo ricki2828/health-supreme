@@ -15,26 +15,29 @@ class _Tokens implements HsTokenStore {
 }
 
 void main() {
-  test('switching off over the wire never calls DELETE /v1/overlay', () async {
-    final seen = <String>[];
-    final tokens = _Tokens();
-    final host = HsOverlayHost(
-      transport: HsTransport(client: MockClient((r) async {
-        seen.add('${r.method} ${r.url.path}');
-        return http.Response(
-            r.method == 'DELETE' ? '{"status":"ok","app":"health"}' : '{}', 200);
-      })),
-      tokens: tokens,
-      dataDir: null,
-      stateStore: MemoryOverlayStateStore(),
-    );
-    await host.load();
-    await host.switchOff();
-    expect(seen, contains('DELETE /v1/overlay/app'));
-    expect(seen, isNot(contains('DELETE /v1/overlay')));
-    expect(tokens.value, isNull);
-    expect(host.linked, isFalse);
-  });
+  for (final delete in [true, false]) {
+    test('${delete ? 'deleting' : 'switching off'} over the wire never calls DELETE /v1/overlay', () async {
+      final seen = <String>[];
+      final tokens = _Tokens();
+      final host = HsOverlayHost(
+        transport: HsTransport(client: MockClient((r) async {
+          seen.add('${r.method} ${r.url.path}');
+          final own = r.method == 'DELETE' || r.url.path.endsWith('revoke');
+          return http.Response(own ? '{"status":"ok","app":"health"}' : '{}', 200);
+        })),
+        tokens: tokens,
+        dataDir: null,
+        stateStore: MemoryOverlayStateStore(),
+      );
+      await host.load();
+      await (delete ? host.deleteFromServer() : host.switchOff());
+      expect(seen.where((s) => s.startsWith('DELETE')),
+          [if (delete) 'DELETE /v1/overlay/app']);
+      if (!delete) expect(seen.last, 'POST /v1/devices/self/revoke');
+      expect(tokens.value, isNull);
+      expect(host.linked, isFalse);
+    });
+  }
 
   test('only the overlay read asks for the other apps\' rows', () async {
     final seen = <String>[];

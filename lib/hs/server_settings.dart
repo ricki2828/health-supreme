@@ -106,10 +106,11 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Removes what only this app sent to your server. '
-                  'Check-in answers and Health Age stay: Run Supreme shares them.'),
+              Text('This app stops sending and unlinks. Your health data stays '
+                  'private on your server.'),
               SizedBox(height: 12),
-              Text(kHsLinkKept),
+              Text('To switch the check-in off in every app, use Run Supreme '
+                  '(Settings, Companion).'),
             ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Keep on')),
@@ -118,6 +119,30 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
       ),
     );
     if (yes == true) await h.switchOff();
+  }
+
+  Future<void> _confirmDelete(BuildContext c, HsOverlayHost h) async {
+    final yes = await showDialog<bool>(
+      context: c,
+      builder: (d) => AlertDialog(
+        title: dialogTitle(d, Text('Delete from server?')),
+        scrollable: true,
+        content: const Text('This deletes for good from your server what only this app sent: '
+            'nights, steps, activities, fixed days, Progress scores and desk deck '
+            'figures. It also unlinks this app. This phone keeps its own data.\n\n'
+            'Check-in answers, Health Age and imported WHOOP history stay: delete '
+            'those in Run Supreme (Settings, Companion).'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Keep my data')),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: hsOverlayTheme(d).habitBad),
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Delete for good'),
+          ),
+        ],
+      ),
+    );
+    if (yes == true) await h.deleteFromServer();
   }
 
   @override
@@ -234,13 +259,27 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
     );
   }
 
-  Widget _switchOff(BuildContext c, HsOverlayHost h, OverlayTheme t) => FilledButton(
-        style: FilledButton.styleFrom(
-            backgroundColor: t.surfaceSunken,
-            foregroundColor: t.habitBad,
-            minimumSize: const Size.fromHeight(48)),
-        onPressed: h.busy ? null : () => _confirmOff(c, h),
-        child: const CapsText('Switch off'),
+  Widget _switchOff(BuildContext c, HsOverlayHost h, OverlayTheme t) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FilledButton(
+            style: FilledButton.styleFrom(
+                backgroundColor: t.surfaceSunken, foregroundColor: t.ink, minimumSize: const Size.fromHeight(48)),
+            onPressed: h.busy ? null : () => _confirmOff(c, h),
+            child: const CapsText('Switch off'),
+          ),
+          const SizedBox(height: S.x2),
+          Text('Stops sending. Your data stays on your server.', style: t.label),
+          const SizedBox(height: S.x5),
+          FilledButton(
+            style: FilledButton.styleFrom(
+                backgroundColor: t.surfaceSunken, foregroundColor: t.habitBad, minimumSize: const Size.fromHeight(48)),
+            onPressed: h.busy ? null : () => _confirmDelete(c, h),
+            child: const CapsText('Delete from server'),
+          ),
+          const SizedBox(height: S.x2),
+          Text('Deletes what only this app sent. Asks first.', style: t.label),
+        ],
       );
 
   Widget _card(OverlayTheme t, Widget child) => Container(
@@ -296,6 +335,10 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                 'Links to your own server through Telegram. Once linked it gets '
                 'your nights, workouts you record or accept, and activities you add.',
                 style: t.label),
+            if (!h.linked && h.serverKept) ...[
+              const SizedBox(height: S.x2),
+              Text(kHsServerKept, style: t.label),
+            ],
             if (h.problem != null) ...[
               const SizedBox(height: S.x2),
               Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),

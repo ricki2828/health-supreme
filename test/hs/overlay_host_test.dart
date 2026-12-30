@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/overlay_host.dart';
@@ -60,24 +61,73 @@ void main() {
     expect(host.problem, isNotNull);
   });
 
-  test('switch-off keeps the link unless the server says ok', () async {
-    for (final status in [404, 500]) {
+  test('switching off and deleting keep the link unless the server says ok', () async {
+    for (final status in [404, 429, 500]) {
       final tokens = MemoryTokens('tok');
       final host = hostFor(DeleteReplies(status), tokens);
       await host.load();
-      await host.switchOff();
+      await host.deleteFromServer();
       expect(tokens.value, 'tok', reason: '$status');
       expect(host.problem, contains('Nothing was removed'));
+      await host.switchOff();
+      expect(tokens.value, 'tok', reason: '$status');
+      expect(host.problem, contains('Nothing has changed'));
+      expect(host.serverKept, isFalse);
     }
   });
 
-  test('a 401 on switch-off says the server rows may remain', () async {
+  test('a 401 on delete says the server rows may remain; on switch-off it is simply off', () async {
+    for (final delete in [true, false]) {
+      final tokens = MemoryTokens('tok');
+      final host = hostFor(DeleteReplies(401), tokens);
+      await host.load();
+      await (delete ? host.deleteFromServer() : host.switchOff());
+      expect(tokens.value, isNull);
+      expect(host.serverKept, isTrue);
+      expect(host.problem, delete ? contains('may still be on the server') : isNull);
+    }
+  });
+
+  test('switch-off deletes nothing, and says so until linked again', () async {
+    final dir = Directory.systemTemp.createTempSync('kept');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final server = FakeServer();
     final tokens = MemoryTokens('tok');
-    final host = hostFor(DeleteReplies(401), tokens);
+    HsOverlayHost make() => HsOverlayHost(
+        transport: server, tokens: tokens, dataDir: dir, now: () => kNow);
+    final host = make();
     await host.load();
     await host.switchOff();
-    expect(tokens.value, isNull);
-    expect(host.problem, contains('may still be on the server'));
+    expect((host.linked, host.serverKept, host.problem), (false, true, null));
+    expect(server.sent.where((r) => r.method == 'DELETE'), isEmpty);
+    expect(server.sent.last.path, '/v1/devices/self/revoke');
+
+    final later = make(); // the app starts again
+    await later.load();
+    expect(later.serverKept, isTrue);
+    HsOverlayHost.instance.value = later;
+    addTearDown(() => HsOverlayHost.instance.value = null);
+    expect(hsResetNote(), contains('Run Supreme'));
+    await later.startLink();
+    await later.confirm('123456');
+    expect((later.linked, later.serverKept), (true, false));
+    await later.deleteFromServer();
+    expect((later.linked, later.serverKept), (false, false));
+    expect(hsResetNote(), isEmpty);
+    expect(server.sent.last.path, '/v1/overlay/app');
+  });
+
+  test('switch-off sends a waiting answer first, and stays on while it cannot', () async {
+    final server = _NoHabits();
+    final host = hostFor(server, MemoryTokens('tok'));
+    await host.load();
+    await host.controller.setHabit(DateTime(2026, 11, 23), HabitRow.food, 'no');
+    await host.switchOff();
+    expect(host.linked, isTrue);
+    expect(host.problem, contains('has not reached your server'));
+    expect(server.sent.where((r) => r.path.endsWith('revoke')), isEmpty);
+    await host.deleteFromServer(); // that one does not wait: it is to go anyway
+    expect(host.linked, isFalse);
   });
 
   test('delete everything forgets the token and the cached data', () async {
@@ -108,8 +158,15 @@ class DeleteReplies extends FakeServer {
   final int status;
 
   @override
-  Future<OverlayReply> send(OverlayRequest r) => r.method == 'DELETE'
+  Future<OverlayReply> send(OverlayRequest r) => r.method == 'DELETE' || r.path.endsWith('revoke')
       ? Future.value(OverlayReply(status, '{}'))
+      : super.send(r);
+}
+
+class _NoHabits extends FakeServer {
+  @override
+  Future<OverlayReply> send(OverlayRequest r) => r.path.endsWith('overlay/habits')
+      ? Future.value(const OverlayReply(503, ''))
       : super.send(r);
 }
 

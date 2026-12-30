@@ -528,7 +528,7 @@ void main() {
       final press = h.logHabitV2('2030-01-05', sugar, 'lot');
       await until(() => server.v2Posts.isNotEmpty);
       bool deleted() => server.sent.any((r) => r.method == 'DELETE');
-      final off = h.switchOff();
+      final off = h.deleteFromServer();
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(deleted(), isFalse, reason: 'a press is still on its way');
       final second = h.logHabitV2('2030-01-05', alcohol, 'mod');

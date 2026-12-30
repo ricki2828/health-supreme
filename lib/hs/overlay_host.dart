@@ -83,8 +83,9 @@ class HsTransport implements OverlayTransport {
   }
 }
 
-/// What `DELETE /v1/overlay/app` came to. Only [done] means the server copy
-/// is gone. The route is never gated, so a 404 is a proxy or a missing route:
+/// What `DELETE /v1/overlay/app` or `POST /v1/devices/self/revoke` came to.
+/// Only [done] means the server copy is gone, or the link ended. Neither
+/// route is ever gated, so a 404 is a proxy or a missing route:
 /// [unreachable], like any other failure.
 enum HsServerDelete { done, unreachable, unauthorized }
 
@@ -174,6 +175,7 @@ class HsOverlayHost extends ChangeNotifier {
       now: now,
     );
     _sourcesFile = dataDir == null ? null : File('${dataDir.path}/factor_sources.json');
+    _keptFile = dataDir == null ? null : File('${dataDir.path}/server_kept');
     _habitScoreFile = dataDir == null ? null : File('${dataDir.path}/habit_score.json');
     habitQueue = HsHabitQueue(
       send: _sendHabits,
@@ -692,6 +694,11 @@ class HsOverlayHost extends ChangeNotifier {
       // Last: until then a restart must ask for it all again.
       await uploads.save();
     }
+    try {
+      serverKept = !linked && await (_keptFile?.exists() ?? Future.value(false));
+    } on FileSystemException {
+      // The reminder only.
+    }
     if (linked) {
       await _loadSources();
       await _loadHabitScore();
@@ -900,6 +907,7 @@ class HsOverlayHost extends ChangeNotifier {
         await tokens.write(token);
         _token = token;
         enrolment = null;
+        await _setServerKept(false);
         await _turnOn();
         await refreshVitalsHistory();
         try {
@@ -912,56 +920,104 @@ class HsOverlayHost extends ChangeNotifier {
 
   Future<void> retryOn() => _guard(_turnOn);
 
+  /// Ends the link (`POST /v1/devices/self/revoke`): the server keeps every
+  /// row and takes nothing more from this phone, which forgets the link and
+  /// its overlay copy. Linking again never backfills.
+  ///
+  /// Answers still waiting go first; while one cannot, the link stays, or it
+  /// would be lost.
+  Future<void> switchOff() => _guard(() async {
+        if (_token == null) return;
+        try {
+          await controller.flush();
+          await flushHabits();
+          await uploads.flush();
+        } catch (_) {}
+        if (_token == null) return; // refused meanwhile: already unlinked
+        if (!controller.serverOff && (controller.hasPending || !habitQueue.isEmpty)) {
+          problem = 'Still on: an answer has not reached your server yet. Try again.';
+          return;
+        }
+        switch (await _stopped(() => _ask('POST', '/v1/devices/self/revoke'))) {
+          case HsServerDelete.done || HsServerDelete.unauthorized:
+            await _unlink();
+            await _setServerKept(true);
+            _startQueues();
+          case HsServerDelete.unreachable:
+            problem = 'Could not switch off. Nothing has changed. Try again.';
+        }
+      });
+
+  /// True from a switch-off until the next link or delete: what this app sent
+  /// is still on the server, and this phone can no longer delete it.
+  bool serverKept = false;
+  late final File? _keptFile;
+
+  Future<void> _setServerKept(bool kept) async {
+    serverKept = kept;
+    notifyListeners();
+    final f = _keptFile;
+    if (f == null) return;
+    try {
+      kept ? await f.writeAsString('1') : await hsDelete(f);
+    } on FileSystemException {
+      // Only the reminder is lost, or was never written.
+    }
+  }
+
   /// Removes the hub's own rows from the server (`DELETE /v1/overlay/app`),
   /// then forgets the link and local data. Linking again never backfills.
   ///
   /// Only the server's own "ok" counts. A 404 can be a proxy or a missing
   /// route, and forgetting the token on one would strand the rows.
-  Future<void> switchOff() => _guard(() async {
+  Future<void> deleteFromServer() => _guard(() async {
         if (_token == null) return;
         switch (await deleteServerRows()) {
           case HsServerDelete.done:
             await _unlink();
-            uploads.start();
-            scores.start();
-            habitQueue.start();
-            vitals.start();
+            _startQueues();
           case HsServerDelete.unauthorized:
             await _unlink();
+            await _setServerKept(true);
             problem = 'Unlinked, but what this app sent may still be on the server. '
-                'Link again, then switch off.';
+                'Link again, then delete it.';
           case HsServerDelete.unreachable:
-            problem = 'Could not switch off. Nothing was removed. Try again.';
+            problem = 'Could not delete it. Nothing was removed. Try again.';
         }
       });
 
   /// The one server delete the hub makes. Only the server's own "ok" is
   /// [HsServerDelete.done].
-  Future<HsServerDelete> deleteServerRows() async {
+  Future<HsServerDelete> deleteServerRows() =>
+      _stopped(() => _ask('DELETE', '/v1/overlay/app'));
+
+  void _startQueues() {
+    uploads.start();
+    scores.start();
+    habitQueue.start();
+    vitals.start();
+  }
+
+  Future<HsServerDelete> _stopped(Future<HsServerDelete> Function() call) async {
     // An upload still in the air could land after the delete. They stay
     // stopped after a "done", until the caller has unlinked.
     await uploads.stop();
     await scores.stop();
     await habitQueue.stop();
     await vitals.stop();
-    final result = await _delete();
-    if (result != HsServerDelete.done) {
-      uploads.start();
-      scores.start();
-      habitQueue.start();
-      vitals.start();
-    }
+    final result = await call();
+    if (result != HsServerDelete.done) _startQueues();
     return result;
   }
 
-  Future<HsServerDelete> _delete() async {
+  Future<HsServerDelete> _ask(String method, String path) async {
     final bearer = _token;
     if (bearer == null) return HsServerDelete.unreachable;
     final OverlayReply reply;
     try {
       reply = await transport.send(OverlayRequest(
-        method: 'DELETE',
-        path: '/v1/overlay/app',
+        method: method,
+        path: path,
         headers: {'Authorization': 'Bearer $bearer', 'Accept': 'application/json'},
       ));
     } on OverlayNetworkError {
@@ -1064,10 +1120,8 @@ class HsOverlayHost extends ChangeNotifier {
     await habitQueue.stop();
     await vitals.stop();
     await _unlink();
-    uploads.start();
-    scores.start();
-    habitQueue.start();
-    vitals.start();
+    await _setServerKept(false);
+    _startQueues();
   }
 
   Future<void> _turnOn() async {

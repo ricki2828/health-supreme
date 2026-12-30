@@ -73,6 +73,12 @@ void main() {
       await t.tap(find.text('SWITCH OFF'));
       await t.pumpAndSettle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/switch_off$suffix.png'));
+      await t.tap(find.text('Keep on'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('DELETE FROM SERVER'));
+      await t.tap(find.text('DELETE FROM SERVER'));
+      await t.pumpAndSettle();
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/delete_from_server$suffix.png'));
     });
   }
 }
