@@ -11,7 +11,9 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
+import '../ui2/kit_icon.dart';
 import '../ui2/theme.dart' show Motion, P, S, motion;
 import 'habit_score_model.dart';
 
@@ -1222,7 +1224,7 @@ class _HabitChip extends StatelessWidget {
                     alignment: PlaceholderAlignment.middle,
                     child: Padding(
                       padding: const EdgeInsetsDirectional.only(start: 4),
-                      child: Icon(Icons.check_rounded, size: 14, color: fg),
+                      child: LaneGlyph(LaneIcons.check, size: 14, color: fg),
                     ),
                   ),
               ],
