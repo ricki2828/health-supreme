@@ -148,15 +148,19 @@ bool hsStrainShouldPush({
 Future<({double strain, double cover})?> hsSentStrain(String app, String id, {required int start, required int end}) async {
   try {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
     final saved = jsonDecode(prefs.getString(kHsStrainPushPref) ?? '{}') as Map;
-    ({double strain, double cover})? best;
+    ({double strain, double cover, int version})? best;
     for (final p in kHsStrainTargets[app] ?? const <String>[]) {
       final v = saved['$p|$app:$id'];
       if (v is! Map || v['st'] != start || v['e'] != end) continue;
       final s = v['s'], c = v['c'];
-      if (s is num && c is num && (best == null || c > best.cover)) best = (strain: s.toDouble(), cover: c.toDouble());
+      final ver = (v['v'] as num?)?.toInt() ?? 0;
+      if (s is num && c is num && (best == null || ver > best.version || (ver == best.version && c > best.cover))) {
+        best = (strain: s.toDouble(), cover: c.toDouble(), version: ver);
+      }
     }
-    return best;
+    return best == null ? null : (strain: best.strain, cover: best.cover);
   } catch (_) {
     return null;
   }
