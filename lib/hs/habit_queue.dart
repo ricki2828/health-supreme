@@ -58,7 +58,8 @@ class HsHabitQueue {
 
   final Map<String, HsHabitEdit> _items = {};
   final _writer = HsAtomicWriter();
-  Future<void>? _flushing;
+  Future<HsHabitSend>? _flushing;
+  bool _stopped = false;
   int _epoch = 0;
 
   Iterable<HsHabitEdit> get edits => _items.values;
@@ -99,37 +100,47 @@ class HsHabitQueue {
     return _persist();
   }
 
-  /// One send at a time; a press made during a send goes out right after it.
-  Future<HsHabitSend> flush() async {
+  /// One send at a time, shared by everyone who asks meanwhile; a press made
+  /// during it goes out right after it.
+  Future<HsHabitSend> flush() {
+    if (_flushing case final running?) return running;
+    if (_items.isEmpty) return Future.value(HsHabitSend.done);
+    if (_stopped) return Future.value(HsHabitSend.wait);
+    return _flushing = _run();
+  }
+
+  Future<HsHabitSend> _run() async {
     var last = HsHabitSend.done;
-    final running = _flushing;
-    if (running != null) await running;
-    if (_flushing != null) return flush();
-    final work = () async {
+    try {
       while (_items.isNotEmpty) {
+        if (_stopped) return HsHabitSend.wait;
         final epoch = _epoch;
         final batch = _items.values.take(kMaxPerSend).toList();
         final out = await send(batch);
-        if (epoch != _epoch) return;
-        if (out == HsHabitSend.wait) {
-          last = out;
-          return;
-        }
+        if (epoch != _epoch) return HsHabitSend.wait;
+        if (out == HsHabitSend.wait) return out;
         if (out == HsHabitSend.refused) last = out;
         for (final e in batch) {
           if (identical(_items[e.key], e)) _items.remove(e.key);
         }
         await _persist();
       }
-    }();
-    _flushing = work;
-    try {
-      await work;
+      return last;
     } finally {
-      if (identical(_flushing, work)) _flushing = null;
+      _flushing = null;
     }
-    return last;
   }
+
+  /// No new sends, and none still in the air when this returns. Presses are
+  /// still kept meanwhile.
+  Future<void> stop() async {
+    _stopped = true;
+    try {
+      await _flushing;
+    } catch (_) {}
+  }
+
+  void start() => _stopped = false;
 
   Future<void> clear() {
     _epoch++;

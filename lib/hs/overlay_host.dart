@@ -159,9 +159,9 @@ class HsOverlayHost extends ChangeNotifier {
           );
     controller = OverlayController(
       client: OverlayClient(
-        transport: _SourceTap(transport, () => _token, (reply, on, sources) async {
+        transport: _SourceTap(transport, () => _token, () => _habitPosts, (reply, on, sources, posts) async {
           sports.read(reply);
-          await _saveHabitScore(reply['habit_score']);
+          await _saveHabitScore(reply['habit_score'], crossed: posts != _habitPosts);
           await collector?.gateOn();
           await workouts?.gateOn();
           await _saveSources(on, sources);
@@ -192,6 +192,7 @@ class HsOverlayHost extends ChangeNotifier {
         await collector?.gateOff();
         await workouts?.gateOff();
         await scores.clear();
+        await _clearHabitScore();
         await vitals.gateOff();
       },
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
@@ -453,7 +454,13 @@ class HsOverlayHost extends ChangeNotifier {
     // times 04:00 has passed since: the two may be in different time zones.
     final made = s.generatedTime;
     if (made != null) {
-      DateTime day(DateTime t) => DateTime.parse('${hsDay(t.toLocal().subtract(Duration(hours: s!.rolloverHour)))}T00:00:00Z');
+      // By the clock on the wall: on the two clock-change days 04:00 is not
+      // four hours after midnight.
+      DateTime day(DateTime t) {
+        final l = t.toLocal();
+        return DateTime.parse('${hsDay(l, l.hour < s!.rolloverHour ? 1 : 0)}T00:00:00Z');
+      }
+
       final passed = day(_now()).difference(day(made)).inDays;
       if (passed > 0) s = s.afterDays(passed);
     }
@@ -487,16 +494,23 @@ class HsOverlayHost extends ChangeNotifier {
   /// Presses the server has not confirmed yet.
   late final HsHabitQueue habitQueue;
 
-  Future<void> _saveHabitScore(Object? raw) async {
+  /// Goes up with every answer to a press.
+  int _habitPosts = 0;
+
+  /// [crossed]: a press was answered while this reply was on its way.
+  Future<void> _saveHabitScore(Object? raw, {bool crossed = false}) async {
     final parsed = HsHabitScoreSnapshot.fromJson(raw);
     if (parsed == null) {
       // The server no longer has it: the older check-in card comes back.
-      if (raw == null && _habitServer != null) await _forgetHabitScore();
+      if (raw == null && (_habitServer != null || !habitQueue.isEmpty)) await _clearHabitScore();
       return;
     }
     // Two answers can cross on the way: the older one must not undo a press.
+    // The server writes whole seconds, so equal times do not say which is older.
     final was = _habitServer?.generatedTime, at = parsed.generatedTime;
-    if (was != null && at != null && at.isBefore(was) && was.difference(at) < const Duration(minutes: 10)) return;
+    if (was != null && at != null) {
+      if (crossed ? !at.isAfter(was) : at.isBefore(was) && was.difference(at) < const Duration(minutes: 10)) return;
+    }
     _habitServer = parsed;
     notifyListeners();
     await _habitWriter.run(() async {
@@ -553,7 +567,9 @@ class HsOverlayHost extends ChangeNotifier {
       return again ? HsHabitSend.wait : HsHabitSend.refused;
     }
     final j = r.json;
-    if (j is! Map || j['habit_score'] == null) return HsHabitSend.wait;
+    // Unreadable: the press stays, or it would go missing from the screen.
+    if (j is! Map || HsHabitScoreSnapshot.fromJson(j['habit_score']) == null) return HsHabitSend.wait;
+    _habitPosts++;
     await _saveHabitScore(j['habit_score']);
     final results = j['results'];
     final refused = results is List && results.any((x) => x is Map && x['status'] == 'rejected');
@@ -596,10 +612,10 @@ class HsOverlayHost extends ChangeNotifier {
       out = await habitQueue.flush();
     } finally {
       _habitSends--;
-      if (out == HsHabitSend.refused) _habitRefused = true;
+      if (linked && out == HsHabitSend.refused) _habitRefused = true;
       notifyListeners();
     }
-    if (out == HsHabitSend.done && habitQueue.isEmpty) {
+    if (linked && out == HsHabitSend.done && habitQueue.isEmpty) {
       unawaited(tiles?.refresh().catchError((_) {}) ?? Future.value());
       return true;
     }
@@ -700,6 +716,8 @@ class HsOverlayHost extends ChangeNotifier {
 
   Future<void> _resume() async {
     if (!linked) return;
+    // It may be a new day by now, also without a connection.
+    if (_habitServer != null) notifyListeners();
     await refreshVitalsHistory();
     await controller.resume();
     await _sendUploads();
@@ -906,6 +924,7 @@ class HsOverlayHost extends ChangeNotifier {
             await _unlink();
             uploads.start();
             scores.start();
+            habitQueue.start();
             vitals.start();
           case HsServerDelete.unauthorized:
             await _unlink();
@@ -923,11 +942,13 @@ class HsOverlayHost extends ChangeNotifier {
     // stopped after a "done", until the caller has unlinked.
     await uploads.stop();
     await scores.stop();
+    await habitQueue.stop();
     await vitals.stop();
     final result = await _delete();
     if (result != HsServerDelete.done) {
       uploads.start();
       scores.start();
+      habitQueue.start();
       vitals.start();
     }
     return result;
@@ -1040,10 +1061,12 @@ class HsOverlayHost extends ChangeNotifier {
     problem = null;
     await uploads.stop();
     await scores.stop();
+    await habitQueue.stop();
     await vitals.stop();
     await _unlink();
     uploads.start();
     scores.start();
+    habitQueue.start();
     vitals.start();
   }
 
@@ -1088,13 +1111,17 @@ class HsOverlayHost extends ChangeNotifier {
 }
 
 class _SourceTap implements OverlayTransport {
-  _SourceTap(this.inner, this.token, this.onSources);
+  _SourceTap(this.inner, this.token, this.posts, this.onSources);
   final OverlayTransport inner;
   final String? Function() token;
-  final Future<void> Function(Map reply, String? computedOn, Map<String, String>) onSources;
+
+  /// Read before the request leaves, to tell which answers crossed.
+  final int Function() posts;
+  final Future<void> Function(Map reply, String? computedOn, Map<String, String>, int posts) onSources;
 
   @override
   Future<OverlayReply> send(OverlayRequest request) async {
+    final before = posts();
     final reply = await inner.send(request);
     final j = request.method == 'GET' && reply.ok ? reply.json : null;
     // Only a reply the controller will accept, for the link that is still on:
@@ -1116,7 +1143,7 @@ class _SourceTap implements OverlayTransport {
             if (f['key'] == 'vo2' && f['vo2_as_of'] is String)
               kHsVo2AsOf: f['vo2_as_of'] as String,
           },
-    });
+    }, before);
     return reply;
   }
 }

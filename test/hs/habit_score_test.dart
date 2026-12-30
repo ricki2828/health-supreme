@@ -29,15 +29,17 @@ class _HabitFakeServer extends FakeServer {
   bool down = false, gone = false;
   int status = 200;
   bool Function(Map<String, Object?> edit) reject = (_) => false;
-  Completer<void>? hold;
+  Completer<void>? hold, holdGet;
 
   @override
   Future<OverlayReply> send(OverlayRequest r) async {
     sent.add(r);
     final path = r.path.replaceFirst(RegExp('^/'), '');
     if (r.method == 'GET' && path.startsWith('v1/overlay')) {
-      final base = overlayJson();
-      return OverlayReply(200, jsonEncode({...base, if (!gone) 'habit_score': habitScoreJson}));
+      if (down) throw const OverlayNetworkError();
+      final reply = OverlayReply(200, jsonEncode({...overlayJson(), if (!gone) 'habit_score': habitScoreJson}));
+      await holdGet?.future;
+      return reply;
     }
     if (r.method == 'POST' && path == 'v1/overlay/habits/v2') {
       final body = jsonDecode(r.body!) as Map<String, Object?>;
@@ -220,6 +222,8 @@ void main() {
     await show(1);
     for (final k in ['hs-habit-chip-sugar-little', 'hs-habit-tab-yesterday', 'hs-habit-dot-2030-01-03']) {
       final node = tester.getSemantics(find.byKey(ValueKey(k)));
+      if (k.contains('sugar')) expect(node.label, 'Added Sugar: A little');
+      if (k.contains('dot')) expect(node.label, matches(RegExp(r', score \d+, (green|amber|red)$')));
       expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue, reason: k);
       tester.binding.performSemanticsAction(SemanticsActionEvent(type: SemanticsAction.tap, viewId: tester.view.viewId, nodeId: node.id));
       await tester.pumpAndSettle();
@@ -234,6 +238,29 @@ void main() {
     expect(find.byKey(const ValueKey('hs-habit-why-sheet')), findsOneWidget);
     expect(tester.takeException(), isNull);
     handle.dispose();
+  });
+
+  testWidgets('back on TODAY by hand still means today after 04:00', (tester) async {
+    final snap = _snapshotWith(score: 85, band: 'green', status: 'provisional');
+    final pressed = <String>[];
+    Future<void> show(HsHabitScoreSnapshot s) => tester.pumpWidget(MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: Scaffold(
+            body: SingleChildScrollView(child: HsHabitTodayBundle(snapshot: s, onTapPillar: (d, _, _) => pressed.add(d))),
+          ),
+        ));
+    Future<void> tap(String key) async {
+      await tester.ensureVisible(find.byKey(ValueKey(key)));
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+    }
+
+    await show(snap);
+    await tap('hs-habit-tab-yesterday');
+    await tap('hs-habit-tab-today');
+    await show(snap.afterDays(1));
+    await tap('hs-habit-chip-sugar-little');
+    expect(pressed, ['2030-01-06']);
   });
 
   testWidgets('TodaySection wires host.habitScore taps to POST /v1/overlay/habits/v2', (tester) async {
@@ -444,6 +471,116 @@ void main() {
       await h.resume();
       await h.logHabitV2('2030-01-05', sugar, 'lot');
       expect(DateTime.parse(edit(0)['edited_at'] as String).isAfter(later), isTrue);
+    });
+
+    Future<void> until(bool Function() ready) async {
+      for (var i = 0; i < 400 && !ready(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(ready(), isTrue);
+    }
+
+    test('a reply that left before a press does not bring the old answer back', () async {
+      final h = host();
+      await h.load();
+      final hold = server.holdGet = Completer();
+      final n = server.sent.length;
+      final reading = h.resume();
+      await until(() => server.sent.length > n);
+      expect(await h.logHabitV2('2030-01-05', sugar, 'lot'), isTrue);   // the same second by the server's clock
+      hold.complete();
+      server.holdGet = null;
+      await reading;
+      expect(shown(h), 'lot');
+    });
+
+    test('back the next morning without a connection: the screen is told it is a new day', () async {
+      final h = host();
+      await h.load();
+      server.down = true;
+      clock = clock.add(const Duration(hours: 24));
+      String? seen;
+      h.addListener(() => seen ??= h.habitScore?.todayDay);
+      await h.resume();
+      expect(seen, '2030-01-06');
+    });
+
+    test('three presses without a connection are one try, not three', () async {
+      final h = host();
+      await h.load();
+      server.down = true;
+      final hold = server.hold = Completer();
+      final sends = [h.logHabitV2('2030-01-05', sugar, 'lot')];
+      await until(() => server.v2Posts.isNotEmpty);
+      sends.add(h.logHabitV2('2030-01-05', alcohol, 'mod'));
+      sends.add(h.logHabitV2('2030-01-05', sugar, 'little'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      hold.complete();
+      expect(await Future.wait(sends), [false, false, false]);
+      expect(server.v2Posts, hasLength(1));
+      expect(h.habitNote, contains('Waiting'));
+    });
+
+    test('nothing is sent once the server copy is being deleted, and the last send is over by then', () async {
+      final h = host();
+      await h.load();
+      final hold = server.hold = Completer();
+      final press = h.logHabitV2('2030-01-05', sugar, 'lot');
+      await until(() => server.v2Posts.isNotEmpty);
+      bool deleted() => server.sent.any((r) => r.method == 'DELETE');
+      final off = h.switchOff();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(deleted(), isFalse, reason: 'a press is still on its way');
+      final second = h.logHabitV2('2030-01-05', alcohol, 'mod');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      hold.complete();
+      await Future.wait([press, second]);
+      await off;
+      expect(deleted(), isTrue);
+      expect(server.v2Posts, hasLength(1));
+    });
+
+    test('unlinked during a send: not said to be saved, and nothing is left over', () async {
+      final h = host();
+      await h.load();
+      final hold = server.hold = Completer();
+      final press = h.logHabitV2('2030-01-05', sugar, 'lot');
+      await until(() => server.v2Posts.isNotEmpty);
+      server.status = 401;
+      hold.complete();
+      expect(await press, isFalse);
+      expect((h.linked, h.habitQueue.isEmpty, h.habitNote, h.habitScoreSaving), (false, true, null, false));
+    });
+
+    test('a server that lost the score takes waiting presses along, without a try', () async {
+      final h = host();
+      await h.load();
+      server.down = true;
+      await h.logHabitV2('2030-01-05', sugar, 'lot');
+      server
+        ..down = false
+        ..gone = true;
+      await h.resume();
+      expect((h.habitScore, h.habitQueue.isEmpty, h.habitNote), (null, true, null));
+      expect(server.v2Posts, hasLength(1));
+    });
+
+    // In New York the clocks change on both days; elsewhere they are plain days.
+    test('04:00 is 04:00 on the clock on the wall when the clocks change', () async {
+      for (final (from, to, day) in [
+        (DateTime(2026, 3, 8, 3, 30), DateTime(2026, 3, 8, 4, 30), '2030-01-06'),
+        (DateTime(2026, 11, 1, 0, 30), DateTime(2026, 11, 1, 3, 30), '2030-01-05'),
+      ]) {
+        server.habitScoreJson['generated_at'] = from.toUtc().toIso8601String();
+        clock = from;
+        final h = host();
+        await h.load();
+        clock = to;
+        expect(h.habitScore!.todayDay, day, reason: '$to');
+        for (final f in dir.listSync()) {
+          f.deleteSync(recursive: true);
+        }
+      }
     });
 
     test('reset sends five clears; a server that no longer has the score brings the old card back', () async {

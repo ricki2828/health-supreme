@@ -155,18 +155,23 @@ class HsHabitScoreCard extends StatelessWidget {
                 key: const ValueKey('hs-habit-why-button'),
                 onTap: () => showHsHabitScoreWhy(context, snapshot, dayScore),
                 borderRadius: BorderRadius.circular(8),
-                child: Padding(
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44),
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  child: Text(
-                    snapshot.avg7d != null
-                        ? '7D AVG ${snapshot.avg7d} · WHY ›'
-                        : 'WHY THIS SCORE ›',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.4,
-                      color: Color(0xFF5D3FD3),
-                    ),
+                  child: Align(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: Text(
+                      snapshot.avg7d != null
+                          ? '7D AVG ${snapshot.avg7d} · WHY ›'
+                          : 'WHY THIS SCORE ›',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.4,
+                        color: Color(0xFF5D3FD3),
+                        ),
+                  ),
                   ),
                 ),
               ),
@@ -380,7 +385,6 @@ class _FourteenDayStrip extends StatelessWidget {
                 child: _DayDot(
                   point: pt,
                   selected: pt.day == selectedDay,
-                  editable: editableDays.contains(pt.day),
                   onTap: editableDays.contains(pt.day) && onSelectDay != null
                       ? () => onSelectDay!(pt.day)
                       : null,
@@ -399,7 +403,6 @@ class _DayDot extends StatelessWidget {
   const _DayDot({
     required this.point,
     required this.selected,
-    required this.editable,
     required this.onTap,
     required this.ink,
     required this.inkMuted,
@@ -407,7 +410,6 @@ class _DayDot extends StatelessWidget {
 
   final HsHabitHistoryPoint point;
   final bool selected;
-  final bool editable;
   final VoidCallback? onTap;
   final Color ink;
   final Color inkMuted;
@@ -421,7 +423,7 @@ class _DayDot extends StatelessWidget {
     return Semantics(
       button: onTap != null,
       selected: selected,
-      label: '${_shortDay(point.day)}, ${point.score == null ? 'not logged' : 'score ${point.score}'}',
+      label: '${_shortDay(point.day)}, ${point.score == null ? 'not logged' : 'score ${point.score}, ${point.band.wire}'}',
       excludeSemantics: true,
       onTap: onTap,
       child: InkWell(
@@ -457,16 +459,19 @@ class _DayDot extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 3),
-              Text(
-                _dayNum(point.day),
-                maxLines: 1,
-                overflow: TextOverflow.clip,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  color: selected ? ink : inkMuted,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+              // Smaller rather than cut to one digit.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _dayNum(point.day),
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: selected ? ink : inkMuted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+              ),
               ),
             ],
           ),
@@ -817,7 +822,7 @@ class _BreakdownRow extends StatelessWidget {
       ],
     );
     // Large text leaves no room side by side.
-    if (MediaQuery.textScalerOf(context).scale(10) > 14) {
+    if (MediaQuery.textScalerOf(context).scale(10) >= 13) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [words, const SizedBox(height: 4), score],
@@ -1157,6 +1162,7 @@ class _PillarRow extends StatelessWidget {
             for (final (value, label, fill) in chips)
               _HabitChip(
                 key: ValueKey('hs-habit-chip-${pillar.wire}-$value'),
+                title: title,
                 label: label,
                 selected: selected == value,
                 autoMatched: selected == null && autoHighlight == value,
@@ -1173,6 +1179,7 @@ class _PillarRow extends StatelessWidget {
 class _HabitChip extends StatelessWidget {
   const _HabitChip({
     super.key,
+    required this.title,
     required this.label,
     required this.selected,
     required this.autoMatched,
@@ -1180,6 +1187,8 @@ class _HabitChip extends StatelessWidget {
     required this.onTap,
   });
 
+  /// Which habit it is for, said aloud: two habits have a "None".
+  final String title;
   final String label;
   final bool selected;
   final bool autoMatched;
@@ -1201,7 +1210,7 @@ class _HabitChip extends StatelessWidget {
     return Semantics(
       button: true,
       selected: active,
-      label: autoMatched ? '$label, filled in automatically' : label,
+      label: autoMatched ? '$title: $label, filled in automatically' : '$title: $label',
       excludeSemantics: true,
       onTap: onTap,
       child: InkWell(
@@ -1276,6 +1285,9 @@ class _HsHabitTodayBundleState extends State<HsHabitTodayBundle> {
     return widget.snapshot.todayDay;
   }
 
+  /// Today is kept as "today", not as its date: tomorrow it is another day.
+  void _select(String d) => setState(() => _selectedDay = d == widget.snapshot.todayDay ? null : d);
+
   @override
   Widget build(BuildContext context) {
     final day = _day;
@@ -1285,13 +1297,13 @@ class _HsHabitTodayBundleState extends State<HsHabitTodayBundle> {
         HsHabitScoreCard(
           snapshot: widget.snapshot,
           selectedDay: day,
-          onSelectDay: (d) => setState(() => _selectedDay = d),
+          onSelectDay: _select,
         ),
         const SizedBox(height: S.x3),
         HsHabitCheckinCard(
           snapshot: widget.snapshot,
           selectedDay: day,
-          onSelectDay: (d) => setState(() => _selectedDay = d),
+          onSelectDay: _select,
           onTapPillar: widget.onTapPillar,
           onCleanDay: widget.onCleanDay,
           onResetDay: widget.onResetDay,
