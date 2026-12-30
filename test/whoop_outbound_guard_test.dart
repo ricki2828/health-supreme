@@ -16,6 +16,9 @@ import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/data/whoop_source.dart';
 import 'package:openstrap_edge/gps/route_models.dart';
 import 'package:openstrap_edge/health/health_export.dart';
+import 'package:openstrap_edge/hs/progress_inputs.dart';
+import 'package:openstrap_edge/hs/readiness_brief.dart';
+import 'package:openstrap_edge/hs/start.dart' show hsRepository;
 import 'package:openstrap_edge/hs/today_progress.dart';
 import 'package:openstrap_edge/hs/workouts.dart' show hsUploadSource;
 import 'package:openstrap_edge/import/whoop_import.dart';
@@ -305,6 +308,94 @@ void main() {
       expect(out.hrv.whereType<double>(), isEmpty);
     });
 
+    test("Run and Gym's brief leaves an imported day out of its score", () async {
+      SharedPreferences.setMockInitialValues({});
+      await freshDb();
+      final now = DateTime.now();
+      String two(int v) => v.toString().padLeft(2, '0');
+      final first = DateTime(now.year, now.month, now.day - 2);
+      await WhoopImporter.importFiles([
+        file(
+          'physiological_cycles.csv',
+          synthCyclesCsv(
+            synthNights('${first.year}-${two(first.month)}-${two(first.day)}', 3),
+          ),
+        ).path,
+      ]);
+      final repo = _DatedRepo([
+        for (final id in await LocalDb.whoopImportedDayIds())
+          DateTime.parse('$id 12:00:00'),
+      ]);
+      // Control: unguarded, the imported days do count.
+      final all = hsProgressAt(await hsProgressSeriesOf(repo), 0);
+      expect(all.parts, greaterThan(0));
+      expect((await HsReadinessBrief.readScore(repo))!.parts, 0);
+    });
+
+    test('an imported night puts nothing of its own in the brief', () async {
+      SharedPreferences.setMockInitialValues({});
+      await freshDb();
+      final now = DateTime.now();
+      String two(int v) => v.toString().padLeft(2, '0');
+      final first = DateTime(now.year, now.month, now.day - 2);
+      await WhoopImporter.importFiles([
+        file(
+          'physiological_cycles.csv',
+          synthCyclesCsv(
+            synthNights('${first.year}-${two(first.month)}-${two(first.day)}', 3),
+          ),
+        ).path,
+      ]);
+      final whoopDays = await LocalDb.whoopImportedDayIds();
+      final today = '${now.year}-${two(now.month)}-${two(now.day)}';
+      expect(whoopDays, contains(today));
+      // Control: the stored rows are there for the taking.
+      expect(
+        (await LocalDb.metricSeries('rhr')).map((r) => r['date']),
+        contains(today),
+      );
+      final was = hsRepository;
+      addTearDown(() => hsRepository = was);
+      hsRepository = _BriefRepo(today);
+      final b = (await HsReadinessBrief.readStored(
+        now.millisecondsSinceEpoch ~/ 1000,
+      ))!;
+      expect(
+        [b.recovery, b.hrvMs, b.sleepMin, b.restingHr, b.strainToday, b.illness, b.sleepDebtMin],
+        everyElement(isNull),
+      );
+    });
+
+    test('sleep debt is left out while imported nights can be in it', () async {
+      SharedPreferences.setMockInitialValues({});
+      await freshDb();
+      final now = DateTime.now();
+      String label(int back) {
+        final d = DateTime(now.year, now.month, now.day - back);
+        String two(int v) => v.toString().padLeft(2, '0');
+        return '${d.year}-${two(d.month)}-${two(d.day)}';
+      }
+
+      for (var i = 0; i < 7; i++) {
+        await bandDay(label(i));
+      }
+      final was = hsRepository;
+      addTearDown(() => hsRepository = was);
+      hsRepository = _BriefRepo(label(0));
+      Future<double?> debt() async => (await HsReadinessBrief.readStored(
+        now.millisecondsSinceEpoch ~/ 1000,
+      ))!.sleepDebtMin;
+      expect(await debt(), 90, reason: 'control: band nights only');
+      await WhoopImporter.importFiles([
+        file(
+          'physiological_cycles.csv',
+          synthCyclesCsv(synthNights(label(20), 3)),
+        ).path,
+      ]);
+      expect(await LocalDb.whoopImportedDayIds(), isNot(contains(label(0))));
+      expect(await debt(), isNull);
+    });
+
     test('start.dart builds the server score through that guarded read', () {
       final src = File('lib/hs/start.dart').readAsStringSync();
       expect(src, contains('hsServerProgressSeries('));
@@ -476,4 +567,25 @@ class _DatedRepo extends LocalRepository {
   Future<Map<String, dynamic>> getDayHeart(String date) async => const {};
   @override
   Future<Map<String, dynamic>> getProfile() async => const {};
+}
+
+/// Today, with a settled night whose readiness is pinned.
+class _BriefRepo extends LocalRepository {
+  _BriefRepo(this.today);
+  final String today;
+  @override
+  Future<Map<String, dynamic>> getToday() async => {
+    'status': {'today': today, 'overnight_state': 'ready'},
+    'daily': {
+      'readiness': {'value': 77},
+    },
+  };
+  @override
+  Future<Map<String, dynamic>> getInsights() async => {
+    'built_for_day': today,
+    'illness': {'state': 'red', 'cusum': 6.0, 'date': today},
+    'sleep_debt': {
+      'value': {'debt_hours': 1.5},
+    },
+  };
 }

@@ -92,7 +92,21 @@ Future<List<HsSession>> hsMeasuredTimeline(List<HsSession> sessions, HsWindowSco
   ];
 }
 
-typedef _Measured = ({double strain, bool estimated});
+typedef _Measured = ({double strain, double cover, bool estimated, bool currentScale});
+
+/// The strain of one window and the share of it with heart rate: the kept figure
+/// once its heart rate is pruned. Null when never scored. A kept figure that
+/// could not be re-scored just now (no scorer, or it threw) is still on the old
+/// scale in the store: it is mapped here, and `currentScale` is false.
+Future<({double strain, double cover, bool currentScale})?> hsMeasuredWindow(int start, int end, HsWindowScorer? score) async {
+  final m = (await _measure([(start: start, end: end)], score))['$start-$end'];
+  if (m == null) return null;
+  return (
+    strain: m.currentScale ? m.strain : oldStrainToNew(m.strain),
+    cover: m.cover,
+    currentScale: m.currentScale,
+  );
+}
 
 /// Serializes `_measure` calls on this isolate so overlapping callers
 /// (`Activities.load()` and `workout_screen.dart`) never load stale copies of
@@ -265,7 +279,9 @@ Future<Map<String, _Measured>> _measureSerialized(
         if (e.value['s'] != null)
           e.key: (
             strain: (e.value['s'] as num).toDouble(),
+            cover: (e.value['c'] as num).toDouble(),
             estimated: (e.value['c'] as num) < _kUnmarked,
+            currentScale: e.value['v'] == kHsRunStrainScaleVersion,
           ),
     };
   } catch (_) {

@@ -25,7 +25,33 @@ class ReadinessBriefTest {
         "recovery_pct" to 84, "hrv_ms" to 68.0, "hrv_delta_pct" to 9.0, "sleep_min" to 462,
         "sleep_debt_min" to 20, "strain_today" to 4.2, "strain_lo" to 13.0, "strain_hi" to 15.5,
         "illness_watch" to false, "max_hr_used" to 188, "resting_hr" to 52,
+        "score_day" to "2025-12-18", "score" to 71, "score_delta" to -4, "score_parts" to 3, "score_of" to 3,
+        "readiness_day" to "2025-12-18",
     )
+
+    @Test fun readinessDayRules() {
+        val ok = ReadinessBrief.validate(base("readiness_day" to "2025-12-17", "recovery_pct" to 31))
+        assertEquals("2025-12-17", ok?.get("readiness_day"))
+        assertEquals("survives the cache", ok, ReadinessBrief.decode(ReadinessBrief.encode(ok!!)))
+        for (bad in listOf("2025-02-30", "18-12-2025", "")) {
+            assertNull("readiness_day_bad $bad", ReadinessBrief.validate(base("readiness_day" to bad)))
+        }
+        assertNull("not text", ReadinessBrief.validate(base("readiness_day" to 20251218)))
+    }
+
+    @Test fun scoreRules() {
+        val day = "score_day" to "2025-12-18"
+        assertNotNull("a day with no score", ReadinessBrief.validate(base(day, "score_parts" to 1, "score_of" to 3)))
+        assertNull("score_without_day", ReadinessBrief.validate(base("score" to 71)))
+        for (bad in listOf("2025-13-40", "2025-02-30", "2025-12-18\n", "", "18-12-2025")) {
+            assertNull("score_bad_day $bad", ReadinessBrief.validate(base("score_day" to bad, "score" to 71)))
+        }
+        assertNull("day is not text", ReadinessBrief.validate(base("score_day" to 20251218, "score" to 71)))
+        assertNull("score_out_of_range", ReadinessBrief.validate(base(day, "score" to 101)))
+        assertNull("score_delta_without_score", ReadinessBrief.validate(base(day, "score_delta" to 3)))
+        assertNull("score_parts_without_of", ReadinessBrief.validate(base(day, "score" to 71, "score_parts" to 3)))
+        assertNull("score_parts_above_of", ReadinessBrief.validate(base(day, "score" to 71, "score_parts" to 4, "score_of" to 3)))
+    }
 
     @Test fun contractCasesAccepted() {
         assertNotNull("full", ReadinessBrief.validate(full))

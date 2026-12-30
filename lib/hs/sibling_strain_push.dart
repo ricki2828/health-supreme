@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../compute/strain_scale.dart' show oldStrainToNew;
 import '../data/db.dart';
 import 'run_strain.dart';
 import '../sync/reset_gate.dart';
@@ -58,6 +59,10 @@ const double _kWhole = 0.98;
 const int _kSkewSec = 300;
 const int _kMaxWindowSec = 86400;
 const int _kLookBackSec = 31 * 86400;
+
+/// How long a sent figure is kept: as long as Run shows it, so a link from an
+/// older run opens on the same number.
+const int _kKeepSec = 120 * 86400;
 // Keys of non-send state in the same map: a settled window, a refused figure.
 const String _kSettled = '*';
 const String _kRefused = 'x';
@@ -137,6 +142,41 @@ bool hsStrainShouldPush({
   if (isFinal) return true;
   // 9.1 - 9.0 is 0.0999999...: allow for it.
   return (strain - lastStrain).abs() >= 0.1 - 1e-9;
+}
+
+/// The figure session [id] of [app] was last sent, with its cover and whether
+/// it was sent on the current strain scale (`v == kHsStrainPushScaleVersion`);
+/// null when nothing was sent for these times. Pre-v145 entries are mapped onto
+/// the current scale via [oldStrainToNew] so Health never shows mixed scales.
+Future<({double strain, double cover, bool currentScale})?> hsSentStrain(
+  String app,
+  String id, {
+  required int start,
+  required int end,
+}) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final saved = jsonDecode(prefs.getString(kHsStrainPushPref) ?? '{}') as Map;
+    ({double strain, double cover, bool currentScale})? best;
+    for (final p in kHsStrainTargets[app] ?? const <String>[]) {
+      final v = saved['$p|$app:$id'];
+      if (v is! Map || v['st'] != start || v['e'] != end) continue;
+      final s = v['s'], c = v['c'];
+      if (s is! num || c is! num) continue;
+      final current = v['v'] == kHsStrainPushScaleVersion;
+      if (best == null || (current == best.currentScale ? c > best.cover : current)) {
+        best = (
+          strain: current ? s.toDouble() : oldStrainToNew(s.toDouble()),
+          cover: c.toDouble(),
+          currentScale: current,
+        );
+      }
+    }
+    return best;
+  } catch (_) {
+    return null;
+  }
 }
 
 class HsStrainPush {
@@ -236,9 +276,8 @@ class HsStrainPush {
         if (e.value is Map) '${e.key}': Map<String, Object?>.from(e.value as Map),
     };
     var changed = false;
-    // The lists look back 31 days; so does this.
     final before = saved.length;
-    saved.removeWhere((_, v) => ((v['e'] as num?)?.toInt() ?? 0) < now - _kLookBackSec - 86400);
+    saved.removeWhere((_, v) => ((v['e'] as num?)?.toInt() ?? 0) < now - _kKeepSec - 86400);
     if (saved.length != before) changed = true;
 
     final rows = await db.query(

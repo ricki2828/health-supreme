@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs/progress_inputs.dart';
 import 'package:openstrap_edge/hs/readiness_brief.dart';
 import 'package:openstrap_edge/sync/reset_gate.dart';
 
@@ -64,6 +65,98 @@ void main() {
         hsBuildReadinessBrief(nowSec: 1766096400, deriveVersion: 142, recoveryPct: 40, illnessWatch: true),
         body('illness_true'),
       );
+    });
+  });
+
+  group('the score and max heart rate', () {
+    Map<String, Object> build({HsBriefScore? score, double? maxHr}) =>
+        hsBuildReadinessBrief(nowSec: 1766096400, deriveVersion: 142, score: score, maxHrUsed: maxHr)!;
+
+    test('what is built is the contract case, and passes the receiver', () {
+      final want = ((fixture['cases'] as List).firstWhere((c) => c['name'] == 'score_full')['reply'] as Map)
+          .cast<String, Object?>();
+      final b = build(score: const HsBriefScore(day: '2025-12-18', score: 71, delta: -4, parts: 3, of: 3));
+      expect({'ok': true, ...b}, want);
+      expect(hsReadinessBriefValid({'ok': true, ...b}), isTrue);
+    });
+    test('a day with no score says so: the day, no number, no change', () {
+      final b = build(score: const HsBriefScore(day: '2025-12-18', delta: 5, parts: 1, of: 3));
+      expect(b['score_day'], '2025-12-18');
+      expect(b.containsKey('score') || b.containsKey('score_delta'), isFalse);
+      expect(hsReadinessBriefValid({'ok': true, ...b}), isTrue);
+    });
+    test('a day that is not a real date carries nothing', () {
+      for (final day in ['2025-02-30', '2025-13-01', '20251218', '', '2025-12-18\n']) {
+        expect(build(score: HsBriefScore(day: day, score: 71, parts: 3, of: 3)).keys.toSet(), {'v', 'as_of', 'derive_version'},
+            reason: day);
+      }
+    });
+
+    test("the morning's figures carry their own day: yesterday until the night settles", () async {
+      for (final anchor in ['2025-12-18', '2025-12-17']) {
+        HsReadinessBrief.resetForTest();
+        final sent = <Map<String, Object>>[];
+        await HsReadinessBrief.refresh(
+          nowSec: 1766096400,
+          read: (_) async => hsBriefInputsFromSeries({'readiness': {anchor: 31.0}}, today: '2025-12-18', anchor: anchor),
+          send: (m) async => sent.add(m),
+        );
+        expect([sent.single['recovery_pct'], sent.single['readiness_day']], [31, anchor]);
+        expect(hsReadinessBriefValid({'ok': true, ...sent.single}), isTrue);
+      }
+    });
+
+    // 40 days of steady strain, sleep and recovery.
+    HsProgressSeries series({double recovery = 80, Set<String> failed = const {}}) => HsProgressSeries(
+          recovery: [for (var i = 0; i < 40; i++) i == 39 ? recovery : 60.0],
+          strain: List<double?>.filled(40, 10),
+          sleepMin: List<double?>.filled(40, 470),
+          failed: failed,
+        );
+    test("today's score and its change are Progress's own", () {
+      final s = series();
+      final got = hsBriefScoreOf(s, day: '2025-12-18', dayAfterRead: '2025-12-18')!;
+      expect(got.score, isNotNull);
+      expect(got.score, hsProgressAt(s, 0).score);
+      expect(got.delta, hsProgressAt(s, 0).score! - hsProgressAt(s, 7).score!);
+      expect([got.parts, got.of], [hsProgressAt(s, 0).parts, 3]);
+    });
+    test('a failed read, or midnight passing during it, gives no score at all', () {
+      expect(hsBriefScoreOf(series(failed: {'strain'}), day: '2025-12-18', dayAfterRead: '2025-12-18'), isNull);
+      expect(hsBriefScoreOf(series(), day: '2025-12-18', dayAfterRead: '2025-12-19'), isNull);
+      expect(hsBriefScoreOf(null, day: '2025-12-18', dayAfterRead: '2025-12-18'), isNull);
+    });
+
+    test("max heart rate is the one Health's zones use", () {
+      expect(hsBriefMaxHr({'max_hr': 188, 'age': 40}), 188);
+      expect(hsBriefMaxHr({'age': 40}), 180);
+      expect(hsBriefMaxHr({'age': 40}, observedCeilingBpm: 186), 186);
+    });
+    test('the 190 default is not passed off as known', () {
+      expect(hsBriefMaxHr(const {}), isNull);
+      expect(hsBriefMaxHr(null), isNull);
+    });
+    test("a failed read keeps today's score, never yesterday's", () async {
+      HsReadinessBrief.resetForTest();
+      final noon = DateTime(2025, 12, 18, 12).millisecondsSinceEpoch ~/ 1000;
+      final sent = <Map<String, Object>>[];
+      Future<void> at(int now, HsBriefScore? score) => HsReadinessBrief.refresh(
+          nowSec: now, force: true, read: (_) async => HsBriefInputs(score: score), send: (m) async => sent.add(m));
+      await at(noon, const HsBriefScore(day: '2025-12-18', score: 71, parts: 3, of: 3));
+      await at(noon + 3600, null);
+      expect([sent.last['score_day'], sent.last['score']], ['2025-12-18', 71]);
+      await at(noon + 86400, null);
+      expect(sent.last.containsKey('score_day') || sent.last.containsKey('score'), isFalse);
+    });
+    test('both reach the cached brief', () async {
+      HsReadinessBrief.resetForTest();
+      final sent = <Map<String, Object>>[];
+      await HsReadinessBrief.refresh(
+        nowSec: 1766096400,
+        read: (_) async => const HsBriefInputs(maxHr: 188, score: HsBriefScore(day: '2025-12-18', score: 71, parts: 3, of: 3)),
+        send: (m) async => sent.add(m),
+      );
+      expect([sent.single['max_hr_used'], sent.single['score'], sent.single['score_day']], [188, 71, '2025-12-18']);
     });
   });
 

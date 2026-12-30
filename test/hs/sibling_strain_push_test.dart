@@ -263,7 +263,7 @@ void main() {
       expect(calls, hasLength(1));
     });
 
-    test('state of windows past the 31 day look-back is pruned', () async {
+    test('a sent figure is kept as long as Run shows it, 120 days', () async {
       await session('run', 'run-0001-abcd', s: now - 40 * 86400, e: now - 40 * 86400 + 3600);
       await session('run', 'run-0002-abcd');
       final prefs = await SharedPreferences.getInstance();
@@ -271,12 +271,14 @@ void main() {
         kHsStrainPushPref,
         jsonEncode({
           'app.runsupreme|run:run-0001-abcd': {'s': 5.0, 'f': true, 'e': now - 40 * 86400},
+          'app.runsupreme|run:run-0003-abcd': {'s': 6.0, 'f': true, 'e': now - 122 * 86400},
         }),
       );
       await push(scorer(() => v));
       final saved = jsonDecode(prefs.getString(kHsStrainPushPref)!) as Map;
-      expect(saved.keys.any((k) => '$k'.contains('run-0001-abcd')), isFalse);
+      expect(saved.keys.any((k) => '$k'.contains('run-0001-abcd')), isTrue);
       expect(saved.keys.any((k) => '$k'.contains('run-0002-abcd')), isTrue);
+      expect(saved.keys.any((k) => '$k'.contains('run-0003-abcd')), isFalse);
     });
   });
 
