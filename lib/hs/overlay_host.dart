@@ -1154,7 +1154,8 @@ class HsOverlayHost extends ChangeNotifier {
     return gone;
   }
 
-  /// 404: the check-in is off in Run Supreme and the server does not hold it.
+  /// 404: the check-in is off in Run Supreme and the server does not hold it
+  /// (one it holds is deleted whatever is off, see its OVERLAY_API.md).
   Future<bool?> _tombstone(String opId) async {
     await uploads.dropActivity(opId);
     final r = await _authed('DELETE', '/v1/overlay/activities/${Uri.encodeComponent(opId)}');
