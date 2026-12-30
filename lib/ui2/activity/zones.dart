@@ -26,10 +26,12 @@ import '../../l10n/display_text.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../compute/hr_max.dart'
     show HrZoneMethod, HrZones, MaxHrRules, RestingHrRules, hrZoneMethodKey;
 import '../../data/local_repository.dart';
+import '../../hs_zone_colors.dart' show kHsZoneNames;
 import '../../l10n/app_localizations.dart';
 import '../../models/metric.dart' show whyFromNote;
 import '../../state/app_state.dart';
@@ -260,7 +262,7 @@ class _ZonesDetailState extends State<ZonesDetail> {
         (d.zones.length == 5 ? [for (final z in d.zones) z.lo] : null);
     final names = d.zones.length == 5
         ? [for (final z in d.zones) z.name]
-        : const ['Warm-up', 'Easy', 'Aerobic', 'Threshold', 'Max effort'];
+        : kHsZoneNames;
     final ctrls = [
       for (var i = 0; i < 5; i++)
         TextEditingController(
@@ -634,10 +636,10 @@ class _ZonesDetailState extends State<ZonesDetail> {
                 padding: const EdgeInsets.symmetric(vertical: S.x2),
                 child: Row(
                   children: [
-                    Icon(
+                    LaneGlyph(
                       d.method == hrZoneMethodKey(m)
-                          ? LucideIcons.circleDot
-                          : LucideIcons.circle,
+                          ? LaneIcons.circleDot
+                          : LaneIcons.ring,
                       size: 20,
                       color: d.method == hrZoneMethodKey(m)
                           ? _accent(p)

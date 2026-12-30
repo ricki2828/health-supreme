@@ -28,6 +28,7 @@ import '../../l10n/display_text.dart';
 import '../../hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/db.dart';
@@ -478,7 +479,7 @@ class _LogFoodSheetState extends State<LogFoodSheet> {
                 Pressable(
                   semanticLabel: l?.logFoodClose ?? 'Close',
                   onTap: () => Navigator.of(c).pop(),
-                  child: Icon(LucideIcons.x, size: 20, color: p.ink3),
+                  child: LaneGlyph(LaneIcons.close, size: 20, color: p.ink3),
                 ),
               ],
             ),
@@ -597,8 +598,8 @@ class _LogFoodSheetState extends State<LogFoodSheet> {
               onTap: () => setState(() => _detail = !_detail),
               child: Row(
                 children: [
-                  Icon(
-                    _detail ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                  LaneGlyph(
+                    _detail ? LaneIcons.chevronDown : LaneIcons.chevronRight,
                     size: 18,
                     color: p.ink3,
                   ),
@@ -959,7 +960,7 @@ class FoodRow extends StatelessWidget {
               width: 34,
               height: 34,
               decoration: BoxDecoration(color: p.card2, borderRadius: R.rSm),
-              child: Icon(LucideIcons.utensils, size: 16, color: p.ink3),
+              child: LaneGlyph(LaneIcons.food, size: 16, color: p.ink3),
             ),
             const SizedBox(width: S.x3),
             Expanded(
@@ -982,7 +983,7 @@ class FoodRow extends StatelessWidget {
             if (!stacked) ...[const SizedBox(width: S.x2), badge],
             if (trailing != null) ...[
               const SizedBox(width: S.x2),
-              Icon(trailing, size: 20, color: p.on(C.domFood)),
+              KitIcon(trailing, size: 20, color: p.on(C.domFood)),
             ],
           ],
         ),

@@ -8,10 +8,12 @@ import '../../l10n/display_text.dart';
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../l10n/app_localizations.dart';
 import '../grammar.dart';
 import '../guides/guide_accordion.dart';
+import '../kit_icon.dart';
 import '../theme.dart';
 import 'catalogue.dart';
 import 'live.dart';
@@ -99,7 +101,7 @@ class _ActivityPickerState extends State<ActivityPicker> {
               decoration:
                   BoxDecoration(color: p.card2, borderRadius: R.rMd),
               child: Row(children: [
-                Icon(LucideIcons.search, size: 17, color: p.ink3),
+                LaneGlyph(LaneIcons.search, size: 17, color: p.ink3),
                 const SizedBox(width: S.x2),
                 Expanded(
                   // Labelled and focused: this screen's entire purpose is the
@@ -198,7 +200,7 @@ class _ActivityPickerState extends State<ActivityPicker> {
                         padding:
                             const EdgeInsets.symmetric(vertical: S.x3),
                         child: Row(children: [
-                          Icon(activityLibrary[gi].icon,
+                          KitIcon(activityLibrary[gi].icon,
                               size: 18, color: p.ink2),
                               const SizedBox(width: S.x3),
                               Expanded(
@@ -213,7 +215,7 @@ class _ActivityPickerState extends State<ActivityPicker> {
                           AnimatedRotation(
                             turns: group == gi ? .25 : 0,
                             duration: motion(c, Motion.base),
-                            child: Icon(LucideIcons.chevronRight,
+                            child: LaneGlyph(LaneIcons.chevronRight,
                                 size: 18, color: p.ink3),
                           ),
                             ],
@@ -310,7 +312,7 @@ class ActivityRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: S.x3),
         child: Row(
           children: [
-            Icon(a.icon, size: 18, color: p.on(a.color)),
+            KitIcon(a.icon, size: 18, color: p.on(a.color)),
             const SizedBox(width: S.x3),
             Expanded(
               child: Column(
@@ -329,11 +331,11 @@ class ActivityRow extends StatelessWidget {
                     ),
                     if (a.private) ...[
                       const SizedBox(width: S.x2),
-                      Icon(LucideIcons.lock, size: 12, color: p.ink3),
+                      LaneGlyph(LaneIcons.lock, size: 12, color: p.ink3),
                     ],
                     if (a.gps) ...[
                       const SizedBox(width: S.x2),
-                      Icon(LucideIcons.mapPin, size: 12, color: p.ink3),
+                      LaneGlyph(LaneIcons.location, size: 12, color: p.ink3),
                     ],
                   ]),
                   if (handoff && large)
@@ -360,7 +362,7 @@ class ActivityRow extends StatelessWidget {
             Text(appName, style: F.over.copyWith(color: p.ink3)),
           ],
           const SizedBox(width: S.x2),
-          Icon(handoff ? LucideIcons.arrowUpRight : LucideIcons.chevronRight,
+          LaneGlyph(handoff ? LaneIcons.trendUp : LaneIcons.chevronRight,
               size: 16, color: p.ink3),
         ]),
       ),
@@ -403,13 +405,13 @@ class PickerQuick extends StatelessWidget {
               height: 38,
               decoration:
                   BoxDecoration(color: p.wash(a.color), borderRadius: R.rMd),
-              child: Icon(a.icon, size: 18, color: p.on(a.color)),
+              child: KitIcon(a.icon, size: 18, color: p.on(a.color)),
             ),
             if (handoff)
               Positioned(
                 right: -6,
                 top: -6,
-                child: Icon(LucideIcons.arrowUpRight,
+                child: LaneGlyph(LaneIcons.trendUp,
                     size: 14, color: p.ink3),
               ),
           ]),

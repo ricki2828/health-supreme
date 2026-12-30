@@ -24,6 +24,8 @@ import 'package:openstrap_edge/ui2/profile/settings.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import '../support/kit_icon_finder.dart';
+
 const _walk = JournalFieldSpec(
   key: 'custom_walk',
   label: 'Walk',
@@ -541,7 +543,7 @@ void main() {
       await _pump(t, _Repo());
       await _settle(t);
       expect(find.bySemanticsLabel('Vitamin D, skipped'), findsOneWidget);
-      expect(find.byIcon(LucideIcons.circleSlash), findsOneWidget);
+      expect(findGlyph(LucideIcons.circleSlash), findsOneWidget);
       await _clearMeds(t);
       handle.dispose();
     });

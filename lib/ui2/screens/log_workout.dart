@@ -429,7 +429,7 @@ class _LogWorkoutState extends State<LogWorkout> {
                       value:
                           formatMinuteOfDay(_start.hour * 60 + _start.minute),
                       onTap: () => _pickTime(isStart: true)),
-                  SetRow(LucideIcons.square, C.orange,
+                  SetRow(LucideIcons.squareStop, C.orange,
                       l?.logWorkoutEndedLabel ?? 'Ended',
                       value: formatMinuteOfDay(_end.hour * 60 + _end.minute),
                       sub: _end.day != _start.day

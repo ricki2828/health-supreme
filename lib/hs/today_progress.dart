@@ -3,15 +3,19 @@
 // below does).
 library;
 
+import 'dart:async' show Timer;
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../ui2/kit_icon.dart';
 import 'package:supreme_visuals/supreme_visuals.dart';
 
-import '../data/day_label.dart' show calendarDaysBetween, dayLabelOf;
+import '../data/day_label.dart' show calendarDaysBetween, dayLabelOf, todayLabel;
 import '../data/db.dart' show LocalDb;
 import '../data/local_repository.dart';
+import '../data/series_codec.dart';
 import '../theme/hs_visual_look.dart';
 import '../theme/supreme_theme.dart';
 import '../ui2/sleep_ring_model.dart' show SleepStageMin;
@@ -27,12 +31,21 @@ import 'progress_view.dart';
 import 'simple_parts.dart';
 import 'today_usual.dart';
 import 'today_usual_view.dart'
-    show HsHomeToday, HsStrainWeek, hsUsualViewOf, kUsualBandMinDays;
+    show
+        HsHomeToday,
+        HsNight,
+        HsStrainWeek,
+        hsUsualViewOf,
+        hsYesterdayName,
+        kUsualBandMinDays;
 import 'trend_chart.dart' show hsMonoLabel;
 
 class HsTodayProgress extends StatefulWidget {
-  const HsTodayProgress({super.key, required this.view});
+  const HsTodayProgress({super.key, required this.view, this.night});
   final HsProgressView view;
+
+  /// Where last night stands, as Home has it.
+  final HsHomeToday? night;
 
   @override
   State<HsTodayProgress> createState() => _HsTodayProgressState();
@@ -44,7 +57,7 @@ class _HsTodayProgressState extends State<HsTodayProgress>
     vsync: this,
     duration: const Duration(milliseconds: 900),
   );
-  bool _started = false, _open = false;
+  bool _started = false;
 
   @override
   void didChangeDependencies() {
@@ -65,8 +78,8 @@ class _HsTodayProgressState extends State<HsTodayProgress>
 
   @override
   Widget build(BuildContext context) {
-    final p = P.of(context);
     final v = widget.view;
+    final settling = widget.night?.night == HsNight.settling;
     final score = v.progress.score;
     final d = v.delta;
     const white = Colors.white;
@@ -80,12 +93,28 @@ class _HsTodayProgressState extends State<HsTodayProgress>
       neutralSoft: white.withValues(alpha: 0.25),
       label: hsMonoLabel(white),
     );
-    return HsHeroCard(
+    return Semantics(
+      button: true,
+      child: HsHeroCard(
+      key: const ValueKey('hs-progress-parts'),
       color: SupremeColors.progress,
+      onTap: _parts,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('PROGRESS', style: hsMonoLabel(white)),
+          Row(
+            children: [
+              Expanded(child: Text('PROGRESS', style: hsMonoLabel(white))),
+              Semantics(
+                label: 'Load and Health',
+                child: const LaneGlyph(
+                  LaneIcons.chevronRight,
+                  size: 20,
+                  color: white,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: S.x2),
           // The chip sits right of the number when it fits, under it when not.
           Wrap(
@@ -119,7 +148,8 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                   ),
                 ),
               ),
-              if (d != null && d != 0)
+              // No comparison for a number that can still move, as on the tiles.
+              if (d != null && d != 0 && !settling)
                 Semantics(
                   label:
                       'Progress ${d > 0 ? 'up' : 'down'} ${d.abs()} on a week ago',
@@ -146,7 +176,16 @@ class _HsTodayProgressState extends State<HsTodayProgress>
             ],
           ),
           const SizedBox(height: S.x3),
-          CapsText(v.line, style: F.title.copyWith(color: white)),
+          CapsText(
+            settling && score != null
+                ? 'Overnight figures still settling.'
+                : v.line,
+            style: F.title.copyWith(color: white),
+          ),
+          if (settling && score != null) ...[
+            const SizedBox(height: S.x1),
+            Text(v.settlingLine, style: F.body.copyWith(color: white)),
+          ],
           if (score != null) ...[
             const SizedBox(height: S.x3),
             UsualBandRange(
@@ -168,63 +207,68 @@ class _HsTodayProgressState extends State<HsTodayProgress>
                 padding: const EdgeInsets.only(top: 2),
                 // The band above reads the figures out once, in its label.
                 child: ExcludeSemantics(
-                  child: Text(
-                    'Usual ${v.usualLo!.round()}–${v.usualHi!.round()}',
-                    style: F.cap.copyWith(color: white),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Text(
+                      'Usual ${v.usualLo!.round()}–${v.usualHi!.round()}',
+                      style: F.cap.copyWith(color: white),
+                    ),
                   ),
                 ),
               ),
           ],
-          const SizedBox(height: S.x2),
-          Semantics(
-            button: true,
-            expanded: _open,
-            child: GestureDetector(
-              key: const ValueKey('hs-progress-parts'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _open = !_open),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Load and Health',
-                        style: F.cap.copyWith(color: white),
-                      ),
-                    ),
-                    SizedBox(
-                      width: v.progress.of * 14.0 + (v.progress.of - 1) * 4,
-                      child: EvidenceMeter(
-                        filled: v.progress.parts,
-                        of: v.progress.of,
-                        tickWidth: 14,
-                        look: look,
-                        semanticLabel:
-                            '${v.progress.parts} of ${v.progress.of} parts scored',
-                      ),
-                    ),
-                    const SizedBox(width: S.x2),
-                    Icon(
-                      _open ? Icons.expand_less : Icons.expand_more,
-                      color: white,
-                    ),
-                  ],
-                ),
-              ),
+          if (settling && v.yesterday != null)
+            Text(
+              '${hsYesterdayName(v.today)} ${v.yesterday}',
+              style: F.cap.copyWith(color: white, fontWeight: FontWeight.w700),
             ),
-          ),
-          if (_open) ...[
-            _part(p, 'LOAD', v.progress.load, v.loadSub),
-            _part(p, 'HEALTH', v.progress.health, v.healthSub),
+          if (settling) ...[
+            Divider(color: white.withValues(alpha: 0.35), height: S.x5),
+            HsNightMark(
+              night: HsNight.settling,
+              text: widget.night!.settlingLine,
+              style: F.cap.copyWith(color: white, fontWeight: FontWeight.w700),
+            ),
           ],
         ],
+      ),
       ),
     );
   }
 
+  /// What the number is made of: Load and Health, and how many parts scored.
+  /// These left the card itself; a tap on the card opens them.
+  Future<void> _parts() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    sheetAnimationStyle: sheetMotion(context),
+    builder: (c) {
+      final p = P.of(c);
+      final v = widget.view;
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(S.x5, 0, S.x5, S.x5),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Load and Health', style: F.title.copyWith(color: p.ink)),
+              Text(
+                '${v.progress.parts} of ${v.progress.of} parts scored',
+                style: F.cap.copyWith(color: p.ink2),
+              ),
+              _part(p, 'LOAD', v.progress.load, v.loadSub),
+              _part(p, 'HEALTH', v.progress.health, v.healthSub),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
   Widget _part(P p, String label, double? score, String sub) => Padding(
-    padding: const EdgeInsets.only(top: S.x2),
+    padding: const EdgeInsets.only(top: S.x4),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -233,17 +277,15 @@ class _HsTodayProgressState extends State<HsTodayProgress>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: hsMonoLabel(Colors.white)),
+              Text(label, style: hsMonoLabel(p.ink2)),
               Text(
                 score == null ? '—' : '${score.round()}',
-                style: F.n34.copyWith(fontSize: 30, color: Colors.white),
+                style: F.n34.copyWith(fontSize: 30, color: p.ink),
               ),
             ],
           ),
         ),
-        Expanded(
-          child: Text(sub, style: F.cap.copyWith(color: Colors.white)),
-        ),
+        Expanded(child: Text(sub, style: F.body.copyWith(color: p.ink))),
       ],
     ),
   );
@@ -258,10 +300,44 @@ Future<HsProgressSeries?> hsReadProgressSeries(
   return repo == null ? null : hsProgressSeriesOf(repo, days: days);
 }
 
-/// The read the server's score is made from: [hsProgressSeriesOf] without the
-/// days that are a WHOOP export's, which never leave the app (D3).
-Future<HsProgressSeries> hsServerProgressSeries(LocalRepository repo) async =>
-    hsProgressSeriesOf(repo, excludeDays: await LocalDb.whoopImportedDayIds());
+/// The read the server's score is made from: [hsProgressSeriesOf] over the days
+/// that may be sent ([LocalDb.ownDayIds]) and nothing else. The usual ranges and
+/// today's pinned recovery must come from such a day too: on the phone they fall
+/// back to the newest day there is, imported or held (D3).
+Future<HsProgressSeries> hsServerProgressSeries(LocalRepository repo) async {
+  final own = await LocalDb.ownDayIds();
+  final today = todayLabel();
+  final pinned = own.contains(today) && !await LocalDb.headlinePinIsOwn();
+  return hsProgressSeriesOf(
+    repo,
+    onlyDays: own,
+    baselines: (await _ownBaselines(own, today),),
+    todayRecovery: pinned
+        ? ((await LocalDb.dayResult(today))?['readiness'] as num?)?.toDouble()
+        : null,
+  );
+}
+
+/// The baselines the phone's own fallback would pick (today's row, else the
+/// newest night, else the newest day), chosen among [own] alone.
+Future<Map<String, dynamic>?> _ownBaselines(Set<String> own, String today) async {
+  Map<String, dynamic>? newest;
+  for (final id in (own.toList()..sort((a, b) => b.compareTo(a))).take(14)) {
+    final b = SeriesCodec.decodePayloadJson(
+        (await LocalDb.dayResult(id))?['payload_json']);
+    final found = b?['baselines'];
+    if (b == null || found is! Map) continue;
+    final baselines = found.cast<String, dynamic>();
+    final sleep = b['sleep'];
+    final acct = sleep is Map ? sleep['accounting'] : null;
+    final value = acct is Map ? acct['value'] : null;
+    if (id == today || (value is Map && value['tst_sec'] != null)) {
+      return baselines;
+    }
+    newest ??= baselines;
+  }
+  return newest;
+}
 
 /// The score sent to the server reads this many days, and so does Progress.
 /// Today's tiles read the whole history ([days] null), like the trend page.
@@ -272,14 +348,19 @@ const int kHsScoreDays = 40;
 /// (at least 40), the way the trend page does, so a past day or a long gap says
 /// what the trend page says.
 ///
-/// [excludeDays] are day labels left out of every series and of the usual
-/// bands: the score that goes to the server passes the days that are a WHOOP
-/// export's, which never leave the app (D3).
+/// [excludeDays] are day labels left out of every series; with [onlyDays] every
+/// other day is. [baselines] replaces the bundle the usual ranges are read from
+/// (a record, so "none" is an answer), and [todayRecovery] today's recovery: see
+/// [hsServerProgressSeries].
 Future<HsProgressSeries> hsProgressSeriesOf(
   LocalRepository repo, {
   int? days = kHsScoreDays,
   Set<String> excludeDays = const {},
+  Set<String>? onlyDays,
+  (Map<String, dynamic>?,)? baselines,
+  double? todayRecovery,
 }) async {
+  final today = todayLabel();
   final failed = <String>{};
   Future<(List<double?>, MetricData?, List<ChartPoint>)> one(String key) async {
     try {
@@ -288,14 +369,21 @@ Future<HsProgressSeries> hsProgressSeriesOf(
       // (WHOOP import PR 2), and the days a caller excludes are not read either
       // (PR 3). The span still counts the imported stretch, so its slots stay
       // empty rather than the history shrinking.
-      List<ChartPoint> keep(List<ChartPoint> xs) => excludeDays.isEmpty
-          ? xs
-          : [
-              for (final p in xs)
-                if (!excludeDays.contains(dayLabelOf(
-                    DateTime.fromMillisecondsSinceEpoch(p.t * 1000))))
-                  p,
-            ];
+      String dayOf(ChartPoint p) =>
+          dayLabelOf(DateTime.fromMillisecondsSinceEpoch(p.t * 1000));
+      List<ChartPoint> keep(List<ChartPoint> xs) =>
+          excludeDays.isEmpty && onlyDays == null
+              ? xs
+              : [
+                  for (final p in xs)
+                    if (!excludeDays.contains(dayOf(p)) &&
+                        (onlyDays?.contains(dayOf(p)) ?? true))
+                      key == 'readiness' &&
+                              todayRecovery != null &&
+                              dayOf(p) == today
+                          ? (t: p.t, v: todayRecovery)
+                          : p,
+                ];
       final pts = keep(d.ownSeries);
       final span = hsSpanOf(keep(d.series));
       final n = days ?? (span > kHsScoreDays ? span : kHsScoreDays);
@@ -322,11 +410,12 @@ Future<HsProgressSeries> hsProgressSeriesOf(
         : usualRangeFor(
             'resting_hr',
             valuesOf(rhr.$3),
-            rhr.$2!.baselines,
+            baselines == null ? rhr.$2!.baselines : baselines.$1,
           ),
     hrvBand: hrv.$2 == null
         ? null
-        : usualRangeFor('hrv', valuesOf(hrv.$3), hrv.$2!.baselines),
+        : usualRangeFor('hrv', valuesOf(hrv.$3),
+            baselines == null ? hrv.$2!.baselines : baselines.$1),
   );
 }
 
@@ -390,6 +479,20 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
   /// When the shown series was read, and when the newest read was asked for.
   late DateTime _readAt, _askedAt;
   late final AppLifecycleListener _life;
+
+  /// Redraws once when "final from 07:30" has come.
+  Timer? _due;
+
+  void _waitForDue() {
+    _due?.cancel();
+    _due = null;
+    final h = widget.home, at = h?.settlesAt;
+    if (h?.settlesText == null || at == null || h!.now != null) return;
+    _due = Timer(
+      at.difference(clock.now()) + const Duration(seconds: 1),
+      () => setState(() {}),
+    );
+  }
   bool _done = false;
 
   /// Null until the first build, so the first computed answer is always told
@@ -405,6 +508,7 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
     _done = _s != null;
     _readAt = _askedAt = clock.now();
     _life = AppLifecycleListener(onResume: reload);
+    _waitForDue();
     if (_s == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _load());
     }
@@ -416,10 +520,12 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
     // A new day answers afresh, even with the same words: the screen cleared
     // the old day's week when it switched.
     if (old.back != widget.back) _toldAny = false;
+    _waitForDue();
   }
 
   @override
   void dispose() {
+    _due?.cancel();
     _life.dispose();
     super.dispose();
   }
@@ -514,6 +620,7 @@ class _HsTodayProgressHostState extends State<HsTodayProgressHost>
             padding: const EdgeInsets.only(bottom: S.x3),
             child: HsTodayProgress(
               view: hsProgressViewOf(s.lastDays(kHsScoreDays), today),
+              night: widget.home,
             ),
           ),
         HsTodayUsualGrid(

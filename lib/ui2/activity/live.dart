@@ -19,6 +19,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show max, min;
 
 import 'package:clock/clock.dart' as pc;
 import 'package:flutter/material.dart';
@@ -26,6 +27,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 // The permission enum only — a pure value type, no geolocator call from this
 // file. The rule this file keeps is no AppState and no LocalDb: the live
@@ -40,8 +42,10 @@ import '../../l10n/display_text.dart';
 import '../../l10n/decimal_text.dart';
 import '../../state/prefs.dart';
 import '../../state/units_controller.dart';
+import '../kit_icon.dart';
 import '../screens/home_screen.dart' show unitsOf;
 import '../charts.dart';
+import '../fold_column.dart';
 import '../grammar.dart';
 import '../paint_activity.dart';
 import '../theme.dart';
@@ -538,6 +542,19 @@ class LiveShell extends StatefulWidget {
   /// that owns it changes, not on the tick.
   final Widget Function(BuildContext c)? footer;
 
+  /// What follows [body] in the same scroll, block by block. A block that the
+  /// bottom edge would cut to less than [belowPeek] starts under that edge
+  /// instead, so no height or text size leaves a sliver of one ([FoldColumn]).
+  final List<Widget> Function(BuildContext c, int elapsed)? below;
+
+  /// The least of a [below] block worth showing, at text size 1. The default
+  /// shows a block whole or not at all.
+  final double belowPeek;
+
+  /// Pins the five-zone bar above the buttons in the zone layout, so the zone
+  /// you are in is on screen whatever the height or the text size.
+  final bool zoneStrip;
+
   /// What this session became, built when the user stops it.
   final ActivityResult Function(int elapsed) result;
 
@@ -561,8 +578,12 @@ class LiveShell extends StatefulWidget {
   /// The large title of the zone layout, e.g. "ROUND 1 OF 8" or "FOOTBALL,
   /// SET 3". Null: the activity's name. [zoneSub] is the small line under it;
   /// null: the subtitle when there is no [zoneTitle], else nothing.
+  /// [zoneSub2] is an optional second structured line under [zoneSub] (e.g.
+  /// the interval work/rest split under the activity name), rendered as its
+  /// own single line so it never leaves a dangling separator or wraps mid-unit.
   final String? zoneTitle;
   final String? zoneSub;
+  final String? zoneSub2;
 
   /// Whether the whole screen may take the heart-rate zone's colour: the
   /// Health Supreme build only, so the upstream suite keeps today's screens.
@@ -580,12 +601,16 @@ class LiveShell extends StatefulWidget {
     this.private = false,
     this.weightKg,
     this.footer,
+    this.below,
+    this.belowPeek = double.infinity,
+    this.zoneStrip = false,
     this.onFinish,
     this.summaryExtra,
     this.zoneFeed,
     this.totalInHeader = false,
     this.zoneTitle,
     this.zoneSub,
+    this.zoneSub2,
   });
 
   @override
@@ -762,7 +787,7 @@ class LiveShellState extends State<LiveShell> {
           Pressable(
             semanticLabel: l?.activityLiveMinimiseLabel ?? 'Minimise',
             onTap: () => Navigator.maybePop(context),
-            child: Icon(LucideIcons.chevronDown, size: 24, color: p.ink3),
+            child: LaneGlyph(LaneIcons.chevronDown, size: 24, color: p.ink3),
           ),
           Expanded(
             child: Column(
@@ -782,40 +807,57 @@ class LiveShellState extends State<LiveShell> {
             ),
           ),
           if (widget.private)
-            Icon(LucideIcons.lock, size: 18, color: p.ink3)
+            LaneGlyph(LaneIcons.lock, size: 18, color: p.ink3)
           else
             const SizedBox(width: S.x5),
         ]),
       );
 
   Widget _bodyArea() => Expanded(
-        // The tick reaches the body and stops there. A body that does not
-        // follow the clock is handed through as `child`, which is the same
-        // widget instance on every tick — so its whole subtree is skipped
-        // rather than rebuilt — and the parts of it that DO move once a
-        // second ask for the tick themselves, through [LiveTick].
-        child: _LiveClock(
-          clock,
-          _beat,
-          child: Builder(
-            // A body that follows the clock also follows the band reading
-            // (the beat), so a paused session's cards show the same reading
-            // as the block at the top.
-            builder: (bc) => ListenableBuilder(
-              listenable: widget.bodyFollowsClock
-                  ? Listenable.merge([clock, _beat])
-                  : clock,
-              child: widget.bodyFollowsClock
-                  ? null
-                  : widget.body(bc, clock.value),
-              builder: (bc2, child) => ListView(
-                padding: const EdgeInsets.fromLTRB(S.x5, 0, S.x5, S.x4),
-                children: [child ?? widget.body(bc2, clock.value)],
-              ),
-            ),
+        child: widget.below == null
+            ? _scroll(null)
+            : LayoutBuilder(builder: (_, box) => _scroll(box.maxHeight)),
+      );
+
+  /// The scrolling middle. [fold] is its height on screen, given only when
+  /// something follows the body ([LiveShell.below]).
+  Widget _scroll(double? fold) {
+    Widget content(BuildContext c) {
+      final body = widget.body(c, clock.value);
+      final below = widget.below;
+      if (below == null || fold == null) return body;
+      return FoldColumn(
+        fold: fold,
+        peek: widget.belowPeek * MediaQuery.textScalerOf(c).scale(1),
+        children: [body, ...below(c, clock.value)],
+      );
+    }
+
+    // The tick reaches the body and stops there. A body that does not
+    // follow the clock is handed through as `child`, which is the same
+    // widget instance on every tick — so its whole subtree is skipped
+    // rather than rebuilt — and the parts of it that DO move once a
+    // second ask for the tick themselves, through [LiveTick].
+    return _LiveClock(
+      clock,
+      _beat,
+      child: Builder(
+        // A body that follows the clock also follows the band reading
+        // (the beat), so a paused session's cards show the same reading
+        // as the block at the top.
+        builder: (bc) => ListenableBuilder(
+          listenable: widget.bodyFollowsClock
+              ? Listenable.merge([clock, _beat])
+              : clock,
+          child: widget.bodyFollowsClock ? null : content(bc),
+          builder: (bc2, child) => ListView(
+            padding: const EdgeInsets.fromLTRB(S.x5, 0, S.x5, S.x4),
+            children: [child ?? content(bc2)],
           ),
         ),
-      );
+      ),
+    );
+  }
 
   /// Minimise arrow, then the title large and left in the display face (the
   /// picture), the small line under it, and the private lock. Ink, never the
@@ -827,13 +869,14 @@ class LiveShellState extends State<LiveShell> {
         (widget.zoneTitle == null && widget.subtitle.isNotEmpty
             ? widget.subtitle
             : null);
+    final sub2 = widget.zoneSub2;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: S.x5),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Pressable(
           semanticLabel: l?.activityLiveMinimiseLabel ?? 'Minimise',
           onTap: () => Navigator.maybePop(context),
-          child: Icon(LucideIcons.chevronDown, size: 24, color: p.ink3),
+          child: LaneGlyph(LaneIcons.chevronDown, size: 24, color: p.ink3),
         ),
         const SizedBox(width: S.x2),
         Expanded(
@@ -844,7 +887,14 @@ class LiveShellState extends State<LiveShell> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: F.title.copyWith(color: p.big)),
-              if (sub != null)
+              if (sub != null && sub2 != null) ...[
+                Text(sub,
+                    style: _zoneLabel(p),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                _OneLine(sub2, _zoneLabel(p)),
+              ] else if (sub != null)
                 Text(sub,
                     style: _zoneLabel(p), maxLines: 2, overflow: TextOverflow.ellipsis),
             ]),
@@ -853,7 +903,7 @@ class LiveShellState extends State<LiveShell> {
         if (widget.private)
           Padding(
             padding: const EdgeInsets.only(top: S.x3),
-            child: Icon(LucideIcons.lock, size: 18, color: p.ink3),
+            child: LaneGlyph(LaneIcons.lock, size: 18, color: p.ink3),
           ),
       ]),
     );
@@ -872,43 +922,19 @@ class LiveShellState extends State<LiveShell> {
           _header(p, l, a),
           _bodyArea(),
           if (widget.footer != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: S.x5),
+            // A dock: solid, with a hairline, so what scrolls under it ends at
+            // a line and not at the button's round corners.
+            Container(
+              key: const ValueKey('live-dock'),
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(S.x5, S.x3, S.x5, 0),
+              decoration: BoxDecoration(
+                color: p.bg,
+                border: Border(top: BorderSide(color: p.line)),
+              ),
               child: widget.footer!(c),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(S.x5, S.x4, S.x5, S.x5),
-            child: Row(children: [
-              // A control with no callback is announced as content and does
-              // nothing when activated. Locking the screen is not implemented,
-              // so the affordance is not drawn.
-              const SizedBox(width: 54),
-              const SizedBox(width: S.x4),
-              Expanded(
-                child: Pressable(
-                  semanticLabel: paused
-                      ? (l?.activityLiveResumeLabel ?? 'Resume')
-                      : (l?.activityLivePauseLabel ?? 'Pause'),
-                  onTap: _togglePause,
-                  child: Container(
-                    height: 60,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                        color: p.fill(a.color),
-                        borderRadius: p.supreme ? R.rPill : R.rLg),
-                    child: Icon(
-                        paused ? LucideIcons.play : LucideIcons.pause,
-                        size: 25,
-                        color: p.inkOnFill),
-                  ),
-                ),
-              ),
-              const SizedBox(width: S.x4),
-              _round(p, LucideIcons.square, p.card2, p.on(C.red),
-                  l?.activityLiveFinishSessionLabel ?? 'Finish session',
-                  finish),
-            ]),
-          ),
+          _transport(p, l),
         ]),
       ),
     );
@@ -916,6 +942,7 @@ class LiveShellState extends State<LiveShell> {
 
   // ── the zone look ─────────────────────────────────────────────────────
   static const double _railWidth = 28;
+  static const double _railInset = S.x2;
 
   Widget _zoneShell(BuildContext c, AppLocalizations? l, Activity a) {
     return ValueListenableBuilder<_ZoneView>(
@@ -946,24 +973,32 @@ class LiveShellState extends State<LiveShell> {
                   child: _LiveZoneScope(
                     true,
                     child: Stack(children: [
+                      // Reserve the rail width plus its 8dp outer inset; every
+                      // child below carries S.x5 (20dp) horizontal padding,
+                      // keeping a symmetric 20dp gutter on both sides.
                       Padding(
                         padding: const EdgeInsets.only(
-                            right: _railWidth + S.x2),
+                            right: _railWidth + _railInset),
                         child: Column(children: [
                           _zoneHeader(p, l, a),
                           _zoneHeart(p, l),
                           _bodyArea(),
+                          // A phone on its side has no height for it; the zone
+                          // is still named in the heading and on the tabs.
+                          if (widget.zoneStrip &&
+                              MediaQuery.sizeOf(c).height >= 480)
+                            _zoneStrip(p, l),
                           if (widget.footer != null)
                             Padding(
                               padding:
                                   const EdgeInsets.symmetric(horizontal: S.x5),
                               child: widget.footer!(c),
                             ),
-                          _zoneTransport(p, l),
+                          _transport(p, l),
                         ]),
                       ),
                       Positioned(
-                        right: 0,
+                        right: _railInset,
                         top: S.x3,
                         bottom: S.x3,
                         width: _railWidth,
@@ -975,6 +1010,82 @@ class LiveShellState extends State<LiveShell> {
               ),
             );
           }),
+        );
+      },
+    );
+  }
+
+  /// Time in zones on one line of five segments, as long as their minutes, with
+  /// the zone you are in tall and named. Every segment has a least width, so a
+  /// zone just entered is on it too. Follows the reading while paused, like
+  /// [_zoneHeart].
+  Widget _zoneStrip(P p, AppLocalizations? l) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([clock, _beat]),
+      builder: (c, _) {
+        final f = widget.zoneFeed!();
+        final mins = [
+          for (final m in f.zoneMinutes) m.isFinite && m > 0 ? m : 0.0,
+        ];
+        if (mins.length != 5) return const SizedBox.shrink();
+        final z = ZoneHold.valid(f.hr, f.zone);
+        final total = mins.fold<double>(0, (a, v) => a + v);
+        final least = total <= 0 ? 1.0 : total * .07;
+        final title = l?.activityLiveTimeInZonesTitle ?? 'Time in zones';
+        final n = z == null ? 0 : mins[z - 1].round();
+        final now = z == null
+            ? null
+            : '${l?.activityLiveZoneLabel(z) ?? 'Zone $z'} · '
+                '${l?.zoneRowsMinutes(n) ?? '$n min'}';
+        final words = F.cap.copyWith(color: p.ink, fontWeight: FontWeight.w600);
+        return Semantics(
+          key: const ValueKey('live-zone-strip'),
+          container: true,
+          label: now == null ? title : '$title. $now',
+          child: ExcludeSemantics(
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: S.x5),
+              padding: const EdgeInsets.only(top: S.x2),
+              decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: p.line))),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Row(children: [
+                  Expanded(child: _OneLine(title, words)),
+                  const SizedBox(width: S.x3),
+                  Expanded(
+                    child: _OneLine(now ?? ' ', words,
+                        alignment: Alignment.centerRight),
+                  ),
+                ]),
+                const SizedBox(height: S.x1),
+                SizedBox(
+                  height: 18,
+                  child: Row(children: [
+                    for (var i = 0; i < 5; i++) ...[
+                      if (i > 0) const SizedBox(width: 3),
+                      Expanded(
+                        flex: (max(mins[i], least) * 1000).round(),
+                        child: Container(
+                          key: ValueKey('live-zone-seg-${i + 1}'),
+                          height: i + 1 == z ? 18 : 8,
+                          decoration: BoxDecoration(
+                            // On a zone's own colour a hue would vanish: the
+                            // page ink, full for the zone you are in.
+                            color: p.zone == null
+                                ? kHsZoneColors[i]
+                                : i + 1 == z
+                                    ? p.big
+                                    : p.ink.withValues(alpha: .45),
+                            borderRadius: R.rSm,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ]),
+                ),
+              ]),
+            ),
+          ),
         );
       },
     );
@@ -1063,7 +1174,7 @@ class LiveShellState extends State<LiveShell> {
                                       _zoneLabel(p),
                                       alignment: Alignment.centerRight),
                                   // Sized for "8:88:88": the scale is the same
-                                  // for 00:07 and 1:02:07.
+                                  // for 0:07 and 1:02:07.
                                   FittedBox(
                                     fit: BoxFit.scaleDown,
                                     alignment: Alignment.centerRight,
@@ -1118,9 +1229,10 @@ class LiveShellState extends State<LiveShell> {
         : row;
   }
 
-  /// Pause and stop as two labelled pills, 60 high. The handlers and the
+  /// Pause and stop as two labelled pills, 60 high, on every live screen (the
+  /// same pair Run Supreme draws). The handlers and the
   /// screen-reader labels are the ones the round and wide buttons had.
-  Widget _zoneTransport(P p, AppLocalizations? l) {
+  Widget _transport(P p, AppLocalizations? l) {
     Widget pill(IconData icon, String text, String label, VoidCallback onTap) =>
         Pressable(
           semanticLabel: label,
@@ -1135,7 +1247,7 @@ class LiveShellState extends State<LiveShell> {
             ),
             child: ExcludeSemantics(
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(icon, size: 22, color: p.onPill),
+                KitIcon(icon, size: 22, color: p.onPill),
                 const SizedBox(width: S.x2),
                 // Scaled down to fit; never "…" and never a word cut in two.
                 Flexible(
@@ -1163,26 +1275,13 @@ class LiveShellState extends State<LiveShell> {
         const SizedBox(width: S.x3),
         Expanded(
             child: pill(
-                LucideIcons.square,
+                LucideIcons.squareStop,
                 l?.activityLiveStopButton ?? 'Stop',
                 l?.activityLiveFinishSessionLabel ?? 'Finish session',
                 finish)),
       ]),
     );
   }
-
-  Widget _round(P p, IconData i, Color bg, Color fg, String label,
-          VoidCallback? onTap) =>
-      Pressable(
-        semanticLabel: label,
-        onTap: onTap,
-        child: Container(
-          width: 54,
-          height: 54,
-          decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-          child: Icon(i, size: 20, color: fg),
-        ),
-      );
 }
 
 // ══════════════ THE ZONE LOOK ══════════════
@@ -1193,19 +1292,15 @@ typedef _ZoneView = ({int? live, int? shown});
 // class; this is the function by another name.
 String _clockText(int seconds) => clock(seconds);
 
-/// The five zones' names, as the zone tables store them. [localizedText] maps
-/// them to the user's language.
-const _zoneWords = ['Warm-up', 'Easy', 'Aerobic', 'Threshold', 'Max effort'];
-
-/// "Zone 4 · Threshold", in words: colour is never the only sign.
+/// "Zone 4 · Hard", in words: colour is never the only sign.
 String _zoneNamed(AppLocalizations? l, int z) {
-  final name = localizedText(l, _zoneWords[(z - 1).clamp(0, 4)]);
+  final name = localizedText(l, kHsZoneNames[(z - 1).clamp(0, 4)]);
   return l?.activityLiveZoneNamed(z, name) ?? 'Zone $z · $name';
 }
 
-/// Just the zone's name ("Threshold"), the shorter wording of the zone line.
+/// Just the zone's name ("Hard"), the shorter wording of the zone line.
 String _zoneName(AppLocalizations? l, int z) =>
-    localizedText(l, _zoneWords[(z - 1).clamp(0, 4)]);
+    localizedText(l, kHsZoneNames[(z - 1).clamp(0, 4)]);
 
 /// One line of mono label that never wraps and never reads under 12 sp on the
 /// screen: the first of [candidates] that fits at 12 sp or more, scaled down
@@ -1308,7 +1403,7 @@ class _ZoneRail extends StatelessWidget {
               decoration: BoxDecoration(
                 color: n == live ? p.big : null,
                 border: Border.all(color: p.line, width: 1.5),
-                borderRadius: BorderRadius.horizontal(left: R.rPill.topLeft),
+                borderRadius: R.rSm,
               ),
               child: Text('$n',
                   style: F.n24.copyWith(color: n == live ? p.bg : p.ink)),
@@ -1436,7 +1531,7 @@ Widget statRow(P p, List<(String, String)> items, {bool large = false}) =>
 
 Widget counterButton(P p, IconData i, Color col, String label,
         VoidCallback onTap,
-        {double size = 56}) =>
+        {double size = 56, bool solid = false}) =>
     Pressable(
       semanticLabel: label,
       onTap: () {
@@ -1446,8 +1541,16 @@ Widget counterButton(P p, IconData i, Color col, String label,
       child: Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(color: p.pill, shape: BoxShape.circle),
-        child: Icon(i, size: size * .42, color: p.zone != null ? p.onPill : col),
+        // [solid]: white on ink, as Gym Supreme's set screen draws them.
+        decoration: BoxDecoration(
+            color: solid ? p.ink : p.pill, shape: BoxShape.circle),
+        child: KitIcon(i,
+            size: size * .42,
+            color: solid ? p.bg : p.zone != null ? p.onPill : col,
+            // Read at arm's length, mid-set.
+            stroke: const [LaneIcons.plus, LaneIcons.minus].contains(laneIcons[i])
+                ? LaneIcon.bold
+                : null),
       ),
     );
 
@@ -1501,7 +1604,7 @@ class LiveHeart extends StatelessWidget {
         runSpacing: S.x1,
         children: [
           Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(LucideIcons.heart, size: 18, color: p.on(C.red)),
+            LaneGlyph(LaneIcons.heart, size: 18, color: p.on(C.red)),
             const SizedBox(width: S.x2),
             Text('${feed.hr}', style: F.n24.copyWith(color: p.ink)),
             const SizedBox(width: S.x1),
@@ -1858,7 +1961,7 @@ class LiveMeasured extends StatelessWidget {
           if (private) ...[
             const SizedBox(height: S.x5),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(LucideIcons.lock, size: 12, color: p.ink3),
+              LaneGlyph(LaneIcons.lock, size: 12, color: p.ink3),
               const SizedBox(width: S.x1),
               Text(l?.activityLivePrivateSession ?? 'Private session',
                   style: F.over.copyWith(color: p.ink3)),
@@ -2195,7 +2298,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                     minHeight: _buttonHeight,
                     AppLocalizations.of(ctx)?.activityLiveSkipRest ??
                         'Skip rest',
-                    icon: LucideIcons.skipForward,
+                    icon: LucideIcons.stepForward,
                     color: C.teal,
                     onTap: () {
                       _rest?.cancel();
@@ -2208,6 +2311,7 @@ class _LiveStrengthState extends State<LiveStrength> {
               minHeight: _buttonHeight,
               AppLocalizations.of(ctx)?.activityLiveLogSet ?? 'Log set',
               icon: LucideIcons.plus,
+              iconStroke: LaneIcon.bold,
               color: _action(P.of(ctx), C.purple),
               onTap: logSet),
       // Nothing here is measured: the sets, reps and load are typed, and the
@@ -2215,6 +2319,9 @@ class _LiveStrengthState extends State<LiveStrength> {
       // the tick itself.
       bodyFollowsClock: false,
       body: (ctx, _) => _body(ctx),
+      below: (ctx, _) => _below(ctx),
+      // The heading and one whole row.
+      belowPeek: 110,
     );
   }
 
@@ -2235,7 +2342,6 @@ class _LiveStrengthState extends State<LiveStrength> {
       ]);
     }
     final volume = log.volumeKg;
-    final hist = widget.history[key];
     return Column(children: [
       // running totals — the numbers that actually matter here
       Row(children: [
@@ -2267,7 +2373,7 @@ class _LiveStrengthState extends State<LiveStrength> {
         Pressable(
           semanticLabel: l?.activityLivePreviousExercise ?? 'Previous exercise',
           onTap: index == 0 ? null : () => goExercise(index - 1),
-          child: Icon(LucideIcons.chevronLeft,
+          child: LaneGlyph(LaneIcons.chevronLeft,
               size: 20, color: index == 0 ? p.line : p.ink3),
         ),
         Expanded(
@@ -2291,7 +2397,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                       style: F.t2.copyWith(color: p.ink)),
                 ),
                 const SizedBox(width: S.x2),
-                Icon(LucideIcons.chevronsUpDown, size: 15, color: p.ink3),
+                KitIcon(LucideIcons.chevronsUpDown, size: 15, color: p.ink3),
               ]),
             ]),
           ),
@@ -2300,14 +2406,14 @@ class _LiveStrengthState extends State<LiveStrength> {
           semanticLabel: l?.activityLiveNextExercise ?? 'Next exercise',
           onTap:
               index == plan.length - 1 ? null : () => goExercise(index + 1),
-          child: Icon(LucideIcons.chevronRight,
+          child: LaneGlyph(LaneIcons.chevronRight,
               size: 20, color: index == plan.length - 1 ? p.line : p.ink3),
         ),
       ]),
       Pressable(
         onTap: () => addExercise(c),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(LucideIcons.plus, size: 15, color: p.on(_action(p, C.purple))),
+          LaneGlyph(LaneIcons.plus, size: 15, color: p.on(_action(p, C.purple))),
           const SizedBox(width: S.x1),
           Text(l?.activityLiveAddExerciseTitle ?? 'Add exercise',
               style: F.cap.copyWith(
@@ -2341,7 +2447,7 @@ class _LiveStrengthState extends State<LiveStrength> {
           style: F.cap.copyWith(
               color: p.ink3,
               fontFeatures: const [FontFeature.tabularFigures()])),
-      const SizedBox(height: S.x6),
+      const SizedBox(height: S.x4),
 
       if (restLeft.value > 0)
         ValueListenableBuilder<int>(
@@ -2350,9 +2456,20 @@ class _LiveStrengthState extends State<LiveStrength> {
         )
       else
         ..._entry(p, c),
+    ]);
+  }
 
-      const SizedBox(height: S.x6),
-      if (setsHere.isNotEmpty) ...[
+  /// Under the set being typed: the sets logged, the references, the heart
+  /// rate. Each is one block, so none is cut to a sliver above Log set.
+  List<Widget> _below(BuildContext c) {
+    if (plan.isEmpty) return const [];
+    final p = P.of(c);
+    final l = AppLocalizations.of(c);
+    final u = unitsOf(c);
+    final hist = widget.history[key];
+    return [
+      if (setsHere.isNotEmpty) Column(children: [
+        const SizedBox(height: S.x6),
         Align(
             alignment: Alignment.centerLeft,
             child: Text(l?.activityLiveThisExerciseLabel ?? 'THIS EXERCISE',
@@ -2402,7 +2519,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                       ),
                     ],
                     const SizedBox(width: S.x2),
-                    Icon(LucideIcons.pencil, size: 13, color: p.ink3),
+                    LaneGlyph(LaneIcons.edit, size: 13, color: p.ink3),
                   ]),
                 ),
               ),
@@ -2410,11 +2527,11 @@ class _LiveStrengthState extends State<LiveStrength> {
             ],
           ]),
         ),
-        const SizedBox(height: S.x5),
-      ],
+      ]),
 
       // references
-      if (hist?.previous != null || hist?.best != null) ...[
+      if (hist?.previous != null || hist?.best != null) Column(children: [
+        SizedBox(height: setsHere.isEmpty ? S.x6 : S.x5),
         Row(children: [
           Expanded(
               child: _ref(c, p, l?.activityLivePreviousLabel ?? 'Previous',
@@ -2424,10 +2541,12 @@ class _LiveStrengthState extends State<LiveStrength> {
               child: _ref(c, p, l?.activityLiveBestLabel ?? 'Best',
                   hist?.best, gold: true)),
         ]),
+      ]),
+      Column(children: [
         const SizedBox(height: S.x5),
-      ],
-      LiveTick((_, _) => LiveHeart(widget.feed?.call() ?? LiveFeed.none)),
-    ]);
+        LiveTick((_, _) => LiveHeart(widget.feed?.call() ?? LiveFeed.none)),
+      ]),
+    ];
   }
 
   List<Widget> _entry(P p, BuildContext c) {
@@ -2435,6 +2554,17 @@ class _LiveStrengthState extends State<LiveStrength> {
     final u = unitsOf(c);
     final stepKg = u?.loadStepKg(def?.step ?? 2.5) ?? (def?.step ?? 2.5);
     return [
+        // Reps, then weight: the order of Gym Supreme's set screen.
+        _stepper(
+            c,
+            p,
+            l?.activityLiveRepsLabel ?? 'REPS',
+            '$reps',
+            '',
+            () => _stepReps(c, -1),
+            () => _stepReps(c, 1),
+            onTapValue: () => _editReps(c)),
+        const SizedBox(height: S.x4),
         _stepper(
             c,
             p,
@@ -2454,7 +2584,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                 Pressable(
                   onTap: () => _editWeight(c, u),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(LucideIcons.pencil, size: 13, color: p.on(_action(p, C.purple))),
+                    LaneGlyph(LaneIcons.edit, size: 13, color: p.on(_action(p, C.purple))),
                     const SizedBox(width: S.x1),
                     Text(uiText(c, 'Custom weight'),
                         style: F.cap.copyWith(color: p.on(_action(p, C.purple)))),
@@ -2478,17 +2608,7 @@ class _LiveStrengthState extends State<LiveStrength> {
             ),
           ],
         ),
-        const SizedBox(height: S.x5),
-        _stepper(
-            c,
-            p,
-            l?.activityLiveRepsLabel ?? 'REPS',
-            '$reps',
-            '',
-            () => _stepReps(c, -1),
-            () => _stepReps(c, 1),
-            onTapValue: () => _editReps(c)),
-        const SizedBox(height: S.x5),
+        const SizedBox(height: S.x4),
         Align(
             alignment: Alignment.centerLeft,
             child: Text(l?.activityLiveEffortRpeHeader ?? 'EFFORT (RPE)',
@@ -2524,9 +2644,15 @@ class _LiveStrengthState extends State<LiveStrength> {
   Widget _rest_(P p, BuildContext c) {
     final l = AppLocalizations.of(c);
     final u = unitsOf(c);
-    // The figure and the logged line sit inside, so the ring grows with them.
-    final ring = 170 * MediaQuery.textScalerOf(c).scale(1).clamp(1.0, 1.8);
-    return Column(children: [
+    // The rest time is what he looks for between sets, so it is the biggest
+    // thing here. It and the logged line sit inside: the ring grows with them,
+    // up to the width there is.
+    final want = 220 * MediaQuery.textScalerOf(c).scale(1).clamp(1.0, 1.8);
+    // Not the builder's own context: the edit dialog keeps the one it is given,
+    // and this ring is gone when the rest runs out.
+    return LayoutBuilder(builder: (_, box) {
+      final ring = min(want, box.maxWidth);
+      return Column(children: [
         Text(l?.activityLiveRestingHeader ?? 'RESTING',
             style: F.over.copyWith(color: p.on(C.teal))),
         const SizedBox(height: S.x3),
@@ -2538,7 +2664,14 @@ class _LiveStrengthState extends State<LiveStrength> {
                 painter:
                     Ring(restLeft.value / restTarget, p.on(C.teal), p.track)),
             Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(clock(restLeft.value), style: F.n34.copyWith(color: p.ink)),
+              SizedBox(
+                width: ring * .66,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(clock(restLeft.value),
+                      style: F.nZoneBig.copyWith(color: p.ink)),
+                ),
+              ),
               if (logged.isNotEmpty)
                 Pressable(
                   onTap: () => _editLoggedSet(c, logged.last, u,
@@ -2571,7 +2704,7 @@ class _LiveStrengthState extends State<LiveStrength> {
                           ),
                         ),
                         const SizedBox(width: S.x1),
-                        Icon(LucideIcons.pencil, size: 12, color: p.on(C.teal)),
+                        LaneGlyph(LaneIcons.edit, size: 12, color: p.on(C.teal)),
                       ],
                     ),
                   ),
@@ -2587,7 +2720,7 @@ class _LiveStrengthState extends State<LiveStrength> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(LucideIcons.pencil, size: 13, color: p.on(C.teal)),
+                LaneGlyph(LaneIcons.edit, size: 13, color: p.on(C.teal)),
                 const SizedBox(width: S.x1),
                 Text(
                   uiText(c, 'Edit set'),
@@ -2600,6 +2733,7 @@ class _LiveStrengthState extends State<LiveStrength> {
             ),
           ),
       ]);
+    });
   }
 
   Future<void> _editLoggedSet(
@@ -2803,7 +2937,8 @@ class _LiveStrengthState extends State<LiveStrength> {
         const SizedBox(height: S.x3),
         Row(children: [
           counterButton(p, LucideIcons.minus, p.ink,
-              l?.activityLiveDecrease(label) ?? '$label down', minus),
+              l?.activityLiveDecrease(label) ?? '$label down', minus,
+              solid: true),
           Expanded(
             child: onTapValue == null
                 ? bigNum(p, value, unit)
@@ -2817,7 +2952,8 @@ class _LiveStrengthState extends State<LiveStrength> {
                   ),
           ),
           counterButton(p, LucideIcons.plus, p.ink,
-              l?.activityLiveIncrease(label) ?? '$label up', plus),
+              l?.activityLiveIncrease(label) ?? '$label up', plus,
+              solid: true),
         ]),
       ]);
   }
@@ -2838,7 +2974,7 @@ class _LiveStrengthState extends State<LiveStrength> {
         child: Column(children: [
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             if (gold) ...[
-              Icon(LucideIcons.trophy, size: 12, color: p.on(C.yellow)),
+              LaneGlyph(LaneIcons.trophy, size: 12, color: p.on(C.yellow)),
               const SizedBox(width: S.x1),
             ],
             Text(label.toUpperCase(),
@@ -2999,14 +3135,15 @@ class _LiveSwimState extends State<LiveSwim> {
                 child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(LucideIcons.plus, size: 30, color: p.inkOnFill),
+                      LaneGlyph(LaneIcons.plus,
+                          size: 30, color: p.inkOnFill, stroke: LaneIcon.bold),
                       Text(l?.activityLiveLapButtonLabel ?? 'LAP',
                           style: F.over.copyWith(color: p.inkOnFill)),
                     ]),
               ),
             ),
             const SizedBox(width: S.x6),
-            counterButton(p, LucideIcons.repeat2, p.ink,
+            counterButton(p, LucideIcons.arrowLeftRight, p.ink,
                 l?.activityLiveChangeStroke ?? 'Change stroke', () {
               setState(() => stroke = (stroke + 1) % strokes.length);
               _persist();
@@ -3253,7 +3390,7 @@ class _LiveFlowState extends State<LiveFlow>
                                       Curves.easeInOut.transform(breath.value)),
                                   p.on(C.teal))),
                         ),
-                        Icon(LucideIcons.personStanding,
+                        LaneGlyph(LaneIcons.body,
                             size: 46, color: p.on(C.teal)),
                       ]),
                     ),
@@ -3714,9 +3851,17 @@ class _LiveIntervalState extends State<LiveInterval> {
     super.dispose();
   }
 
+  /// Whether [LiveHeart] is the five rows in the zone layout, not a card that
+  /// says why there is no reading.
+  static bool _zoneRows(LiveFeed f) =>
+      f.hr != null && f.zoneMinutes.length == 5;
+
   @override
   Widget build(BuildContext c) {
     final l = AppLocalizations.of(c);
+    final split =
+        l?.activityLiveIntervalSubtitle(widget.workSec, widget.restSec) ??
+            '${widget.workSec}s work · ${widget.restSec}s rest';
     return LiveShell(
       widget.a,
       zoneFeed: widget.feed,
@@ -3724,10 +3869,9 @@ class _LiveIntervalState extends State<LiveInterval> {
       zoneTitle: l?.activityLiveRoundOfLabel(
               round, round > widget.rounds ? round : widget.rounds) ??
           'ROUND $round OF ${round > widget.rounds ? round : widget.rounds}',
-      zoneSub:
-          '${widget.a.displayName(c).toUpperCase()} · ${l?.activityLiveIntervalSubtitle(widget.workSec, widget.restSec) ?? '${widget.workSec} S WORK · ${widget.restSec} S REST'}',
-      subtitle: l?.activityLiveIntervalSubtitle(widget.workSec, widget.restSec) ??
-          '${widget.workSec} S WORK · ${widget.restSec} S REST',
+      zoneSub: widget.a.displayName(c).toUpperCase(),
+      zoneSub2: split,
+      subtitle: split,
       private: widget.private,
       weightKg: widget.weightKg,
       onFinish: widget.onFinish,
@@ -3735,6 +3879,17 @@ class _LiveIntervalState extends State<LiveInterval> {
           widget.feed?.call() ?? LiveFeed.none, widget.weightKg, elapsed,
           widget.private,
           rounds: done),
+      zoneStrip: true,
+      below: (ctx, _) {
+        final f = widget.feed?.call() ?? LiveFeed.none;
+        return [
+          if (liveZoneLayout(ctx) && _zoneRows(f))
+            Padding(
+              padding: const EdgeInsets.only(top: S.x6),
+              child: LiveHeart(f),
+            ),
+        ];
+      },
       body: (ctx, elapsed) {
         final p = P.of(ctx);
         final l = AppLocalizations.of(ctx);
@@ -3799,8 +3954,11 @@ class _LiveIntervalState extends State<LiveInterval> {
             statRow(
                 p, _commonStats(ctx, widget.a, f, widget.weightKg, elapsed),
                 large: true),
-            const SizedBox(height: S.x6),
-            LiveHeart(f),
+            // The zones are the bar above the buttons, and the rows below.
+            if (!_zoneRows(f)) ...[
+              const SizedBox(height: S.x6),
+              LiveHeart(f),
+            ],
           ]);
         }
         return Column(children: [

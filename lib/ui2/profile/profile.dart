@@ -13,6 +13,7 @@ import '../../hs_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
@@ -97,7 +98,7 @@ class SetRow extends StatelessWidget {
                 BoxDecoration(color: p.wash(accent), borderRadius: R.rSm),
             child: glyph != null
                 ? glyph!(p.on(accent))
-                : Icon(icon, size: 16, color: p.on(accent)),
+                : KitIcon(icon, size: 16, color: p.on(accent)),
           ),
           const SizedBox(width: S.x3),
           Expanded(
@@ -134,7 +135,7 @@ class SetRow extends StatelessWidget {
           ],
           if (trailing == null && chevron && !danger) ...[
             const SizedBox(width: S.x2),
-            Icon(LucideIcons.chevronRight, size: 17, color: p.ink3),
+            LaneGlyph(LaneIcons.chevronRight, size: 17, color: p.ink3),
           ],
         ]),
       ),
@@ -200,7 +201,7 @@ class ProfileAvatar extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(shape: BoxShape.circle, color: p.fill(p.supreme && accent == C.domHealth ? C.body : p.chrome(accent))),
         child: initial.isEmpty
-            ? Icon(LucideIcons.user, size: 18, color: p.inkOnFill)
+            ? KitIcon(LucideIcons.user, size: 18, color: p.inkOnFill)
             : ExcludeSemantics(
                 child: Text(initial.characters.first.toUpperCase(),
                     style: F.body.copyWith(
@@ -251,7 +252,7 @@ Future<void> _pickLanguage(BuildContext c) async {
               ListTile(
                 title: Text(_languageLabel(sheet, code), style: F.body.copyWith(color: p.ink)),
                 trailing: ctrl.code == code
-                    ? Icon(LucideIcons.check, size: 18, color: p.on(p.chrome(C.blue)))
+                    ? LaneGlyph(LaneIcons.check, size: 18, color: p.on(p.chrome(C.blue)))
                     : null,
                 onTap: () async {
                   await ctrl.setCode(code);

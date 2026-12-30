@@ -146,8 +146,8 @@ void main() {
     ];
     expect(y[0], lessThan(y[1]));
     expect(y[1], lessThan(y[2]));
-    expect(find.text('00:52'), findsOneWidget);
-    final fastest = t.widget<Text>(find.text('00:52'));
+    expect(find.text('0:52'), findsOneWidget);
+    final fastest = t.widget<Text>(find.text('0:52'));
     expect(fastest.style!.fontWeight, FontWeight.w700);
   });
 
@@ -155,9 +155,9 @@ void main() {
       (t) async {
     final h = t.ensureSemantics();
     await t.pumpWidget(_app(const Scaffold(body: LapRows([60, 52, 58], C.blue))));
-    expect(find.bySemanticsLabel(RegExp(r'^Lap 2\s+00:52, fastest$')),
+    expect(find.bySemanticsLabel(RegExp(r'^Lap 2\s+0:52, fastest$')),
         findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'^Lap 1\s+01:00$')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Lap 1\s+1:00$')), findsOneWidget);
     // The bar's percentage is not spoken.
     expect(find.bySemanticsLabel(RegExp('%')), findsNothing);
     h.dispose();

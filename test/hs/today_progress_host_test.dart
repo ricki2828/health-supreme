@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/progress_inputs.dart';
 import 'package:openstrap_edge/hs/today_progress.dart';
+import 'package:openstrap_edge/hs/today_usual_view.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 import 'package:provider/provider.dart';
@@ -70,6 +71,48 @@ void main() {
       await t.pumpWidget(tree(app));
       await t.pumpAndSettle();
       expect(reads, 2);
+    });
+  });
+
+  testWidgets('the time goes when it has come, with the screen left open', (
+    t,
+  ) async {
+    var now = DateTime(2026, 12, 9, 7, 20);
+    await withClock(Clock(() => now), () async {
+      await t.pumpWidget(
+        InheritedProvider<AppState>.value(
+          value: _App(),
+          child: MaterialApp(
+            theme: buildTheme(Brightness.light),
+            builder: (c, child) => MediaQuery(
+              data: MediaQuery.of(c).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: ListView(
+                children: [
+                  HsTodayProgressHost(
+                    loader: load,
+                    home: HsHomeToday(
+                      night: HsNight.settling,
+                      settlesAt: DateTime(2026, 12, 9, 7, 30),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.textContaining('final from'), findsOneWidget);
+      now = DateTime(2026, 12, 9, 7, 31);
+      await t.pump(const Duration(minutes: 11));
+      expect(find.textContaining('final from'), findsNothing);
+      expect(
+        find.textContaining('final after the next strap sync'),
+        findsOneWidget,
+      );
     });
   });
 

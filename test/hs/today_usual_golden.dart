@@ -28,6 +28,23 @@ final _day = HomeData(
   sleepStages: stagesSample,
 );
 
+// The same morning before and after its night is final.
+HomeData _night(String state, {DateTime? settles}) => HomeData(
+  dayId: '2026-11-24',
+  readiness: _m(61),
+  sleepMin: _m(408),
+  sleepNeedMin: _m(480),
+  strain: _m(1.4),
+  rhr: state == 'final' ? _m(54) : Metric.empty,
+  steps: _m(312),
+  sleepStages: stagesSample,
+  recoveryState: state,
+  sleepProvisional: state != 'final',
+  nightConfirmed: state == 'final',
+  hrv: state == 'final' ? _m(62) : Metric.empty,
+  settlesAtSec: settles == null ? null : settles.millisecondsSinceEpoch ~/ 1000,
+);
+
 void main() {
   setUpAll(loadFonts);
 
@@ -35,6 +52,35 @@ void main() {
     'today_full_good': goodMorning,
     'today_full_early': earlyDays,
   };
+  final nights = <String, HomeData>{
+    'today_full_settling': _night(
+      'provisional',
+      settles: DateTime(2026, 11, 24, 9, 30),
+    ),
+    'today_full_settling_late': _night(
+      'provisional',
+      settles: DateTime(2026, 11, 24, 8, 30),
+    ),
+    'today_full_settled': _night('final'),
+  };
+  scenes.addAll({
+    for (final k in nights.keys)
+      // The app keeps today's recovery out of the series until it is final.
+      k: k == 'today_full_settled'
+          ? goodMorning
+          : () {
+              final s = goodMorning();
+              return HsProgressSeries(
+                recovery: [...s.recovery.take(39), null],
+                strain: s.strain,
+                rhr: s.rhr,
+                hrv: s.hrv,
+                sleepMin: s.sleepMin,
+                rhrBand: s.rhrBand,
+                hrvBand: s.hrvBand,
+              );
+            },
+  });
   const variants = {
     '': (1.0, false),
     '_x13': (1.3, false),
@@ -78,7 +124,7 @@ void main() {
               ),
               home: Scaffold(
                 body: HomeScreen(
-                  data: _day,
+                  data: nights[scene.key] ?? _day,
                   hour: 9,
                   now: DateTime(2026, 11, 24, 9),
                   progressSeries: scene.value(),

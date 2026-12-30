@@ -12,10 +12,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/hs_zone_colors.dart';
 import 'package:openstrap_edge/ui2/charts.dart';
 import 'package:openstrap_edge/ui2/grammar.dart';
 import 'package:openstrap_edge/ui2/screens/home_screen.dart' show metricValue;
 import 'package:openstrap_edge/ui2/theme.dart';
+
+import 'support/kit_icon_finder.dart';
 
 /// Captures what a painter actually drew, so an axis claim can be checked
 /// against geometry instead of against a screenshot.
@@ -653,6 +656,10 @@ void main() {
       handle.dispose();
     });
 
+    test('a zone bar is the colour the live screen floods with', () {
+      expect(ZoneRows.pigment, kHsZoneColors);
+    });
+
     testWidgets('without edges a zone row shows no invented range',
         (tester) async {
       await tester.pumpWidget(_host(const ZoneRows([1, 2, 3, 4, 5])));
@@ -869,8 +876,8 @@ void main() {
       expect(label, isNot(contains('worse than usual')));
       expect(label, isNot(contains('an improvement')));
       // …and no arrow either, since there is no direction to point.
-      expect(find.byIcon(LucideIcons.arrowUpRight), findsNothing);
-      expect(find.byIcon(LucideIcons.arrowDownRight), findsNothing);
+      expect(findGlyph(LucideIcons.arrowUpRight), findsNothing);
+      expect(findGlyph(LucideIcons.arrowDownRight), findsNothing);
       handle.dispose();
     });
 
@@ -882,7 +889,7 @@ void main() {
           up: true, good: true)));
       expect(tester.getSemantics(find.byType(TrendCard)).label,
           contains('an improvement'));
-      expect(find.byIcon(LucideIcons.arrowUpRight), findsOneWidget);
+      expect(findGlyph(LucideIcons.arrowUpRight), findsOneWidget);
       handle.dispose();
     });
   });

@@ -73,6 +73,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(widget.host.refreshVitalsHistory());
   }
 
   @override
@@ -139,7 +140,7 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                 // server): unlinking must still be on offer.
                 if (h.linked) ...[const SizedBox(height: S.x3), _switchOff(c, h, t)],
               ] else ...[
-                if (h.workouts case final w?)
+                if (h.workouts case final w?) ...[
                   _card(
                     t,
                     SwitchListTile(
@@ -150,9 +151,71 @@ class _HsServerScreenState extends State<HsServerScreen> with WidgetsBindingObse
                       onChanged: h.setSendWorkouts,
                     ),
                   ),
+                  const SizedBox(height: S.x3),
+                ],
+                _card(
+                  t,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          'Send to my desk deck',
+                          style: t.label.copyWith(color: t.ink),
+                        ),
+                        subtitle: Text(
+                          h.vitalsHistoryActive
+                              ? 'One figure per day: recovery, strain and its target, weight and body fat. '
+                                  'Up to 6 months back. '
+                                  'Turning this off removes them from your server.'
+                              : 'One figure per day: recovery, strain and its target, weight and body fat. '
+                                  'Up to 6 months back (Health Connect weight and body fat from the last 30 days). '
+                                  'Turning this off removes them from your server.',
+                          style: t.label,
+                        ),
+                        value: h.vitals.enabled,
+                        activeThumbColor: t.accent,
+                        onChanged: h.askingVitalsPermission
+                            ? null
+                            : h.setSendVitals,
+                      ),
+                      if (h.canAllowVitalsHistory) ...[
+                        const SizedBox(height: S.x2),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: t.accent,
+                            padding: EdgeInsets.zero,
+                            tapTargetSize: MaterialTapTargetSize.padded,
+                          ),
+                          onPressed: h.askingVitalsPermission
+                              ? null
+                              : h.allowVitalsHistory,
+                          child: const Text('Allow older weight and body fat'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
                 if (h.problem != null) Text(h.problem!, style: t.label.copyWith(color: t.habitBad)),
                 const SizedBox(height: S.x3),
                 _switchOff(c, h, t),
+                if (h.heldDays > 0) ...[
+                  const SizedBox(height: S.x5),
+                  Text(
+                    '${h.heldDays} of the last $kHsMaxBackfillDays days '
+                    '${h.heldDays == 1 ? 'is' : 'are'} not sent now: imported, or '
+                    'scored before the app kept imports apart from your band. '
+                    'Nights it can score again may be sent later.',
+                    style: t.label,
+                  ),
+                ],
+                const SizedBox(height: S.x5),
+                Text(
+                  'If any of a day\'s steps were counted live by your band, that day\'s steps stay on this phone.',
+                  style: t.label,
+                ),
               ],
               const SizedBox(height: S.x5),
               Text('Gym workouts arrive through Health Connect, when the Health Connect switch in Gym Supreme is on.',

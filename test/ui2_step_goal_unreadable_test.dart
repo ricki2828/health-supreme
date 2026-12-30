@@ -11,6 +11,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import 'support/kit_icon_finder.dart';
+
 Future<void> _pumpSteps(WidgetTester t) async {
   t.view.physicalSize = const Size(390 * 3, 900 * 3);
   t.view.devicePixelRatio = 3;
@@ -45,7 +47,7 @@ Future<void> _openEditorAndType(WidgetTester t, String text) async {
   await t.pumpAndSettle();
   await t.enterText(find.byType(TextField), text);
   await t.pump();
-  await t.tap(find.byIcon(LucideIcons.check));
+  await t.tap(findGlyph(LucideIcons.check));
   await t.pumpAndSettle();
 }
 

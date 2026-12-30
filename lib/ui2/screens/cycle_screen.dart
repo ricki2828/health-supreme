@@ -47,6 +47,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_analytics/onehz.dart' show mdc, robustBaseline;
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../data/day_label.dart';
 import '../../l10n/app_localizations.dart';
@@ -698,8 +699,8 @@ class _CycleTabState extends State<CycleTab> with RevisionReload {
                   style: F.cap.copyWith(color: p.ink2),
                 ),
               ),
-              Icon(
-                _showShape ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+              LaneGlyph(
+                _showShape ? LaneIcons.chevronUp : LaneIcons.chevronDown,
                 size: 18,
                 color: p.ink3,
               ),
@@ -813,7 +814,7 @@ class _CycleTabState extends State<CycleTab> with RevisionReload {
                         ) ??
                         'Remove ${recent[i]['date']}',
                     onTap: () => _deleteLog(recent[i]['date'] as String),
-                    child: Icon(LucideIcons.x, size: 18, color: p.ink3),
+                    child: LaneGlyph(LaneIcons.close, size: 18, color: p.ink3),
                   ),
                 ],
               ),

@@ -18,12 +18,16 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'activities.dart';
 import 'collector.dart';
+import 'deck_tiles.dart';
 import 'detection_gate.dart';
 import 'health_age_tile.dart';
 import 'progress_inputs.dart';
 import 'progress_upload.dart';
+import 'sports.dart';
 import 'timeline.dart';
 import 'upload_queue.dart';
+import 'vitals_collector.dart' show HsHealthHistoryStatus;
+import 'vitals_upload.dart';
 import 'workouts.dart';
 
 const String kHsCompanionUrl = 'https://companion.taiaroa.xyz';
@@ -34,6 +38,9 @@ String hsActivitiesPath(DateTime from, DateTime to) =>
 
 /// The stored series today's Progress is scored from; null when unreadable.
 typedef HsProgressSource = Future<HsProgressSeries?> Function();
+
+/// Daily vitals ready for `POST /v1/overlay/vitals`.
+typedef HsVitalsSource = Future<List<HsVital>> Function();
 
 /// The one secret the hub holds.
 abstract class HsTokenStore {
@@ -95,18 +102,45 @@ class HsOverlayHost extends ChangeNotifier {
     HsApproxNight? approx,
     HsSessionSource? sessions,
     HsProgressSource? progress,
+    HsVitalsSource? vitalsSource,
+    HsVitalsSource? bodySource,
+    Future<bool> Function()? requestVitalsPermission,
+    Future<bool> Function()? vitalsBodyPermissionStatus,
+    Future<HsHealthHistoryStatus> Function()? vitalsHistoryStatus,
+    Future<bool> Function()? requestVitalsHistory,
+    Future<int> Function()? heldDays,
+    Future<void> Function(String? json)? saveTiles,
   }) : _progress = progress,
-       _now = now ?? DateTime.now {
+       _vitalsSource = vitalsSource,
+       _bodySource = bodySource,
+       _requestVitalsPermission = requestVitalsPermission,
+       _vitalsBodyPermissionStatus = vitalsBodyPermissionStatus,
+       _vitalsHistoryStatus = vitalsHistoryStatus,
+       _requestVitalsHistory = requestVitalsHistory,
+       _heldDays = heldDays,
+       _now = now ?? DateTime.now,
+       vitalsBodyAllowed = vitalsBodyPermissionStatus == null {
     scores = HsProgressQueue(
       transport: transport,
       token: () => _token,
       onUnauthorized: _unlink,
       file: dataDir == null ? null : File('${dataDir.path}/progress_queue.json'),
     );
+    vitals = HsVitalsQueue(
+      transport: transport,
+      token: () => _token,
+      onUnauthorized: _unlink,
+      file: dataDir == null ? null : File('${dataDir.path}/vitals_queue.json'),
+      now: _now,
+    );
+    tiles = saveTiles == null
+        ? null
+        : HsDeckTiles(get: (path) => _authed('GET', path), save: saveTiles, now: now);
     workouts = sessions == null
         ? null
         : HsWorkouts(
             source: sessions,
+            sports: sports,
             now: now ?? DateTime.now,
             file: dataDir == null ? null : File('${dataDir.path}/workouts.json'),
           );
@@ -120,7 +154,8 @@ class HsOverlayHost extends ChangeNotifier {
           );
     controller = OverlayController(
       client: OverlayClient(
-        transport: _SourceTap(transport, () => _token, (on, sources) async {
+        transport: _SourceTap(transport, () => _token, (reply, on, sources) async {
+          sports.read(reply);
           await collector?.gateOn();
           await workouts?.gateOn();
           await _saveSources(on, sources);
@@ -138,6 +173,7 @@ class HsOverlayHost extends ChangeNotifier {
       token: () => _token,
       onUnauthorized: _unlink,
       onGateStop: () {
+        sports.clear();
         collector?.stop();
         workouts?.stop();
       },
@@ -145,10 +181,17 @@ class HsOverlayHost extends ChangeNotifier {
         await collector?.gateOff();
         await workouts?.gateOff();
         await scores.clear();
+        await vitals.gateOff();
       },
       file: dataDir == null ? null : File('${dataDir.path}/uploads.json'),
-    );
+    )..onSportsRefused = sports.refused;
   }
+
+  /// Planning runs around other sports, as the server last said.
+  final HsSports sports = HsSports();
+
+  /// The home-screen widget's copy of the deck's figures. Null in most tests.
+  late final HsDeckTiles? tiles;
 
   /// Null where there is no database to read (most tests).
   late final HsCollector? collector;
@@ -163,6 +206,149 @@ class HsOverlayHost extends ChangeNotifier {
     await collect();
   }
 
+  /// Switch "Send to my desk deck" on or off. Turning on asks for weight and
+  /// body-fat read permission, then for older Health Connect history when the
+  /// phone supports it; a refusal still enables and sends the rest. Turning
+  /// off drops queued items and calls `DELETE /v1/overlay/vitals` until the
+  /// server confirms.
+  Future<void> setSendVitals(bool on) async {
+    if (_askingVitalsPermission) return;
+    if (on) {
+      if (!linked) return;
+      _askingVitalsPermission = true;
+      notifyListeners();
+      var enabled = false;
+      try {
+        var bodyGranted = _requestVitalsPermission == null;
+        if (_requestVitalsPermission != null) {
+          try {
+            bodyGranted = await _requestVitalsPermission();
+          } catch (_) {
+            bodyGranted = false;
+          }
+        }
+        if (!linked) return;
+        vitalsBodyAllowed = bodyGranted;
+        if (bodyGranted && _requestVitalsHistory != null) {
+          var historyGranted = false;
+          try {
+            historyGranted = await _requestVitalsHistory();
+          } catch (_) {}
+          if (!linked) return;
+          await refreshVitalsHistory();
+          if (!linked) return;
+          if (historyGranted && _vitalsHistoryStatus == null) {
+            vitalsHistory = HsHealthHistoryStatus.allowed;
+          }
+        } else if (_vitalsHistoryStatus != null ||
+            _vitalsBodyPermissionStatus != null) {
+          await refreshVitalsHistory();
+          if (!linked) return;
+        }
+        await vitals.setEnabled(true);
+        enabled = true;
+      } finally {
+        _askingVitalsPermission = false;
+        notifyListeners();
+      }
+      if (enabled) await collect();
+      return;
+    }
+    await vitals.setEnabled(false);
+    notifyListeners();
+    await vitals.flush();
+  }
+
+  /// Whether Health Connect >30-day weight and body-fat reads are actually
+  /// active: both weight/body-fat read permission and history permission are
+  /// granted.
+  bool get vitalsHistoryActive =>
+      vitalsBodyAllowed && vitalsHistory == HsHealthHistoryStatus.allowed;
+
+  /// Whether the "Allow older weight and body fat" button should be shown
+  /// under the desk-deck switch (already on, weight/body-fat read allowed,
+  /// supported by the phone, and history not yet allowed).
+  bool get canAllowVitalsHistory =>
+      linked &&
+      vitals.enabled &&
+      vitalsBodyAllowed &&
+      vitalsHistory == HsHealthHistoryStatus.notAllowed;
+
+  /// Whether a desk-deck Health Connect permission prompt (`setSendVitals` or
+  /// `allowVitalsHistory`) is currently in flight.
+  bool get askingVitalsPermission => _askingVitalsPermission;
+
+  bool get askingVitalsHistory => _askingVitalsPermission;
+  bool _askingVitalsPermission = false;
+
+  /// Refreshes [vitalsBodyAllowed] and [vitalsHistory] from Health Connect
+  /// without prompting.
+  Future<void> refreshVitalsHistory() async {
+    final checkBody = _vitalsBodyPermissionStatus;
+    final checkHistory = _vitalsHistoryStatus;
+    if (!linked || (checkBody == null && checkHistory == null)) return;
+    var nextBody = vitalsBodyAllowed;
+    if (checkBody != null) {
+      try {
+        nextBody = await checkBody();
+      } catch (_) {
+        nextBody = false;
+      }
+      if (!linked) return;
+    }
+    var nextHistory = vitalsHistory;
+    if (checkHistory != null) {
+      try {
+        nextHistory = await checkHistory();
+      } catch (_) {
+        nextHistory = HsHealthHistoryStatus.unavailable;
+      }
+      if (!linked) return;
+    }
+    if (nextBody != vitalsBodyAllowed || nextHistory != vitalsHistory) {
+      vitalsBodyAllowed = nextBody;
+      vitalsHistory = nextHistory;
+      notifyListeners();
+    }
+  }
+
+  /// Asks Android Health Connect for older weight and body fat history for
+  /// people who already have the desk-deck switch on and weight/body-fat read
+  /// permission granted. After a yes, reads again and sends.
+  Future<void> allowVitalsHistory() async {
+    if (!linked ||
+        !vitals.enabled ||
+        !vitalsBodyAllowed ||
+        _askingVitalsPermission ||
+        _requestVitalsHistory == null) {
+      return;
+    }
+    _askingVitalsPermission = true;
+    notifyListeners();
+    var granted = false;
+    var send = false;
+    try {
+      try {
+        granted = await _requestVitalsHistory();
+      } catch (_) {}
+      if (!linked) return;
+      await refreshVitalsHistory();
+      if (!linked) return;
+      if (granted && _vitalsHistoryStatus == null) {
+        vitalsHistory = HsHealthHistoryStatus.allowed;
+        notifyListeners();
+      }
+      send = vitals.enabled &&
+          vitalsBodyAllowed &&
+          (granted || vitalsHistory == HsHealthHistoryStatus.allowed);
+    } finally {
+      _askingVitalsPermission = false;
+      notifyListeners();
+    }
+    // After the guard: a slow upload must not keep the switch blocked.
+    if (send) await collect();
+  }
+
   /// Nights on offer for the one-time backfill; 0 for none.
   int get backfillNights => linked ? collector?.offer ?? 0 : 0;
 
@@ -175,7 +361,22 @@ class HsOverlayHost extends ChangeNotifier {
   Future<void> collect() async {
     if (!loaded || !linked) return;
     await _sendUploads();
+    await _countHeld();
     notifyListeners();
+  }
+
+  final Future<int> Function()? _heldDays;
+
+  /// Recent days that are not sent because an import made or could have moved
+  /// them. The server page says so.
+  int heldDays = 0;
+
+  Future<void> _countHeld() async {
+    try {
+      heldDays = await _heldDays?.call() ?? 0;
+    } catch (_) {
+      // Unreadable now: the last count stands.
+    }
   }
 
   /// Set by main() once storage is ready, so screens listen for it. Null in
@@ -235,10 +436,29 @@ class HsOverlayHost extends ChangeNotifier {
   /// Today's Progress score, on its way to the server.
   late final HsProgressQueue scores;
   final HsProgressSource? _progress;
+
+  /// Daily vitals on their way to the desk deck.
+  late final HsVitalsQueue vitals;
+  final HsVitalsSource? _vitalsSource;
+  final HsVitalsSource? _bodySource;
+  final Future<bool> Function()? _requestVitalsPermission;
+  final Future<bool> Function()? _vitalsBodyPermissionStatus;
+  final Future<HsHealthHistoryStatus> Function()? _vitalsHistoryStatus;
+  final Future<bool> Function()? _requestVitalsHistory;
   final DateTime Function() _now;
+
+  /// Whether Health Connect READ permission is granted for weight or body fat.
+  bool vitalsBodyAllowed;
+
+  /// Current state of Health Connect >30-day history permission for desk
+  /// vitals. Always [HsHealthHistoryStatus.unavailable] on iOS.
+  HsHealthHistoryStatus vitalsHistory = HsHealthHistoryStatus.unavailable;
 
   String? _token;
   bool loaded = false;
+
+  /// The kept answer "this server is off" has been read.
+  bool _opened = false;
   bool busy = false;
   String? problem;
   HsEnrolment? enrolment;
@@ -252,20 +472,32 @@ class HsOverlayHost extends ChangeNotifier {
       problem = 'Could not read the saved link.';
     }
     loaded = true;
+    _opened = !linked; // nothing was kept
     controller.enabled = linked;
     await uploads.load();
     await scores.load();
+    await vitals.load();
     await collector?.load();
     await workouts?.load();
     if (uploads.damaged) {
       await collector?.forgetSent();
       await workouts?.requeue();
+      // Last: until then a restart must ask for it all again.
+      await uploads.save();
     }
-    if (linked) await _loadSources();
+    if (linked) {
+      await _loadSources();
+      await refreshVitalsHistory();
+    }
     notifyListeners();
     if (linked) {
       await controller.open();
+      _opened = true;
       await _sendUploads();
+      await _countHeld();
+      notifyListeners();
+    } else {
+      _opened = true; // unlinked meanwhile: nothing is kept any more
     }
   }
 
@@ -276,6 +508,7 @@ class HsOverlayHost extends ChangeNotifier {
 
   Future<void> _resume() async {
     if (!linked) return;
+    await refreshVitalsHistory();
     await controller.resume();
     await _sendUploads();
   }
@@ -284,8 +517,14 @@ class HsOverlayHost extends ChangeNotifier {
     if (controller.serverOff) {
       collector?.stop();
       workouts?.stop();
+      if (sports.on) {
+        sports.clear();
+        notifyListeners();
+      }
       await uploads.clear();
       await scores.clear();
+      await vitals.gateOff();
+      if (vitals.pendingDelete) await vitals.flush();
       await collector?.gateOff();
       await workouts?.gateOff();
       return;
@@ -302,6 +541,70 @@ class HsOverlayHost extends ChangeNotifier {
     }
     await uploads.flush();
     await _sendProgress();
+    await _sendVitals();
+    // After the uploads, so the figures it gets already count them.
+    try {
+      await tiles?.refresh();
+    } catch (_) {
+      // The widget keeps what it has.
+    }
+  }
+
+  /// Daily vitals for the desk deck, or an unconfirmed server delete when off.
+  Future<void> _sendVitals() async {
+    if (!linked) return;
+    if (vitals.pendingDelete) {
+      await vitals.flush();
+      return;
+    }
+    if (!vitals.enabled) return;
+    final read = _vitalsSource;
+    if (read != null) await _queueVitals(read);
+    await vitals.flush();
+  }
+
+  bool get _vitalsOpen =>
+      linked &&
+      !controller.serverOff &&
+      vitals.enabled &&
+      !vitals.pendingDelete &&
+      !vitals.stopped;
+
+  /// One read at a time: a slow one must not queue an older weighing after a
+  /// newer one went out.
+  Future<void> _queueVitals(HsVitalsSource read, {bool some = false}) =>
+      _reading = _reading.then((_) async {
+        if (!_vitalsOpen) return;
+        try {
+          final at = _now();
+          // One that never answers must not hold up every later one.
+          final items = await read().timeout(const Duration(minutes: 2));
+          if (!_vitalsOpen || hsDay(at) != hsDay(_now())) return;
+          await vitals.addAll(items, today: hsDay(at), some: some);
+        } catch (_) {
+          // Unreadable now; the next check tries again.
+        }
+      });
+  Future<void> _reading = Future.value();
+
+  /// A new weigh-in for the desk deck and the widget, between two sends of the
+  /// rest. Nothing goes out when there is none; one that could not be sent is
+  /// tried again here.
+  Future<void> sendWeighIn() async {
+    final read = _bodySource;
+    if (read == null || !_opened || !_vitalsOpen) return;
+    await _queueVitals(read, some: true);
+    if (!_vitalsOpen || !vitals.waitsFor(const {'weight_kg', 'body_fat_pct'})) {
+      return;
+    }
+    final before = vitals.accepted;
+    await vitals.flush();
+    if (vitals.accepted == before || !_vitalsOpen) return;
+    try {
+      await tiles?.refresh();
+    } catch (_) {
+      // The widget keeps what it has.
+    }
   }
 
   /// Today's score, as Today works it out, and anything still waiting.
@@ -386,6 +689,7 @@ class HsOverlayHost extends ChangeNotifier {
         _token = token;
         enrolment = null;
         await _turnOn();
+        await refreshVitalsHistory();
         try {
           await workouts?.begin();
           await collector?.begin();
@@ -408,6 +712,7 @@ class HsOverlayHost extends ChangeNotifier {
             await _unlink();
             uploads.start();
             scores.start();
+            vitals.start();
           case HsServerDelete.unauthorized:
             await _unlink();
             problem = 'Unlinked, but what this app sent may still be on the server. '
@@ -424,10 +729,12 @@ class HsOverlayHost extends ChangeNotifier {
     // stopped after a "done", until the caller has unlinked.
     await uploads.stop();
     await scores.stop();
+    await vitals.stop();
     final result = await _delete();
     if (result != HsServerDelete.done) {
       uploads.start();
       scores.start();
+      vitals.start();
     }
     return result;
   }
@@ -452,7 +759,7 @@ class HsOverlayHost extends ChangeNotifier {
         : HsServerDelete.unreachable;
   }
 
-  Future<OverlayReply?> _authed(String method, String path) async {
+  Future<OverlayReply?> _authed(String method, String path, [Map<String, Object?>? body]) async {
     final bearer = _token;
     if (bearer == null) return null;
     final OverlayReply reply;
@@ -460,7 +767,12 @@ class HsOverlayHost extends ChangeNotifier {
       reply = await transport.send(OverlayRequest(
         method: method,
         path: path,
-        headers: {'Authorization': 'Bearer $bearer', 'Accept': 'application/json'},
+        headers: {
+          'Authorization': 'Bearer $bearer',
+          'Accept': 'application/json',
+          if (body != null) 'Content-Type': 'application/json',
+        },
+        body: body == null ? null : jsonEncode(body),
       ));
     } on OverlayNetworkError {
       return null;
@@ -473,6 +785,35 @@ class HsOverlayHost extends ChangeNotifier {
   Future<List<HsSession>?> activities(DateTime from, DateTime to) async {
     final r = await _authed('GET', hsActivitiesPath(from, to));
     return r != null && r.ok ? hsParseActivities(r.json) : null;
+  }
+
+  /// The fixed days as the server has them now; null when they cannot be read,
+  /// and then they must not be saved either.
+  Future<List<HsFixedDay>?> fixedDays() async {
+    final r = await _authed('GET', '/v1/overlay');
+    return r != null && r.ok ? hsFixedDays(r.json) : null;
+  }
+
+  /// Replaces ALL fixed days. [days] must come from [fixedDays].
+  Future<bool> saveFixedDays(List<HsFixedDay> days) async {
+    final r = await _authed('PUT', '/v1/overlay/fixed-slots', {
+      'slots': [for (final d in days) d.toJson()],
+    });
+    final j = r != null && r.ok ? r.json : null;
+    if (j is! Map || j['status'] != 'ok') return false;
+    await controller.resume();
+    notifyListeners();
+    return true;
+  }
+
+  /// "No" to "Did you play?". Not queued: the question stays until it arrived.
+  Future<bool> slotMissed(String slotId) async {
+    final r = await _authed('PUT', '/v1/overlay/slot-missed', {'slot_id': slotId, 'missed': true});
+    final j = r != null && r.ok ? r.json : null;
+    if (j is! Map || j['status'] != 'applied') return false;
+    await controller.resume();
+    notifyListeners();
+    return true;
   }
 
   /// Sends what is queued.
@@ -505,9 +846,11 @@ class HsOverlayHost extends ChangeNotifier {
     problem = null;
     await uploads.stop();
     await scores.stop();
+    await vitals.stop();
     await _unlink();
     uploads.start();
     scores.start();
+    vitals.start();
   }
 
   Future<void> _turnOn() async {
@@ -522,6 +865,9 @@ class HsOverlayHost extends ChangeNotifier {
 
   Future<void> _unlink() async {
     _token = null;
+    vitalsBodyAllowed = _vitalsBodyPermissionStatus == null;
+    vitalsHistory = HsHealthHistoryStatus.unavailable;
+    sports.clear();
     controller.enabled = false;
     // The token first: if a file delete fails, the link must not come back.
     await tokens.delete();
@@ -529,8 +875,10 @@ class HsOverlayHost extends ChangeNotifier {
       controller.clearLocal,
       uploads.clear,
       scores.clear,
+      vitals.clear,
       () async => collector?.reset(),
       () async => workouts?.reset(),
+      () async => tiles?.clear(),
       _clearSources,
     ]) {
       try {
@@ -548,7 +896,7 @@ class _SourceTap implements OverlayTransport {
   _SourceTap(this.inner, this.token, this.onSources);
   final OverlayTransport inner;
   final String? Function() token;
-  final Future<void> Function(String? computedOn, Map<String, String>) onSources;
+  final Future<void> Function(Map reply, String? computedOn, Map<String, String>) onSources;
 
   @override
   Future<OverlayReply> send(OverlayRequest request) async {
@@ -564,7 +912,7 @@ class _SourceTap implements OverlayTransport {
     final age = j['health_age'];
     final factors = age is Map ? age['factors'] : null;
     final on = age is Map ? age['computed_on'] : null;
-    await onSources(on is String ? on : null, {
+    await onSources(j, on is String ? on : null, {
       if (factors is List)
         for (final f in factors)
           if (f is Map && f['key'] is String) ...{

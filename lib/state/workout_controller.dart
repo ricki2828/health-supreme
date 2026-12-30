@@ -386,10 +386,14 @@ class WorkoutController {
   }
 
   /// A completed 60 s pedometer chunk's step count, banked for the session's
-  /// cadence. Workout-scoped: dropped when no workout is active.
+  /// cadence and fed to the live strain gauge so walking below 40 % HRR accrues
+  /// strain live (not only after stopping). Workout-scoped: dropped when no
+  /// workout is active.
   void addWorkoutMinuteSteps(int minuteSteps) {
-    if (activeWorkout != null && _workoutMinuteSteps.length < 720) {
+    final w = activeWorkout;
+    if (w != null && _workoutMinuteSteps.length < 720) {
       _workoutMinuteSteps.add(minuteSteps);
+      w.recordMinuteCadence(minuteSteps);
     }
   }
 
@@ -1824,16 +1828,55 @@ class LiveWorkoutState {
     _scoreCalories();
   }
 
-  /// Re-score [strain] from the per-minute series — see the note in
+  /// Measured walking cadence (steps/min) per workout minute index, fed by
+  /// [recordMinuteCadence] as each 60 s live pedometer chunk completes.
+  final Map<int, double> _cadenceSpmByMinute = {};
+
+  /// Record a completed 60 s live pedometer chunk's step count (steps/min) on
+  /// its workout minute bucket and re-score live [strain].
+  ///
+  /// When [minuteIndex] is omitted, maps the chunk to its midpoint
+  /// `(elapsed.inSeconds - 30) ~/ 60` (clamped to `>= 0`) so consecutive 60 s
+  /// chunks align cleanly to consecutive workout minutes regardless of the
+  /// pedometer's phase relative to [startTime].
+  void recordMinuteCadence(int minuteSteps, {int? minuteIndex}) {
+    if (minuteSteps < 0) return;
+    final idx = minuteIndex ??
+        (elapsed.inSeconds >= 30 ? (elapsed.inSeconds - 30) ~/ 60 : 0);
+    final spm = minuteSteps.toDouble();
+    final prev = _cadenceSpmByMinute[idx];
+    if (prev == null || spm > prev) {
+      _cadenceSpmByMinute[idx] = spm;
+    }
+    _scoreStrain();
+  }
+
+  /// Re-score [strain] from the per-minute series (and minute-aligned live
+  /// walking cadence, when the pedometer has reported any) — see the note in
   /// [accrueHr]. Null as well while the quiet level has not landed.
   void _scoreStrain() {
+    final dense = perMinuteHrDense();
+    if (dense.isEmpty) {
+      strain = null;
+      return;
+    }
+    final hr = <double>[];
+    final hasCadence = _cadenceSpmByMinute.isNotEmpty;
+    final cadence = hasCadence ? <double?>[] : null;
+    for (var i = 0; i < dense.length; i++) {
+      final v = dense[i];
+      if (v == null) continue;
+      hr.add(v);
+      if (hasCadence) cadence!.add(_cadenceSpmByMinute[i]);
+    }
     strain = strainFromPerMinuteHr(
-      perMinuteHr(),
+      hr,
       profile: profile,
       restingHr: restingHr,
       hrMax: hrMax,
       quietHrr: quietHrr,
       quietSettled: quietSettled,
+      cadenceSpmPerMin: cadence,
     );
   }
 

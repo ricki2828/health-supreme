@@ -37,6 +37,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../tool/wger_weightlifting_selection.dart';
 import 'support/bundled_fonts.dart';
+import 'support/kit_icon_finder.dart';
 
 // ── deterministic fixtures ─────────────────────────────────────────────────
 
@@ -815,7 +816,7 @@ void main() {
 
   group('formatting', () {
     test('clock rolls into hours, grouped separates thousands', () {
-      expect(clock(59), '00:59');
+      expect(clock(59), '0:59');
       expect(clock(605), '10:05');
       expect(clock(3725), '1:02:05');
       expect(grouped(6842), '6,842');
@@ -1797,9 +1798,9 @@ void main() {
           _frame(liveFor(a, weightKg: 72.4), Brightness.light, 1.0));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('50 S WORK'), findsOneWidget);
-      expect(find.textContaining('20 S REST'), findsOneWidget);
-      expect(find.text('00:50'), findsOneWidget,
+      expect(find.textContaining('50s work'), findsOneWidget);
+      expect(find.textContaining('20s rest'), findsOneWidget);
+      expect(find.text('0:50'), findsOneWidget,
           reason: 'the countdown starts from the chosen work length');
       expect(tester.takeException(), isNull);
     });
@@ -1818,8 +1819,8 @@ void main() {
           _frame(liveFor(a, weightKg: 72.4), Brightness.light, 1.0));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('45 S WORK'), findsOneWidget);
-      expect(find.textContaining('30 S REST'), findsOneWidget);
+      expect(find.textContaining('45s work'), findsOneWidget);
+      expect(find.textContaining('30s rest'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -1842,9 +1843,9 @@ void main() {
 
       // Bump work up twice (5 s per tap) — the first '+' on the screen is
       // the work stepper's (crossfit has no GPS row ahead of it).
-      await tester.tap(find.byIcon(LucideIcons.plus).first);
+      await tester.tap(findGlyph(LucideIcons.plus).first);
       await tester.pump();
-      await tester.tap(find.byIcon(LucideIcons.plus).first);
+      await tester.tap(findGlyph(LucideIcons.plus).first);
       await tester.pump();
       expect(find.text('55s'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -1884,12 +1885,12 @@ void main() {
           _frame(ActivitySetup(a, weightKg: 72.4), Brightness.light, 1.0));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(LucideIcons.plus).first); // work + 5
+      await tester.tap(findGlyph(LucideIcons.plus).first); // work + 5
       await tester.pump();
       await tester.tap(find.text('Start'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('50 S WORK'), findsOneWidget);
+      expect(find.textContaining('50s work'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -2053,7 +2054,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log set'));
       await tester.pump();
-      expect(find.text('01:30'), findsOneWidget);
+      expect(find.text('1:30'), findsOneWidget);
 
       // The countdown used to be a field behind setState, so every one of the
       // ninety ticks rebuilt this state — and with it a whole new LiveShell,
@@ -2062,7 +2063,7 @@ void main() {
       final shell = tester.widget<LiveShell>(find.byType(LiveShell));
       await tester.pump(const Duration(seconds: 1));
 
-      expect(find.text('01:29'), findsOneWidget,
+      expect(find.text('1:29'), findsOneWidget,
           reason: 'the ring still counts down');
       expect(identical(tester.widget<LiveShell>(find.byType(LiveShell)), shell),
           isTrue,
@@ -2168,6 +2169,47 @@ void main() {
 
       expect(sets.single.loadKg, 55.0);
       expect(sets.single.reps, 10);
+    });
+
+    testWidgets('the edit dialog still works when the rest runs out under it',
+        (tester) async {
+      tester.view.physicalSize = const Size(390 * 3, 2400 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      addTearDown(LiveDraft.clear);
+
+      final activity = activityByName('weight_training')!;
+      LiveDraft.begin(activity);
+      LiveDraft.current!.put('exercise_plan', ['bench_press']);
+
+      var sets = <LoggedSet>[];
+      await tester.pumpWidget(_frame(
+          LiveStrength(activity, onSets: (s) => sets = s),
+          Brightness.light,
+          1.0));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Log set'));
+      await tester.pump();
+      await tester.tap(find.text('Edit set'));
+      await tester.pumpAndSettle();
+      expect(find.text('RESTING'), findsOneWidget);
+      for (var i = 0; i < 200 && find.text('RESTING').evaluate().isNotEmpty; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.text('RESTING'), findsNothing, reason: 'the rest ran out');
+
+      // An empty weight makes the dialog look its error text up again.
+      await tester.enterText(find.byType(TextField).first, '');
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Enter a value'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).first, '55');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(sets.single.loadKg, 55.0);
     });
 
     testWidgets('editing a set in ActivitySummary updates strength log',

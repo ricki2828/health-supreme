@@ -127,7 +127,7 @@ void main() {
     expect(cells['resting_hr']!['device_value'], SyntheticDay.garminRestingHr,
         reason: "the watch's own value rides beside ours");
     expect(v('nadir_dip'), inInclusiveRange(40, v('resting_hr')));
-    expect(v('strain'), inInclusiveRange(4, 15),
+    expect(v('strain'), inInclusiveRange(8, 18),
         reason: 'a 40-minute run at 150 bpm');
     expect(v('calories'), inInclusiveRange(200, 1500));
     expect(v('auto_workouts'), 1, reason: 'the run, found off 1-min HR');

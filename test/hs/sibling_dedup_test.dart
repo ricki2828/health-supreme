@@ -1015,4 +1015,17 @@ void main() {
       expect({for (final c in await db.rawQuery('PRAGMA table_info(sessions)')) c['name']}, contains('superseded_by'));
     });
   });
+
+  test('finishedGym: closed Gym sessions of the day, one per session', () async {
+    Future<List<HsSpan>> day() => HsSiblingIndex.finishedGym(db, fromSec: now - 20000, toSec: now);
+    await signal('end');
+    expect(await day(), isEmpty, reason: 'a run is not lifting');
+    await signal('start', app: 'gym', id: 'gym-0001-abcd', start: now - 4000);
+    expect(await day(), isEmpty, reason: 'still running');
+    await signal('end', app: 'gym', id: 'gym-0001-abcd', start: now - 4000, end: now - 1000);
+    expect(await day(), [(start: now - 4000, end: now - 1000)]);
+    expect(await HsSiblingIndex.finishedGym(db, fromSec: now - 1000, toSec: now), isEmpty);
+    await signal('delete', app: 'gym', id: 'gym-0001-abcd', start: now - 4000, end: now - 1000, sent: now + 1);
+    expect(await day(), isEmpty, reason: 'deleted in Gym');
+  });
 }

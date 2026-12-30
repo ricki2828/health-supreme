@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/hs/progress_inputs.dart';
 import 'package:openstrap_edge/hs/progress_view.dart';
 import 'package:openstrap_edge/hs/today_progress.dart';
+import 'package:openstrap_edge/hs/today_usual_view.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 import 'package:openstrap_edge/ui2/trend.dart' show UsualRange;
 
@@ -128,6 +129,77 @@ void main() {
     expect(find.text('HEALTH'), findsOneWidget);
     expect(find.text('100% of your usual week'), findsOneWidget);
     expect(find.text(health), findsOneWidget);
+  });
+
+  testWidgets('while the night settles: no recovery verdict and no change', (
+    t,
+  ) async {
+    final s = HsProgressSeries(
+      recovery: [...flat(39, 70), 20],
+      strain: flat(40, 10),
+      rhr: flat(40, 55),
+      hrv: flat(40, 60),
+      sleepMin: flat(40, 480),
+      rhrBand: const UsualRange(50, 60),
+      hrvBand: const UsualRange(50, 70),
+    );
+    final v = hsProgressViewOf(s, DateTime(2026, 12, 9));
+    expect(v.delta, isNot(0));
+    await t.pumpWidget(
+      host(
+        HsTodayProgress(
+          view: v,
+          night: HsHomeToday(
+            night: HsNight.settling,
+            settlesAt: DateTime(2026, 12, 9, 7, 30),
+            now: DateTime(2026, 12, 9, 6, 45),
+          ),
+        ),
+        still: true,
+      ),
+    );
+    expect(find.textContaining('Recovery is'), findsNothing);
+    expect(find.textContaining('vs last week'), findsNothing);
+    expect(
+      find.text('Load is on track, 100% of your usual week.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Still settling · final from'), findsOneWidget);
+    expect(find.text('Tue ${v.yesterday}'), findsOneWidget);
+  });
+
+  testWidgets('while recovery is held back, the number says so', (t) async {
+    // As the app stores it: today's recovery is not there before the night is
+    // final, so the score is Load and Health alone.
+    final s = HsProgressSeries(
+      recovery: [...flat(39, 40), null],
+      strain: flat(40, 10),
+      rhr: flat(40, 55),
+      hrv: flat(40, 60),
+      sleepMin: flat(40, 480),
+      rhrBand: const UsualRange(50, 60),
+      hrvBand: const UsualRange(50, 70),
+    );
+    final v = hsProgressViewOf(s, DateTime(2026, 12, 9));
+    expect(v.progress.score, isNotNull);
+    expect(v.yesterday, isNull, reason: 'made from three parts, not two');
+    await t.pumpWidget(
+      host(
+        HsTodayProgress(
+          view: v,
+          night: const HsHomeToday(night: HsNight.settling),
+        ),
+        still: true,
+      ),
+    );
+    expect(
+      find.text(
+        'Recovery is not in this number yet: 2 of 3 parts. '
+        'Load is on track, 100% of your usual week.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining(RegExp(r'^Tue ')), findsNothing);
   });
 
   testWidgets('with no nights, Health says so as the tiles do', (t) async {

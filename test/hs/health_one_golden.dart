@@ -3,8 +3,10 @@
 // sub-tabs' entry points still arrive. Synthetic figures only.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/data/day_label.dart';
 import 'package:openstrap_edge/hs/health_one.dart';
 import 'package:openstrap_edge/hs/trend_page.dart' show HsTrendPage;
+import 'package:openstrap_edge/hs/weigh_in.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/theme/theme_controller.dart';
@@ -124,6 +126,28 @@ Future<void> show(
   await t.pump(const Duration(milliseconds: 100));
 }
 
+/// Weighed on the fixture day and most of the week before it.
+final _weighIns = HsWeighIns(
+  byDay: {
+    for (final (back, kg) in const [
+      (0, 72.4),
+      (1, 72.9),
+      (3, 72.6),
+      (4, 73.1),
+      (8, 73.0),
+    ])
+      dayLabelOf(kFixtureNow.subtract(Duration(days: back))): kg,
+  },
+);
+
+/// The same, but nothing for twelve days.
+final _oldWeighIns = HsWeighIns(
+  byDay: {
+    for (final (back, kg) in const [(12, 72.4), (14, 72.9), (15, 72.6)])
+      dayLabelOf(kFixtureNow.subtract(Duration(days: back))): kg,
+  },
+);
+
 /// A day with its night scored, as the page normally is.
 const _day = HealthData(
   daysWithData: 30,
@@ -135,14 +159,19 @@ const _day = HealthData(
   },
 );
 
-HealthScreen home(Map<String, MetricData> trends, {ExploreData? explore}) =>
-    HealthScreen(
-      data: _day,
-      trends: trends,
-      explore: explore ?? const ExploreData(counts: _counts),
-      vitals: _vitals,
-      labs: _labs,
-    );
+HealthScreen home(
+  Map<String, MetricData> trends, {
+  ExploreData? explore,
+  HsWeighIns? weighIns,
+}) => HealthScreen(
+  data: _day,
+  trends: trends,
+  explore: explore ?? const ExploreData(counts: _counts),
+  vitals: _vitals,
+  labs: _labs,
+  weighIns: weighIns ?? _weighIns,
+  now: kFixtureNow,
+);
 
 Finder state(String k) => find.byKey(ValueKey('hs-row-state-$k'));
 
@@ -172,7 +201,8 @@ void main() {
         expect(find.text('Below'), findsOneWidget);
         expect(find.text('Above'), findsOneWidget);
         expect(find.text('All 22 measures'), findsOneWidget);
-        expect(ci('Log'), findsOneWidget);
+        // The heading, and the button on the weigh-in card.
+        expect(ci('Log'), findsNWidgets(2));
         expect(ci('Look closer'), findsOneWidget);
         // The old sub-tab bar is gone.
         expect(find.byType(SubTabs), findsNothing);
@@ -209,7 +239,7 @@ void main() {
 
     testWidgets('health_one_steady$sfx', (t) async {
       await atFixtureDay(() async {
-        await show(t, home(_steady()), scale: scale);
+        await show(t, home(_steady(), weighIns: _oldWeighIns), scale: scale);
         expect(find.text('0 OF 5 HAVE MOVED'), findsOneWidget);
         expect(find.text('In usual'), findsNWidgets(5));
         await expectLater(
@@ -235,7 +265,11 @@ void main() {
       await atFixtureDay(() async {
         await show(
           t,
-          home(_none(), explore: const ExploreData()),
+          home(
+            _none(),
+            explore: const ExploreData(),
+            weighIns: const HsWeighIns(profileKg: 71.5),
+          ),
           scale: scale,
         );
         expect(find.text('No nights yet'), findsNWidgets(5));

@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_analytics/onehz.dart' as ana;
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../compute/vendor_sleep.dart' show vendorStagesReported;
 import '../../data/day_label.dart';
@@ -1233,7 +1234,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
         if (from.isNotEmpty && to.isNotEmpty) ...[
           const SizedBox(height: S.x4),
           Row(children: [
-            Icon(LucideIcons.moon, size: 15, color: p.ink3),
+            LaneGlyph(LaneIcons.sleep, size: 15, color: p.ink3),
             const SizedBox(width: S.x2),
             Flexible(
               child: Text('$from → $to',
@@ -1331,7 +1332,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
       Surface(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Icon(mine ? LucideIcons.userCheck : LucideIcons.wandSparkles,
+            KitIcon(mine ? LucideIcons.userCheck : LucideIcons.wandSparkles,
                 size: 16, color: p.ink3),
             const SizedBox(width: S.x2),
             Expanded(
@@ -2061,14 +2062,16 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
     final t = scrubbed ? _scrubT! : t1;
 
     final (known, stage) = SleepData.stageAt(n, t);
-    final pigment = stage == null ? null : Hypnogram.pigment[stage];
-    final stageInk = pigment == null ? null : p.on(pigment);
+    // The swatch is the lane's own colour; the word is that colour made
+    // readable.
+    final swatch = stage == null ? null : Hypnogram.cols(p)[stage];
+    final stageInk = stage == null ? null : p.on(Hypnogram.pigment[stage]!);
     String sentence(String s) =>
         s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
     final cells = <ChartPanelCell>[
       if (known)
         ChartPanelCell(sentence(l?.sleepDetailUnitStage ?? 'stage'),
-            color: stageInk,
+            color: swatch,
             // A hole has no pigment; it keeps the swatch's width all the same.
             reserveSwatch: true,
             value: stage == null
@@ -2160,7 +2163,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: coloured
-                        ? nameStyle.copyWith(color: ink[s])
+                        ? nameStyle.copyWith(color: p.on(ink[s]!))
                         : F.over.copyWith(color: p.ink2),
                   ),
                 ),
@@ -2560,7 +2563,7 @@ class _SleepDetailState extends State<_SleepBody> with RevisionReload {
         color: p.card2,
         elevation: 0,
         child: Row(children: [
-          Icon(LucideIcons.check, size: 16, color: p.on(C.green)),
+          LaneGlyph(LaneIcons.check, size: 16, color: p.on(C.green)),
           const SizedBox(width: S.x3),
           Expanded(
             child: Text(l?.sleepDetailNothingStoodOut ?? 'Nothing stood out.',

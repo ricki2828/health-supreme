@@ -21,6 +21,7 @@ import 'package:clock/clock.dart' as pc;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../data/activity_store.dart';
 import '../../data/db.dart';
@@ -29,6 +30,8 @@ import '../../data/whoop_source.dart';
 import '../../hs/activity_changed.dart';
 import '../../hs/activity_one.dart';
 import '../../hs/detection_gate.dart';
+import '../../hs/fixed_days.dart';
+import '../../hs/overlay_host.dart';
 import '../../hs/sibling_index.dart';
 import '../../hs/sibling_sync.dart';
 import '../../hs/run_handoff.dart';
@@ -59,6 +62,7 @@ import '../activity/live.dart';
 import '../activity/picker.dart';
 import '../activity/poster.dart' show PosterStatRow;
 import '../activity/summary.dart';
+import '../kit_icon.dart';
 import 'slot_scrub.dart';
 import '../charts.dart';
 import '../profile/profile.dart' show ProfileAvatar, openProfile;
@@ -191,11 +195,12 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   /// Run and Gym may still be sending the session as this page opens or comes
   /// back, and the server is asked at most every two minutes (Today may have
-  /// asked just before). One more look once that window has passed.
+  /// asked just before). One more look once that window has passed, by the
+  /// "Did you play?" card too: without new band data nothing else tells it.
   void _armLateCheck() {
     _lateCheck?.cancel();
     _lateCheck = Timer(Motion.tick * 125, () {
-      if (mounted) reload();
+      if (mounted) hsActivityChanged.value++;
     });
   }
 
@@ -527,6 +532,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       // ends with its own gap; the one above is here.
       if (suggestions.isNotEmpty) const SizedBox(height: S.x4),
       ...suggestions,
+      const HsCoachDays(),
       for (final w in doubles) ...[
         const SizedBox(height: S.x3),
         _doubleCardFor(d, w),
@@ -636,7 +642,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         if (w.private) ...[
-                          Icon(LucideIcons.lock, size: 16, color: p.ink3),
+                          LaneGlyph(LaneIcons.lock, size: 16, color: p.ink3),
                           const SizedBox(width: S.x2),
                         ],
                         if (w.strain != null)
@@ -899,7 +905,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         color: done
                             ? p.wash(C.green, strength: 1.5)
                             : (i == today ? p.fill(C.purple) : p.card2)),
-                    child: Icon(
+                    child: KitIcon(
                         done
                             ? LucideIcons.check
                             : (i == today ? LucideIcons.play : null),
@@ -1166,7 +1172,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           padding: const EdgeInsets.symmetric(horizontal: S.x4),
           decoration: BoxDecoration(color: p.card2, borderRadius: R.rMd),
           child: Row(children: [
-            Icon(LucideIcons.search, size: 17, color: p.ink3),
+            LaneGlyph(LaneIcons.search, size: 17, color: p.ink3),
             const SizedBox(width: S.x2),
             Text(
                 loc?.workoutSearchActivitiesCount(allActivities.length) ??
@@ -1246,6 +1252,26 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     if (mounted) reload();
   }
 
+  /// "What was that?": saves the effort as [type], with how hard it was.
+  Future<void> _nameEffort(HsPlaced p, String type, bool hard) async {
+    final repo = context.read<AppState>().repo;
+    final s = p.verdict.facts.suggestion;
+    final host = HsOverlayHost.instance.value;
+    if (repo == null || s == null) throw StateError('nothing to save');
+    final id = 'suggestion:${s.id}';
+    // First, so that the first send already has it.
+    await host?.workouts?.setHard(id, hard, startTs: s.startTs);
+    try {
+      await repo.confirmActivity(s, workoutType: type);
+    } catch (_) {
+      await host?.workouts?.setHard(id, null, startTs: s.startTs);
+      rethrow;
+    }
+    hsActivityChanged.value++;
+    if (mounted) bumpInsights(context);
+    unawaited(host?.collect());
+  }
+
   /// The detector's unreviewed bouts, at the top of History where the sessions
   /// they might become are listed.
   ///
@@ -1277,6 +1303,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             hsActivityChanged.value++;
           },
           onLabel: (id) => _push(c, WorkoutSuggestionScreen(focusId: id)),
+          // Only where the coach plans around it is the sport asked here.
+          onName: HsOverlayHost.instance.value?.sports.on ?? false ? _nameEffort : null,
           onDiscard: (id) async {
             try {
               await LocalDb.dismissWorkoutSuggestion(id);
@@ -1569,8 +1597,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     : (loc?.workoutAutoImportOffLabel ??
                         'Auto-import off. Tap to turn on.'),
                 onTap: () => _setAutoImport(!_autoImport),
-                child: Icon(
-                  _autoImport ? LucideIcons.circleCheckBig : LucideIcons.circle,
+                child: LaneGlyph(
+                  _autoImport ? LaneIcons.checkCircle : LaneIcons.ring,
                   size: 22,
                   color: _autoImport ? p.on(C.domMove) : p.ink3,
                 ),
@@ -1591,8 +1619,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 child: Padding(
                   padding: const EdgeInsets.all(S.x2),
                   child: _importing || !_autoImport
-                      ? Icon(LucideIcons.refreshCw, size: 18, color: p.ink3)
-                      : Icon(LucideIcons.refreshCw,
+                      ? LaneGlyph(LaneIcons.sync, size: 18, color: p.ink3)
+                      : LaneGlyph(LaneIcons.sync,
                           size: 18, color: p.on(C.domMove)),
                 ),
               ),
@@ -1829,7 +1857,7 @@ class WorkoutQuickTile extends StatelessWidget {
           height: 40,
           decoration:
               BoxDecoration(color: p.wash(a.color), borderRadius: R.rMd),
-          child: Icon(handoff ? LucideIcons.arrowUpRight : a.icon,
+          child: KitIcon(handoff ? LucideIcons.arrowUpRight : a.icon,
               size: 19, color: p.on(a.color)),
         ),
           const SizedBox(height: S.x2),
@@ -1898,7 +1926,7 @@ class _HistoryRow extends StatelessWidget {
             height: 40,
             decoration:
                 BoxDecoration(color: p.wash(a.color), borderRadius: R.rMd),
-            child: Icon(a.icon, size: 19, color: p.on(a.color)),
+            child: KitIcon(a.icon, size: 19, color: p.on(a.color)),
           ),
               const SizedBox(width: S.x3),
               Expanded(
@@ -1922,7 +1950,7 @@ class _HistoryRow extends StatelessWidget {
                     // list this session shows up in.
                     if (w.private) ...[
                       const SizedBox(width: S.x2),
-                      Icon(LucideIcons.lock, size: 13, color: p.ink3),
+                      LaneGlyph(LaneIcons.lock, size: 13, color: p.ink3),
                     ],
                   ]),
                   // "Apple Watch · Today, 07:12". The source is not decoration
@@ -1957,7 +1985,7 @@ class _HistoryRow extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(S.x1),
                 child:
-                    Icon(LucideIcons.trash2, size: 17, color: p.ink3),
+                    LaneGlyph(LaneIcons.delete, size: 17, color: p.ink3),
               ),
             ),
           ],
@@ -1992,7 +2020,7 @@ class _HistoryRow extends StatelessWidget {
             semanticLabel: loc?.workoutFixTimesOnSessionLabel ??
                 'Fix the times on this session',
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(LucideIcons.clock, size: 14, color: p.on(p.chrome(C.blue))),
+              LaneGlyph(LaneIcons.clock, size: 14, color: p.on(p.chrome(C.blue))),
               const SizedBox(width: S.x2),
               Flexible(
                 child: Text(loc?.workoutFixTimes ?? 'Fix the times',

@@ -15,6 +15,8 @@ import 'package:openstrap_edge/ui2/screens/day_steps.dart';
 import 'package:openstrap_edge/ui2/screens/metric_detail.dart' show DayNav;
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import 'support/kit_icon_finder.dart';
+
 final _nine = DateTime(2026, 10, 2, 9).millisecondsSinceEpoch ~/ 1000;
 
 /// Answers 2026-10-02 with one walk; throws for any day in [failDays].
@@ -85,7 +87,7 @@ void main() {
 
     await t.tap(find.descendant(
         of: find.byType(DayNav),
-        matching: find.byIcon(LucideIcons.chevronLeft)));
+        matching: findGlyph(LucideIcons.chevronLeft)));
     await t.pump();
     await t.pump();
     expect(find.textContaining('4,321'), findsNothing);

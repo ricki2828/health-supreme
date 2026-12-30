@@ -77,9 +77,12 @@ void main() {
     test('the provider still has no new exported component and unknown methods return null', () {
       final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
       // Counts at the time this slice was written; a new exported component changes one.
-      for (final e in {'provider': 1, 'service': 3, 'receiver': 6, 'activity': 2}.entries) {
+      for (final e in {'provider': 1, 'service': 3, 'receiver': 7, 'activity': 2}.entries) {
         expect(RegExp('<${e.key}\\b').allMatches(manifest).length, e.value, reason: '<${e.key}> count');
       }
+      // The seventh receiver, the fitness widget, is closed to other apps: as many are open as before it.
+      expect(RegExp('android:exported="true"').allMatches(manifest).length, 11);
+      expect(manifest, matches(RegExp(r'android:name="\.DeckWidgetProvider"\s+android:exported="false"')));
       expect(provider, contains('if (method != METHOD) return null'));
     });
   });

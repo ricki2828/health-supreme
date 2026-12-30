@@ -26,6 +26,11 @@ dependencies:
   # kit holds no colour, lib/theme/hs_visual_look.dart gives it Health's.
   supreme_visuals:
     path: packages/supreme_visuals
+  # Vendored from run-solo packages/supreme_kit with tools/sync_supreme_kit.sh:
+  # the Lanes icons and motion. It holds no colour, lib/theme/hs_kit_look.dart
+  # gives it Health's.
+  supreme_kit:
+    path: packages/supreme_kit
   cupertino_icons: ^1.0.8
 
   # The single icon family behind lib/ui2. One pack, one stroke weight, one

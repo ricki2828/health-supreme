@@ -17,6 +17,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import 'support/kit_icon_finder.dart';
+
 List<double?> _flat(int n, double v) => List<double?>.filled(n, v);
 
 void main() {
@@ -94,14 +96,14 @@ void main() {
             unit: '/100', series: falling, rising: Rising.bad),
       ]);
       final up = t
-          .widgetList<Icon>(find.byIcon(LucideIcons.arrowUpRight))
+          .widgetList(findGlyph(LucideIcons.arrowUpRight))
           .toList();
       expect(up.length, 2, reason: 'both rose, so both point up');
-      expect(up[0].color, p.on(C.green));
-      expect(up[1].color, p.on(C.orange));
+      expect(glyphColor(up[0]), p.on(C.green));
+      expect(glyphColor(up[1]), p.on(C.orange));
       final down =
-          t.widgetList<Icon>(find.byIcon(LucideIcons.arrowDownRight)).single;
-      expect(down.color, p.on(C.green));
+          t.widgetList(findGlyph(LucideIcons.arrowDownRight)).single;
+      expect(glyphColor(down), p.on(C.green));
     });
 
     testWidgets('a metric with no settled better direction gets no hue',
@@ -110,7 +112,7 @@ void main() {
         MetricRow(LucideIcons.thermometer, C.orange, 'Skin temperature', '+0.3',
             unit: '°', series: rising),
       ]);
-      expect(t.widgetList<Icon>(find.byIcon(LucideIcons.arrowUpRight)).single.color,
+      expect(glyphColor(t.widget(findGlyph(LucideIcons.arrowUpRight))),
           p.ink3);
     });
 
@@ -119,7 +121,7 @@ void main() {
         MetricRow(LucideIcons.activity, C.green, 'HRV', '50',
             unit: 'ms', series: steady, rising: Rising.good),
       ]);
-      expect(t.widgetList<Icon>(find.byIcon(LucideIcons.arrowRight)).single.color,
+      expect(glyphColor(t.widget(findGlyph(LucideIcons.arrowRight))),
           p.ink3);
     });
 
@@ -133,7 +135,7 @@ void main() {
         LucideIcons.arrowDownRight,
         LucideIcons.arrowRight,
       ]) {
-        expect(find.byIcon(i), findsNothing);
+        expect(findGlyph(i), findsNothing);
       }
       // The absence carries its reason where an empty box cannot: a horizontal
       // arrow here would claim a measured "no change".
@@ -148,7 +150,7 @@ void main() {
         MetricRow(LucideIcons.heart, C.red, 'Resting heart rate', '58',
             sub: 'OVERNIGHT', unit: 'bpm', series: rising, rising: Rising.bad),
       ], textScale: 2.0);
-      expect(find.byIcon(LucideIcons.arrowUpRight), findsOneWidget);
+      expect(findGlyph(LucideIcons.arrowUpRight), findsOneWidget);
       expect(find.text('58'), findsOneWidget);
     });
   });

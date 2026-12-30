@@ -24,7 +24,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:openstrap_analytics/onehz.dart';
+import 'package:openstrap_analytics/onehz.dart'
+    hide strainCurveFromSeries, strainScoreFromSeries;
 
 // Pure value helper only — no DB, no IO, no Flutter binding — so importing it
 // does not compromise this file's isolate safety. It is here so the sex
@@ -42,6 +43,10 @@ import 'hr_max.dart'
         trainingZones;
 import 'profile.dart' show plausibleAgeYears, workoutSex;
 import 'step_cadence.dart' show cadenceSpmForMinutes;
+import 'strain_scale.dart'
+    show
+        strainCurveFromSeries,
+        strainScoreFromSeries;
 // Same argument: a pure `DateTime` lookup, no DB / IO / Flutter binding. It is
 // the ONE definition of "the UTC offset in effect at this instant" in the tree,
 // and a second copy here would be the exact drift SLP-09's timezone guard is
@@ -1412,6 +1417,12 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
   if (zoneSet != null && perMin.isNotEmpty) {
     hrZones = _wakeZoneMinutesFromSeries(wakeHr, zoneSet);
   }
+  final wakeCadence = d.stepSpans.isEmpty
+      ? null
+      : cadenceSpmForMinutes(
+          [for (final p in wakeHr) p.tsSec ~/ 60],
+          d.stepSpans,
+        );
   if (hrMax != null && perMin.isNotEmpty) {
     if (rhrForTrimp != null && sex != null && dayHrValid.isNotEmpty) {
       trimp = banisterTrimp(
@@ -1460,12 +1471,7 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
         // mapping (`cadenceSpmForMinutes`) fed by the same credited spans, so
         // this early read and the derived day bill a walk identically instead
         // of the number growing when the coordinator's pass lands.
-        cadenceSpmPerMin: d.stepSpans.isEmpty
-            ? null
-            : cadenceSpmForMinutes(
-                [for (final p in wakeHr) p.tsSec ~/ 60],
-                d.stepSpans,
-              ),
+        cadenceSpmPerMin: wakeCadence,
         // `?.` — `dailyEnergy` abstains outright when the anchors cannot
         // define a gate, rather than billing every waking minute as active.
         // Absent stays absent here, same as every other input on this seam.
@@ -1473,24 +1479,37 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
     }
   }
 
-  // HEADLINE STRAIN = 0–21 map of the TRIMP earned ABOVE this user's
-  // quiet-waking level, exercise minutes (≥ 40 % HRR) never offset by quiet
-  // ones; raw TRIMP kept as a detail. Same analytics arithmetic as the curve
-  // below and the engine's recompute, so the three cannot disagree.
-  final sexEnum = workoutSex(sex) == 'female' ? Sex.female : Sex.male;
-  final strainMetric = strainAbsentNote != null || !quiet.present
-      ? Metric<double>.absent(
-          tier: Tier.estimate,
-          inputs_used: const ['hr_1hz', 'profile', 'quiet_waking_hrr_history'],
-          note: strainAbsentNote ?? kUnknownAbsenceNote,
-        )
+  // HEADLINE STRAIN = 0–21 scale (`strain_scale.dart`). Active minutes
+  // (>= 40 % HRR or measured walking cadence >= 60 spm) count full Banister
+  // load f(x) with nothing subtracted and are never offset by calm minutes;
+  // other valid minutes net f(x) - f(quiet) floored at 0. Raw TRIMP stays
+  // under `trimp`. Same single scorer as the curve below and the engine's
+  // recompute, so all three agree.
+  final isFemale = workoutSex(sex) == 'female';
+  final rawStrain = (strainAbsentNote != null || !quiet.present)
+      ? null
       : strainScoreFromSeries(
           perMin,
           restingHr: rhrForTrimp,
           maxHr: hrMax,
           quietHrr: quiet.value!.hrr,
-          sex: sexEnum,
-          quietSettled: quiet.value!.settled,
+          female: isFemale,
+          cadenceSpmPerMin: wakeCadence,
+        );
+  final strainMetric = rawStrain == null
+      ? Metric<double>.absent(
+          tier: Tier.estimate,
+          inputs_used: const ['hr_1hz', 'profile', 'quiet_waking_hrr_history'],
+          note: strainAbsentNote ?? kUnknownAbsenceNote,
+        )
+      : Metric<double>(
+          value: rawStrain,
+          confidence: quiet.value!.settled ? 0.6 : 0.45,
+          tier: Tier.estimate,
+          inputs_used: const ['hr_1hz', 'profile', 'quiet_waking_hrr_history'],
+          note: quiet.value!.settled
+              ? 'strain on the 0-21 scale'
+              : 'calibrating: quiet waking level has fewer than 7 days',
         );
 
   // ── curve series for the UI ────────────────────────────────────────────────
@@ -1530,6 +1549,7 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
     maxHr: hrMax,
     sex: sex,
     quietHrr: quiet.value?.hrr,
+    cadenceSpmPerMin: wakeCadence,
   );
   final zoneTimeline = zoneSet == null
       ? const <Map<String, num>>[]
@@ -2459,18 +2479,19 @@ List<Map<String, num>> _strainCurve(
   required double? maxHr,
   required String? sex,
   required double? quietHrr,
+  List<double?>? cadenceSpmPerMin,
 }) {
   if (wakeHr.isEmpty || sex == null) return const [];
-  // The headline's own arithmetic, minute by minute (`strainCurveFromSeries`),
-  // so the last point IS the headline and exercise already banked never falls
-  // back out through a quiet afternoon. Null — no level, or bad anchors —
-  // leaves the curve empty, which the strain screen explains from the note.
+  // The headline's own arithmetic, minute by minute (`strainCurveFromSeries` in
+  // `strain_scale.dart`), so the last point equals the headline and banked
+  // active/walking load never falls back out through a quiet afternoon.
   final curve = strainCurveFromSeries(
     [for (final p in wakeHr) p.hr],
     restingHr: restingHr,
     maxHr: maxHr,
     quietHrr: quietHrr,
-    sex: workoutSex(sex) == 'female' ? Sex.female : Sex.male,
+    female: workoutSex(sex) == 'female',
+    cadenceSpmPerMin: cadenceSpmPerMin,
   );
   if (curve == null) return const [];
   return [

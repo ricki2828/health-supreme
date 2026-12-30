@@ -23,6 +23,8 @@ import 'package:openstrap_edge/ui2/screens/log_workout.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import '../support/kit_icon_finder.dart';
+
 class _Launcher implements HsLauncher {
   _Launcher(this.installed, {this.storeOpens = true});
   final Set<String> installed;
@@ -163,14 +165,14 @@ void main() {
       expect(
         find.descendant(
           of: chip('running'),
-          matching: find.byIcon(LucideIcons.arrowUpRight),
+          matching: findGlyph(LucideIcons.arrowUpRight),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: chip('cycling'),
-          matching: find.byIcon(LucideIcons.arrowUpRight),
+          matching: findGlyph(LucideIcons.arrowUpRight),
         ),
         findsNothing,
       );

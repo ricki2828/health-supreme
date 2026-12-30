@@ -38,6 +38,8 @@ import '../../data/day_label.dart' show dayLabelOf;
 import '../../gps/gpx_export.dart';
 import '../../integrations/intervals_icu.dart';
 import '../../integrations/tcx.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../kit_icon.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
@@ -441,10 +443,11 @@ Future<EditSetResult?> showEditSetDialog(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
+                      // By name: the kit's glyph for a square is the stop sign.
+                      LaneGlyph(
                         isBodyweight
-                            ? LucideIcons.checkSquare
-                            : LucideIcons.square,
+                            ? LaneIcons.checkbox
+                            : LaneIcons.checkboxEmpty,
                         size: 16,
                         color: isBodyweight ? p.on(p.supreme ? C.health : C.purple) : p.ink3,
                       ),
@@ -581,7 +584,7 @@ Future<EditSetResult?> showEditSetDialog(
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(LucideIcons.trash2, size: 16, color: p.on(C.red)),
+                        LaneGlyph(LaneIcons.delete, size: 16, color: p.on(C.red)),
                         const SizedBox(width: S.x1),
                         Text(
                           uiText(context, 'Delete'),
@@ -917,12 +920,12 @@ class ActivityResult {
 
 // ── FORMATTING ─────────────────────────────────────────────────────────────
 
-/// mm:ss, or h:mm:ss past the hour.
+/// m:ss, or h:mm:ss past the hour (as Run and Gym Supreme write it).
 String clock(int seconds) {
   final s = seconds.abs();
   final m = (s ~/ 60) % 60, h = s ~/ 3600;
   String two(int v) => v.toString().padLeft(2, '0');
-  return h > 0 ? '$h:${two(m)}:${two(s % 60)}' : '${two(m)}:${two(s % 60)}';
+  return h > 0 ? '$h:${two(m)}:${two(s % 60)}' : '$m:${two(s % 60)}';
 }
 
 String hms(Duration d) => clock(d.inSeconds);
@@ -998,7 +1001,7 @@ String elevationText(double meters, UnitsController? u) =>
 /// it. One mapping, so `Pace` cannot end up with two marks.
 IconData statIcon(String name) => switch (name) {
       'Reps' => LucideIcons.repeat2,
-      'Rounds' => LucideIcons.repeat,
+      'Rounds' => LucideIcons.repeat2,
       'Poses' => LucideIcons.personStanding,
       'Breathing' => LucideIcons.wind,
       'Hard minutes' => LucideIcons.zap,
@@ -1585,7 +1588,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
                     semanticLabel:
                         l?.activitySummaryChangeType ?? 'Change activity type',
                     onTap: () => _changeType(c),
-                    child: Icon(LucideIcons.pencil, size: 18, color: p.ink2),
+                    child: LaneGlyph(LaneIcons.edit, size: 18, color: p.ink2),
                   ),
                   const SizedBox(width: S.x3),
                 ],
@@ -1597,7 +1600,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
                           'Share this ${a.name.toLowerCase()}',
                   onTap: () => Navigator.of(c).push(MaterialPageRoute(
                       builder: (_) => ShareSheet(r))),
-                      child: Icon(LucideIcons.share2, size: 19, color: p.ink2),
+                      child: LaneGlyph(LaneIcons.share, size: 19, color: p.ink2),
                     ),
                   ],
                 ),
@@ -1616,7 +1619,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
                 child: Pressable(
                   onTap: onTap,
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(LucideIcons.upload, size: 16, color: p.ink2),
+                    LaneGlyph(LaneIcons.upload, size: 16, color: p.ink2),
                     const SizedBox(width: S.x2),
                     // Flexible: at large text sizes the label wraps, not overflows.
                     Flexible(
@@ -1966,7 +1969,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
                     key: const ValueKey('route-start-pin'),
                     color: p.card2,
                     alignment: Alignment.center,
-                    child: Icon(LucideIcons.mapPin,
+                    child: LaneGlyph(LaneIcons.location,
                         size: 28, color: p.on(C.green)),
                   ),
                 ),
@@ -2111,7 +2114,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
             child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(LucideIcons.personStanding, size: 44, color: p.on(C.teal)),
+                  LaneGlyph(LaneIcons.body, size: 44, color: p.on(C.teal)),
                   const SizedBox(height: S.x2),
                   Text(
                       r.poses.isEmpty
@@ -2437,7 +2440,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
                     height: 40,
                     decoration: BoxDecoration(
                         color: p.wash(C.yellow), borderRadius: R.rMd),
-                    child: Icon(LucideIcons.trophy,
+                    child: LaneGlyph(LaneIcons.trophy,
                         size: 19, color: p.on(C.yellow)),
                   ),
                   const SizedBox(width: S.x3),
@@ -2951,7 +2954,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
             ),
           ],
           const SizedBox(width: S.x2),
-          Icon(LucideIcons.pencil, size: 13, color: p.ink3),
+          LaneGlyph(LaneIcons.edit, size: 13, color: p.ink3),
         ]),
       ),
     );

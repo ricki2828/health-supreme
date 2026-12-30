@@ -111,6 +111,9 @@
     <uses-permission android:name="android.permission.health.READ_HEIGHT" />
     <!-- Body fat is READ only, into the local profile; the app never writes it. -->
     <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
+    <!-- Desk deck vitals: lets Health Connect return weight and body fat up to
+         183 days back instead of the 30-day default when the user allows it. -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
     <!-- READ only, and there will never be a WRITE counterpart. These come
          from devices CLEARED to take them — a blood-pressure cuff, a CGM, a
          thermometer — and the whole value is that OpenStrap did not measure
@@ -292,6 +295,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_band_battery_info" />
+        </receiver>
+        <!-- Not exported: only the system and this app send to it. -->
+        <receiver
+            android:name=".DeckWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_deck_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_deck_info" />
         </receiver>
 
         <!-- Run Supreme and Gym Supreme report their sessions here, so a workout

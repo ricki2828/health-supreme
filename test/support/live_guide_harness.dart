@@ -53,7 +53,7 @@ class GuideFakeRepo extends LocalRepository {
   Future<Map<String, dynamic>> getDaySleepV2(String date) async => { 'has_sleep': true, 'sleep_source': sleepSource,
         'onset_ts': _at(0, 0) - 3600, 'wake_ts': _at(0, 0) + 6 * 3600, 'duration_min': 420, }; @override
   Future<Map<String, dynamic>> getZones() async => { 'source': 'tanaka', 'max_hr': 185, 'zones': [
-          for (final (i, name) in ['Warm-up', 'Easy', 'Aerobic', 'Threshold', 'Max effort'].indexed) {'zone': i + 1, 'name': name, 'lo': 90 + i * 19, 'hi': 108 + i * 19}, ], }; }
+          for (final (i, name) in ['Easy', 'Steady', 'Tempo', 'Hard', 'Max'].indexed) {'zone': i + 1, 'name': name, 'lo': 90 + i * 19, 'hi': 108 + i * 19}, ], }; }
 /// The mounted app and the handles tests drive it with.
 class LiveGuideApp { final AppState state; final GuideRunner runner; final GlobalKey<NavigatorState> navigatorKey; LiveGuideApp(this.state, this.runner, this.navigatorKey);
   NavigatorState get navigator => navigatorKey.currentState!; bool _disposed = false;

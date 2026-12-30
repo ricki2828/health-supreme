@@ -18,6 +18,7 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:url_launcher_platform_interface/link.dart' show LinkDelegate;
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
+import 'support/kit_icon_finder.dart';
 import 'support/pair_ui_support.dart';
 
 class _Links implements PairLinkOpener {
@@ -330,7 +331,7 @@ void main() {
       expect(find.text('Open the maker’s app and remove this device from it.'), findsOneWidget);
       expect(find.textContaining('choose Forget'), findsOneWidget);
       expect(find.textContaining('Restart the device'), findsOneWidget);
-      expect(find.byIcon(LucideIcons.circleAlert), findsOneWidget);
+      expect(findGlyph(LucideIcons.circleAlert), findsOneWidget);
       final host = Uri.parse(kColmi.resetSteps!.officialUrl!).host;
       expect(find.text('$host · opens in your browser'), findsOneWidget);
       await t.tap(find.text('Open the maker’s help page'));
@@ -360,7 +361,7 @@ void main() {
       await pumpPair(t, _scroll(ResetStepsView(entry: kThermometer)));
       expect(find.text('Open the maker’s app and remove this device from it.'), findsOneWidget);
       expect(find.text('Open the maker’s help page'), findsNothing);
-      expect(find.byIcon(LucideIcons.circleAlert), findsNothing);
+      expect(findGlyph(LucideIcons.circleAlert), findsNothing);
       // Still says the steps are general.
       expect(find.byKey(const ValueKey('reset-general-note')), findsOneWidget);
     });

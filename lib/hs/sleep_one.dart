@@ -36,14 +36,6 @@ import 'trend_chart.dart';
 import 'trend_page.dart' show HsTrendPage;
 import 'trend_rule.dart';
 
-/// The four stage colours, defined once (strip and bars use only these).
-const Map<SleepStage, Color> kSleepStageColors = {
-  SleepStage.deep: Color(0xFF1B3FA0),
-  SleepStage.light: Color(0xFF7FA4F2),
-  SleepStage.rem: Color(0xFF6D3FE0),
-  SleepStage.awake: Color(0xFFE86A1C),
-};
-
 /// How many nights the chart draws.
 const int kSleepChartNights = 14;
 
@@ -414,7 +406,7 @@ class _HsSleepPageState extends State<HsSleepPage>
           tooltip: label,
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           padding: EdgeInsets.zero,
-          icon: Icon(icon, size: 22, color: to == null ? p.ink3 : p.ink),
+          icon: KitIcon(icon, size: 22, color: to == null ? p.ink3 : p.ink),
           onPressed: to == null ? null : () => _goDay(to),
         );
     final label = prettyDay(shown, l);

@@ -6,6 +6,8 @@ import '../support/live_guide_focus.dart'; import 'dart:async';
 import 'package:flutter/material.dart'; import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart'; import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/ui2/grammar.dart' show Pressable, ScreenTitle, Surface;
+
+import '../support/kit_icon_finder.dart';
 import 'package:openstrap_edge/ui2/guides/guide.dart'; import 'package:openstrap_edge/ui2/guides/guide_markers.dart';
 import 'package:openstrap_edge/ui2/guides/guide_run.dart'; import 'package:openstrap_edge/ui2/guides/guide_step_card.dart';
 import 'package:openstrap_edge/ui2/guides/guide_target.dart'; import 'package:openstrap_edge/ui2/guides/live_guide_overlay.dart';
@@ -160,9 +162,9 @@ Rect _card(WidgetTester t) => t.getRect(find.byKey(GuideStepCard.cardKey)); void
       expect(marker, findsOneWidget, reason: 'stopped with target still out of view'); final box = t.getRect(marker);
       expect(box.center.dx, closeTo(390 / 2, 12), reason: 'centred across the screen'); expect(box.center.dy, inInclusiveRange(780 * .35, 780 * .65), reason: 'mid-screen');
       expect(find.descendant(of: marker, matching: find.text(_en.guideScrollMarker)), findsOneWidget);
-      expect(find.descendant(of: marker, matching: find.byIcon(LucideIcons.hand)), findsOneWidget, reason: 'swipe hand');
-      expect(find.descendant(of: marker, matching: find.byIcon(LucideIcons.chevronDown)), findsOneWidget);
-      expect(find.descendant(of: marker, matching: find.byIcon(LucideIcons.chevronUp)), findsNothing); position.jumpTo(1400);
+      expect(find.descendant(of: marker, matching: findGlyph(LucideIcons.hand)), findsOneWidget, reason: 'swipe hand');
+      expect(find.descendant(of: marker, matching: findGlyph(LucideIcons.chevronDown)), findsOneWidget);
+      expect(find.descendant(of: marker, matching: findGlyph(LucideIcons.chevronUp)), findsNothing); position.jumpTo(1400);
       await t.pump(); await t.pump(); expect(find.byKey(LiveGuideOverlay.scrollMarkerKey), findsNothing, reason: 'in view: hidden'); });
     // WHY: item 2 "excluded from semantics as before; no taps absorbed (IgnorePointer)".
     testWidgets('R4-2b: it ignores pointers and is outside semantics', (t) async { final stage = await _arrive(t);
@@ -178,8 +180,8 @@ Rect _card(WidgetTester t) => t.getRect(find.byKey(GuideStepCard.cardKey)); void
       final position = await _awaitPage(t); await _trace(t, position, frames: 60); await _settle(t);
       position.jumpTo(position.maxScrollExtent); await t.pump(); await t.pump(); final finger = await t.startGesture(const Offset(30, 420));
       await finger.up(); await t.pump(); await t.pump(); final marker = find.byKey(LiveGuideOverlay.scrollMarkerKey);
-      expect(marker, findsOneWidget); expect(find.descendant(of: marker, matching: find.byIcon(LucideIcons.chevronUp)), findsOneWidget);
-      expect(find.descendant(of: marker, matching: find.byIcon(LucideIcons.chevronDown)), findsNothing); expect(find.byKey(_chevronKey), findsOneWidget);
+      expect(marker, findsOneWidget); expect(find.descendant(of: marker, matching: findGlyph(LucideIcons.chevronUp)), findsOneWidget);
+      expect(find.descendant(of: marker, matching: findGlyph(LucideIcons.chevronDown)), findsNothing); expect(find.byKey(_chevronKey), findsOneWidget);
       // Round 5 item 2: the HAND nudges (up, toward the target) and the chevron stands still.
       final hand = find.descendant(of: marker, matching: find.byKey(_scrollHandKey)); final chevron = <double>{}, hands = <double>[];
       for (var i = 0; i < 100; i++) { await t.pump(const Duration(milliseconds: 16));

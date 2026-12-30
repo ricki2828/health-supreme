@@ -8,9 +8,11 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../ui2/activity/catalogue.dart' show activityByName;
 import '../ui2/ui2.dart';
+import 'fixed_days.dart' show HsChoice, HsChoiceGrid;
 import 'suggest_policy.dart';
 import 'suggest_review.dart';
 
@@ -34,7 +36,13 @@ class HsSuggestionSection extends StatefulWidget {
     this.reload,
     this.onPending,
     this.onRestore,
+    this.onName,
   });
+
+  /// Where the coach plans runs around other sports, a strong card asks "What
+  /// was that?" itself and saves the answer; null leaves it as it was. Throws
+  /// when it was not saved.
+  final Future<void> Function(HsPlaced p, String type, bool hard)? onName;
 
   /// A card was dismissed and its undo is running: it is not saved yet, so a
   /// page that re-reads in the meantime must keep it hidden.
@@ -146,7 +154,14 @@ class _HsSuggestionSectionState extends State<HsSuggestionSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final s in shown) ...[
-          s.verdict.tier == HsTier.strong
+          s.verdict.tier == HsTier.strong && widget.onName != null
+              ? HsWhatWasThat(
+                  s,
+                  key: ValueKey('what.${s.id}'),
+                  onSave: (type, hard) => widget.onName!(s, type, hard),
+                  onNo: () => _notAWorkout(s, teach: true),
+                )
+              : s.verdict.tier == HsTier.strong
               ? _StrongCard(
                   s,
                   onLabel: () => widget.onLabel(s.id),
@@ -171,7 +186,7 @@ class _HsSuggestionSectionState extends State<HsSuggestionSection> {
                     style: F.cap.copyWith(color: p.ink3),
                   ),
                 ),
-                Icon(LucideIcons.chevronRight, size: 16, color: p.ink3),
+                LaneGlyph(LaneIcons.chevronRight, size: 16, color: p.ink3),
               ],
             ),
           ),
@@ -306,6 +321,84 @@ class _StrongCard extends StatelessWidget {
   }
 }
 
+/// The band saw an effort; only he knows which sport it was.
+class HsWhatWasThat extends StatefulWidget {
+  const HsWhatWasThat(this.s, {super.key, required this.onSave, required this.onNo});
+  final HsPlaced s;
+  final Future<void> Function(String type, bool hard) onSave;
+  final VoidCallback onNo;
+
+  /// Label to the type Edge stores.
+  static const sports = {'Hockey': 'hockey', 'Gym': 'weight_training', 'Swim': 'swimming', 'Other': 'other'};
+
+  @override
+  State<HsWhatWasThat> createState() => _HsWhatWasThatState();
+}
+
+class _HsWhatWasThatState extends State<HsWhatWasThat> {
+  String? _sport, _hard;
+  bool _busy = false, _failed = false;
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      await widget.onSave(HsWhatWasThat.sports[_sport]!, _hard == 'Hard');
+      // Stays busy: the list is read again and this card goes.
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _failed = true;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    final f = widget.s.verdict.facts;
+    return Surface(
+      hero: true,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(
+          '${_weekdays[f.start.weekday - 1].toUpperCase()} ${_hm(f.start)} TO ${_hm(f.end)}, ${f.minutes} MIN',
+          style: F.over.copyWith(color: p.ink3),
+        ),
+        const SizedBox(height: S.x2),
+        Text('What was that?', style: F.t2.copyWith(color: p.ink)),
+        const SizedBox(height: S.x1),
+        Text('Your band saw an effort. It cannot see which sport.', style: F.body.copyWith(color: p.ink2)),
+        const SizedBox(height: S.x3),
+        HsChoiceGrid([
+          for (final k in HsWhatWasThat.sports.keys)
+            HsChoice(k, selected: _sport == k, onTap: _busy ? null : () => setState(() => _sport = k)),
+        ]),
+        const SizedBox(height: S.x4),
+        Text('HOW HARD?', style: F.over.copyWith(color: p.ink3)),
+        const SizedBox(height: S.x2),
+        HsChoiceGrid(across: 3, [
+          for (final k in const ['Easy', 'Medium', 'Hard'])
+            HsChoice(k, selected: _hard == k, onTap: _busy ? null : () => setState(() => _hard = k)),
+        ]),
+        const SizedBox(height: S.x3),
+        if (_sport != null && _hard != null) ...[
+          BigButton('Save', color: C.purple, busy: _busy, onTap: _busy ? null : _save),
+          const SizedBox(height: S.x2),
+        ],
+        if (_failed) ...[
+          Text('Could not save that. Try again.', style: F.cap.copyWith(color: p.on(C.red))),
+          const SizedBox(height: S.x2),
+        ],
+        HsChoice('Not a workout', selected: false, onTap: _busy ? null : widget.onNo),
+      ]),
+    );
+  }
+}
+
 class _MaybeRow extends StatelessWidget {
   const _MaybeRow(this.s, {required this.onLabel, required this.onNo});
   final HsPlaced s;
@@ -335,7 +428,7 @@ class _MaybeRow extends StatelessWidget {
             child: SizedBox(
               width: S.tap,
               height: S.tap,
-              child: Icon(LucideIcons.check, size: 18, color: p.on(C.purple)),
+              child: LaneGlyph(LaneIcons.check, size: 18, color: p.on(C.purple)),
             ),
           ),
           Pressable(
@@ -344,7 +437,7 @@ class _MaybeRow extends StatelessWidget {
             child: SizedBox(
               width: S.tap,
               height: S.tap,
-              child: Icon(LucideIcons.x, size: 18, color: p.ink3),
+              child: LaneGlyph(LaneIcons.close, size: 18, color: p.ink3),
             ),
           ),
         ],
@@ -581,7 +674,7 @@ class _WhyRow extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
+                    KitIcon(
                       k.credit >= 1
                           ? LucideIcons.circleCheck
                           : k.credit > 0

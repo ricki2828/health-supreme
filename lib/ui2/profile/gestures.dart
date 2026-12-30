@@ -15,8 +15,8 @@
 // absent AND SAY SO, rather than leaving a gap to guess at.
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../gestures/device_action.dart';
 import '../../l10n/app_localizations.dart';
@@ -158,7 +158,7 @@ class _ActionRow extends StatelessWidget {
             ]),
           ),
           const SizedBox(width: S.x2),
-          Icon(selected ? LucideIcons.check : LucideIcons.circle,
+          LaneGlyph(selected ? LaneIcons.check : LaneIcons.ring,
               size: 17, color: selected ? p.on(C.indigo) : p.line),
         ]),
       ),

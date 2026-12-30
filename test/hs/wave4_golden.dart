@@ -73,11 +73,11 @@ const _zones = ZonesData(
   restingSuggestion: 52,
   age: 34,
   zones: [
-    (zone: 1, name: 'Warm-up', lo: 94, hi: 113),
-    (zone: 2, name: 'Easy', lo: 113, hi: 132),
-    (zone: 3, name: 'Aerobic', lo: 132, hi: 151),
-    (zone: 4, name: 'Threshold', lo: 151, hi: 170),
-    (zone: 5, name: 'Max effort', lo: 170, hi: 188),
+    (zone: 1, name: 'Easy', lo: 94, hi: 113),
+    (zone: 2, name: 'Steady', lo: 113, hi: 132),
+    (zone: 3, name: 'Tempo', lo: 132, hi: 151),
+    (zone: 4, name: 'Hard', lo: 151, hi: 170),
+    (zone: 5, name: 'Max', lo: 170, hi: 188),
   ],
 );
 

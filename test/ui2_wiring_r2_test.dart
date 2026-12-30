@@ -28,6 +28,8 @@ import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:provider/provider.dart';
 
+import 'support/kit_icon_finder.dart';
+
 /// A [CoachConfig] that just answers the one question Home asks it, without a
 /// keychain or a prefs store behind it.
 class _Coach extends CoachConfig {
@@ -849,17 +851,17 @@ void main() {
 
     testWidgets('no model: the chip invites setting the coach up', (t) async {
       await t.pumpWidget(frame(false));
-      expect(find.byIcon(LucideIcons.sparkles), findsOneWidget);
+      expect(findGlyph(LucideIcons.sparkles), findsOneWidget);
       expect(find.text('Set up the coach'),
           findsOneWidget);
       // Profile is the avatar every tab carries, not a gear on Home.
       expect(find.byType(ProfileAvatar), findsOneWidget);
-      expect(find.byIcon(LucideIcons.settings), findsNothing);
+      expect(findGlyph(LucideIcons.settings), findsNothing);
     });
 
     testWidgets('a configured coach: the chip asks it', (t) async {
       await t.pumpWidget(frame(true));
-      expect(find.byIcon(LucideIcons.sparkles), findsOneWidget);
+      expect(findGlyph(LucideIcons.sparkles), findsOneWidget);
       expect(find.text('Ask the coach'), findsOneWidget);
     });
   });

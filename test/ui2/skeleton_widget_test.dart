@@ -6,6 +6,7 @@
 // no skeleton colour is hard-coded (that is a design token, not a claim).
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart'; import 'package:flutter/rendering.dart'; import 'package:flutter_test/flutter_test.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 import 'package:openstrap_edge/ui2/guides/guide_target.dart'; import 'package:openstrap_edge/ui2/skeleton/skeleton.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import '../support/skeleton_fixture.dart'; import '../support/guide_text.dart';
@@ -115,6 +116,14 @@ void main() { group('SkeletonBar / SkeletonBlock', () { testWidgets('take exactl
       await t.pumpWidget(app(1)); await t.pump(); for (var k = 0; k < lines.length; k++) { final after = await _pixels(t, lines[k]);
         final survivors = masks[k].where((i) => _same(after[i], before[k][i])).length;
         expect(survivors, 0, reason: '$survivors of ${masks[k].length} glyph pixels survive in ${lines[k]}'); } });
+    testWidgets('a Lanes icon is left alone, as an Icon is', (t) async {
+      // why: it is a CustomPaint, and an undeclared painter is covered.
+      skTallView(t);
+      await t.pumpWidget(_app(keep: const [], child: const Align(child: LaneIcon(LaneIcons.home, size: 24))));
+      await t.pump();
+      expect(find.byType(LaneIcon), findsOneWidget);
+      expect(_state(t).shapes, isEmpty);
+    });
     testWidgets('paintedShapes follows progress in whole units; shapes is the full plan', (t) async {
       // why: fixture has two cards = 2 units; 0.5 -> exactly unit 0; 0 -> none.
       skTallView(t); Future<SkeletonizeState> at(double p) async { await t.pumpWidget(_app(keep: const [], progress: p)); await t.pump();

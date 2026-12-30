@@ -226,6 +226,28 @@ void main() {
       expect((prov['efficiency'] as Map)['value'], 88);
     });
 
+    test('a confirmed wake says from when it can be final; a moving one not',
+        () async {
+      final wake = nowSec - 45 * 60;
+      await seed(
+          day: todayLabel(),
+          wakeSec: wake,
+          edgeSec: wake + 40 * 60,
+          tstSec: 6 * 3600);
+      final status = (await today())['status'] as Map;
+      expect(status['recovery_state'], 'provisional');
+      expect(status['settles_at'], wake + 60 * 60);
+    });
+
+    test('while the wake can still move there is no time to give', () async {
+      final wake = nowSec - 10 * 60;
+      await seed(
+          day: todayLabel(), wakeSec: wake, edgeSec: wake, tstSec: 6 * 3600);
+      final status = (await today())['status'] as Map;
+      expect(status['recovery_state'], 'night_in_progress');
+      expect(status.containsKey('settles_at'), isFalse);
+    });
+
     test('the provisional block carries the sleep half only', () async {
       final wake = nowSec - 10 * 60;
       await seed(
@@ -361,6 +383,8 @@ void main() {
             'today_day': '2026-10-09',
             'overnight_state': 'ready',
             'recovery_state': 'final',
+            'overnight_confirmed': true,
+            'settles_at': 1791500000,
             'overnight_day': '2026-10-09',
             'showing_prior_overnight': false,
           },
@@ -373,6 +397,9 @@ void main() {
       expect(d.sleepMin.value, 360);
       expect(d.sleepProvisional, isFalse);
       expect(d.readiness.value, 61);
+      // What Today's settling line and its tick are made of.
+      expect(d.settlesAtSec, 1791500000);
+      expect(d.nightConfirmed, isTrue);
     });
 
     test('a held-over night with no provisional block stays absent', () async {

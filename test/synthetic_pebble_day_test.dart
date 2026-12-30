@@ -124,7 +124,7 @@ void main() {
     expect(cells['resting_hr']!['device_value'], isNull,
         reason: 'the watch keeps no resting HR of its own');
     expect(v('nadir_dip'), inInclusiveRange(40, v('resting_hr')));
-    expect(v('strain'), inInclusiveRange(4, 15),
+    expect(v('strain'), inInclusiveRange(8, 18),
         reason: 'a 40-minute run at 150 bpm');
     expect(v('calories'), inInclusiveRange(200, 1500));
     expect(v('auto_workouts'), 1, reason: 'the run, found off 1-min HR');

@@ -8,9 +8,13 @@ import 'package:flutter/foundation.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../data/db.dart';
+import 'activity_changed.dart';
+import 'collector.dart' show hsDay;
 import 'overlay_host.dart';
 import 'run_strain.dart';
 import 'sibling_index.dart';
+import 'sports.dart';
+import 'suggest_policy.dart' show HsPlaced;
 import 'timeline.dart';
 
 const int kHsActivityBackDays = 35;
@@ -29,7 +33,7 @@ class HsLocalSessions implements HsSessionSource {
 }
 
 class HsActivities extends ChangeNotifier {
-  HsActivities({required this.host, required this.strap, this.watch, this.phone, this.serverFilter, this.score, DateTime Function()? now})
+  HsActivities({required this.host, required this.strap, this.watch, this.phone, this.serverFilter, this.score, this.waiting, DateTime Function()? now})
       : now = now ?? DateTime.now;
 
   /// Null before the overlay has started; the strap sessions still show.
@@ -38,6 +42,19 @@ class HsActivities extends ChangeNotifier {
 
   /// Scores a Run window from the strap's heart rate; null keeps the estimate.
   final HsWindowScorer? score;
+
+  /// Efforts on screen that still ask "What was that?".
+  final Future<List<HsPlaced>> Function()? waiting;
+
+  /// Null until read with the switch on, or when unreadable: then nothing is
+  /// asked.
+  List<HsPlaced>? _waiting;
+
+  /// When the last finished [load] began. A day is asked about only if that
+  /// was late enough to have seen it, however late it is now.
+  DateTime? _readAt;
+  bool _notDeleted = false;
+  int _loads = 0;
 
   /// Rows of Edge's `imported_workout`.
   final Future<List<Map<String, dynamic>>> Function()? watch;
@@ -107,33 +124,87 @@ class HsActivities extends ChangeNotifier {
     return [for (final s in sessions) if (!s.start.isBefore(from)) s];
   }
 
+  /// The fixed day behind [slot]; null where the server does not give them.
+  HsFixedDay? fixedFor(WeekSlot slot) {
+    for (final d in host?.sports.fixed ?? const <HsFixedDay>[]) {
+      if (d.slotOn(slot.date) == slot.slotId) return d;
+    }
+    return null;
+  }
+
+  /// Whether [slot] still needs an answer where the coach plans around it: it
+  /// has started, was not answered "No", and nothing was seen: no session of
+  /// that sport that day, and none from an hour before to two hours after. An
+  /// effort still asking what it was is seen too: naming it is the answer.
+  bool _unanswered(WeekSlot slot) {
+    final d = fixedFor(slot);
+    if (d == null) return true;
+    if (d.missed.contains(hsDay(slot.date))) return false;
+    final at = d.startOn(slot.date);
+    if (_readAt!.isBefore(at.add(const Duration(hours: 1)))) return false;
+    final from = at.subtract(const Duration(hours: 1)), to = at.add(const Duration(hours: 2));
+    bool near(DateTime start, DateTime end) => start.isBefore(to) && end.isAfter(from);
+    if (_waiting!.any((p) => near(p.verdict.facts.start, p.verdict.facts.end))) return false;
+    // The list calls a swim or football "other"; the phone's own row knows.
+    if (_rows.any((r) =>
+        hsSportOf('${r['type']}') == d.kind &&
+        d.kind != 'other' &&
+        r['start_ts'] is int &&
+        hsDay(DateTime.fromMillisecondsSinceEpoch((r['start_ts'] as int) * 1000)) == hsDay(slot.date))) {
+      return false;
+    }
+    return !sessions.any((s) =>
+        (s.kind == d.kind && d.kind != 'other' && hsDay(s.start) == hsDay(slot.date)) ||
+        (s.from != HsFrom.run && s.kind != 'walk' && near(s.start, s.end)));
+  }
+
   /// Fixed slots up to today with nothing confirming them.
   List<WeekSlot> get openSlots {
     if (!linked) return const [];
     final today = daysAgo(0);
     final taken = {for (final s in sessions) ?s.slotId};
+    final on = host!.sports.on;
+    if (on && (_waiting == null || _readAt == null || loadFailed)) return const [];
+    final week = host!.controller.snapshot?.week?.slots ?? const <WeekSlot>[];
     return [
-      for (final s in host!.controller.snapshot?.week?.slots ?? const <WeekSlot>[])
+      // The server lists this week only, and Sunday evening is asked about on
+      // Monday: the last two days come from the fixed days themselves.
+      if (on)
+        for (final n in const [2, 1])
+          for (final d in host!.sports.fixed)
+            if (daysAgo(n) case final date when date.weekday - 1 == d.weekday && date.weekday > today.weekday)
+              if (WeekSlot(
+                slotId: d.slotOn(date), date: date, kind: SlotKind.fixed, title: d.title, size: '',
+                state: SlotState.planned,
+              ) case final s when !taken.contains(s.slotId) && !week.any((w) => w.slotId == s.slotId) && _unanswered(s))
+                s,
+      for (final s in week)
         if (s.kind == SlotKind.fixed &&
             s.state == SlotState.planned &&
             !s.date.isAfter(today) &&
-            !taken.contains(s.slotId))
+            !taken.contains(s.slotId) &&
+            (!on || _unanswered(s)))
           s,
     ];
   }
 
   /// [takeRefused] false leaves a refused upload for the screen that reports it.
   Future<void> load({bool takeRefused = true}) async {
-    problem = null;
-    loadFailed = false;
+    final mine = ++_loads;
+    final began = now();
+    // Shown only when this read ends as the newest: until then the page keeps
+    // what the last one found, a failure included.
+    String? trouble;
+    var failed = false;
     final from = daysAgo(kHsActivityBackDays - 1);
+    var own = const <Map<String, dynamic>>[], others = own;
     var local = <HsSession>[];
     // Typed by the person, or kept with "Keep both": never dropped for overlapping
     // a report, whichever source it came from.
     var kept = <HsSession>[];
     try {
       final rows = await strap.since(from);
-      _rows = rows;
+      own = rows;
       for (final r in rows) {
         final one = hsStrapSession(r);
         if (one == null) continue;
@@ -142,9 +213,8 @@ class HsActivities extends ChangeNotifier {
         (typed || r['superseded_by'] == '' ? kept : local).add(one);
       }
     } catch (_) {
-      _rows = const [];
-      problem = 'Could not read the strap sessions.';
-      loadFailed = true;
+      trouble = 'Could not read the strap sessions.';
+      failed = true;
     }
     // What the phone was told, read first: where it answers, it owns Run's and
     // Gym's Health Connect rows (deleted and shortened ones included), so they
@@ -161,22 +231,21 @@ class HsActivities extends ChangeNotifier {
     }
     var imported = <HsSession>[];
     try {
-      _watchRows = await watch?.call() ?? const [];
+      others = await watch?.call() ?? const [];
       imported = [
-        for (final r in _watchRows)
+        for (final r in others)
           if (!phoneOk || !hsSiblingPackage('${r['source']}')) ?hsWatchSession(r),
       ].where((s) => !s.start.isBefore(from)).toList();
     } catch (_) {
-      _watchRows = const [];
-      problem ??= 'Could not read the imported workouts.';
-      loadFailed = true;
+      trouble ??= 'Could not read the imported workouts.';
+      failed = true;
     }
     var server = <HsSession>[];
     if (linked) {
       final rows = await host!.activities(from, daysAgo(0));
       if (rows == null) {
-        problem = 'Could not load from your server.';
-        loadFailed = true;
+        trouble = 'Could not load from your server.';
+        failed = true;
       } else {
         server = serverFilter == null ? rows : await serverFilter!(rows);
       }
@@ -198,7 +267,25 @@ class HsActivities extends ChangeNotifier {
       kept: kept,
       watch: imported,
     );
-    sessions = await hsMeasuredTimeline(merged, score);
+    final measured = await hsMeasuredTimeline(merged, score);
+    final on = host?.sports.on ?? false;
+    List<HsPlaced>? efforts = on ? const [] : null;
+    if (waiting != null && on) {
+      try {
+        efforts = await waiting!();
+      } catch (_) {
+        efforts = null;
+      }
+    }
+    // A newer read is out: what this one saw may be from before an answer.
+    if (mine != _loads) return;
+    _rows = own;
+    _watchRows = others;
+    _readAt = began;
+    problem = trouble;
+    loadFailed = failed;
+    sessions = measured;
+    _waiting = efforts;
     if (host?.uploads.refused case final why? when takeRefused) {
       host!.uploads.refused = null;
       problem = switch (why) {
@@ -206,6 +293,10 @@ class HsActivities extends ChangeNotifier {
         'time' => 'Your server did not accept that time.',
         _ => 'Your server did not accept the last session.',
       };
+    }
+    if (_notDeleted) {
+      _notDeleted = false;
+      problem = 'Not deleted on your server yet. It will be tried again.';
     }
     loading = false;
     if (!_disposed) notifyListeners();
@@ -237,19 +328,20 @@ class HsActivities extends ChangeNotifier {
       'estimated': true,
     });
     if (!queued) return false;
-    unawaited(h.flushActivities().then((_) => load()).catchError((_) {}));
+    unawaited(h.flushActivities().then((_) async {
+      await load();
+      // The other page asking the same question has to look again.
+      if (h.sports.on) hsActivityChanged.value++;
+    }).catchError((_) {}));
     return true;
   }
 
   Future<void> remove(HsSession s) async {
     final id = s.opId, h = host;
     if (id == null || h == null) return;
-    final gone = await h.deleteActivity(id);
+    // Said by the read that ends last, so an older one cannot wipe it.
+    if (!await h.deleteActivity(id)) _notDeleted = true;
     await load();
-    if (!gone) {
-      problem = 'Not deleted on your server yet. It will be tried again.';
-      if (!_disposed) notifyListeners();
-    }
   }
 
   @override

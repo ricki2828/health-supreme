@@ -14,6 +14,7 @@ analyzer:
     # F-Droid stand-ins, compiled only by the F-Droid recipe.
     - docs/fdroid/**
     # Vendored; analysed in its own repo.
+    - packages/supreme_kit/**
     - packages/supreme_overlay/**
     - packages/supreme_visuals/**
 

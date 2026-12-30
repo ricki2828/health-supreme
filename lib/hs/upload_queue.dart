@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'atomic_file.dart';
+import 'sports.dart';
 
 /// One day from one source (`POST /v1/overlay/measured`). A value that is
 /// unknown or out of the contract's bounds is left OUT of the body: the server
@@ -89,14 +90,26 @@ class HsUploadQueue {
 
   int get length => _items.length;
 
-  /// The saved queue could not be read.
+  /// What the queue held is gone or not to be trusted: the collectors must
+  /// send it again, then [save] says so on disk.
   bool damaged = false;
+
+  /// The file says how it was written. A bare list is from before imports were
+  /// kept out of what is sent: its nights are dropped and collected again under
+  /// today's rule. Activities are the runner's own entries and stay.
+  static const int _kFormat = 2;
 
   Future<void> load() async {
     try {
       final f = file;
       if (f == null || !await f.exists()) return;
-      for (final e in (jsonDecode(await f.readAsString()) as List)) {
+      final saved = jsonDecode(await f.readAsString());
+      final old = saved is List;
+      for (final e in (old ? saved : (saved as Map)['items'] as List)) {
+        if (old && '${e['key']}'.startsWith('measured:')) {
+          damaged = true;
+          continue;
+        }
         _items['${e['key']}'] =
             (path: '${e['path']}', body: Map<String, Object?>.from(e['body'] as Map));
       }
@@ -118,11 +131,17 @@ class HsUploadQueue {
       await hsDelete(f);
       return;
     }
-    await hsReplace(f, jsonEncode([
-      for (final e in _items.entries)
-        {'key': e.key, 'path': e.value.path, 'body': e.value.body},
-    ]));
+    await hsReplace(f, jsonEncode({
+      'format': _kFormat,
+      'items': [
+        for (final e in _items.entries)
+          {'key': e.key, 'path': e.value.path, 'body': e.value.body},
+      ],
+    }));
   }
+
+  /// Writes the queue as it now is.
+  Future<void> save() => _persist();
 
   /// Queued only while linked: nothing is collected for later backfill.
   Future<bool> addMeasured(HsMeasured m) async {
@@ -132,6 +151,9 @@ class HsUploadQueue {
     await _persist();
     return true;
   }
+
+  /// The server no longer takes a sport or "how hard" (its switch went off).
+  void Function()? onSportsRefused;
 
   /// Why the server last refused an activity; the screen reads and clears it.
   String? refused;
@@ -157,7 +179,9 @@ class HsUploadQueue {
 
   Future<void> _flush() async {
     final epoch = _epoch;
-    for (final key in _items.keys.toList()) {
+    final keys = _items.keys.toList();
+    for (var i = 0; i < keys.length; i++) {
+      final key = keys[i];
       final item = _items[key];
       final bearer = token();
       if (_stopped || epoch != _epoch || item == null || bearer == null) return;
@@ -181,6 +205,18 @@ class HsUploadQueue {
         case 200 || 400 || 422:
           if (key.startsWith('activity:')) {
             final j = reply.status == 200 ? reply.json : null;
+            final plain = reply.status != 200 || (j is Map && j['status'] == 'rejected' && j['reason'] == 'kind')
+                ? hsPlainActivity(item.body)
+                : null;
+            // The workout itself must not be lost with its sport: once more,
+            // the way every server takes it. Nothing was stored under this id.
+            if (plain != null && identical(_items[key]?.body, item.body)) {
+              onSportsRefused?.call();
+              _items[key] = (path: item.path, body: plain);
+              await _persist();
+              i--;
+              continue;
+            }
             if (reply.status != 200) refused = 'invalid';
             if (j is Map && j['status'] == 'rejected') refused = '${j['reason']}';
           }

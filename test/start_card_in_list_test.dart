@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/ui2/screens/start_card.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 
+import 'support/kit_icon_finder.dart';
+
 void main() {
   for (final scale in [1.0, 1.3]) {
     testWidgets('lays out inside a ListView at text scale $scale', (t) async {
@@ -36,7 +38,7 @@ void main() {
       expect(card.height, greaterThanOrEqualTo(190));
       final label = t.getRect(find.text('START A SESSION'));
       // The only Icon in the card is the play button.
-      final play = t.getRect(find.byType(Icon));
+      final play = t.getRect(findAnyGlyph());
       expect(label.bottom, lessThan(play.top),
           reason: 'the label sits above the play button');
       expect(play.bottom, lessThanOrEqualTo(card.bottom));

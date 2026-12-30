@@ -13,6 +13,7 @@ import '../ble/ios_ble_restore.dart';
 import '../compute/derive_scheduler.dart';
 import '../data/db.dart';
 import '../data/models.dart';
+import '../hs/start.dart' show hsOnBandTick;
 import '../sync/band_ownership.dart';
 import '../sync/edge_tracking.dart';
 import '../sync/paired_device.dart';
@@ -255,6 +256,7 @@ class SyncController {
   void _startBackfillTimer() {
     if (!_keepAlive || paired == null || !engine.isConnected) return;
     _backfillTimer ??= Timer.periodic(_backfillInterval, (_) {
+      hsOnBandTick();
       unawaited(_runPeriodicBackfill());
     });
   }

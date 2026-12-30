@@ -15,6 +15,9 @@ import 'progress_score.dart';
 /// The server takes days this far back.
 const int _kKeepDays = 35;
 
+/// How the queue file was written; without it, before imports were kept out.
+const int _kFormat = 2;
+
 class HsProgressQueue {
   HsProgressQueue({
     required this.transport,
@@ -36,6 +39,11 @@ class HsProgressQueue {
   /// Day to what the server last took, so an unchanged score is not sent again.
   final Map<String, String> _sent = {};
 
+  /// Days the version before [_kFormat] sent a number for. Right after the
+  /// update every day waits to be scored again, and a dash then says nothing
+  /// about the number the server has: it does not replace it.
+  final Set<String> _before = {};
+
   Future<void>? _flushing;
   bool _stopped = false;
   int _epoch = 0;
@@ -47,14 +55,25 @@ class HsProgressQueue {
       final f = file;
       if (f == null || !await f.exists()) return;
       final j = jsonDecode(await f.readAsString()) as Map;
+      // A score waiting from before imports were kept out of what is sent is
+      // dropped: today's is worked out again, an earlier day's is not sent.
+      final own = j['format'] == _kFormat;
       for (final e in (j['pending'] as Map).entries) {
-        _pending['${e.key}'] = Map<String, Object?>.from(e.value as Map);
+        if (own) _pending['${e.key}'] = Map<String, Object?>.from(e.value as Map);
       }
       _sent.addAll(Map<String, String>.from(j['sent'] as Map));
+      if (own) {
+        _before.addAll([for (final d in j['before'] as List? ?? const []) '$d']);
+      } else {
+        for (final e in _sent.entries) {
+          if ((jsonDecode(e.value) as Map)['score'] != null) _before.add(e.key);
+        }
+      }
     } catch (_) {
       // A damaged file is dropped: today is scored again at the next collect.
       _pending.clear();
       _sent.clear();
+      _before.clear();
     }
   }
 
@@ -65,7 +84,12 @@ class HsProgressQueue {
       // Written empty, not deleted: a delete that fails would bring a cleared
       // queue back after a restart.
       if (_pending.isEmpty && _sent.isEmpty && !await f.exists()) return;
-      await f.writeAsString(jsonEncode({'pending': _pending, 'sent': _sent}));
+      await f.writeAsString(jsonEncode({
+        'format': _kFormat,
+        'pending': _pending,
+        'sent': _sent,
+        if (_before.isNotEmpty) 'before': _before.toList(),
+      }));
     } on FileSystemException {
       // Still right in memory.
     }
@@ -77,6 +101,8 @@ class HsProgressQueue {
   /// [day] is `yyyy-mm-dd`. Queued only while linked.
   Future<void> add(String day, HsProgress p, DateTime computedAt) async {
     if (token() == null || _stopped) return;
+    if (p.score == null && _before.contains(day)) return;
+    _before.remove(day);
     final body = <String, Object?>{
       'day': day,
       // Sent even when null: the server then shows a dash for the day.
@@ -94,6 +120,7 @@ class HsProgressQueue {
         .substring(0, 10);
     _pending.removeWhere((d, _) => d.compareTo(oldest) < 0);
     _sent.removeWhere((d, _) => d.compareTo(oldest) < 0);
+    _before.removeWhere((d) => d.compareTo(oldest) < 0);
     if (_sent[day] == _signature(body)) {
       _pending.remove(day);
     } else {
@@ -179,6 +206,7 @@ class HsProgressQueue {
     _epoch++;
     _pending.clear();
     _sent.clear();
+    _before.clear();
     await _persist();
   }
 }

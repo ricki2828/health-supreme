@@ -10,6 +10,8 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
+import '../ui2/kit_icon.dart';
 
 import '../state/app_state.dart';
 import '../ui2/theme.dart';
@@ -191,7 +193,7 @@ class _HsRecapScreenState extends State<HsRecapScreen>
           IconButton(
             tooltip: 'Close',
             onPressed: () => Navigator.maybePop(context),
-            icon: Icon(Icons.close_rounded, color: p.ink),
+            icon: LaneGlyph(LaneIcons.close, color: p.ink),
           ),
           Expanded(child: Text('YOUR LAST 7 DAYS', style: hsMonoLabel(p.ink3))),
         ],

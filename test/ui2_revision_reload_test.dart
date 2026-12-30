@@ -29,6 +29,8 @@ import 'package:openstrap_edge/state/locale_controller.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import 'support/kit_icon_finder.dart';
+
 /// The rows an import would have written, behind the repo the screen reads.
 ///
 /// Water is a JOURNAL metric: written by the journal screen, by an imported
@@ -254,7 +256,7 @@ void main() {
     // Midnight passes with the tab open and nothing bumps it: the tile still
     // holds yesterday's 2.0 L, but today has nothing stored yet.
     repo.journal = const {};
-    await t.tap(find.byIcon(LucideIcons.plus).last);
+    await t.tap(findGlyph(LucideIcons.plus).last);
     for (var i = 0; i < 20 && repo.posted == null; i++) {
       await t.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)));

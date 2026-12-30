@@ -28,6 +28,7 @@ import 'dart:ui' show ClipOp;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon;
 
 import '../../l10n/app_localizations.dart';
 import '../grammar.dart' show ChartFrame, GuideBox, NavBar, Pressable, ScreenTitle, Section, Surface, SubTabs;
@@ -394,7 +395,7 @@ class _Planner {
       if (isGuideCard(w)) isCard = true;
       // An icon is never a placeholder: in the dim look it is a hole the fills leave
       // (SkeletonKind.icon); otherwise it is not planned at all.
-      if (w is Icon || w is ImageIcon || w is Image || w is RawImage) {
+      if (w is Icon || w is LaneIcon || w is ImageIcon || w is Image || w is RawImage) {
         final iconBox = heading ? laidOutBox(e) : null;
         if (iconBox != null) {
           final rect = visibleOf(iconBox);
@@ -696,7 +697,7 @@ SkeletonPlan planSkeleton(
     // button a second time (a lighter box behind its label) [guide_r5_scenes_test R5-7 'staged'].
     if (w is Pressable) seen.add(e);
     // An icon is never a unit: it is left exactly as it is.
-    if (w is Icon || w is ImageIcon || dim != null && (w is Image || w is RawImage)) return;
+    if (w is Icon || w is LaneIcon || w is ImageIcon || dim != null && (w is Image || w is RawImage)) return;
     final ro = e is RenderObjectElement ? e.renderObject : null;
     if (ro is RenderParagraph && ro.hasSize) {
       seenLoose.add(ro);
@@ -1229,7 +1230,7 @@ class SkeletonizeState extends State<Skeletonize> {
 
     void walk(Element e) {
       final w = e.widget;
-      if (w is Icon || w is ImageIcon) return;
+      if (w is Icon || w is LaneIcon || w is ImageIcon) return;
       if (w is Pressable && (w.semanticLabel != null || w.onTap != null)) {
         take(e, w.semanticLabel ?? textBelow(e), w.onTap != null, w.onTap);
         return;

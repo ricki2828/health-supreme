@@ -31,6 +31,6 @@ DateTime _today() { final now = DateTime.now(); return DateTime(now.year, now.mo
   // Zone edges for a ceiling of 187 and a resting rate of 54 (reserve 133): 54 + 133 * {.50, .60, .70, .80, .90} = 120.5, 133.8, 147.1, 160.4, 173.7,
   // rounded; the top zone ends at the ceiling.
   static ZonesData _zones(String source) => ZonesData( ceilingBpm: 187, ceilingDate: '2026-10-18', ceilingSession: 'Running',
-        source: source, maxHr: 187, restingHr: 54, restingDays: 28, zones: const [ (zone: 1, name: 'Warm-up', lo: 120, hi: 134),
-          (zone: 2, name: 'Easy', lo: 134, hi: 147), (zone: 3, name: 'Aerobic', lo: 147, hi: 160),
-          (zone: 4, name: 'Threshold', lo: 160, hi: 174), (zone: 5, name: 'Max effort', lo: 174, hi: 187), ], ); }
+        source: source, maxHr: 187, restingHr: 54, restingDays: 28, zones: const [ (zone: 1, name: 'Easy', lo: 120, hi: 134),
+          (zone: 2, name: 'Steady', lo: 134, hi: 147), (zone: 3, name: 'Tempo', lo: 147, hi: 160),
+          (zone: 4, name: 'Hard', lo: 160, hi: 174), (zone: 5, name: 'Max', lo: 174, hi: 187), ], ); }

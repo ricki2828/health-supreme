@@ -39,18 +39,28 @@ const _older = '2026-11-22';
 
 /// Two days, so the previous-day arrow has somewhere to go.
 class _Repo extends LocalRepository {
-  _Repo({this.days = const [_today, _yesterday, _older]});
+  _Repo({
+    this.days = const [_today, _yesterday, _older],
+    this.night = const {},
+    this.day = _today,
+  });
   final List<String> days;
+
+  /// What the pipeline says of last night, and the day the read is of.
+  final Map<String, Object?> night;
+  final String day;
   @override
   Future<Map<String, dynamic>> getToday() async => {
     'daily': {
       'readiness': {'value': 70, 'confidence': .8, 'tier': 'HIGH'},
+      'readiness_provisional': {'value': 70, 'confidence': .8, 'tier': 'HIGH'},
       'steps': {'value': 1000, 'confidence': .8, 'tier': 'ESTIMATE'},
     },
     'sleep': {
       'duration_min': {'value': 400, 'confidence': .8, 'tier': 'HIGH'},
     },
-    'status': {'today_day': _today},
+    'hrv': {'rmssd': 62.0},
+    'status': {'today_day': day, ...night},
   };
   @override
   Future<Map<String, dynamic>> getInsights() async => const {};
@@ -333,6 +343,64 @@ Future<void> _pump(WidgetTester t, {Map<String, dynamic>? target}) async {
 }
 
 void main() {
+  group('last night, from the read to the tiles', () {
+    final due = DateTime(2026, 11, 24, 9, 30).millisecondsSinceEpoch ~/ 1000;
+
+    testWidgets('settling, with its time', (t) async {
+      await _pumpRepoHome(
+        t,
+        _Repo(
+          night: {
+            'overnight_state': 'building',
+            'recovery_state': 'provisional',
+            'settles_at': due,
+          },
+        ),
+      );
+      expect(find.text('Settling · 09:30'), findsNWidgets(4));
+      expect(find.text('Still settling · final from 09:30'), findsOneWidget);
+    });
+
+    testWidgets('settled only when the whole night is sure', (t) async {
+      await _pumpRepoHome(
+        t,
+        _Repo(
+          night: {
+            'overnight_state': 'ready',
+            'recovery_state': 'final',
+            'overnight_confirmed': true,
+          },
+        ),
+      );
+      // Recovery, sleep and HRV; this read has no resting HR.
+      expect(find.text('Settled'), findsNWidgets(3));
+    });
+
+    testWidgets('a final night that may be a part says nothing', (t) async {
+      await _pumpRepoHome(
+        t,
+        _Repo(night: {'overnight_state': 'ready', 'recovery_state': 'final'}),
+      );
+      expect(find.text('Settled'), findsNothing);
+      expect(find.textContaining('Settling'), findsNothing);
+    });
+
+    testWidgets("yesterday's read says nothing of today", (t) async {
+      await _pumpRepoHome(
+        t,
+        _Repo(
+          day: _yesterday,
+          night: {
+            'overnight_state': 'ready',
+            'recovery_state': 'final',
+            'overnight_confirmed': true,
+          },
+        ),
+      );
+      expect(find.text('Settled'), findsNothing);
+    });
+  });
+
   setUpAll(loadFonts);
 
   testWidgets(

@@ -26,6 +26,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../l10n/app_localizations.dart';
 import '../../models/metric.dart' show whyFromNote;
@@ -414,7 +415,7 @@ class _DriverTile extends StatelessWidget {
         ],
         if (onTap != null) ...[
           const SizedBox(width: S.x2),
-          Icon(open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+          LaneGlyph(open ? LaneIcons.chevronUp : LaneIcons.chevronDown,
               size: 16, color: p.ink3),
         ],
       ]),

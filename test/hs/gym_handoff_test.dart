@@ -32,6 +32,7 @@ import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
 import '../support/guide_r2_scenes.dart' show r2OpenDb;
+import '../support/kit_icon_finder.dart';
 import '../support/live_guide_harness.dart';
 
 class _Launcher implements HsLauncher {
@@ -359,7 +360,7 @@ void main() {
       expect(
         find.descendant(
           of: chip('weight_training'),
-          matching: find.byIcon(LucideIcons.arrowUpRight),
+          matching: findGlyph(LucideIcons.arrowUpRight),
         ),
         findsOneWidget,
       );

@@ -298,6 +298,68 @@ void main() {
         'final');
   });
 
+  group('only a night that is surely whole may be called settled', () {
+    Future<Map<String, dynamic>> state({
+      required int wake,
+      required int edge,
+      int? onset,
+    }) async {
+      await seed(wakeSec: wake, edgeSec: edge);
+      await db.update(
+        'day_result',
+        {
+          'payload_json': jsonEncode({
+            'sleep': {
+              'window': {
+                'value': {
+                  'offset_ms': wake * 1000,
+                  if (onset != null) 'onset_ms': onset * 1000,
+                },
+              },
+              'accounting': {
+                'value': {'tst_sec': 6 * 3600},
+              },
+            },
+            'data_edge_sec': edge,
+          }),
+        },
+        where: 'day_id = ?',
+        whereArgs: [todayLabel()],
+      );
+      await overnightDay();
+      final row = await LocalDb.computeFreshness('today');
+      return (jsonDecode(row!['payload_json'] as String) as Map)
+          .cast<String, dynamic>();
+    }
+
+    // The wake counts from 03:00 on, by the wall clock.
+    bool daytime(int sec) =>
+        DateTime.fromMillisecondsSinceEpoch(sec * 1000).hour >= 3;
+
+    test('the band ran past the wake', () async {
+      final wake = nowSec - 3 * 3600;
+      final s = await state(
+          wake: wake, edge: wake + 2 * 3600, onset: wake - 7 * 3600);
+      expect(s['recovery_state'], 'final');
+      expect(s['overnight_confirmed'], daytime(wake));
+    });
+
+    test('given up after 12 hours: final, not confirmed', () async {
+      final wake = nowSec - 13 * 3600;
+      final s = await state(wake: wake, edge: wake, onset: wake - 7 * 3600);
+      expect(s['recovery_state'], 'final');
+      expect(s['overnight_confirmed'], isFalse);
+    });
+
+    test('a short first sleep: final, not confirmed', () async {
+      final wake = nowSec - 3 * 3600;
+      final s = await state(
+          wake: wake, edge: wake + 2 * 3600, onset: wake - 2 * 3600);
+      expect(s['recovery_state'], 'final');
+      expect(s['overnight_confirmed'], isFalse);
+    });
+  });
+
   test('a row derived mid-drain stays unsettled after the band edge moves on',
       () async {
     // Derived with the edge at the wake; the band has since synced past it,

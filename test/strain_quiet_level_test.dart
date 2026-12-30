@@ -128,12 +128,13 @@ void main() {
 
     test('seven prior levels: strain, the day\'s own level and net load', () {
       final r = _run(_daySub(), quietHrrHistory: List.filled(7, 0.20));
-      // The shipped lump form scored this fixture 2.85: 300 quiet minutes at
-      // 0.0545 HRR cancelled most of the hour at 130 bpm.
-      expect(r.scalars['strain'] as num, closeTo(8.55, 0.05));
+      // 60 active min at 130 bpm (0.5837 HRR) count in full on the new scale;
+      // 300 calm minutes at 62 bpm net below 0 and floor at 0.
+      expect(r.scalars['strain'] as num, closeTo(13.20, 0.05));
       // 62 bpm against RHR 55 / HRmax 183.5 = 7/128.5. Persisted for LATER
       // days; it never prices this one.
       expect(r.scalars['quiet_hrr'] as num, closeTo(0.0545, 0.0005));
+      // `trimp_net` keeps its analytics meaning unchanged.
       expect(r.scalars['trimp_net'] as num, closeTo(57.46, 0.1));
     });
 
@@ -170,8 +171,8 @@ void main() {
           quietHrrHistory: List.filled(7, 0.20),
           profile: _profile30,
           restingHr: 50);
-      expect(own.scalars['strain'] as num, closeTo(9.90, 0.05));
-      expect(ref.scalars['strain'] as num, closeTo(9.38, 0.05));
+      expect(own.scalars['strain'] as num, closeTo(13.71, 0.05));
+      expect(ref.scalars['strain'] as num, closeTo(13.61, 0.05));
     });
 
     test('the curve ends on the engine\'s headline', () {

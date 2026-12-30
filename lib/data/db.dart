@@ -33,11 +33,15 @@ import '../coach/coach_db.dart' show CoachDb;
 import '../compute/derivation_engine.dart'
     show
         kAlgoVersion,
+        kOwnInputsAlgoVersion,
+        kOwnInputsKey,
         runCancellableIsolate,
         kOvernightGiveUpSec,
         kPinWakeToleranceSec,
         pinnableNight,
         overnightSettled,
+        RecoveryState,
+        overnightSettlesAtSec,
         recoveryStateOf,
         RecoveryStateWire;
 import '../compute/sleep_profile_policy.dart' show SleepProfilePolicy;
@@ -54,6 +58,9 @@ import 'backup_extras.dart';
 import '../models/activity_suggestion.dart';
 import '../compute/accepted_naps.dart';
 import '../compute/nap_edits.dart' show NapEditKind;
+import '../compute/strain_backfill.dart'
+    show convertDatabaseStrainScale, needsStrainScaleConversion;
+import 'disk_space.dart' show freeDiskBytes;
 import '../compute/inputs/garmin_inputs.dart' show kHrCadenceSec;
 import '../compute/manual_session.dart' show sampleSpansSec;
 import '../compute/vendor_sleep.dart' show VendorEpoch, VendorNight;
@@ -524,7 +531,10 @@ class LocalDb {
   static final _transientOpenError = RegExp(
     r'database is locked|database table is locked|sqlite_busy|sqlite_locked'
     r'|disk is full|sqlite_full|disk i/o error|sqlite_ioerr'
-    r'|unable to open database file|sqlite_cantopen',
+    r'|unable to open database file|sqlite_cantopen|out of memory|sqlite_nomem'
+    // SQLite rolls back by itself only for passing causes (full, io, memory);
+    // sqflite's second ROLLBACK then hides which one it was.
+    r'|cannot rollback',
   );
 
   static Future<void> close() => _withReaderInvalidated(() async {
@@ -1646,6 +1656,7 @@ class LocalDb {
         } catch (e) {
           debugPrint('[db] archive window check skipped: $e');
         }
+        await convertDatabaseStrainScale(db);
       },
       version: schemaVersion,
     );
@@ -5193,8 +5204,24 @@ class LocalDb {
           'day': day,
           'value': value,
           'wake_sec': ?wakeSec,
+          // Whose maths: a pin from before [kOwnInputsAlgoVersion] may hold
+          // something an import moved ([headlinePinIsOwn]).
+          'algo': kAlgoVersion,
         }),
       );
+
+  /// Whether the pin was taken by a build that keeps imports out of a band day.
+  /// The phone shows an older pin all the same; the server's score must not use
+  /// it.
+  static Future<bool> headlinePinIsOwn() async {
+    try {
+      final d = jsonDecode(await getCursor(kFrozenHeadlineCursor) ?? 'null');
+      final v = d is Map ? d['algo'] : null;
+      return v is num && v >= kOwnInputsAlgoVersion;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Persist a sync batch atomically: the raw records, their samples, AND the
   /// continuation cursor in ONE transaction. This is the durable half of the
@@ -11223,6 +11250,53 @@ class LocalDb {
     return {for (final r in rows) r['d'] as String};
   }
 
+  /// Whether [day]'s stored night is another app's: an imported day, or one
+  /// worked out from a file of raw readings (`import_snapshot`), which is
+  /// stamped `band` and so is not in [importedDates].
+  static Future<bool> isImportedNight(String day) async {
+    if ((await importedDates()).contains(day)) return true;
+    final db = await instance;
+    return (await db.rawQuery(
+      'SELECT 1 FROM day_result r $_servedDayJoin WHERE r.day_id = ? '
+      "AND instr(r.payload_json, '\"import_snapshot\":true') > 0 LIMIT 1",
+      [day],
+    ))
+        .isNotEmpty;
+  }
+
+  /// Of the newest [limit] days, the ones whose stored numbers may leave the
+  /// phone (D3): scored by this band alone. Everything else is held: another
+  /// vendor's imported day, and every day no full derive of
+  /// [kOwnInputsAlgoVersion] or later has written, because before it an import
+  /// (deleted since or not) could move a band day.
+  ///
+  /// The proof is the [kOwnInputsKey] mark only a full derive writes into the
+  /// bundle. The version alone proves nothing: the backfills store old numbers
+  /// again under the running version. The series stamp is asked too, because a
+  /// half-finished derive stores a new bundle and leaves the old series values.
+  /// A text match, not JSON1: some phones' SQLite has none, and this one must
+  /// not fail open.
+  static Future<Set<String>> ownDayIds({int limit = 45, String? day}) async {
+    final db = await instance;
+    final rows = await db.rawQuery(
+      'SELECT r.day_id AS d FROM day_result r '
+      '${day == null ? _servedNewestDaysJoin : _servedDayJoin} '
+      'JOIN metric_series_version v ON v.date = r.day_id '
+      'WHERE ${day == null ? '' : 'r.day_id = ? AND '}'
+      'r.skipped = 0 AND r.partial = 0 '
+      'AND r.algo_version >= $kOwnInputsAlgoVersion '
+      'AND v.algo_version >= $kOwnInputsAlgoVersion '
+      "AND instr(r.payload_json, '\"$kOwnInputsKey\":true') > 0",
+      [day ?? limit],
+    );
+    if (rows.isEmpty) return const {};
+    final imported = {...await importedDates(), ...await whoopImportedDayIds()};
+    return {
+      for (final r in rows)
+        if (!imported.contains(r['d'])) r['d'] as String,
+    };
+  }
+
   /// True when a session of the user's own (not an imported WHOOP one, and not
   /// [exceptId]) overlaps `[startTs, endTs]`.
   static Future<bool> ownSessionOverlaps(int startTs, int endTs,
@@ -11967,7 +12041,10 @@ class LocalDb {
       },
       // Same additive repair the live DB runs on every open, so the export's
       // tables carry every column the source rows do (sessions.avg_hr etc.).
-      onOpen: _repairOpenSchema,
+      onOpen: (db) async {
+        await _repairOpenSchema(db);
+        await convertDatabaseStrainScale(db);
+      },
     );
 
     // Every source read on the export path is PAGED on rowid. A day-ranged
@@ -13234,15 +13311,70 @@ class LocalDb {
   }) => _withReaderInvalidated(() =>
       _mergeFromDbFileImpl(path, only: only, tolerant: tolerant, skip: skip));
 
+  static Future<({String path, Directory? workDir})>
+      _prepareMergeSource(String path, {required bool tolerant}) async {
+    Directory? work;
+    try {
+      final probe =
+          await openDatabase(path, readOnly: true, singleInstance: false);
+      final bool needsConvert;
+      try {
+        needsConvert = await needsStrainScaleConversion(probe);
+      } finally {
+        await probe.close();
+      }
+      if (!needsConvert) return (path: path, workDir: null);
+
+      var needed = 0;
+      for (final suffix in const ['', '-wal', '-shm']) {
+        final f = File('$path$suffix');
+        if (await f.exists()) needed += await f.length();
+      }
+      final free = await freeDiskBytes();
+      if (free != null && free < needed + (needed ~/ 4)) {
+        throw const FileSystemException(
+          'Not enough free space to convert backup',
+        );
+      }
+
+      work = await Directory.systemTemp.createTemp('openstrap_strain_');
+      final copyPath = p.join(work.path, 'source.db');
+      for (final suffix in const ['', '-wal', '-shm']) {
+        final f = File('$path$suffix');
+        if (await f.exists()) await f.copy('$copyPath$suffix');
+      }
+      final copyDb = await openDatabase(copyPath, singleInstance: false);
+      try {
+        await convertDatabaseStrainScale(copyDb);
+      } finally {
+        await copyDb.close();
+      }
+      return (path: copyPath, workDir: work);
+    } catch (_) {
+      if (work != null) {
+        try {
+          if (work.existsSync()) await work.delete(recursive: true);
+        } catch (_) {}
+      }
+      if (!tolerant) rethrow;
+      // Salvage of a damaged file whose copy cannot be converted: take the rows
+      // as they are. Those older strain figures stay on the old scale (lower),
+      // which is better than losing whole days of history over one figure.
+      return (path: path, workDir: null);
+    }
+  }
+
   static Future<Map<String, int>> _mergeFromDbFileImpl(
     String path, {
     List<String>? only,
     bool tolerant = false,
     Set<String> skip = const {},
   }) async {
+    final prepared = await _prepareMergeSource(path, tolerant: tolerant);
     var pageCommitted = false;
     try {
-      return await _mergeFromDbFileBody(path,
+      return await _mergeFromDbFileBody(
+        prepared.path,
         only: only,
         tolerant: tolerant,
         skip: skip,
@@ -13252,6 +13384,13 @@ class LocalDb {
         onPageCommitted: () => pageCommitted = true,
       );
     } finally {
+      if (prepared.workDir != null) {
+        try {
+          if (prepared.workDir!.existsSync()) {
+            await prepared.workDir!.delete(recursive: true);
+          }
+        } catch (_) {}
+      }
       // A later page, source close or follow-up write can fail after a durable
       // replacement. Invalidate on every such exit, but never on a rolled-back
       // first page. Keep the flag local so concurrent merges cannot share it.
@@ -13271,7 +13410,7 @@ class LocalDb {
     Set<String> skip = const {},
   }) async {
     final db = await instance;
-    final src = await openDatabase(path, readOnly: true);
+    final src = await openDatabase(path, readOnly: true, singleInstance: false);
     const tables = _restoreTables;
     const bulkTables = {
       'decoded_onehz',
@@ -15454,6 +15593,8 @@ class LocalDb {
     int? latestRecoveryComputedAt;
     Map<String, dynamic>? todayRow;
     int? overnightRecheckAt;
+    int? overnightSettlesAt;
+    var overnightConfirmed = false;
     String? recoveryState;
     for (final row in recent) {
       final dayId = row['day_id']?.toString();
@@ -15515,11 +15656,25 @@ class LocalDb {
         )?.wire;
       }
       final flags = decoded['flags'];
+      if (dayId == today && wakeSec != null) {
+        // Final for the app is not always the whole night: the 12-hour give-up
+        // can close half a night, and a short or very early sleep can be the
+        // first part of one (no pin is taken from it either). Only without
+        // both does a screen say "settled".
+        final onsetMs = windowVal is Map ? windowVal['onset_ms'] : null;
+        overnightConfirmed =
+            overnightSettled(sleepOffsetSec: wakeSec, dataEdgeSec: edgeSec) &&
+                pinnableNight(
+                  wakeSec: wakeSec,
+                  onsetSec: onsetMs is num ? onsetMs ~/ 1000 : null,
+                );
+      }
       // 'Not sleep' is the user's own verdict on the night, so it needs no
       // settling and is as final an overnight as a detected absence. Without
       // this a rejected today was never the overnight day: Home held the
       // previous night over as "still being worked out" for the rest of it.
       final rejected = flags is List && flags.contains('SLEEP_REJECTED');
+      if (dayId == today && rejected) overnightConfirmed = false;
       if (dayId == today &&
           !rejected &&
           !overnightSettled(
@@ -15530,6 +15685,11 @@ class LocalDb {
         // When the give-up lands; getToday re-checks then, since a quiet
         // strap triggers no derive to do it.
         overnightRecheckAt = (wakeSec ?? edgeSec) + kOvernightGiveUpSec;
+        // Only a confirmed wake: before that the wake is where the sync stopped,
+        // and moves with every sync.
+        if (wakeSec != null && recoveryState == RecoveryState.provisional.wire) {
+          overnightSettlesAt = overnightSettlesAtSec(wakeSec);
+        }
         continue;
       }
       final scalars = ((decoded['scalars'] as Map?) ?? const {})
@@ -15595,6 +15755,8 @@ class LocalDb {
         'overnight_state': overnightState,
         'overnight_computed_at': latestOvernightComputedAt,
         'overnight_recheck_at': overnightRecheckAt,
+        'overnight_settles_at': overnightSettlesAt,
+        'overnight_confirmed': overnightConfirmed,
         // Today's own night: night_in_progress / provisional / final, or null
         // when today has no derived row yet. See [recoveryStateOf].
         'recovery_state': recoveryState,

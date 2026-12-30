@@ -4,8 +4,11 @@
 // overnight HRV's return after a hard day. Pure Dart, no Flutter.
 library;
 
-/// A hard day: a session with strain at or above this.
-const double kHardStrain = 14;
+import '../compute/strain_scale.dart' show oldStrainToNew;
+
+/// A hard day: a session with strain at or above this (old 14 mapped onto the
+/// new 0–21 strain scale).
+final double kHardStrain = oldStrainToNew(14.0);
 
 /// Median of the nights compared against; a rebound is the first night back
 /// within this fraction of it.

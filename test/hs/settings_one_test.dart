@@ -23,6 +23,7 @@ import 'package:openstrap_edge/ui2/profile/profile.dart';
 import 'package:openstrap_edge/ui2/profile/settings.dart';
 import 'package:openstrap_edge/ui2/profile/step_calibration.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneKitGallery;
 
 import 'hs_fakes.dart';
 
@@ -161,6 +162,7 @@ final List<_Row> _table = [
   (HsSettingsPage.advanced, 'Experimental sleep staging (HMM)', 'hmm', null),
   (HsSettingsPage.advanced, 'Tasker and Shortcuts', 'automation', null),
   (HsSettingsPage.advanced, 'Component gallery', 'gallery', null),
+  (HsSettingsPage.advanced, 'Design kit preview', null, LaneKitGallery),
   (HsSettingsPage.advanced, 'Developer mode', 'dev', null),
   (HsSettingsPage.about, 'Version', null, null),
   (HsSettingsPage.about, 'Notices and licences', null, null),
@@ -684,6 +686,7 @@ void main() {
         ),
       );
       expect(find.text('Component gallery'), findsNothing);
+      expect(find.text('Design kit preview'), findsNothing);
       expect(find.text('Developer mode'), findsNothing);
     });
 

@@ -19,6 +19,15 @@ bool isWhoopImportedSession(Map<String, Object?> row) =>
     row['source'] == kWhoopSessionSource ||
     '${row['id'] ?? ''}'.startsWith(kWhoopSessionIdPrefix);
 
+/// `sessions.source` of the cloud importer (no screen starts it now, but a
+/// database brought over from the upstream app can hold such rows).
+const String kCloudSessionSource = 'cloud';
+
+/// True for a workout ANY importer wrote: nothing the engine works out for a
+/// band day may come from it.
+bool isImportedSession(Map<String, Object?> row) =>
+    isWhoopImportedSession(row) || row['source'] == kCloudSessionSource;
+
 /// True when [v] names a day in [days]: a YYYY-MM-DD label anywhere in a
 /// string, or a unix time (seconds or milliseconds) that falls on one, at any
 /// depth of a decoded JSON tree, map keys included.

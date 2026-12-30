@@ -39,6 +39,7 @@
 //    survives. Naive stride decimation would drop them.
 
 import 'skeleton/guide_plot.dart';
+import '../hs_zone_colors.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/decimal_text.dart';
 import '../state/locale_controller.dart';
@@ -790,6 +791,15 @@ class MacroRing extends CustomPainter implements GuideRing {
 /// The four sleep lanes, top to bottom: awake, REM, light, deep.
 enum SleepStage { awake, rem, light, deep }
 
+/// The four stage colours, defined once (the Sleep tab's strip
+/// and bars, the hypnogram, the night ring).
+const Map<SleepStage, Color> kSleepStageColors = {
+  SleepStage.deep: C.stageDeep,
+  SleepStage.light: C.stageLight,
+  SleepStage.rem: C.stageRem,
+  SleepStage.awake: C.stageAwake,
+};
+
 extension SleepStageX on SleepStage {
   /// The name printed beside the lane and in any key, in the reader's
   /// language. English only as the fallback for a tree with no localizations.
@@ -821,12 +831,7 @@ class Hypnogram extends CustomPainter implements GuidePlot {
 
   Hypnogram(this.stages, this.p, {this.t = 1});
 
-  static const pigment = <SleepStage, Color>{
-    SleepStage.awake: C.orange,
-    SleepStage.rem: C.teal,
-    SleepStage.light: C.sky,
-    SleepStage.deep: C.blue,
-  };
+  static const pigment = kSleepStageColors;
 
   /// Contrast each lane is drawn at against the worst surface it can sit on,
   /// lightest lane first. Ordered so the ramp runs light to dark in BOTH
@@ -839,7 +844,12 @@ class Hypnogram extends CustomPainter implements GuidePlot {
   /// The lane colours as drawn. Each keeps its hue and is pushed lighter or
   /// darker until it hits its step on the ramp, so the four lanes differ by
   /// lightness as well as hue and by lane position on top of that.
-  static Map<SleepStage, Color> cols(P p) => {
+  ///
+  /// On Supreme's paper the four are drawn as they are: a stage is then the
+  /// same colour here as on the Sleep tab (Ricki's choice, card
+  /// b_3e1cd2bc00d8). Light measures 2.5:1 on a card, so it is a mark only:
+  /// words in a stage colour go through [P.on].
+  static Map<SleepStage, Color> cols(P p) => p.supreme ? pigment : {
         for (final s in SleepStage.values)
           s: _shade(p, pigment[s]!,
               (p.dark ? _darkTheme : _lightTheme)[s.index]),
@@ -993,10 +1003,17 @@ class ZoneRows extends StatelessWidget {
   const ZoneRows(this.minutes,
       {super.key, this.lowerBpm, this.title, this.footnote, this.compact = false});
 
-  static const pigment = [C.blueSoft, C.blue, C.green, C.orange, C.red];
+  /// The zone ramp the live screen floods with, so zone 2 is green in both
+  /// places.
+  static const pigment = kHsZoneColors;
 
-  /// The bar colours as drawn, solved against the surface like every mark.
-  static List<Color> cols(P p) => [for (final c in pigment) p.on(c)];
+  /// The bar colours as drawn: the full ramp, as Run Supreme draws it, so
+  /// gold looks gold (the owner's choice, card b_12ede96f2764). Not solved to
+  /// the text floor like other marks: every row is labelled, and gold and
+  /// orange measure 3.2:1 on a card. On a page already flooded with a zone
+  /// colour the bars take its ink, or a zone's own bar would vanish.
+  static List<Color> cols(P p) =>
+      p.zone == null ? pigment : [for (final c in pigment) p.on(c)];
 
   /// "95–114 bpm" when zone 2 starts at 115, "171+ bpm", or null when the
   /// edges are unknown. Each row stops one beat below the next one's lower

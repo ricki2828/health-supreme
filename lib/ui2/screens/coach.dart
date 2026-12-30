@@ -31,6 +31,7 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../ai/briefing.dart' show currentBriefingPeriod;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 import 'package:url_launcher/url_launcher.dart';
 import '../../coach/coach_chatgpt.dart';
 import '../../coach/coach_config.dart';
@@ -486,7 +487,7 @@ class _CoachScreenState extends State<CoachScreen> {
                 trailing: Pressable(
                   semanticLabel: l?.coachMenuSemantic ?? 'Chats and AI settings',
                   onTap: _menu,
-                  child: Icon(LucideIcons.ellipsis, size: 22, color: p.ink),
+                  child: LaneGlyph(LaneIcons.more, size: 22, color: p.ink),
                 ),
               ),
             ),
@@ -592,8 +593,8 @@ class _CoachScreenState extends State<CoachScreen> {
               children: [
                 Row(
                   children: [
-                    Icon(
-                      LucideIcons.sparkles,
+                    LaneGlyph(
+                      LaneIcons.sparkle,
                       size: 17,
                       color: p.on(kCoachAccent),
                     ),
@@ -637,8 +638,8 @@ class _CoachScreenState extends State<CoachScreen> {
                                 style: F.body.copyWith(color: p.ink2),
                               ),
                             ),
-                            Icon(
-                              LucideIcons.chevronRight,
+                            LaneGlyph(
+                              LaneIcons.chevronRight,
                               size: 16,
                               color: p.ink3,
                             ),
@@ -717,8 +718,8 @@ class _CoachScreenState extends State<CoachScreen> {
               shape: BoxShape.circle,
               color: _busy ? p.card2 : p.fill(kCoachAccent),
             ),
-            child: Icon(
-              LucideIcons.arrowUp,
+            child: LaneGlyph(
+              LaneIcons.up,
               size: 20,
               color: _busy ? p.ink3 : p.inkOnFill,
             ),
@@ -811,7 +812,7 @@ class CoachAnswerText extends StatelessWidget {
     return GptMarkdown(
       text,
       style: style,
-      imageBuilder: (context, url, width, height) => Icon(
+      imageBuilder: (context, url, width, height) => KitIcon(
         LucideIcons.imageOff,
         size: 18,
         color: P.of(context).ink3,
@@ -877,7 +878,7 @@ class _MenuRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: S.x3),
         child: Row(
           children: [
-            Icon(icon, size: 17, color: p.ink3),
+            KitIcon(icon, size: 17, color: p.ink3),
             const SizedBox(width: S.x3),
             Expanded(
               child: Column(
@@ -904,7 +905,7 @@ class _MenuRow extends StatelessWidget {
                 semanticLabel:
                     AppLocalizations.of(c)?.coachDeleteChat(title) ?? 'Delete $title',
                 onTap: onRemove,
-                child: Icon(LucideIcons.trash2, size: 16, color: p.ink3),
+                child: LaneGlyph(LaneIcons.delete, size: 16, color: p.ink3),
               ),
           ],
         ),
@@ -1319,10 +1320,10 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
         }),
         child: Row(
           children: [
-            Icon(
+            LaneGlyph(
               preset.local
-                  ? LucideIcons.house
-                  : LucideIcons.cloud,
+                  ? LaneIcons.home
+                  : LaneIcons.cloud,
               size: 17,
               color: p.on(
                 preset.local ? C.green : kCoachAccent,
@@ -1381,7 +1382,7 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
               },
         child: Row(
           children: [
-            Icon(LucideIcons.sparkles, size: 17, color: p.on(kCoachAccent)),
+            LaneGlyph(LaneIcons.sparkle, size: 17, color: p.on(kCoachAccent)),
             const SizedBox(width: S.x3),
             Expanded(
               child: Column(
@@ -1459,7 +1460,7 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
             alignment: Alignment.center,
             decoration:
                 BoxDecoration(color: p.wash(C.indigo), borderRadius: R.rSm),
-            child: Icon(LucideIcons.sparkles, size: 18, color: p.on(C.indigo)),
+            child: LaneGlyph(LaneIcons.sparkle, size: 18, color: p.on(C.indigo)),
           ),
           const SizedBox(width: S.x3),
           Expanded(
@@ -1722,10 +1723,10 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
                                 ),
                                 child: Row(
                                   children: [
-                                    Icon(
+                                    LaneGlyph(
                                       m == _model
-                                          ? LucideIcons.circleCheck
-                                          : LucideIcons.circle,
+                                          ? LaneIcons.checkCircle
+                                          : LaneIcons.ring,
                                       size: 16,
                                       color: m == _model
                                           ? p.on(kCoachAccent)

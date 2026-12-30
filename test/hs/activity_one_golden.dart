@@ -24,6 +24,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/bundled_fonts.dart';
+import '../support/kit_icon_finder.dart';
 
 class _Repo extends LocalRepository {
   _Repo(this.rows, {this.weight = 70.0});
@@ -244,7 +245,7 @@ void main() {
     pinnedTest('sessions$suffix: all sessions page', (t) async {
       await mount(t, _four(), scale: scale);
       await _open(t, 'hs-act-door-sessions');
-      expect(find.byIcon(LucideIcons.trash2), findsNWidgets(4));
+      expect(findGlyph(LucideIcons.trash2), findsNWidgets(4));
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/activity_one_sessions$suffix.png'),

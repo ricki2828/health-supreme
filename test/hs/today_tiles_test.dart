@@ -9,6 +9,7 @@ import 'package:openstrap_edge/hs/today_usual_view.dart';
 import 'package:openstrap_edge/hs/progress_inputs.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 
+import '../support/bundled_fonts.dart';
 import 'today_usual_fixture.dart';
 
 Widget _host(Widget w, {double scale = 1.0}) => MaterialApp(
@@ -29,12 +30,32 @@ void main() {
     t.view.physicalSize = const Size(360 * 2, 1600 * 2);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
+    // Real files: outside the test's own clock, or it never finishes.
+    await t.runAsync(loadFonts);
     await t.pumpWidget(
       _host(HsTodayUsualGrid(series: goodMorning(), today: today)),
     );
-    expect(find.textContaining('Week: '), findsNWidgets(4));
-    // "Usual" and its range are two texts, so a wrap falls after "Usual".
-    expect(find.text('Usual'), findsNWidgets(4));
+    // "in usual," and its range are two texts, so a wrap falls between them.
+    expect(
+      find.textContaining(RegExp(r'^(in|above|below) usual,$')),
+      findsNWidgets(4),
+    );
+    expect(find.textContaining('Week: '), findsNothing);
+    // The number that verdict is about, on every tile and in the spoken label.
+    expect(find.textContaining('7-day average '), findsNWidgets(4));
+    final spoken = t.ensureSemantics();
+    expect(
+      find.bySemanticsLabel(RegExp(r'7-day average .*, week: ')),
+      findsNWidgets(4),
+    );
+    spoken.dispose();
+    // One line on a 360 phone, but for sleep, whose hours may drop below.
+    for (final e in find.textContaining('7-day average ').evaluate()) {
+      final words = (e.widget as Text).data!;
+      if (words.contains('h')) continue;
+      final box = t.getSize(find.text(words).first);
+      expect(box.height, lessThan(20), reason: words);
+    }
     expect(find.textContaining(RegExp(r'^\d.*–')), findsNWidgets(4));
   });
 
@@ -66,6 +87,7 @@ void main() {
     );
     expect(find.text('—'), findsWidgets);
     expect(find.text('Week: not enough nights'), findsWidgets);
+    expect(find.textContaining('7-day average'), findsNothing);
     expect(t.takeException(), isNull);
   });
 
@@ -320,9 +342,9 @@ void main() {
         );
         expect(r.headline, isNotNull);
         final line = switch (r.side!) {
-          TrendSide.inside => 'Week: in usual',
-          TrendSide.above => 'Week: above usual',
-          TrendSide.below => 'Week: below usual',
+          TrendSide.inside => 'in usual,',
+          TrendSide.above => 'above usual,',
+          TrendSide.below => 'below usual,',
         };
         expect(find.text(line), findsWidgets);
         // And not today's number, which differs.

@@ -40,7 +40,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
@@ -49,6 +48,8 @@ import 'package:openstrap_edge/state/clock_format.dart' show formatClockOf;
 import 'package:openstrap_edge/state/locale_controller.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'package:supreme_kit/supreme_kit.dart'
+    show LaneIcon, LaneIconData, LaneIcons;
 
 Metric _m(num v) => Metric(value: v, confidence: .8, tier: MetricTier.high);
 
@@ -124,6 +125,8 @@ Future<void> _rings(WidgetTester t, HomeData d,
   await t.pump();
 }
 
+Finder _lane(LaneIconData d) =>
+    find.byWidgetPredicate((w) => w is LaneIcon && w.icon == d);
 Finder _why(String k) => find.byKey(ValueKey('home-why:$k'));
 final _anyWhy = find.byWidgetPredicate((w) =>
     w.key is ValueKey<String> &&
@@ -309,7 +312,7 @@ void main() {
         (t) async {
       await _rings(t, _data());
       expect(find.textContaining('Why?'), findsNothing);
-      expect(find.byIcon(LucideIcons.info), findsNothing);
+      expect(_lane(LaneIcons.info), findsNothing);
     });
 
     testWidgets('WHY: nothing pressing means no panel at all', (t) async {
@@ -380,17 +383,17 @@ void main() {
       expect(_anyWhy, findsNWidgets(2));
       Finder iconIn(String k) => find.descendant(
           of: find.byKey(ValueKey('home-why-icon:$k')),
-          matching: find.byType(Icon));
-      expect(t.widget<Icon>(iconIn('recovery')).icon,
-          LucideIcons.batteryCharging);
-      expect(t.widget<Icon>(iconIn('sleep')).icon, LucideIcons.moon);
+          matching: find.byType(LaneIcon));
+      expect(t.widget<LaneIcon>(iconIn('recovery')).icon,
+          LaneIcons.charge);
+      expect(t.widget<LaneIcon>(iconIn('sleep')).icon, LaneIcons.sleep);
       final circle = t.widget<Container>(
           find.byKey(const ValueKey('home-why-icon:recovery')));
       expect((circle.decoration! as BoxDecoration).shape, BoxShape.circle);
 
       await _rings(t, _data(strain: 15, target: _target));
       expect(iconIn('strain'), findsOneWidget);
-      expect(t.widget<Icon>(iconIn('strain')).icon, LucideIcons.zap);
+      expect(t.widget<LaneIcon>(iconIn('strain')).icon, LaneIcons.zap);
     });
 
     testWidgets('WHY: a panel opens its own ring', (t) async {
@@ -473,11 +476,11 @@ void main() {
       final p = P.of(t.element(_note));
       expect(
           find.descendant(
-              of: _note, matching: find.byIcon(LucideIcons.refreshCw)),
+              of: _note, matching: _lane(LaneIcons.sync)),
           findsOneWidget);
       expect(
           find.descendant(
-              of: _note, matching: find.byIcon(LucideIcons.chevronRight)),
+              of: _note, matching: _lane(LaneIcons.chevronRight)),
           findsOneWidget);
       final circle = t.widget<Container>(
           find.byKey(const ValueKey('home-update-note-icon')));

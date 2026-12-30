@@ -17,6 +17,8 @@ import 'package:openstrap_edge/ui2/screens/home_screen.dart'
 import 'package:openstrap_edge/ui2/screens/sleep_detail.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import 'support/kit_icon_finder.dart';
+
 Widget _app(Widget child) => MaterialApp(
       theme: buildTheme(Brightness.light),
       home: Scaffold(body: child),
@@ -36,11 +38,11 @@ void main() {
     expect(find.byType(ProfileAvatar), findsOneWidget);
     expect(find.text('plan below the night'), findsOneWidget);
     // A tab has no way back; the pushed screen keeps its arrow.
-    expect(find.byIcon(LucideIcons.chevronLeft), findsNothing);
+    expect(findGlyph(LucideIcons.chevronLeft), findsNothing);
 
     await t.pumpWidget(_app(const SleepDetail(data: SleepData())));
     await t.pump();
-    expect(find.byIcon(LucideIcons.chevronLeft), findsOneWidget);
+    expect(findGlyph(LucideIcons.chevronLeft), findsOneWidget);
     expect(find.byType(ProfileAvatar), findsNothing);
   });
 

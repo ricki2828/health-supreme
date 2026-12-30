@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../../compute/findings.dart';
 import '../../data/day_label.dart';
@@ -33,6 +34,7 @@ import '../../hs/simple_parts.dart' show HsHeading;
 import '../../hs/trend_page.dart' show HsTrendLoader, hsMetricScreen;
 import '../../hs/trajectory_card.dart' show HsTrajectoryCard;
 import '../../hs/trends_list.dart' show HsTrendsList;
+import '../../hs/weigh_in.dart' show HsWeighInCard, HsWeighIns;
 import '../profile/profile.dart' show ProfileAvatar;
 import '../profile/wearable_numbers.dart'
     show WearableCells, kHealthWearableRows;
@@ -538,6 +540,9 @@ class HealthScreen extends StatefulWidget {
   /// How the five measures are read, for tests (see [HsTrendsList]).
   final HsTrendLoader? trendLoader;
 
+  /// The weigh-ins, for tests and goldens (see [HsWeighInCard]).
+  final HsWeighIns? weighIns;
+
   /// The wall clock, injected only by tests. The illness watch ages by the
   /// calendar, so a test of "a day later" needs to move it.
   final DateTime? now;
@@ -553,6 +558,7 @@ class HealthScreen extends StatefulWidget {
       this.pushed = false,
       this.trends,
       this.trendLoader,
+      this.weighIns,
       this.now});
 
   @override
@@ -1294,6 +1300,13 @@ class _HealthScreenState extends State<HealthScreen>
       HsTrajectoryCard(data: widget.trends, loader: widget.trendLoader),
       HsTrendsList(rows: true, data: widget.trends, loader: widget.trendLoader),
       HsHealthDoors(
+        // Handed its data with no weigh-ins, there is nothing behind it to read.
+        weighIn: widget.data != null && widget.weighIns == null
+            ? null
+            : HsWeighInCard(
+                data: widget.weighIns,
+                now: () => widget.now ?? DateTime.now(),
+              ),
         measureCount: _e?.measureCount,
         logSub: _cycleTrackingOn(c)
             ? (l?.healthWellbeingAllSubCycle ??
@@ -1489,7 +1502,7 @@ class _HealthScreenState extends State<HealthScreen>
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: S.x3),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(LucideIcons.heart, size: 20, color: p.on(C.red)),
+          LaneGlyph(LaneIcons.heart, size: 20, color: p.on(C.red)),
           const SizedBox(width: S.x3),
           Expanded(
             child: Column(
@@ -2225,7 +2238,7 @@ class _HealthScreenState extends State<HealthScreen>
           // This is the user's own blood work in an app that keeps it on their
           // phone; being able to take it back out is the premise, not a setting.
           const SizedBox(width: S.x2),
-          Icon(LucideIcons.trash2, size: 16, color: p.ink3),
+          LaneGlyph(LaneIcons.delete, size: 16, color: p.ink3),
         ]),
       ),
     );
@@ -2314,7 +2327,7 @@ class _HealthScreenState extends State<HealthScreen>
                         ]),
                   ),
                   const SizedBox(width: S.x2),
-                  Icon(LucideIcons.trash2, size: 16, color: p.ink3),
+                  LaneGlyph(LaneIcons.delete, size: 16, color: p.ink3),
                 ]),
               ),
             ),

@@ -32,6 +32,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../support/bundled_fonts.dart';
+import '../support/kit_icon_finder.dart';
 
 const _today = '2026-11-24';
 const _yesterday = '2026-11-23';
@@ -1116,7 +1117,7 @@ void main() {
         _words('hs-sleep-fix', RegExp('i was asleep', caseSensitive: false)),
         findsOneWidget,
       );
-      expect(find.byIcon(LucideIcons.undo2), findsNothing);
+      expect(findGlyph(LucideIcons.undo2), findsNothing);
     });
   });
 
@@ -1411,7 +1412,7 @@ void main() {
       // Step to the day before while it runs, then it finishes unapplied.
       await t.tap(find.byWidgetPredicate(
         (w) =>
-            w is Icon && w.icon == LucideIcons.chevronLeft && w.size == 20,
+            isGlyph(w, LucideIcons.chevronLeft) && glyphSize(w) == 20,
       ));
       await _settle(t);
       gate.complete();
@@ -1422,7 +1423,7 @@ void main() {
   });
 
   final stepBack = find.byWidgetPredicate(
-    (w) => w is Icon && w.icon == LucideIcons.chevronLeft && w.size == 20,
+    (w) => isGlyph(w, LucideIcons.chevronLeft) && glyphSize(w) == 20,
   );
 
   testWidgets('stepping away during the read after a correction that worked: '

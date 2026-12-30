@@ -105,7 +105,7 @@ void main() {
     num v(String row) => cells[row]!['value'] as num;
 
     expect(cls('strain'), 'ours');
-    expect(v('strain'), inInclusiveRange(4, 15),
+    expect(v('strain'), inInclusiveRange(8, 18),
         reason: 'a 40-minute run at 150 bpm, as on the watch');
     expect(cls('resting_hr'), 'ours');
     expect(cells['resting_hr']!['method'], 'hr_1min');

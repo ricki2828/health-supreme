@@ -15,6 +15,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../ai/briefing.dart' show BriefingStore;
 import '../../ai/journal_ai.dart';
@@ -29,6 +30,7 @@ import '../../state/app_state.dart';
 import '../../state/units_controller.dart';
 import '../ui2.dart';
 import 'coach.dart' show coachReady;
+import 'log_workout.dart' show appOf;
 import 'home_screen.dart' show unitsOf;
 import 'custom_journal_field_sheet.dart';
 import 'metric_detail.dart' show detailScaffold;
@@ -107,6 +109,20 @@ class _JournalComposeState extends State<JournalCompose> {
       _note.text = (today?['note'] as String?) ?? '';
       _loading = false;
       _loadFailed = false;
+    });
+  }
+
+  /// A weight typed for today carries the time it was typed, so it stands over
+  /// a scale reading from before it (see [weightByDay]). Unchanged, it is left
+  /// as it was stored. A past day has no true time to give.
+  void _setWeight(double? v) {
+    final loaded = _loadedValues['weight_kg'];
+    if (v == null || _date != todayLabel()) return _set('weight_kg', v);
+    final now = DateTime.now();
+    setState(() {
+      _values['weight_kg'] = v == loaded?.value
+          ? loaded!
+          : JournalMetricValue(v, atMinuteOfDay: now.hour * 60 + now.minute);
     });
   }
 
@@ -262,6 +278,7 @@ class _JournalComposeState extends State<JournalCompose> {
   }
 
   Future<void> _write(LocalRepository repo) async {
+    final app = appOf(context);
     // Both writes REPLACE the day, and the strap's double-tap (a glass of
     // water, a moment tag) writes the same day while this screen is open.
     // Re-read and lay only this screen's own edits over it, or Save puts the
@@ -277,6 +294,10 @@ class _JournalComposeState extends State<JournalCompose> {
         }
       }
     });
+    // The weigh-in card on Health shows this one.
+    if (_values['weight_kg'] != _loadedValues['weight_kg']) {
+      app?.insightsRevision.value++;
+    }
     final tags = <String>{};
     for (final e in await repo.getJournal(range: '30d')) {
       if (e['date'] == _date) {
@@ -358,7 +379,7 @@ class _JournalComposeState extends State<JournalCompose> {
                                   if (s.key == 'weight_kg')
                                     _WeightRow(
                                       kg: _values[s.key]?.value,
-                                      onChanged: (v) => _set(s.key, v),
+                                      onChanged: _setWeight,
                                     )
                                   else
                                     FieldStepper(
@@ -383,7 +404,7 @@ class _JournalComposeState extends State<JournalCompose> {
                                         : () => unawaited(_addField()),
                                     child: Row(
                                       children: [
-                                        Icon(LucideIcons.plusCircle,
+                                        LaneGlyph(LaneIcons.addCircle,
                                             size: 18, color: p.ink3),
                                         const SizedBox(width: S.x2),
                                         Text(
@@ -433,7 +454,7 @@ class _JournalComposeState extends State<JournalCompose> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(LucideIcons.sparkles,
+                                  LaneGlyph(LaneIcons.sparkle,
                                       size: 16, color: p.on(C.domMind)),
                                   const SizedBox(width: S.x1),
                                   Text(
@@ -546,7 +567,7 @@ class MoodPicker extends StatelessWidget {
                             ? p.fill(_tints[i])
                             : p.wash(_tints[i]),
                       ),
-                      child: Icon(
+                      child: KitIcon(
                         _faces[i],
                         size: 22,
                         color: value == i + 1 ? p.inkOnFill : p.on(_tints[i]),
@@ -677,7 +698,7 @@ class _Step extends StatelessWidget {
         width: 32,
         height: 32,
         decoration: BoxDecoration(color: p.card2, borderRadius: R.rSm),
-        child: Icon(icon, size: 16, color: enabled ? p.ink2 : p.ink3),
+        child: KitIcon(icon, size: 16, stroke: LaneIcon.bold, color: enabled ? p.ink2 : p.ink3),
       ),
     );
   }
@@ -817,7 +838,7 @@ class _WeightRow extends StatelessWidget {
                 semanticLabel: l?.journalComposeEnterWeight ?? 'Enter weight',
                 onTap: () async {
                   final next = await _askWeight(c, u, v);
-                  if (next != null) onChanged(next.value);
+                  if (next != null && c.mounted) onChanged(next.value);
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(
@@ -863,7 +884,9 @@ class _WeightRow extends StatelessWidget {
     final l = AppLocalizations.of(c);
     return showDialog<({double? value})>(
       context: c,
-      builder: (dc) => AlertDialog(
+      builder: (dc) => _Owns(
+        ctrl,
+        child: AlertDialog(
         backgroundColor: P.of(dc).card,
         title: Text(
           l?.journalComposeWeightToday ?? 'Weight today',
@@ -919,7 +942,7 @@ class _WeightRow extends StatelessWidget {
               }
               final kgIn = u == null
                   ? Typed.of(ctrl.text).value
-                  : u.weightToKg(ctrl.text);
+                  : u.weightToKgKeeping(ctrl.text, kg);
               Navigator.of(dc).pop((value: kgIn));
             },
             child: Text(
@@ -928,21 +951,44 @@ class _WeightRow extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
-    ).whenComplete(ctrl.dispose);
+    );
   }
+}
+
+/// Disposes [controller] when the dialog is off the screen, not when it is
+/// popped: the field is still drawn while the dialog fades out.
+class _Owns extends StatefulWidget {
+  const _Owns(this.controller, {required this.child});
+  final TextEditingController controller;
+  final Widget child;
+
+  @override
+  State<_Owns> createState() => _OwnsState();
+}
+
+class _OwnsState extends State<_Owns> {
+  @override
+  void dispose() {
+    widget.controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Per-day weight for the trend: the journal's [manual] value and the scale
 /// [scaled] weighings (see `weighings`: flag-on, in band), bucketed by LOCAL
 /// day, the day's latest weighing standing for it. When a day has both, the
-/// later one wins: the journal's time of day against the weighing's, and a
+/// later one wins (typed on a tie, which only holds the minute): the
+/// journal's time of day against the weighing's, and a
 /// journal value with no time loses to the scale. Days with neither are absent.
 /// Scale weighings dated after [nowMs] (a band clock set ahead) are dropped.
 /// The chain runs over every weighing in [scaled]; only those at or after
 /// [fromMs] are plotted, so the window's start does not decide which readings
 /// anchor the chain (and the same data charts the same on every day).
-@visibleForTesting
 Map<String, double> weightByDay(
   Map<String, Map<String, JournalMetricValue>> manual,
   List<({double kg, int atMs})> scaled, {
@@ -970,7 +1016,7 @@ Map<String, double> weightByDay(
     if (at[day] != null && at[day]! >= w.atMs) continue;
     final m = t.hour * 60 + t.minute;
     final jm = manual[day]?['weight_kg']?.atMinuteOfDay;
-    if (out.containsKey(day) && !at.containsKey(day) && jm != null && jm > m) {
+    if (out.containsKey(day) && !at.containsKey(day) && jm != null && jm >= m) {
       continue;
     }
     at[day] = w.atMs;
@@ -979,25 +1025,40 @@ Map<String, double> weightByDay(
   return out;
 }
 
+/// The typed entry the journal uses, for the weigh-in card on Health: the new
+/// value in a box (null inside it: clear today's), or null when backed out.
+Future<({double? value})?> askWeight(
+  BuildContext c,
+  UnitsController? u,
+  double? kg,
+) => _WeightRow._askWeight(c, u, kg);
+
+/// The trend page over [byDay], for a caller that has read the days already.
+Widget weightTrendPage(Map<String, double> byDay) => _WeightTrend(byDay: byDay);
+
 /// The trend, and only the trend.
 ///
 /// One line, no headline number, no delta, no arrow, no target and no colour
 /// that means good or bad. If a future change wants to add any of those, the
 /// answer is in the ceiling at the top of this section.
 class _WeightTrend extends StatefulWidget {
-  const _WeightTrend();
+  const _WeightTrend({this.byDay});
+
+  /// Shown as handed in; read from the journal and the scale when null.
+  final Map<String, double>? byDay;
 
   @override
   State<_WeightTrend> createState() => _WeightTrendState();
 }
 
 class _WeightTrendState extends State<_WeightTrend> {
-  Map<String, double> _byDay = const {};
-  bool _loading = true;
+  late Map<String, double> _byDay = widget.byDay ?? const {};
+  late bool _loading = widget.byDay == null;
 
   @override
   void initState() {
     super.initState();
+    if (widget.byDay != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -1337,7 +1398,7 @@ class _JournalAiSheetState extends State<_JournalAiSheet> {
                                 child: CircularProgressIndicator(
                                     strokeWidth: 2, color: p.inkOnFill),
                               )
-                            : Icon(LucideIcons.arrowUp, color: p.inkOnFill),
+                            : LaneGlyph(LaneIcons.up, color: p.inkOnFill),
                       ),
                     ),
                   ],

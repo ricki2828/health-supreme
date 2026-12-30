@@ -182,7 +182,7 @@ void main() {
           ])
             l: t.getTopLeft(_tap(l).first),
           'total': t.getTopLeft(
-            find.textContaining(RegExp(r'^\d\d:\d\d$')).first,
+            find.textContaining(RegExp(r'^\d{1,2}:\d\d$')).first,
           ),
         };
         final live = where();
@@ -388,7 +388,9 @@ void main() {
       await open(t, 1.0, zoneLook: false);
       await advance(t, 4);
       expect(find.byKey(const ValueKey('live-zone-bg')), findsNothing);
-      expect(find.text('PAUSE'), findsNothing);
+      // The labelled pair is on every live screen, zone look or not.
+      expect(find.text('PAUSE'), findsOneWidget);
+      expect(find.text('STOP'), findsOneWidget);
       expect(_tap('Pause'), findsOneWidget);
       expect(_tap('Finish session'), findsOneWidget);
       await t.pumpWidget(const SizedBox());

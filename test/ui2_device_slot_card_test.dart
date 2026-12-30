@@ -9,6 +9,7 @@ import 'package:openstrap_edge/ui2/pairing/device_slot_card.dart';
 import 'package:openstrap_edge/ui2/profile/devices.dart';
 import 'package:openstrap_edge/ui2/profile/wearable_numbers.dart' show DeviceUseSwitch;
 
+import 'support/kit_icon_finder.dart';
 import 'support/pair_ui_support.dart';
 
 HealthSource _src(String family, {String name = 'Polar H10', bool isBand = false}) =>
@@ -28,8 +29,8 @@ Widget _card(BandEntry e, DeviceSlot slot) => Scaffold(
         child: DeviceSlotCard(entry: e, slot: slot)));
 
 bool _icon(WidgetTester t, Finder within, IconData icon) => t
-    .widgetList<Icon>(find.descendant(of: within, matching: find.byType(Icon)))
-    .any((i) => i.icon == icon);
+    .widgetList(find.descendant(of: within, matching: findAnyGlyph()))
+    .any((w) => isGlyph(w, icon));
 
 Finder _mark(String side, DeviceCapability c) =>
     find.byKey(ValueKey('slot-$side-${c.name}'));
@@ -97,7 +98,7 @@ void main() {
         expect(_icon(t, _mark(side, DeviceCapability.sleep), LucideIcons.x), isTrue, reason: side);
         expect(_icon(t, _mark(side, DeviceCapability.sleep), LucideIcons.check), isFalse, reason: side);
       }
-      expect(find.byIcon(LucideIcons.minus), findsNothing);
+      expect(findGlyph(LucideIcons.minus), findsNothing);
     });
 
     testWidgets('a strap’s note: it names the switch and stands alone; no Experimental word', (t) async {

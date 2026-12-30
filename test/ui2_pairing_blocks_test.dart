@@ -16,14 +16,15 @@ import 'package:openstrap_edge/ui2/ui2.dart' show S;
 import 'package:openstrap_edge/ui2/pairing/pair_text.dart';
 import 'package:openstrap_edge/ui2/pairing/slot_comparison_view.dart';
 
+import 'support/kit_icon_finder.dart';
 import 'support/pair_ui_support.dart';
 
 Finder _mark(String side, DeviceCapability c) =>
     find.byKey(ValueKey('slot-$side-${c.name}'));
 
 bool _hasIcon(WidgetTester t, Finder mark, IconData icon) => t
-    .widgetList<Icon>(find.descendant(of: mark, matching: find.byType(Icon)))
-    .any((i) => i.icon == icon);
+    .widgetList(find.descendant(of: mark, matching: findAnyGlyph()))
+    .any((w) => isGlyph(w, icon));
 
 bool _sel(SemanticsNode n) => n.getSemanticsData().flagsCollection.isSelected == Tristate.isTrue;
 
@@ -276,7 +277,7 @@ void main() {
       final top = t.getTopLeft(find.byType(SlotTable)).dy;
       final icon = t.getTopLeft(find.descendant(
               of: find.byKey(const ValueKey('slot-cell-everyDay')).first,
-              matching: find.byType(Icon)))
+              matching: findAnyGlyph()))
           .dy;
       // Was 1 px (the table's border) before the owner asked for room.
       expect(icon - top, greaterThanOrEqualTo(S.x3));
@@ -319,7 +320,7 @@ void main() {
     testWidgets('no dash anywhere: a "no" is a cross', (t) async {
       for (final e in [kWhoopGen5, kBleHrs, kOura, kCoros]) {
         await pumpPair(t, table(slotComparisonFor(e)));
-        expect(find.byIcon(LucideIcons.minus), findsNothing, reason: e.id);
+        expect(findGlyph(LucideIcons.minus), findsNothing, reason: e.id);
       }
     });
 
