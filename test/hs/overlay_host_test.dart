@@ -148,6 +148,30 @@ void main() {
     expect(server.sent.where((r) => r.method == 'DELETE'), isEmpty);
   });
 
+  test('switch-off right after a start still sees what waits in the files', () async {
+    final dir = Directory.systemTemp.createTempSync('start');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final server = _NoHabits();
+    HsOverlayHost make() => HsOverlayHost(
+        transport: server, tokens: MemoryTokens('tok'), dataDir: dir, now: () => kNow);
+    final first = make();
+    await first.load();
+    await first.controller.setHabit(DateTime(2026, 11, 23), HabitRow.food, 'no');
+
+    final host = make();
+    final loading = host.load();
+    while (!host.linked) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await host.switchOff();
+    expect(host.linked, isTrue);
+    expect(host.problem, contains('Still starting'));
+    await loading;
+    await host.switchOff();
+    expect(host.linked, isTrue);
+    expect(host.problem, contains('has not reached your server'));
+  });
+
   test('switch-off sends a waiting answer first, and stays on while it cannot', () async {
     final server = _NoHabits();
     final host = hostFor(server, MemoryTokens('tok'));

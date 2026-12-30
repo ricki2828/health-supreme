@@ -205,13 +205,6 @@ class HsWorkouts {
     await _persist();
   }
 
-  /// The last pass could not delete something taken back that the server may
-  /// still hold.
-  bool get deleteFailed => _deleteFailed;
-  bool _deleteFailed = false;
-
-  bool get collecting => _running != null;
-
   /// A delete that must reach the server, however long that takes.
   Future<void> tombstone(String op) async {
     await load();
@@ -231,30 +224,57 @@ class HsWorkouts {
 
   Future<void> _collect(HsUploadQueue queue, Future<bool?> Function(String) delete) async {
     await load();
-    _deleteFailed = _deletes.isNotEmpty; // stays so if this pass breaks off
     if (!_off) await _queueChanges(queue);
-    _deleteFailed = _deletes.isNotEmpty;
-    for (final op in _deletes.toList()) {
+    await _sendDeletes(delete);
+  }
+
+  /// Before the link ends: looks once more for sessions deleted or made
+  /// private, and deletes everything taken back. True once nothing of it can
+  /// still be on the server. Queues nothing, and works with the gate off.
+  /// Throws when the phone's sessions cannot be read.
+  Future<bool> withdraw(HsUploadQueue queue, Future<bool?> Function(String) delete) async {
+    while (_running != null) {
+      try {
+        await _running;
+      } catch (_) {}
+    }
+    var clean = false;
+    await (_running = () async {
+      await load();
+      if (_sent.isNotEmpty && await _findGone(queue) == null) return;
+      clean = await _sendDeletes(delete);
+    }()
+        .whenComplete(() => _running = null));
+    return clean;
+  }
+
+  /// False once one failed. Each is tried once, also one added meanwhile.
+  Future<bool> _sendDeletes(Future<bool?> Function(String) delete) async {
+    final tried = <String>{};
+    while (true) {
+      final op = _deletes.where((o) => !tried.contains(o)).firstOrNull;
+      if (op == null) return true;
+      tried.add(op);
       final gone = await delete(op);
       if (gone == null) continue;
-      if (!gone) return;
+      if (!gone) return false;
       _deletes.remove(op);
       await _persist();
     }
-    _deleteFailed = false;
   }
 
-  Future<void> _queueChanges(HsUploadQueue queue) async {
+  /// The phone's sessions, after a tombstone for each sent one no longer among
+  /// them. Null when the link or the setting changed meanwhile.
+  Future<Map<String, Map<String, dynamic>>?> _findGone(HsUploadQueue queue) async {
     final epoch = _epoch;
-    _from ??= _nowSec;
-    var earliest = _from!;
+    var earliest = _from ?? _nowSec;
     for (final s in _sent.values) {
       final start = s['start'];
       if (start is int && start < earliest) earliest = start;
     }
     // Throws when the database cannot be read: nothing is then taken as deleted.
     final rows = await source.since(DateTime.fromMillisecondsSinceEpoch(earliest * 1000));
-    if (epoch != _epoch) return;
+    if (epoch != _epoch) return null;
     final found = {
       for (final r in rows)
         if (hsUploadSource(r) != null) '${r['id']}': r,
@@ -269,6 +289,14 @@ class HsWorkouts {
       _deletes.add(op);
     }
     await _persist();
+    return found;
+  }
+
+  Future<void> _queueChanges(HsUploadQueue queue) async {
+    final epoch = _epoch;
+    _from ??= _nowSec;
+    final found = await _findGone(queue);
+    if (found == null) return;
 
     final oldest = _nowSec - kHsActivityBackDays * 86400;
     final settled = _nowSec - kHsWorkoutSettle.inSeconds;

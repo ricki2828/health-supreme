@@ -668,6 +668,9 @@ class HsOverlayHost extends ChangeNotifier {
 
   /// The kept answer "this server is off" has been read.
   bool _opened = false;
+
+  /// What waits in the files has been read (all but the check-in's own).
+  bool _filesRead = false;
   bool busy = false;
   String? problem;
   HsEnrolment? enrolment;
@@ -704,6 +707,7 @@ class HsOverlayHost extends ChangeNotifier {
       await _loadHabitScore();
       await refreshVitalsHistory();
     }
+    _filesRead = true;
     notifyListeners();
     if (linked) {
       await controller.open();
@@ -928,15 +932,17 @@ class HsOverlayHost extends ChangeNotifier {
   /// would be lost.
   Future<void> switchOff() => _guard(() async {
         if (_token == null) return;
-        final joins = workouts?.collecting ?? false;
+        if (!_filesRead) {
+          problem = 'Still starting. Try again in a moment.';
+          return;
+        }
+        var withdrawn = workouts == null;
         for (final step in <Future<void> Function()>[
-          controller.flush,
+          () => controller.loaded ? controller.flush() : controller.open(),
           flushHabits,
-          // Finds workouts deleted or made private since the last visit too.
-          // Again if that only joined a pass already under way.
           () async => workouts?.collect(uploads, _tombstone),
-          () async => joins ? workouts?.collect(uploads, _tombstone) : null,
           uploads.flush,
+          () async => withdrawn = await workouts?.withdraw(uploads, _tombstone) ?? true,
           () async => vitals.pendingDelete ? vitals.flush() : null,
           // The check-in may have gone off in Run Supreme since: then nothing
           // that waits can be sent, and waiting for it would never end.
@@ -962,7 +968,7 @@ class HsOverlayHost extends ChangeNotifier {
           problem = 'Still on: the desk deck figures are not off your server yet. Try again.';
           return;
         }
-        if (workouts?.deleteFailed ?? false) {
+        if (!withdrawn) {
           problem = 'Still on: a workout you took back is not off your server yet. Try again.';
           return;
         }

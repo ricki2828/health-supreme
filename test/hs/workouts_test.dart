@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -11,9 +12,11 @@ import 'hs_fakes.dart';
 
 class _Rows implements HsSessionSource {
   final List<Map<String, dynamic>> rows = [];
+  bool fails = false;
   @override
-  Future<List<Map<String, dynamic>>> since(DateTime from) async =>
-      [for (final r in rows) if ((r['start_ts'] as int) >= from.millisecondsSinceEpoch ~/ 1000) r];
+  Future<List<Map<String, dynamic>>> since(DateTime from) async => fails
+      ? throw StateError('database')
+      : [for (final r in rows) if ((r['start_ts'] as int) >= from.millisecondsSinceEpoch ~/ 1000) r];
 }
 
 void main() {
@@ -157,7 +160,6 @@ void main() {
     expect(host.problem, contains('a workout you took back'));
     server.status = 200;
     await host.switchOff();
-    expect(w.deleteFailed, isFalse);
     expect((host.linked, host.serverKept), (false, true));
   });
 
@@ -172,10 +174,57 @@ void main() {
     await w.tombstone('op-kept');
     await host.switchOff();
     expect((host.linked, host.problem), (false, null));
-    expect(server.asked, ['op-unknown', 'op-kept']);
-    server.asked.clear();
+    expect(server.asked.toSet(), {'op-unknown', 'op-kept'});
     await w.collect(q, delete); // the first goes with the next link
     expect(deleted, ['op-unknown']);
+  });
+
+  test('withdraw finds one made private with the gate off, and queues nothing', () async {
+    rows.rows.addAll([
+      row('suggestion:a', kNow.add(const Duration(hours: 1))),
+      row('suggestion:b', kNow.add(const Duration(hours: 2))),
+    ]);
+    await run();
+    final op = q.pendingActivities.first['op_id'];
+    await q.clear();
+    await w.gateOff();
+    rows.rows.first['private'] = 1;
+    rows.rows.add(row('suggestion:c', kNow.add(const Duration(hours: 3))));
+    expect(await w.withdraw(q, delete), isTrue);
+    expect(deleted, [op]);
+    expect(q.pendingActivities, isEmpty);
+  });
+
+  test('withdraw is not done while one fails or the sessions cannot be read', () async {
+    rows.rows.add(row('suggestion:a', kNow.add(const Duration(hours: 1))));
+    await run();
+    rows.fails = true;
+    await expectLater(w.withdraw(q, delete), throwsStateError);
+    rows.fails = false;
+    rows.rows.clear();
+    expect(await w.withdraw(q, (_) async => false), isFalse);
+    expect(await w.withdraw(q, delete), isTrue);
+  });
+
+  test('withdraw also sends one taken back while it runs, and waits for a pass', () async {
+    await w.tombstone('op-1');
+    final gate = Completer<void>();
+    final asked = <String>[];
+    final running = w.collect(q, (op) async {
+      asked.add(op);
+      await gate.future;
+      return false;
+    });
+    final done = w.withdraw(q, (op) async {
+      if (asked.length == 1) await w.tombstone('op-2');
+      asked.add(op);
+      return true;
+    });
+    await pumpEventQueue();
+    gate.complete();
+    await running;
+    expect(await done, isTrue);
+    expect(asked, ['op-1', 'op-1', 'op-2']);
   });
 
   test('a failed delete is tried again', () async {
