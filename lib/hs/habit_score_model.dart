@@ -122,6 +122,7 @@ class HsHabitPillarState {
   /// This habit right after a press on [kind]. The points and the source belong
   /// to the old answer, so they go until the server has counted again.
   HsHabitPillarState pressed(HsHabitPillarKind kind, String? newValue, String at) {
+    if (!canSet) return this; // the night came in after the press and counts
     final auto = kind == HsHabitPillarKind.sleepNight || kind == HsHabitPillarKind.exercise;
     final measured = autoValue != null || autoSleepMin != null;
     return HsHabitPillarState(
@@ -129,7 +130,7 @@ class HsHabitPillarState {
       mode: newValue != null ? (auto ? 'override' : 'manual') : (auto && measured ? 'auto' : 'unlogged'),
       effective: newValue ?? autoValue,
       autoValue: autoValue,
-      detail: newValue == null && !auto ? null : detail,
+      detail: newValue == null && (!auto || value != null) ? null : detail, // it told of the old answer
       source: newValue == null ? null : 'health',
       editedAt: at,
       maxPoints: maxPoints,

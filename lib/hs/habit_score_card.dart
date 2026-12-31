@@ -774,8 +774,8 @@ const String _autoChip = 'auto';
 
 /// Who decides about Sleep: the strap, or his own answer in its place.
 String? _sleepWords(HsHabitPillarState s) {
-  if (s.value == null) return s.detail;
   final slept = s.measuredSleep;
+  if (s.value == null) return s.detail ?? (slept == null ? null : '$slept · strap auto');
   return slept == null ? 'Set by you · no strap night' : 'Set by you · strap says $slept';
 }
 
@@ -1010,6 +1010,7 @@ class HsHabitCheckinCard extends StatelessWidget {
               ],
             ],
             pillar: HsHabitPillarKind.sleepNight,
+            enabled: slept == null || slp.canSet,
             onTap: (v) {
               if (v == _autoChip && slp.value == null) return; // it is automatic already
               onTapPillar(selectedDay, HsHabitPillarKind.sleepNight, v == _autoChip || slp.value == v ? null : v);
@@ -1130,6 +1131,7 @@ class _PillarRow extends StatelessWidget {
     this.autoHighlight,
     required this.chips,
     required this.pillar,
+    this.enabled = true,
     required this.onTap,
   });
 
@@ -1141,6 +1143,9 @@ class _PillarRow extends StatelessWidget {
   final String? autoHighlight;
   final List<(String, String, Color)> chips;
   final HsHabitPillarKind pillar;
+
+  /// False: it only tells, there is nothing to press.
+  final bool enabled;
   final ValueChanged<String> onTap;
 
   @override
@@ -1183,7 +1188,7 @@ class _PillarRow extends StatelessWidget {
                 selected: selected == value,
                 autoMatched: selected == null && autoHighlight == value,
                 fillColor: fill,
-                onTap: () => onTap(value),
+                onTap: enabled ? () => onTap(value) : null,
               ),
           ],
         ),
@@ -1209,7 +1214,7 @@ class _HabitChip extends StatelessWidget {
   final bool selected;
   final bool autoMatched;
   final Color fillColor;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1224,7 +1229,7 @@ class _HabitChip extends StatelessWidget {
     final border = active ? fillColor : p.line;
 
     return Semantics(
-      button: true,
+      button: onTap != null,
       selected: active,
       label: autoMatched ? '$title: $label, filled in automatically' : '$title: $label',
       excludeSemantics: true,
