@@ -240,6 +240,65 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('Sleep: Auto with the hours is a choice of its own, an own answer is marked, a locked night has nothing to press', (tester) async {
+    const chip = 'hs-habit-chip-sleep_night-';
+    final pressed = <String?>[];
+    Future<void> show(Map<String, Object?> night) {
+      final clone = jsonDecode(jsonEncode(_loadSharedSample()['overlay_habit_score'])) as Map<String, Object?>;
+      final today = clone['today'] as Map<String, Object?>;
+      ((today['pillars'] as Map)['sleep_night'] as Map).addAll(<String, Object?>{'can_set': true, ...night});
+      (clone['days'] as Map)[today['day']] = today;
+      return tester.pumpWidget(MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HsHabitTodayBundle(snapshot: HsHabitScoreSnapshot.fromJson(clone)!, onTapPillar: (_, _, v) => pressed.add(v)),
+          ),
+        ),
+      ));
+    }
+
+    Future<void> tap(String v) async {
+      await tester.ensureVisible(find.byKey(ValueKey('$chip$v')));
+      await tester.tap(find.byKey(ValueKey('$chip$v')));
+      await tester.pump();
+    }
+
+    await show({});
+    expect(find.text('Auto 7h24', findRichText: true), findsOneWidget);
+    await tap('auto'); // automatic already: nothing to send
+    await tap('poor');
+    expect(pressed, ['poor']);
+
+    await show({'value': 'poor', 'mode': 'override', 'points': 0});
+    expect(find.text('Set by you · strap says 7h24'), findsOneWidget);
+    await tap('auto');
+    await tap('poor'); // the same answer again takes it back too
+    await tap('okay');
+    expect(pressed, ['poor', null, null, 'okay']);
+
+    await show({'can_set': false});
+    expect(find.byKey(const ValueKey('${chip}auto')), findsOneWidget);
+    expect(find.byKey(const ValueKey('${chip}great')), findsNothing);
+    await tap('auto');
+    expect(pressed, hasLength(4));
+    expect(tester.widget<InkWell>(find.descendant(of: find.byKey(const ValueKey('${chip}auto')), matching: find.byType(InkWell))).onTap, isNull);
+
+    await show({'value': 'okay', 'mode': 'manual', 'auto_sleep_min': null, 'points': 17, 'can_set': true});
+    expect(find.byKey(const ValueKey('${chip}auto')), findsNothing);
+    expect(find.byKey(const ValueKey('${chip}great')), findsOneWidget);
+    expect(find.text('Set by you · no strap night'), findsOneWidget);
+  });
+
+  test('Sleep right after a press: the words of the old answer go, and a night that counts is left alone', () {
+    HsHabitPillarState night(Map<String, Object?> j) => HsHabitPillarState.fromJson({'auto_sleep_min': 444, 'points': 28, ...j});
+    const kind = HsHabitPillarKind.sleepNight, at = '2030-01-05T00:00:00Z';
+    final back = night({'value': 'poor', 'mode': 'override', 'detail': 'Poor (override)'}).pressed(kind, null, at);
+    expect((back.value, back.mode, back.detail, back.measuredSleep), (null, 'auto', null, '7h24'));
+    final locked = night({'mode': 'auto', 'can_set': false});
+    expect(locked.pressed(kind, 'great', at), same(locked));
+  });
+
   testWidgets('back on TODAY by hand still means today after 04:00', (tester) async {
     final snap = _snapshotWith(score: 85, band: 'green', status: 'provisional');
     final pressed = <String>[];

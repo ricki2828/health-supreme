@@ -635,9 +635,11 @@ Future<void> showHsHabitScoreWhy(
                   Divider(color: p.line, height: 16),
                   _BreakdownRow(
                     title: 'Sleep (last night)',
-                    subtitle: dayScore.pillar(HsHabitPillarKind.sleepNight).detail ?? 'No strap night',
+                    subtitle: _sleepWords(dayScore.pillar(HsHabitPillarKind.sleepNight)) ?? 'No strap night',
                     scoreLabel: _ptsLabel(dayScore.parts['sleep'], 28),
-                    badge: dayScore.pillar(HsHabitPillarKind.sleepNight).mode,
+                    badge: dayScore.pillar(HsHabitPillarKind.sleepNight).value != null
+                        ? 'set by you'
+                        : dayScore.pillar(HsHabitPillarKind.sleepNight).mode,
                     accent: _ptsColor(dayScore.parts['sleep'], 28),
                   ),
                   Divider(color: p.line, height: 16),
@@ -767,6 +769,16 @@ String _alcoholWord(String? v) => switch (v) {
       _ => 'Not logged yet',
     };
 
+/// The chip that hands Sleep back to the strap. Never sent: the server gets null.
+const String _autoChip = 'auto';
+
+/// Who decides about Sleep: the strap, or his own answer in its place.
+String? _sleepWords(HsHabitPillarState s) {
+  final slept = s.measuredSleep;
+  if (s.value == null) return s.detail ?? (slept == null ? null : '$slept · strap auto');
+  return slept == null ? 'Set by you · no strap night' : 'Set by you · strap says $slept';
+}
+
 class _BreakdownRow extends StatelessWidget {
   const _BreakdownRow({
     required this.title,
@@ -837,7 +849,7 @@ class _BreakdownRow extends StatelessWidget {
 /// - Alcohol (0 / 1-2 / 3-4 / 5+)
 /// - Nutrition (Clean / Mixed / Rough, excl. sweets)
 /// - Added Sugar (None / A little / A lot)
-/// - Sleep (auto strap badge + 1-tap Great / Okay / Poor override)
+/// - Sleep (an Auto chip with the measured hours, then Great / Okay / Poor for an own answer; only Auto when the server lets the night decide)
 /// - Exercise (auto Run/Gym/Steps badge + 1-tap Workout / Active / Rest / None override)
 class HsHabitCheckinCard extends StatelessWidget {
   const HsHabitCheckinCard({
@@ -873,6 +885,7 @@ class HsHabitCheckinCard extends StatelessWidget {
     final nut = dayScore.pillar(HsHabitPillarKind.nutrition);
     final sug = dayScore.pillar(HsHabitPillarKind.sugar);
     final slp = dayScore.pillar(HsHabitPillarKind.sleepNight);
+    final slept = slp.measuredSleep;
     final ex = dayScore.pillar(HsHabitPillarKind.exercise);
 
     final alcHint = switch (alc.value) {
@@ -984,20 +997,24 @@ class HsHabitCheckinCard extends StatelessWidget {
           const SizedBox(height: 10),
           _PillarRow(
             title: 'Sleep',
-            hint: slp.detail ?? 'strap auto',
-            hintColor: slp.isAuto ? kHabitGreen : p.ink3,
-            hintSoft: slp.isAuto ? kHabitGreenSoft : null,
-            selected: slp.value,
-            autoHighlight: slp.isAuto && slp.points != null
-                ? (slp.points! >= 22 ? 'great' : (slp.points! >= 11 ? 'okay' : 'poor'))
-                : null,
-            chips: const [
-              ('great', 'Great', kHabitGreen),
-              ('okay', 'Okay', kHabitAmber),
-              ('poor', 'Poor', kHabitRed),
+            hint: _sleepWords(slp) ?? 'No strap night',
+            hintColor: slp.isAuto ? kHabitGreen : (slp.value != null && slept != null ? kHabitAmberInk : p.ink3),
+            hintSoft: slp.isAuto ? kHabitGreenSoft : (slp.value != null && slept != null ? kHabitAmberSoft : null),
+            selected: slp.value ?? (slept != null ? _autoChip : null),
+            chips: [
+              if (slept != null) (_autoChip, 'Auto $slept', _ptsColor(slp.value == null ? slp.points : null, 28)),
+              if (slept == null || slp.canSet) ...const [
+                ('great', 'Great', kHabitGreen),
+                ('okay', 'Okay', kHabitAmber),
+                ('poor', 'Poor', kHabitRed),
+              ],
             ],
             pillar: HsHabitPillarKind.sleepNight,
-            onTap: (v) => onTapPillar(selectedDay, HsHabitPillarKind.sleepNight, slp.value == v ? null : v),
+            enabled: slept == null || slp.canSet,
+            onTap: (v) {
+              if (v == _autoChip && slp.value == null) return; // it is automatic already
+              onTapPillar(selectedDay, HsHabitPillarKind.sleepNight, v == _autoChip || slp.value == v ? null : v);
+            },
           ),
           const SizedBox(height: 10),
           _PillarRow(
@@ -1026,7 +1043,7 @@ class HsHabitCheckinCard extends StatelessWidget {
             runSpacing: 6,
             children: [
               Text(
-                saving ? 'Saving…' : note ?? 'Tap chip to save · tap auto chip to override',
+                saving ? 'Saving…' : note ?? 'Tap a chip to save',
                 style: TextStyle(fontSize: 11.5, color: p.ink3),
               ),
               Wrap(
@@ -1114,6 +1131,7 @@ class _PillarRow extends StatelessWidget {
     this.autoHighlight,
     required this.chips,
     required this.pillar,
+    this.enabled = true,
     required this.onTap,
   });
 
@@ -1125,6 +1143,9 @@ class _PillarRow extends StatelessWidget {
   final String? autoHighlight;
   final List<(String, String, Color)> chips;
   final HsHabitPillarKind pillar;
+
+  /// False: it only tells, there is nothing to press.
+  final bool enabled;
   final ValueChanged<String> onTap;
 
   @override
@@ -1167,7 +1188,7 @@ class _PillarRow extends StatelessWidget {
                 selected: selected == value,
                 autoMatched: selected == null && autoHighlight == value,
                 fillColor: fill,
-                onTap: () => onTap(value),
+                onTap: enabled ? () => onTap(value) : null,
               ),
           ],
         ),
@@ -1193,7 +1214,7 @@ class _HabitChip extends StatelessWidget {
   final bool selected;
   final bool autoMatched;
   final Color fillColor;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1208,7 +1229,7 @@ class _HabitChip extends StatelessWidget {
     final border = active ? fillColor : p.line;
 
     return Semantics(
-      button: true,
+      button: onTap != null,
       selected: active,
       label: autoMatched ? '$title: $label, filled in automatically' : '$title: $label',
       excludeSemantics: true,

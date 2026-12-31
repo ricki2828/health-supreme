@@ -62,6 +62,7 @@ class HsHabitPillarState {
     this.multiplier,
     this.autoSleepMin,
     this.autoMidDevMin,
+    this.canSet = true,
     this.neutralRest = false,
   });
 
@@ -80,10 +81,19 @@ class HsHabitPillarState {
   final double? multiplier;
   final double? autoSleepMin;
   final double? autoMidDevMin;
+
+  /// False when a measured night counts whatever is tapped.
+  final bool canSet;
   final bool neutralRest;
 
   bool get isAuto => mode == 'auto';
   bool get isOverride => mode == 'override';
+
+  /// The measured night as `7h24`, also while an own answer stands in its place.
+  String? get measuredSleep {
+    final m = autoSleepMin?.round();
+    return m == null ? null : '${m ~/ 60}h${(m % 60).toString().padLeft(2, '0')}';
+  }
 
   static double? _num(Object? v) => v is num ? v.toDouble() : null;
 
@@ -104,6 +114,7 @@ class HsHabitPillarState {
       multiplier: _num(j['multiplier']),
       autoSleepMin: _num(j['auto_sleep_min']),
       autoMidDevMin: _num(j['auto_mid_dev_min']),
+      canSet: j['can_set'] != false,
       neutralRest: j['neutral_rest'] == true,
     );
   }
@@ -111,6 +122,7 @@ class HsHabitPillarState {
   /// This habit right after a press on [kind]. The points and the source belong
   /// to the old answer, so they go until the server has counted again.
   HsHabitPillarState pressed(HsHabitPillarKind kind, String? newValue, String at) {
+    if (!canSet) return this; // the night came in after the press and counts
     final auto = kind == HsHabitPillarKind.sleepNight || kind == HsHabitPillarKind.exercise;
     final measured = autoValue != null || autoSleepMin != null;
     return HsHabitPillarState(
@@ -118,12 +130,13 @@ class HsHabitPillarState {
       mode: newValue != null ? (auto ? 'override' : 'manual') : (auto && measured ? 'auto' : 'unlogged'),
       effective: newValue ?? autoValue,
       autoValue: autoValue,
-      detail: newValue == null && !auto ? null : detail,
+      detail: newValue == null && (!auto || value != null) ? null : detail, // it told of the old answer
       source: newValue == null ? null : 'health',
       editedAt: at,
       maxPoints: maxPoints,
       autoSleepMin: autoSleepMin,
       autoMidDevMin: autoMidDevMin,
+      canSet: canSet,
     );
   }
 }
