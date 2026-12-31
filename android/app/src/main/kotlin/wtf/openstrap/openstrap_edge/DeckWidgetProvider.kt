@@ -7,8 +7,10 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PathEffect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Bundle
@@ -131,7 +133,7 @@ class DeckWidgetProvider : HomeWidgetProvider() {
                 val c = Canvas(pic).apply { scale(s, s) }
                 if (tile == null) painter.info(c, tw, th, board) else painter.tile(c, tw, th, tile)
                 out.setImageViewBitmap(view, pic)
-                out.setContentDescription(view, if (tile == null) painter.infoWords(board) else "${tile.title} ${tile.big}, ${tile.small}")
+                out.setContentDescription(view, if (tile == null) painter.infoWords(board) else tile.spoken)
                 out.setOnClickPendingIntent(view, open(context, tile?.app ?: "health"))
             }
             return out
@@ -157,7 +159,6 @@ internal class DeckPainter(fonts: Pair<Typeface, Typeface>) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.6f
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
@@ -188,23 +189,56 @@ internal class DeckPainter(fonts: Pair<Typeface, Typeface>) {
         val big = min(min(54f, w * 0.4f), h * 0.42f)
         y = put(c, figure, t.big, pad, y + 5f * k, big, room, ink, 0.8f)
         y = put(c, text, t.small, pad, y + 5f * k, 13f * k, room, ink, 1f)
-        val top = y + 11f
-        if (h - 10f - top < 16f || t.line.isEmpty()) return
-        line(c, t.line, pad + 1f, top, w - pad - 4f, h - 11f, if (dark) WHITE else LINE)
+        if (t.line.isEmpty()) return
+        val low = h < 150f              // a low tile needs the room for its line
+        val top = if (t.period.isEmpty()) y else label(c, t, pad, y + (if (low) 3f else 7f) * k, room, ink, k)
+        chart(c, t, pad + 1f, top + (if (low) 5f else 7f) * k, w - pad - 4f, h - (if (low) 7f else 9f), ink)
     }
 
-    private fun line(c: Canvas, pieces: List<List<Pair<Float, Float>>>, l: Float, t: Float, r: Float, b: Float, colour: Int) {
-        stroke.color = colour
-        fill.color = colour
-        fun x(p: Pair<Float, Float>) = l + p.first * (r - l)
-        fun y(p: Pair<Float, Float>) = b - p.second * (b - t)
-        for (piece in pieces) {
-            if (piece.size == 1) c.drawCircle(x(piece[0]), y(piece[0]), 2f, fill)
-            val path = Path()
-            piece.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(p), y(p)) else path.lineTo(x(p), y(p)) }
-            c.drawPath(path, stroke)
+    /** "30d", an arrow and what the line did; returns the bottom. */
+    private fun label(c: Canvas, t: DeckTile, x: Float, y: Float, room: Float, ink: Int, k: Float): Float {
+        val size = 11f * k
+        val arrow = if (t.dir == "up" || t.dir == "down") 7f * k else 0f
+        val gap = 5f * k
+        text.textSize = size
+        val need = text.measureText(t.period) + gap + (if (arrow > 0f) arrow + gap else 0f) + text.measureText(t.change)
+        val f = min(1f, room / need)
+        text.textSize = size * f
+        text.color = ink
+        val base = y + size
+        c.drawText(t.period, x, base, text)
+        var at = x + text.measureText(t.period) + gap * f
+        if (arrow > 0f) {
+            val a = arrow * f
+            val (flat, tip) = if (t.dir == "up") base - 0.5f to base - a else base - a to base - 0.5f
+            fill.color = ink
+            c.drawPath(Path().apply { moveTo(at, flat); lineTo(at + a, flat); lineTo(at + a / 2, tip); close() }, fill)
+            at += a + gap * f
         }
-        pieces.lastOrNull()?.lastOrNull()?.let { c.drawCircle(x(it), y(it), 3.6f, fill) }
+        c.drawText(t.change, at, base, text)
+        return base
+    }
+
+    /** The usual, faint and dashed, then the recent line with a dot at its end. */
+    private fun chart(c: Canvas, t: DeckTile, l: Float, top: Float, r: Float, b: Float, ink: Int) {
+        if (b - top < 12f) return
+        fun x(p: Pair<Float, Float>) = l + p.first * (r - l)
+        fun y(p: Pair<Float, Float>) = b - p.second * (b - top)
+        fun draw(pieces: List<List<Pair<Float, Float>>>, colour: Int, width: Float, dash: PathEffect?) {
+            stroke.color = colour
+            stroke.strokeWidth = width
+            stroke.pathEffect = dash
+            fill.color = colour
+            for (piece in pieces) {
+                if (piece.size == 1) c.drawCircle(x(piece[0]), y(piece[0]), width / 2, fill)
+                val path = Path()
+                piece.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(p), y(p)) else path.lineTo(x(p), y(p)) }
+                c.drawPath(path, stroke)
+            }
+        }
+        draw(t.usual, (ink and 0xFFFFFF) or (0x70 shl 24), 1.6f, DashPathEffect(floatArrayOf(4f, 4f), 0f))
+        draw(t.line, ink, 2.8f, null)
+        t.line.lastOrNull()?.lastOrNull()?.let { c.drawCircle(x(it), y(it), 3.8f, fill) }
     }
 
     fun infoWords(board: DeckBoard?): String = board?.updated ?: "Open Health Supreme to fill this widget"
@@ -237,7 +271,6 @@ internal class DeckPainter(fonts: Pair<Typeface, Typeface>) {
         const val RED = 0xFFF2504A.toInt()
         const val DARK = 0xE60D1117.toInt()
         const val INK = 0xFF0B0D10.toInt()
-        const val LINE = 0xC00B0D10.toInt()
         const val WHITE = 0xFFFFFFFF.toInt()
         const val GREY = 0xFFA9B4C2.toInt()
     }

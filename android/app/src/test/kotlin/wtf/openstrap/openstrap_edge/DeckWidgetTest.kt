@@ -39,22 +39,25 @@ class DeckWidgetTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
     private fun tile(key: String, title: String, app: String, big: String, colour: String, asOf: String?, words: String,
-                     withDay: Boolean = false, dayOnly: Boolean = false, line: String = "[]") =
-        """{"key":"$key","title":"$title","app":"$app","big":"$big","colour":"$colour","as_of":${asOf?.let { "\"$it\"" }},"words":"$words","with_day":$withDay,"day_only":$dayOnly,"line":$line}"""
+                     withDay: Boolean = false, dayOnly: Boolean = false, line: String = "[]", trend: String = "") =
+        """{"key":"$key","title":"$title","app":"$app","big":"$big","colour":"$colour","as_of":${asOf?.let { "\"$it\"" }},"words":"$words","with_day":$withDay,"day_only":$dayOnly,"line":$line$trend}"""
 
     private val wave = (0..40).joinToString(",", "[[", "],[[0.8,0.2],[0.9,0.7],[1.0,0.5]]]") { "[${it / 60.0},${0.5 + 0.4 * kotlin.math.sin(it / 2.0)}]" }
+
+    private fun trend(period: String, change: String, dir: String) =
+        ""","period":"$period","change":"$change","dir":"$dir","usual":[[[0.0,0.45],[1.0,0.55]]]"""
 
     private fun reply(vararg swap: Pair<String, String>): String {
         val day = "2030-01-05"
         val tiles = linkedMapOf(
-            "recovery" to tile("recovery", "Recovery", "health", "81%", "green", day, "today", dayOnly = true, line = wave),
-            "strain" to tile("strain", "Strain", "health", "12.3", "amber", day, "target 14-17", dayOnly = true, line = wave),
-            "sleep_min" to tile("sleep_min", "Avg sleep", "health", "10h48", "red", day, "7 nights", line = wave),
+            "recovery" to tile("recovery", "Recovery", "health", "81%", "green", day, "today", dayOnly = true, line = wave, trend = trend("30d", "13 pts", "up")),
+            "strain" to tile("strain", "Strain", "health", "12.3", "amber", day, "target 14-17", dayOnly = true, line = wave, trend = trend("30d", "steady", "")),
+            "sleep_min" to tile("sleep_min", "Avg sleep", "health", "10h48", "red", day, "7 nights", line = wave, trend = trend("30d", "108 min", "down")),
             "fitness_age" to tile("fitness_age", "Fitness age", "health", "38.8", "green", day, "today", dayOnly = true),
             "vo2" to tile("vo2", "VO2 max", "health", "48.8", "red", "2029-12-28", "", withDay = true),
             "weight_kg" to tile("weight_kg", "Weight", "health", "108.8", "amber", day, "kg, average"),
             "body_fat_pct" to tile("body_fat_pct", "Body fat", "health", "28.8%", "red", "2030-01-02", "", withDay = true),
-            "run_5k_s" to tile("run_5k_s", "5 km best", "run", "28:48", "amber", "2029-12-28", "", withDay = true, line = wave),
+            "run_5k_s" to tile("run_5k_s", "5 km best", "run", "28:48", "amber", "2029-12-28", "", withDay = true, line = wave, trend = trend("90d", "108s slower", "down")),
             "run_8k_s" to tile("run_8k_s", "8 km best", "run", "48:48", "red", "2030-01-02", "", withDay = true, line = "[[[0.0,0.0]],[[0.8,0.9],[1.0,1.0]]]"),
             "x4_pace_s" to tile("x4_pace_s", "4x4 pace", "run", "?", "dark", null, "none in 30 days"),
             "chin_ups" to tile("chin_ups", "Chin-ups", "gym", "18", "green", "2029-12-28", "best, ", withDay = true),
@@ -82,6 +85,34 @@ class DeckWidgetTest {
         assertEquals("kg, average" to "amber", next.tiles["weight_kg"]!!.run { small to colour })
         assertEquals(false, next.old)
         assertEquals(true, read(reply(), made.plusSeconds(26L * 3600 + 1))!!.old)
+    }
+
+    @Test fun theTrendIsReadAndSpoken() {
+        val b = read(reply())!!
+        assertEquals(listOf("30d", "13 pts", "up"), b.tiles["recovery"]!!.run { listOf(period, change, dir) })
+        assertEquals(1, b.tiles["recovery"]!!.usual.size)
+        assertEquals("Recovery 81%, today, in 30 days up 13 pts", b.tiles["recovery"]!!.spoken)
+        assertEquals("Strain 12.3, target 14-17, in 30 days steady", b.tiles["strain"]!!.spoken)
+        assertEquals("5 km best 28:48, 28 Dec 2029, in 90 days 108s slower", b.tiles["run_5k_s"]!!.spoken)
+        // An older server sends the line alone.
+        assertEquals("" to 0, b.tiles["run_8k_s"]!!.run { period to usual.size })
+        assertEquals("8 km best 48:48, 2 Jan", b.tiles["run_8k_s"]!!.spoken)
+    }
+
+    /** Every tile with a label still shows its line at both sizes people use: something is drawn under the label, in the lowest 24 dp. */
+    @Test fun theLabelLeavesRoomForTheLine() {
+        val blank = read(reply())!!.let { b -> b.copy(tiles = b.tiles.mapValues { it.value.copy(line = emptyList()) }) }
+        for (h in listOf(510, 640)) {
+            fun low(board: DeckBoard, name: String, i: Int): Int {
+                val bm = (draw(name, board, 416, h).findViewById<ImageView>(DeckLayout.VIEWS[i]).drawable as BitmapDrawable).bitmap
+                val ink = bm.getPixel(bm.width / 2, bm.height - 6)
+                return (bm.height - 72 until bm.height - 24).sumOf { y -> (30 until bm.width - 30).count { bm.getPixel(it, y) != ink } }
+            }
+            for (i in listOf(0, 1, 2, 8)) {
+                assertTrue("tile $i at $h", low(read(reply())!!, "room-$h", i) > 200)
+                assertEquals("no line, tile $i at $h", 0, low(blank, "blank-$h", i))
+            }
+        }
     }
 
     @Test fun unreadableRepliesDrawNothing() {
@@ -149,6 +180,7 @@ class DeckWidgetTest {
         assertEquals("target 14-17" to "amber", board.tiles["strain"]!!.run { small to colour })
         assertEquals("best, 28 Dec 2029", board.tiles["chin_ups"]!!.small)
         assertTrue(board.tiles["run_5k_s"]!!.line.isNotEmpty())
+        assertEquals("28d" to "12s faster", board.tiles["run_5k_s"]!!.run { period to change })
         draw("server-sample", board, 416, 640)
     }
 

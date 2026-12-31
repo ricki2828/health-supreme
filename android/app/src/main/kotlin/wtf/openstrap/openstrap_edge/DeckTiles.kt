@@ -1,5 +1,6 @@
 package wtf.openstrap.openstrap_edge
 
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.time.Instant
@@ -17,9 +18,18 @@ internal data class DeckTile(
     val big: String,
     val small: String,
     val colour: String,
-    /** Trend pieces, each a list of x, y in 0..1 (y 1 = top). */
+    /** Trend pieces, each a list of x, y in 0..1 (y 1 = top). A gap between two pieces is days without readings. */
     val line: List<List<Pair<Float, Float>>>,
-)
+    /** The 90-day average on the same scale, drawn faint behind [line]. */
+    val usual: List<List<Pair<Float, Float>>> = emptyList(),
+    /** The words over the line ("30d", "3 pts") and its arrow, "up", "down" or none. Empty from an older server. */
+    val period: String = "",
+    val change: String = "",
+    val dir: String = "",
+) {
+    /** The tile as it is read aloud. */
+    val spoken: String get() = "$title $big, $small" + if (period.isEmpty()) "" else ", in ${period.removeSuffix("d")} days ${if (dir.isEmpty() || change.endsWith("er")) "" else "$dir "}$change"
+}
 
 internal data class DeckBoard(val tiles: Map<String, DeckTile>, val updated: String, val old: Boolean)
 
@@ -65,18 +75,20 @@ internal object DeckTiles {
             else -> words
         }
         val colour = t.getString("colour")
-        val pieces = t.getJSONArray("line")
         return DeckTile(
             t.getString("key"), t.getString("title"), t.getString("app"), t.getString("big"), small,
             if (past || colour !in COLOURS) "dark" else colour,
-            (0 until pieces.length()).map { p ->
-                val piece = pieces.getJSONArray(p)
-                (0 until piece.length()).map { i ->
-                    val xy = piece.getJSONArray(i)
-                    xy.getDouble(0).toFloat().coerceIn(0f, 1f) to xy.getDouble(1).toFloat().coerceIn(0f, 1f)
-                }
-            },
+            pieces(t.getJSONArray("line")), t.optJSONArray("usual")?.let(::pieces).orEmpty(),
+            t.optString("period"), t.optString("change"), t.optString("dir"),
         )
+    }
+
+    private fun pieces(a: JSONArray): List<List<Pair<Float, Float>>> = (0 until a.length()).map { p ->
+        val piece = a.getJSONArray(p)
+        (0 until piece.length()).map { i ->
+            val xy = piece.getJSONArray(i)
+            xy.getDouble(0).toFloat().coerceIn(0f, 1f) to xy.getDouble(1).toFloat().coerceIn(0f, 1f)
+        }
     }
 
     private fun day(d: LocalDate, today: LocalDate): String =
