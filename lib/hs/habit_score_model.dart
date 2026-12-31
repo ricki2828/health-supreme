@@ -62,6 +62,7 @@ class HsHabitPillarState {
     this.multiplier,
     this.autoSleepMin,
     this.autoMidDevMin,
+    this.canSet = true,
     this.neutralRest = false,
   });
 
@@ -80,10 +81,19 @@ class HsHabitPillarState {
   final double? multiplier;
   final double? autoSleepMin;
   final double? autoMidDevMin;
+
+  /// False when a measured night counts whatever is tapped.
+  final bool canSet;
   final bool neutralRest;
 
   bool get isAuto => mode == 'auto';
   bool get isOverride => mode == 'override';
+
+  /// The measured night as `7h24`, also while an own answer stands in its place.
+  String? get measuredSleep {
+    final m = autoSleepMin?.round();
+    return m == null ? null : '${m ~/ 60}h${(m % 60).toString().padLeft(2, '0')}';
+  }
 
   static double? _num(Object? v) => v is num ? v.toDouble() : null;
 
@@ -104,6 +114,7 @@ class HsHabitPillarState {
       multiplier: _num(j['multiplier']),
       autoSleepMin: _num(j['auto_sleep_min']),
       autoMidDevMin: _num(j['auto_mid_dev_min']),
+      canSet: j['can_set'] != false,
       neutralRest: j['neutral_rest'] == true,
     );
   }
@@ -124,6 +135,7 @@ class HsHabitPillarState {
       maxPoints: maxPoints,
       autoSleepMin: autoSleepMin,
       autoMidDevMin: autoMidDevMin,
+      canSet: canSet,
     );
   }
 }
