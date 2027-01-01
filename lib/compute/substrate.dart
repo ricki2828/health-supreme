@@ -1307,9 +1307,11 @@ List<PhysioDay> calendarDays(
   }
   final recording = ana.cardioRecordObservations;
   final onlyTarget = recordTargetOnly && targetDay != null;
+  final usualProfile = ana.cardioUserProfile;
   try {
   var guard = 0;
   while (dayStart < dataEnd && guard++ < 400) {
+    ana.cardioUserProfile = usualProfile;
     final dayEnd = _nextLocalMidnight(dayStart);
     final cs = math.max(dayStart, dataStart);
     final ce = math.min(dayEnd, dataEnd);
@@ -1375,6 +1377,16 @@ List<PhysioDay> calendarDays(
       final hrBaseline = base.length >= 60 ? base : null;
       final accelSlice = accel.sublist(loS, hiS);
       final hrSlice = hr.sublist(loS, hiS);
+      ana.cardioUserProfile = usualProfile == null || ov?.source == 'rejected'
+          ? usualProfile
+          : profileForNight(
+              usualProfile,
+              accelSlice,
+              hrSlice,
+              window: ov == null
+                  ? null
+                  : (onsetSec: ov.onsetSec, offsetSec: ov.offsetSec),
+            );
       // RR beats within the search slice (absolute ms) for RMSSD-based staging.
       final s0 = sub.tsSec[loS.clamp(0, sub.length - 1)] * 1000;
       final s1 = sub.tsSec[(hiS - 1).clamp(0, sub.length - 1)] * 1000;
@@ -1706,8 +1718,62 @@ List<PhysioDay> calendarDays(
   }
   } finally {
     ana.cardioRecordObservations = recording;
+    ana.cardioUserProfile = usualProfile;
   }
   return days;
+}
+
+/// [usual] as it may be used for ONE night.
+///
+/// The stager moves tonight's wake threshold up to half way towards the
+/// sleeper's usual one. When heart rate is raised all night (illness, a hot
+/// room) the blended threshold lands below tonight's own sleeping level, and a
+/// still night is scored awake nearly end to end. So when the middle of the
+/// night's heart rate already reaches the level [usual] calls awake, its
+/// heart-rate fields say nothing about tonight: they are left out and the night
+/// is judged against itself, as it is before a profile exists. The movement
+/// and variability fields stay.
+///
+/// The night is [window] when the user set one, else the longest still stretch
+/// (wrist only, so the answer cannot depend on the staging it decides).
+ana.SleepUserProfile profileForNight(
+  ana.SleepUserProfile usual,
+  List<ana.AccelSample> accel,
+  List<double> hr, {
+  ({int onsetSec, int offsetSec})? window,
+}) {
+  final awakeFrom = usual.hrArousal;
+  if (awakeFrom == null || accel.isEmpty || hr.isEmpty) return usual;
+  final int from, to;
+  if (window != null) {
+    from = window.onsetSec * 1000;
+    to = window.offsetSec * 1000;
+  } else {
+    final still = ana.vanHeesSleepWindow(accel).value;
+    final on = still?.onsetMs, off = still?.offsetMs;
+    if (on == null || off == null) return usual;
+    from = on.round();
+    to = off.round();
+  }
+  if (to <= from) return usual;
+  var measured = 0, raised = 0;
+  for (var i = 0; i < accel.length && i < hr.length; i++) {
+    if (hr[i] <= 0 || accel[i].tsMs < from || accel[i].tsMs >= to) continue;
+    measured++;
+    if (hr[i] >= awakeFrom) raised++;
+  }
+  // A few readings (a loose band that caught one awakening) are not a night.
+  if (measured * 2000 < to - from || raised * 2 < measured) return usual;
+  return ana.SleepUserProfile(
+    nights: usual.nights,
+    rmssdMed: usual.rmssdMed,
+    rmssdMad: usual.rmssdMad,
+    enmoStillCut: usual.enmoStillCut,
+    enmoMoveCut: usual.enmoMoveCut,
+    lfhfMed: usual.lfhfMed,
+    rkMed: usual.rkMed,
+    updatedAtMs: usual.updatedAtMs,
+  );
 }
 
 /// The LOCAL UTC offset in effect AT [epochSec] — not the offset in effect now.
