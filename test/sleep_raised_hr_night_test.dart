@@ -99,6 +99,27 @@ void main() {
     expect(day.sleep.tstSec, greaterThan(6 * 3600));
   });
 
+  test('the window the user set is the one judged', () {
+    final sub = _build(75, 100);
+    ana.SleepUserProfile over(int from, int to) => profileForNight(
+      const ana.SleepUserProfile(nights: 28, hrArousal: 90),
+      sub.accelSamples(),
+      sub.hr1hz(),
+      window: (onsetSec: from, offsetSec: to),
+    );
+    expect(over(_at(16, 1), _at(16, 8)).hrArousal, 90);
+    expect(over(_at(16, 10), _at(16, 15)).hrArousal, isNull);
+  });
+
+  test('a night with few heart-rate readings keeps the whole profile', () {
+    final sub = _build(75, 100);
+    final hr = sub.hr1hz();
+    for (var i = 0; i < hr.length; i++) {
+      if (i % 3 != 0) hr[i] = 0;
+    }
+    expect(profileForNight(_usual, sub.accelSamples(), hr), same(_usual));
+  });
+
   test('a usual night keeps the whole profile', () {
     final sub = _build(53, 100);
     expect(

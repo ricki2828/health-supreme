@@ -1311,6 +1311,7 @@ List<PhysioDay> calendarDays(
   try {
   var guard = 0;
   while (dayStart < dataEnd && guard++ < 400) {
+    ana.cardioUserProfile = usualProfile;
     final dayEnd = _nextLocalMidnight(dayStart);
     final cs = math.max(dayStart, dataStart);
     final ce = math.min(dayEnd, dataEnd);
@@ -1376,13 +1377,13 @@ List<PhysioDay> calendarDays(
       final hrBaseline = base.length >= 60 ? base : null;
       final accelSlice = accel.sublist(loS, hiS);
       final hrSlice = hr.sublist(loS, hiS);
-      ana.cardioUserProfile = usualProfile == null
-          ? null
+      ana.cardioUserProfile = usualProfile == null || ov?.source == 'rejected'
+          ? usualProfile
           : profileForNight(
               usualProfile,
               accelSlice,
               hrSlice,
-              window: ov == null || ov.source == 'rejected'
+              window: ov == null
                   ? null
                   : (onsetSec: ov.onsetSec, offsetSec: ov.offsetSec),
             );
@@ -1742,7 +1743,7 @@ ana.SleepUserProfile profileForNight(
   ({int onsetSec, int offsetSec})? window,
 }) {
   final awakeFrom = usual.hrArousal;
-  if (awakeFrom == null || accel.isEmpty) return usual;
+  if (awakeFrom == null || accel.isEmpty || hr.isEmpty) return usual;
   final int from, to;
   if (window != null) {
     from = window.onsetSec * 1000;
@@ -1754,11 +1755,14 @@ ana.SleepUserProfile profileForNight(
     from = on.round();
     to = off.round();
   }
-  final night = <double>[
-    for (var i = 0; i < accel.length && i < hr.length; i++)
-      if (hr[i] > 0 && accel[i].tsMs >= from && accel[i].tsMs < to) hr[i],
-  ]..sort();
-  if (night.isEmpty || night[night.length ~/ 2] < awakeFrom) return usual;
+  var measured = 0, raised = 0;
+  for (var i = 0; i < accel.length && i < hr.length; i++) {
+    if (hr[i] <= 0 || accel[i].tsMs < from || accel[i].tsMs >= to) continue;
+    measured++;
+    if (hr[i] >= awakeFrom) raised++;
+  }
+  // A few readings (a loose band that caught one awakening) are not a night.
+  if (measured * 2000 < to - from || raised * 2 < measured) return usual;
   return ana.SleepUserProfile(
     nights: usual.nights,
     rmssdMed: usual.rmssdMed,
