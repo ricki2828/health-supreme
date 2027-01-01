@@ -431,7 +431,13 @@ ana.SleepSegmentation refineSleepStagesWaso(
     }
   }
 
-  if (!changed) return seg;
+  // Same floor as below, for a night already staged almost all awake: with
+  // nothing left to refine it used to be published as a few minutes of sleep.
+  if (!changed) {
+    return n >= kMinRefinedSleepSpanSec && (seg.tstSec ?? 0) < 1800
+        ? ana.SleepSegmentation.unobservedWindow('wake_dominated_window')
+        : seg;
+  }
 
   // Recompute single-source accounting strictly from out4.
   var tstSec = 0;

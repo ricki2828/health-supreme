@@ -2060,7 +2060,12 @@ import 'vendor_sleep.dart';
 // adds `kLiftLoadPerMinute` to the day's load and its curve; heart-rate load is
 // unchanged, and so are `trimp`, `trimp_net` and a session's own figure. Imported
 // WHOOP days are not derived and keep WHOOP's figure, which counts lifting.
-const int kAlgoVersion = 146;
+// 146 → 147 (no analytics change): a night whose heart rate sits at or above the
+// level the usual sleep profile calls awake is staged without the profile's
+// heart-rate fields (`profileForNight`), so a still night is no longer scored
+// awake. A night of 3 h or longer with under 30 min of sleep is absent on every
+// auto path, also when the movement check changed nothing.
+const int kAlgoVersion = 147;
 
 /// From this version on a full derive takes nothing straight from an import.
 const int kOwnInputsAlgoVersion = 144;

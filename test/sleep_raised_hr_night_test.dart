@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_analytics/onehz.dart' as ana;
 import 'package:openstrap_edge/compute/substrate.dart';
+import 'package:openstrap_edge/compute/whoop_parity.dart';
 
 int _at(int d, int h) => DateTime(2025, 6, d, h).millisecondsSinceEpoch ~/ 1000;
 
@@ -109,6 +110,47 @@ void main() {
     );
     expect(over(_at(16, 1), _at(16, 8)).hrArousal, 90);
     expect(over(_at(16, 10), _at(16, 15)).hrArousal, isNull);
+  });
+
+  test('four hours with minutes of sleep are not published as a night', () {
+    const n = 4 * 3600;
+    final start = _at(16, 1);
+    final stages = [for (var i = 0; i < n; i++) i < 600 ? 'light' : 'wake'];
+    final night = refineSleepStagesWaso(
+      ana.SleepSegmentation(
+        window: ana.SleepWindow(
+          onsetIdx: 0,
+          offsetIdx: n,
+          onsetMs: start * 1000.0,
+          offsetMs: (start + n) * 1000.0,
+          immobile: const [],
+          zAngleDeg: const [],
+          sptSec: n,
+        ),
+        stages: const [],
+        stages4: stages,
+        tstSec: 600,
+        wasoSec: 0,
+        inBedSec: n,
+        unobservedSec: 0,
+        efficiencyPct: 100 * 600 / n,
+        nremSec: 600,
+        lightSec: 600,
+        deepSec: 0,
+        remSec: 0,
+        wakeSec: n - 600,
+        sustainedAwakenings: 0,
+        longestSleepRunSec: 600,
+        confidence: .5,
+      ),
+      tsSec: [for (var i = 0; i < n; i++) start + i],
+      accel: [
+        for (var i = 0; i < n; i++)
+          ana.AccelSample((start + i) * 1000.0, 0, 0, 1),
+      ],
+    );
+    expect(night.present, isFalse);
+    expect(night.absenceReason, 'wake_dominated_window');
   });
 
   test('a night with few heart-rate readings keeps the whole profile', () {

@@ -1755,6 +1755,7 @@ ana.SleepUserProfile profileForNight(
     from = on.round();
     to = off.round();
   }
+  if (to <= from) return usual;
   var measured = 0, raised = 0;
   for (var i = 0; i < accel.length && i < hr.length; i++) {
     if (hr[i] <= 0 || accel[i].tsMs < from || accel[i].tsMs >= to) continue;
